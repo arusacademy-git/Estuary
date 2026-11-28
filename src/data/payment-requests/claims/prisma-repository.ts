@@ -150,6 +150,15 @@ function mapClaim(record: StoredClaim): ClaimRecord {
   const financeProcessing = [...record.transitions]
     .reverse()
     .find((item) => item.action_code === "PROCESS_BY_FINANCE");
+  const financeVerification = [...record.transitions]
+    .reverse()
+    .find((item) => item.action_code === "VERIFY_BY_FINANCE");
+  const financeProof = [...record.transitions]
+    .reverse()
+    .find((item) => item.action_code === "UPLOAD_TRANSACTION_PROOF");
+  const completed = [...record.transitions]
+    .reverse()
+    .find((item) => item.action_code === "COMPLETE");
   const returned = [...record.transitions]
     .reverse()
     .find((item) =>
@@ -172,6 +181,9 @@ function mapClaim(record: StoredClaim): ClaimRecord {
     directorReviewedAt: directorReview?.created_at.toISOString(),
     directorReviewedById: directorReview?.actor_user_id ?? undefined,
     financeProcessedAt: financeProcessing?.created_at.toISOString(),
+    financeVerifiedAt: financeVerification?.created_at.toISOString(),
+    financeProofUploadedAt: financeProof?.created_at.toISOString(),
+    completedAt: completed?.created_at.toISOString(),
     financeProcessedById: financeProcessing?.actor_user_id ?? undefined,
     paymentDate:
       isRecord(financeMetadata) &&
@@ -199,6 +211,7 @@ function mapClaim(record: StoredClaim): ClaimRecord {
             ? "MANAGER"
             : undefined,
     createdAt: record.created_at.toISOString(),
+    submittedAt: record.submitted_at?.toISOString(),
     updatedAt: record.updated_at.toISOString(),
   };
 }

@@ -130,6 +130,7 @@ function mapCashAdvance(record: StoredCashAdvance): CashAdvanceRecord {
     directorSignatureKey: signatureFrom(record, 'APPROVE_BY_DIRECTOR'),
     directorApprovedAt: directorApproval?.created_at.toISOString(),
     financePaidAt: detail.paid_at?.toISOString(),
+    financeProofUploadedAt: proofUpload?.created_at.toISOString(),
     financePaidById: financePayment?.actor_user_id ?? undefined,
     financePaymentReference: detail.paid_reference ?? undefined,
     financeTransactionProof: isRecord(proofUploadMetadata?.transactionProof) ? proofUploadMetadata.transactionProof as unknown as CashAdvanceDocument : undefined,

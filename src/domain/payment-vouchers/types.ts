@@ -213,6 +213,7 @@ export type PaymentVoucherRecord = {
    * Record timestamps.
    */
   createdAt: string;
+  submittedAt?: string;
   updatedAt: string;
 };
 

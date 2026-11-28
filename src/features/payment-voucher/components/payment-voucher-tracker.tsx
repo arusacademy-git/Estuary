@@ -2,6 +2,7 @@ import type { PaymentVoucherStatus } from "@/domain/payment-vouchers/status";
 import type { PaymentVoucherRecord } from "@/domain/payment-vouchers/types";
 import { betaAccounts } from "@/lib/auth/beta-accounts";
 import { PaymentProgressTimeline } from "@/features/payment-records/components/shared/payment-progress-timeline";
+import { calendarHoursAfter, nextBusinessDayEnd } from "@/features/payment-records/components/shared/payment-deadlines";
 import {
   businessMinutesBetween,
   formatBusinessDuration,
@@ -334,5 +335,20 @@ export function PaymentVoucherTracker({
     });
   }
 
-  return <PaymentProgressTimeline stages={stages} summaries={summaries} />;
+  const deadlines = submittedAt && !["REJECTED", "INACTIVE"].includes(voucher.status)
+    ? [
+        {
+          label: "Payment and transaction proof · within 24 hours",
+          dueAt: calendarHoursAfter(submittedAt, 24)!,
+          achievedAt: voucher.paymentProofUploadedAt,
+        },
+        {
+          label: "Payment Voucher completed · next business day",
+          dueAt: nextBusinessDayEnd(submittedAt),
+          achievedAt: voucher.financeVerifiedAt,
+        },
+      ]
+    : [];
+
+  return <PaymentProgressTimeline stages={stages} summaries={summaries} deadlines={deadlines} />;
 }

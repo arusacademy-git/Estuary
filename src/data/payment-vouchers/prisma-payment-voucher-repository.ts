@@ -389,6 +389,7 @@ export function mapStoredPaymentVoucher(
     inactiveById: inactiveTransition?.actor_user_id ?? undefined,
     inactiveRemarks: inactiveTransition?.reason_text ?? undefined,
     createdAt: voucher.created_at.toISOString(),
+    submittedAt: voucher.submitted_at?.toISOString(),
     updatedAt: voucher.updated_at.toISOString(),
   };
 }

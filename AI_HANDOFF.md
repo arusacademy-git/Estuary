@@ -1,5 +1,13 @@
 # AI_HANDOFF.md
 
+## 2026-11-28 — Payment processing deadlines (issue #213)
+
+- Branch: `agent/payment-processing-deadlines`, based on `main` at `7038d7f`. The Beta Payment Progress timelines now show due dates and on-time/overdue status for payment proof, next-business-day completion/payment, 15th/30th Claim runs, Travel Allowance travel-date payment, and 30-day Cash Advance reconciliation. The 24-hour proof target uses elapsed hours; business-day targets end at 17:00 Malaysia time.
+- Cash Advance new reconciliation due dates changed from 14 to 30 calendar days. Existing stored due dates remain as recorded. Programme approval timeline labels for new Cash Advance, Travel Allowance, Invoice and Claim routes were aligned with the actual required approver.
+- Holiday dates are generated from the union of Penang and Kuala Lumpur public holidays via `date-holidays`, with published 2026 substitute days and 2027 Cabinet corrections. Generated dates are in `src/generated/payment-holidays.json`; rerun `node scripts/generate-payment-holidays.mjs` after updating the package or correcting newly gazetted dates. The library's future lunar dates are estimates until the yearly official schedule is published.
+- Verification: production Next build passed; targeted date/policy tests (13) and changed-file ESLint passed. Full `tsc --noEmit` still reports pre-existing dashboard test fixture errors involving `dashboardRoleWhere` and missing `purpose`.
+- No database migration. Local changes have not been pushed or deployed.
+
 ## Project Handoff Baseline
 
 - Project: Estuary

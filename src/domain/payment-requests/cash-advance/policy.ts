@@ -5,7 +5,7 @@ import type {
   CashAdvanceStatus,
 } from './types';
 
-export const CASH_ADVANCE_RECONCILIATION_DAYS = 14;
+export const CASH_ADVANCE_RECONCILIATION_DAYS = 30;
 
 export function cashAdvanceInitialWorkflow(directorApproverId: string) {
   return {

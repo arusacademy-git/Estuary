@@ -39,6 +39,12 @@ export type PaymentProgressSummary = {
     tone?: "neutral" | "active" | "success" | "warning" | "danger";
 };
 
+export type PaymentProgressDeadline = {
+    label: string;
+    dueAt: string;
+    achievedAt?: string | null;
+};
+
 export type BusinessCalendar = {
     /** Local ISO dates (YYYY-MM-DD) that do not count as working time. */
     holidays?: readonly string[];

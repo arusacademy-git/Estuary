@@ -120,6 +120,9 @@ function mapPettyCash(record: StoredPettyCash): PettyCashRecord {
   const verification = readVerification(record);
   const requesterReview = readRequesterReview(record);
   const paid = latestTransition(record, 'MARK_PAID');
+  const paymentProof = [...record.transitions].reverse().find((item) =>
+    item.action_code === 'VERIFY_BY_FINANCE' && item.to_state_code === 'TRANSACTION_PROOF_UPLOADED',
+  );
   const returned = [...record.transitions].reverse().find((item) =>
     ['RETURN_BY_MANAGER', 'RETURN_BY_DIRECTOR', 'RETURN_BY_FINANCE', 'RETURN_RECONCILIATION'].includes(item.action_code),
   );
@@ -142,6 +145,7 @@ function mapPettyCash(record: StoredPettyCash): PettyCashRecord {
     paymentDate: verification?.paymentDate,
     paymentReference: verification?.paymentReference,
     paymentProofLink: verification?.paymentProofLink,
+    paymentProofUploadedAt: paymentProof?.created_at.toISOString(),
     paidAt: paid?.created_at.toISOString(),
     paidById: paid?.actor_user_id ?? undefined,
     reconciliation: readReconciliation(record),

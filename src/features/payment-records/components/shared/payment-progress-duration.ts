@@ -1,7 +1,8 @@
 import type { BusinessCalendar } from "./payment-progress-types";
+import { paymentHolidays } from "./payment-deadlines";
 
 const defaultCalendar: Required<BusinessCalendar> = {
-    holidays: [],
+    holidays: paymentHolidays,
     workingWeekdays: [1, 2, 3, 4, 5],
     workdayStartHour: 9,
     workdayEndHour: 17,

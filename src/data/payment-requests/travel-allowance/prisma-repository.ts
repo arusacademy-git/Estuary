@@ -6,6 +6,7 @@ import {
 } from '@prisma/client';
 
 import { prisma } from '@/lib/db/prisma';
+import { paymentHolidays } from '@/features/payment-records/components/shared/payment-deadlines';
 import { programmeManagerIds, requireSameManagerIds } from '@/data/payment-requests/shared/programme-managers';
 import type {
   CreateTravelAllowanceInput,
@@ -54,7 +55,10 @@ function readSnapshot(record: StoredTravelAllowance): TravelAllowanceSnapshot {
 function previousBusinessDay(value: string) {
   const date = new Date(`${value}T12:00:00Z`);
   do date.setUTCDate(date.getUTCDate() - 1);
-  while (date.getUTCDay() === 0 || date.getUTCDay() === 6);
+  while (
+    date.getUTCDay() === 0 || date.getUTCDay() === 6 ||
+    paymentHolidays.includes(date.toISOString().slice(0, 10))
+  );
   return date.toISOString().slice(0, 10);
 }
 

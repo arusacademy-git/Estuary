@@ -59,6 +59,7 @@ export type PettyCashRecord = CreatePettyCashInput & {
   paymentDate?: string;
   paymentReference?: string;
   paymentProofLink?: string;
+  paymentProofUploadedAt?: string;
   paidAt?: string;
   paidById?: string;
   reconciliation?: PettyCashReconciliation;

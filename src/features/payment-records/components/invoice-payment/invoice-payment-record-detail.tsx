@@ -17,6 +17,7 @@ import {
 } from "@/lib/auth/beta-accounts";
 import { PaymentRecordActionCard } from "../shared/payment-record-action-card";
 import { PaymentProgressTimeline } from "../shared/payment-progress-timeline";
+import { calendarHoursAfter, nextBusinessDayEnd } from "../shared/payment-deadlines";
 import {
   businessMinutesBetween,
   formatBusinessDuration,
@@ -288,7 +289,9 @@ function Progress({
     record.status === "RETURNED_TO_STAFF" && Boolean(record.financeReturnedAt);
   const managerComplete = Boolean(record.managerReviewedAt);
   const directorComplete = Boolean(record.directorReviewedAt);
-  const financeComplete = Boolean(record.financeVerifiedAt);
+  const financeComplete = Boolean(record.financePaymentProcessedAt);
+  const directorRequired = record.directorApprovalRequired !== false;
+  const submittedAt = record.submittedAt ?? record.createdAt;
   const proofComplete = ["TRANSACTION_PROOF_UPLOADED", "COMPLETED"].includes(
     record.status,
   );
@@ -370,8 +373,8 @@ function Progress({
           : financeComplete
             ? "complete"
             : "pending",
-      receivedAt: record.directorReviewedAt,
-      completedAt: record.financeReturnedAt ?? record.financeVerifiedAt,
+      receivedAt: directorRequired ? record.directorReviewedAt : record.managerReviewedAt,
+      completedAt: record.financeReturnedAt ?? record.financePaymentProcessedAt,
     },
     {
       id: "transaction-proof",
@@ -387,11 +390,9 @@ function Progress({
           : proofComplete
             ? "complete"
             : "pending",
-      receivedAt: record.financeVerifiedAt,
+      receivedAt: record.financePaymentProcessedAt,
       completedAt:
-        record.status === "TRANSACTION_PROOF_UPLOADED"
-          ? record.updatedAt
-          : null,
+        record.financeProofUploadedAt,
     },
     {
       id: "completed",
@@ -402,12 +403,15 @@ function Progress({
         : "The request closes after transaction proof is recorded.",
       state: completed ? "complete" : "pending",
       receivedAt:
-        record.status === "TRANSACTION_PROOF_UPLOADED"
-          ? record.updatedAt
-          : null,
+        record.financeProofUploadedAt,
       completedAt: completed ? record.updatedAt : null,
     },
   ];
+
+  if (!directorRequired) {
+    const directorIndex = stages.findIndex((stage) => stage.id === "director-review");
+    stages.splice(directorIndex, 1);
+  }
 
   if (record.status === "RETURNED_TO_STAFF") {
     const returnedAt =
@@ -459,7 +463,21 @@ function Progress({
     });
   }
 
-  return <PaymentProgressTimeline stages={stages} summaries={summaries} />;
+  const deadlines = record.status === "DRAFT"
+    ? []
+    : [
+        {
+          label: "Payment and transaction proof · within 24 hours",
+          dueAt: calendarHoursAfter(submittedAt, 24)!,
+          achievedAt: record.financeProofUploadedAt,
+        },
+        {
+          label: "Invoice Payment completed · next business day",
+          dueAt: nextBusinessDayEnd(submittedAt),
+          achievedAt: record.financeVerifiedAt,
+        },
+      ];
+  return <PaymentProgressTimeline stages={stages} summaries={summaries} deadlines={deadlines} />;
 }
 function Status({ status }: { status: PaymentRequestStatus }) {
   return (
