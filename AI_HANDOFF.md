@@ -5696,3 +5696,10 @@ obligations` and `Field disbursement`; each card now ends only with its
 - Preserved the live Claims approval compatibility options in `validateClaimInput` while changing its user-facing project guidance. This keeps existing repository calls and legacy approvals working.
 - Synced the Claims validator, form, CSS, policy, review and Google Sheet files into the live Next.js project.
 - Verification: the focused generated Claims TypeScript configuration passes; live ESLint passes after the policy cleanup; all 3 focused Claims validation tests pass. The full live TypeScript check is still blocked by pre-existing dashboard test fixture errors unrelated to Claims; the Claims-specific policy signature error observed during the first check was corrected.
+
+## 2026-11-29 — Payment timeline Malaysia timezone follow-up
+
+- Corrected elapsed working-time calculations to use 09:00–17:00 Malaysia time regardless of the Docker host timezone. Timeline timestamps now explicitly format in Malaysia time too.
+- Added focused tests covering a Friday-to-Monday interval, the Penang/KL holiday union, and timestamp formatting. All 10 deadline and duration tests pass; targeted ESLint passes.
+- Full `pnpm typecheck` remains blocked by six pre-existing dashboard test typing errors (`dashboardRoleWhere` and missing `purpose` fields). No dashboard files were changed in this follow-up.
+- The deadline branch remains local at the user's request; no push or deployment has occurred.
