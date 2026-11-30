@@ -1,0 +1,39 @@
+.page {
+  min-height: 100vh;
+  padding: 48px 20px;
+  background: #f3f7fc;
+}
+
+.content {
+  width: min(100%, 760px);
+  margin: 0 auto;
+}
+
+.kicker {
+  margin: 0 0 8px;
+  color: #617997;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.09em;
+}
+
+.content h1 {
+  margin: 0 0 10px;
+  color: #142b4a;
+  font-size: clamp(25px, 5vw, 34px);
+}
+
+.intro,
+.note {
+  color: #516985;
+  line-height: 1.55;
+}
+
+.intro {
+  margin: 0 0 22px;
+}
+
+.note {
+  margin: 16px 0 0;
+  font-size: 13px;
+}

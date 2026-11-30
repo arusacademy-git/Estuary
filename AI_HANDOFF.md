@@ -5703,3 +5703,9 @@ obligations` and `Field disbursement`; each card now ends only with its
 - Added focused tests covering a Friday-to-Monday interval, the Penang/KL holiday union, and timestamp formatting. All 10 deadline and duration tests pass; targeted ESLint passes.
 - Full `pnpm typecheck` remains blocked by six pre-existing dashboard test typing errors (`dashboardRoleWhere` and missing `purpose` fields). No dashboard files were changed in this follow-up.
 - The deadline branch remains local at the user's request; no push or deployment has occurred.
+
+## 2026-11-30 — Local deadline interface preview
+
+- Added a development-only page at `/dev-preview/payment-deadlines` that renders the real `PaymentProgressTimeline` and deadline functions with a fixed Payment Voucher sample. It does not use the database, and production requests to this route return 404.
+- Verified the page renders locally with the expected 24-hour and next-business-day due dates; all 10 focused deadline tests and targeted ESLint pass.
+- This preview is on the local `agent/payment-processing-deadlines` branch and has not been pushed or deployed.
