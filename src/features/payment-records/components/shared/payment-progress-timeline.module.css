@@ -65,6 +65,38 @@
     font-size: 13px;
 }
 
+.deadlineGrid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+    gap: 8px;
+    margin-top: 10px;
+}
+
+.deadlineGrid>div {
+    display: grid;
+    gap: 4px;
+    padding: 11px 12px;
+    border: 1px solid #c7ded3;
+    border-radius: 10px;
+    background: #f2fbf5;
+}
+
+.deadlineGrid>div[data-late="true"] {
+    border-color: #f2c3b7;
+    background: #fff5f2;
+}
+
+.deadlineGrid span,
+.deadlineGrid small {
+    color: #607591;
+    font-size: 10px;
+}
+
+.deadlineGrid strong {
+    color: #142b4a;
+    font-size: 12px;
+}
+
 .summaryGrid>div[data-tone="active"],
 .summaryGrid>div[data-tone="warning"] {
     border-color: #f1d99a;

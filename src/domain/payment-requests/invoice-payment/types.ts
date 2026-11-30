@@ -99,13 +99,16 @@ export type InvoicePaymentRequestRecord =
     directorReturnedById?: string;
     directorReturnRemarks?: string;
     financeVerifiedAt?: string;
+    financePaymentProcessedAt?: string;
     financeVerifiedById?: string;
     financePaymentDate?: string;
     financePaymentReference?: string;
     financeTransactionProof?: PaymentRequestDocument;
+    financeProofUploadedAt?: string;
     financeReturnedAt?: string;
     financeReturnedById?: string;
     financeReturnRemarks?: string;
     createdAt: string;
+    submittedAt?: string;
     updatedAt: string;
   };

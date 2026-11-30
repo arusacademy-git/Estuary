@@ -3,8 +3,10 @@ import {
   formatBusinessDuration,
   formatTimelineTimestamp,
 } from "./payment-progress-duration";
+import { formatMalaysiaDeadline } from "./payment-deadlines";
 import type {
   BusinessCalendar,
+  PaymentProgressDeadline,
   PaymentProgressStage,
   PaymentProgressSummary,
 } from "./payment-progress-types";
@@ -14,6 +16,7 @@ import styles from "./payment-progress-timeline.module.css";
 type PaymentProgressTimelineProps = {
   stages: readonly PaymentProgressStage[];
   summaries?: readonly PaymentProgressSummary[];
+  deadlines?: readonly PaymentProgressDeadline[];
   calendar?: BusinessCalendar;
   now?: string | Date;
   title?: string;
@@ -71,6 +74,7 @@ function durationRows(
 export function PaymentProgressTimeline({
   stages,
   summaries = [],
+  deadlines = [],
   calendar = {},
   now = new Date(),
   title = "Payment progress",
@@ -103,6 +107,29 @@ export function PaymentProgressTimeline({
               <strong>{summary.value}</strong>
             </div>
           ))}
+        </div>
+      )}
+
+      {deadlines.length > 0 && (
+        <div className={styles.deadlineGrid} aria-label="Payment deadlines">
+          {deadlines.map((deadline) => {
+            const due = new Date(deadline.dueAt).getTime();
+            const achieved = deadline.achievedAt
+              ? new Date(deadline.achievedAt).getTime()
+              : null;
+            const late = achieved === null ? new Date(now).getTime() > due : achieved > due;
+            return (
+              <div data-late={late || undefined} key={deadline.label}>
+                <span>{deadline.label}</span>
+                <strong>Due {formatMalaysiaDeadline(deadline.dueAt)} MYT</strong>
+                <small>
+                  {achieved === null
+                    ? late ? "Overdue" : "Awaiting completion"
+                    : late ? "Completed after deadline" : "Completed on time"}
+                </small>
+              </div>
+            );
+          })}
         </div>
       )}
 

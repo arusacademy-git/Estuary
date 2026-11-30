@@ -72,6 +72,8 @@ function map(record: Stored): InvoicePaymentRequestRecord {
     directorReturnedById: directorReturn?.actor_user_id ?? undefined,
     directorReturnRemarks: directorReturn?.reason_text ?? undefined,
     financeVerifiedAt: complete?.created_at.toISOString(),
+    financePaymentProcessedAt: paymentProcessed?.created_at.toISOString(),
+    financeProofUploadedAt: proofUpload?.created_at.toISOString(),
     financeVerifiedById: complete?.actor_user_id ?? undefined,
     financePaymentDate:
       typeof paymentMetadata?.paymentDate === 'string'
@@ -92,6 +94,7 @@ function map(record: Stored): InvoicePaymentRequestRecord {
     financeReturnedById: financeReturn?.actor_user_id ?? undefined,
     financeReturnRemarks: financeReturn?.reason_text ?? undefined,
     createdAt: record.created_at.toISOString(),
+    submittedAt: record.submitted_at?.toISOString(),
     updatedAt: record.updated_at.toISOString(),
   };
 }

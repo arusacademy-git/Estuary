@@ -1,5 +1,9 @@
 # PROJECT_ROADMAP.md
 
+## Follow-up: official annual holiday calendar
+
+Before each new year's holiday schedule takes effect, compare the generated Penang and Kuala Lumpur union in `src/generated/payment-holidays.json` against the Cabinet's published schedule and any later gazette changes. The holiday library can estimate future lunar dates incorrectly; update its version or the generator's overrides and rebuild the app.
+
 > Build roadmap for Estuary. Restructured 2026-07-06 from phase checklists into an ordered build sequence with explicit gates. Old Phase numbers (from `docs/SOFTWARE_SCOPE.md`) are mapped on each block so older documents stay readable.
 
 ## Current State (2026-07-06)

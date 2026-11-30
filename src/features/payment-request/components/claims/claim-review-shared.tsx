@@ -7,6 +7,7 @@ import { standardPaymentStatusLabel } from "@/domain/payment-requests/standard-p
 import { getBetaAccount } from "@/lib/auth/beta-accounts";
 import { DocumentReferenceChip } from "@/shared/document-reference-chip";
 import { PaymentProgressTimeline } from "@/features/payment-records/components/shared/payment-progress-timeline";
+import { nextClaimRunEnd } from "@/features/payment-records/components/shared/payment-deadlines";
 import {
   businessMinutesBetween,
   formatBusinessDuration,
@@ -234,7 +235,7 @@ export function ClaimWorkflow({ record }: { record: ClaimRecord }) {
     },
   ];
 
-  if (record.managerApproverId) {
+  if (record.approvalRoute === "MANAGER" || record.managerApproverId) {
     stages.push({
       id: "manager",
       kind: "approval",
@@ -297,6 +298,7 @@ export function ClaimWorkflow({ record }: { record: ClaimRecord }) {
               ? "current"
               : "pending",
       receivedAt: record.createdAt,
+      completedAt: record.financeVerifiedAt,
     },
     {
       id: "director",
@@ -359,9 +361,7 @@ export function ClaimWorkflow({ record }: { record: ClaimRecord }) {
           : "pending",
       receivedAt: record.financeProcessedAt,
       completedAt:
-        record.status === "TRANSACTION_PROOF_UPLOADED"
-          ? record.updatedAt
-          : null,
+        record.financeProofUploadedAt,
     },
     {
       id: "completed",
@@ -376,12 +376,52 @@ export function ClaimWorkflow({ record }: { record: ClaimRecord }) {
           : "The Claim closes after transaction proof is recorded.",
       state: completed ? "complete" : rejected ? "rejected" : "pending",
       receivedAt:
-        record.status === "TRANSACTION_PROOF_UPLOADED"
-          ? record.updatedAt
-          : null,
-      completedAt: completed || rejected ? record.updatedAt : null,
+        record.financeProofUploadedAt,
+      completedAt: completed ? record.completedAt ?? record.updatedAt : rejected ? record.updatedAt : null,
     },
   );
+
+  if (record.approvalRoute === "MANAGER" || record.approvalRoute === "DIRECTOR") {
+    const managerIndex = stages.findIndex((stage) => stage.id === "manager");
+    const directorIndex = stages.findIndex((stage) => stage.id === "director");
+    if (record.approvalRoute === "MANAGER") {
+      if (directorIndex >= 0) stages.splice(directorIndex, 1);
+      const managerStage = stages.find((stage) => stage.id === "manager");
+      if (managerStage) {
+        managerStage.informational = false;
+        managerStage.description = record.managerApprovedAt
+          ? "All assigned programme Managers approved the Claim."
+          : "Waiting for the assigned programme Managers to approve.";
+      }
+    } else {
+      if (managerIndex >= 0) stages.splice(managerIndex, 1);
+      const directorStage = stages.find((stage) => stage.id === "director");
+      if (directorStage) {
+        stages.splice(stages.indexOf(directorStage), 1);
+        stages.splice(1, 0, directorStage);
+        directorStage.receivedAt = record.createdAt;
+        directorStage.description = record.directorReviewedAt
+          ? "The Director approved this Manager's Claim."
+          : "Waiting for Director approval of this Manager's Claim.";
+      }
+    }
+    const financeStage = stages.find((stage) => stage.id === "finance-review");
+    if (financeStage) {
+      financeStage.receivedAt = record.approvalRoute === "MANAGER"
+        ? record.managerApprovedAt : record.directorReviewedAt;
+      financeStage.completedAt = record.financeVerifiedAt;
+      financeStage.state = returnedStage === "finance-review" ? "returned"
+        : record.financeVerifiedAt ? "complete"
+          : record.status === "PENDING_FINANCE_VERIFICATION" ? "current" : "pending";
+    }
+    const paymentStage = stages.find((stage) => stage.id === "finance-payment");
+    if (paymentStage) {
+      paymentStage.receivedAt = record.financeVerifiedAt;
+      paymentStage.description = record.financeProcessedAt
+        ? "Finance recorded and processed the Claim payment."
+        : "Finance records payment after verification.";
+    }
+  }
 
   if (returned) {
     const returnedIndex = stages.findIndex(
@@ -432,7 +472,15 @@ export function ClaimWorkflow({ record }: { record: ClaimRecord }) {
     });
   }
 
-  return <PaymentProgressTimeline stages={stages} summaries={summaries} />;
+  const claimDue = nextClaimRunEnd(record.submittedAt ?? record.createdAt);
+  const deadlines = claimDue && !["DRAFT", "PAYMENT_REJECTED"].includes(record.status)
+    ? [{
+        label: "Claim payment and proof · 15th or 30th run",
+        dueAt: claimDue,
+        achievedAt: record.financeProofUploadedAt,
+      }]
+    : [];
+  return <PaymentProgressTimeline stages={stages} summaries={summaries} deadlines={deadlines} />;
 }
 
 function roleLabel(role: ClaimRecord["requesterRole"]) {

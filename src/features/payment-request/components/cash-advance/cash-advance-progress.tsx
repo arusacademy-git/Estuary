@@ -4,6 +4,7 @@ import {
   formatBusinessDuration,
 } from "@/features/payment-records/components/shared/payment-progress-duration";
 import { PaymentProgressTimeline } from "@/features/payment-records/components/shared/payment-progress-timeline";
+import { calendarHoursAfter, dateEndInMalaysia, nextBusinessDayEnd } from "@/features/payment-records/components/shared/payment-deadlines";
 import type {
   PaymentProgressStage,
   PaymentProgressSummary,
@@ -17,7 +18,7 @@ function accountName(id?: string) {
 
 function currentRequestReturnStage(record: CashAdvanceRecord) {
   if (record.returnedStage !== "REQUEST") return null;
-  if (!record.managerApprovedAt) return "manager-review";
+  if (record.returnedById === record.managerApproverId) return "manager-review";
   if (!record.directorApprovedAt) return "director-review";
   return "finance-payment";
 }
@@ -37,10 +38,7 @@ function createStages(record: CashAdvanceRecord): PaymentProgressStage[] {
       "COMPLETED",
     ].includes(record.status) ||
     reconciliationReturned;
-  const proofUploadedAt =
-    proofUploaded && record.status === "TRANSACTION_PROOF_UPLOADED"
-      ? record.updatedAt
-      : null;
+  const proofUploadedAt = record.financeProofUploadedAt ?? null;
   const reconciliationSubmittedAt =
     record.reconciliation && !record.reconciliation.isDraft
       ? record.reconciliation.submittedAt
@@ -232,6 +230,15 @@ function createStages(record: CashAdvanceRecord): PaymentProgressStage[] {
     });
   }
 
+  if (!record.managerApprovedAt && record.status !== "PENDING_MANAGER_APPROVAL") {
+    const managerIndex = stages.findIndex((stage) => stage.id === "manager-review");
+    if (managerIndex >= 0) stages.splice(managerIndex, 1);
+    const director = stages.find((stage) => stage.id === "director-review");
+    if (director) {
+      director.receivedAt = record.staffSignedAt;
+      if (director.state === "pending") director.description = "Director review begins after submission; the Manager was informed.";
+    }
+  }
   return stages;
 }
 
@@ -295,5 +302,30 @@ export function CashAdvanceProgress({ record }: { record: CashAdvanceRecord }) {
     });
   }
 
-  return <PaymentProgressTimeline stages={stages} summaries={summaries} />;
+  const reconciliationDue = record.reconciliationDueDate
+    ? dateEndInMalaysia(record.reconciliationDueDate)
+    : record.financePaidAt
+      ? calendarHoursAfter(record.financePaidAt, 30 * 24)
+      : null;
+  const deadlines = record.status === "RETURNED_TO_STAFF" && record.returnedStage === "REQUEST"
+    ? []
+    : [
+        {
+          label: "Cash Advance paid · next business day",
+          dueAt: nextBusinessDayEnd(record.staffSignedAt),
+          achievedAt: record.financePaidAt,
+        },
+        {
+          label: "Transaction proof · within 24 hours",
+          dueAt: calendarHoursAfter(record.staffSignedAt, 24)!,
+          achievedAt: record.financeProofUploadedAt,
+        },
+        ...(reconciliationDue ? [{
+          label: "Reconciled and verified · within 30 days of payment",
+          dueAt: reconciliationDue,
+          achievedAt: record.completedAt,
+        }] : []),
+      ];
+
+  return <PaymentProgressTimeline stages={stages} summaries={summaries} deadlines={deadlines} />;
 }

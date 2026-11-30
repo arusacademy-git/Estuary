@@ -1,5 +1,13 @@
 # AI_HANDOFF.md
 
+## 2026-11-28 — Payment processing deadlines (issue #213)
+
+- Branch: `agent/payment-processing-deadlines`, based on `main` at `7038d7f`. The Beta Payment Progress timelines now show due dates and on-time/overdue status for payment proof, next-business-day completion/payment, 15th/30th Claim runs, Travel Allowance travel-date payment, and 30-day Cash Advance reconciliation. The 24-hour proof target uses elapsed hours; business-day targets end at 17:00 Malaysia time.
+- Cash Advance new reconciliation due dates changed from 14 to 30 calendar days. Existing stored due dates remain as recorded. Programme approval timeline labels for new Cash Advance, Travel Allowance, Invoice and Claim routes were aligned with the actual required approver.
+- Holiday dates are generated from the union of Penang and Kuala Lumpur public holidays via `date-holidays`, with published 2026 substitute days and 2027 Cabinet corrections. Generated dates are in `src/generated/payment-holidays.json`; rerun `node scripts/generate-payment-holidays.mjs` after updating the package or correcting newly gazetted dates. The library's future lunar dates are estimates until the yearly official schedule is published.
+- Verification: production Next build passed; targeted date/policy tests (13) and changed-file ESLint passed. Full `tsc --noEmit` still reports pre-existing dashboard test fixture errors involving `dashboardRoleWhere` and missing `purpose`.
+- No database migration. Local changes have not been pushed or deployed.
+
 ## Project Handoff Baseline
 
 - Project: Estuary
@@ -5688,3 +5696,16 @@ obligations` and `Field disbursement`; each card now ends only with its
 - Preserved the live Claims approval compatibility options in `validateClaimInput` while changing its user-facing project guidance. This keeps existing repository calls and legacy approvals working.
 - Synced the Claims validator, form, CSS, policy, review and Google Sheet files into the live Next.js project.
 - Verification: the focused generated Claims TypeScript configuration passes; live ESLint passes after the policy cleanup; all 3 focused Claims validation tests pass. The full live TypeScript check is still blocked by pre-existing dashboard test fixture errors unrelated to Claims; the Claims-specific policy signature error observed during the first check was corrected.
+
+## 2026-11-29 — Payment timeline Malaysia timezone follow-up
+
+- Corrected elapsed working-time calculations to use 09:00–17:00 Malaysia time regardless of the Docker host timezone. Timeline timestamps now explicitly format in Malaysia time too.
+- Added focused tests covering a Friday-to-Monday interval, the Penang/KL holiday union, and timestamp formatting. All 10 deadline and duration tests pass; targeted ESLint passes.
+- Full `pnpm typecheck` remains blocked by six pre-existing dashboard test typing errors (`dashboardRoleWhere` and missing `purpose` fields). No dashboard files were changed in this follow-up.
+- The deadline branch remains local at the user's request; no push or deployment has occurred.
+
+## 2026-11-30 — Local deadline interface preview
+
+- Added a development-only page at `/dev-preview/payment-deadlines` that renders the real `PaymentProgressTimeline` and deadline functions with a fixed Payment Voucher sample. It does not use the database, and production requests to this route return 404.
+- Verified the page renders locally with the expected 24-hour and next-business-day due dates; all 10 focused deadline tests and targeted ESLint pass.
+- This preview is on the local `agent/payment-processing-deadlines` branch and has not been pushed or deployed.

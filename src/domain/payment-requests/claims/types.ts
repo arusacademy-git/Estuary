@@ -69,6 +69,9 @@ export type ClaimRecord = CreateClaimInput & {
   directorReviewedAt?: string;
   directorReviewedById?: string;
   financeProcessedAt?: string;
+  financeVerifiedAt?: string;
+  financeProofUploadedAt?: string;
+  completedAt?: string;
   financeProcessedById?: string;
   paymentDate?: string;
   paymentReference?: string;
@@ -78,6 +81,7 @@ export type ClaimRecord = CreateClaimInput & {
   returnRemarks?: string;
   returnedFromStage?: "MANAGER" | "DIRECTOR" | "FINANCE";
   createdAt: string;
+  submittedAt?: string;
   updatedAt: string;
 };
 

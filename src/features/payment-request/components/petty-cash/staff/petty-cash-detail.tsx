@@ -14,6 +14,7 @@ import { PettyCashStatusBadge } from "../petty-cash-status-badge";
 import { PettyCashReconciliationForm } from "./petty-cash-reconciliation";
 import { PaymentRecordActionCard } from "@/features/payment-records/components/shared/payment-record-action-card";
 import { PaymentProgressTimeline } from "@/features/payment-records/components/shared/payment-progress-timeline";
+import { calendarHoursAfter, nextBusinessDayEnd } from "@/features/payment-records/components/shared/payment-deadlines";
 import {
   businessMinutesBetween,
   formatBusinessDuration,
@@ -595,13 +596,13 @@ function Progress({
     {
       id: "finance-processing",
       kind: "payment",
-      title: "Finance verification and payment",
+      title: "Petty Cash payment released",
       description:
         returnedStage === "finance-processing"
           ? "Finance returned the request for correction."
           : record.paidAt
-            ? "Finance verified and released the Petty Cash payment."
-            : "Finance verifies the request and releases payment.",
+            ? "Finance released the Petty Cash payment after uploading proof."
+            : "Finance releases payment after uploading transaction proof.",
       actorName: finance,
       actorRole: "Finance",
       state:
@@ -609,13 +610,12 @@ function Progress({
           ? "returned"
           : record.paidAt
             ? "complete"
-            : ["PENDING_FINANCE_REVIEW", "PENDING_FINANCE_PAYMENT"].includes(
+            : ["TRANSACTION_PROOF_UPLOADED"].includes(
               record.status,
             )
               ? "current"
               : "pending",
-      receivedAt: approvalEnd,
-      actionStartedAt: record.financeVerifiedAt,
+      receivedAt: record.paymentProofUploadedAt,
       completedAt:
         returnedStage === "finance-processing"
           ? record.returnedAt
@@ -627,20 +627,20 @@ function Progress({
       title: "Payment transaction proof uploaded",
       description: proofComplete
         ? "Finance uploaded the payment transaction proof."
-        : "Finance uploads transaction proof after releasing payment.",
+        : "Finance records payment details and uploads transaction proof before releasing funds.",
       actorName: finance,
       actorRole: "Finance",
       state: proofComplete
         ? "complete"
         : [
-          "FINANCE_VERIFIED",
-          "TRANSACTION_PROOF_UPLOADED",
+          "PENDING_FINANCE_REVIEW",
+          "PENDING_FINANCE_PAYMENT",
           "PAYMENT_PROCESSED",
-          "PAID",
         ].includes(record.status)
           ? "current"
           : "pending",
-      receivedAt: record.paidAt,
+      receivedAt: approvalEnd,
+      completedAt: record.paymentProofUploadedAt,
     },
     {
       id: "reconciliation-submission",
@@ -702,6 +702,13 @@ function Progress({
     },
   );
 
+  const proofIndex = stages.findIndex((stage) => stage.id === "transaction-proof");
+  const releaseIndex = stages.findIndex((stage) => stage.id === "finance-processing");
+  if (proofIndex > releaseIndex && releaseIndex >= 0) {
+    const [proofStage] = stages.splice(proofIndex, 1);
+    stages.splice(releaseIndex, 0, proofStage);
+  }
+
   if (returned) {
     const returnedIndex = stages.findIndex(
       (stage) => stage.state === "returned",
@@ -755,7 +762,23 @@ function Progress({
       tone: reconciled ? "success" : returned ? "warning" : "neutral",
     });
 
-  return <PaymentProgressTimeline stages={stages} summaries={summaries} />;
+  const paymentAndProofAt = record.paidAt && record.paymentProofUploadedAt
+    ? new Date(Math.max(new Date(record.paidAt).getTime(), new Date(record.paymentProofUploadedAt).getTime())).toISOString()
+    : undefined;
+  const deadlines = [
+    {
+      label: "Transaction proof · within 24 hours",
+      dueAt: calendarHoursAfter(record.createdAt, 24)!,
+      achievedAt: record.paymentProofUploadedAt,
+    },
+    {
+      label: "Petty Cash payment and proof · next business day",
+      dueAt: nextBusinessDayEnd(record.createdAt),
+      achievedAt: paymentAndProofAt,
+    },
+  ];
+
+  return <PaymentProgressTimeline stages={stages} summaries={summaries} deadlines={deadlines} />;
 }
 
 function DetailSection({

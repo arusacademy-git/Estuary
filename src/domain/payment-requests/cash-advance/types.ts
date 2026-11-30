@@ -104,6 +104,7 @@ export type CashAdvanceRecord = CreateCashAdvanceInput & {
   directorSignatureKey?: string;
   directorApprovedAt?: string;
   financePaidAt?: string;
+  financeProofUploadedAt?: string;
   financePaidById?: string;
   financePaymentReference?: string;
   financeTransactionProof?: CashAdvanceDocument;
