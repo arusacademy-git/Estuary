@@ -1,13 +1,5 @@
 # AI_HANDOFF.md
 
-## 2026-11-28 — Payment processing deadlines (issue #213)
-
-- Branch: `agent/payment-processing-deadlines`, based on `main` at `7038d7f`. The Beta Payment Progress timelines now show due dates and on-time/overdue status for payment proof, next-business-day completion/payment, 15th/30th Claim runs, Travel Allowance travel-date payment, and 30-day Cash Advance reconciliation. The 24-hour proof target uses elapsed hours; business-day targets end at 17:00 Malaysia time.
-- Cash Advance new reconciliation due dates changed from 14 to 30 calendar days. Existing stored due dates remain as recorded. Programme approval timeline labels for new Cash Advance, Travel Allowance, Invoice and Claim routes were aligned with the actual required approver.
-- Holiday dates are generated from the union of Penang and Kuala Lumpur public holidays via `date-holidays`, with published 2026 substitute days and 2027 Cabinet corrections. Generated dates are in `src/generated/payment-holidays.json`; rerun `node scripts/generate-payment-holidays.mjs` after updating the package or correcting newly gazetted dates. The library's future lunar dates are estimates until the yearly official schedule is published.
-- Verification: production Next build passed; targeted date/policy tests (13) and changed-file ESLint passed. Full `tsc --noEmit` still reports pre-existing dashboard test fixture errors involving `dashboardRoleWhere` and missing `purpose`.
-- No database migration. Local changes have not been pushed or deployed.
-
 ## Project Handoff Baseline
 
 - Project: Estuary
@@ -5697,37 +5689,164 @@ obligations` and `Field disbursement`; each card now ends only with its
 - Synced the Claims validator, form, CSS, policy, review and Google Sheet files into the live Next.js project.
 - Verification: the focused generated Claims TypeScript configuration passes; live ESLint passes after the policy cleanup; all 3 focused Claims validation tests pass. The full live TypeScript check is still blocked by pre-existing dashboard test fixture errors unrelated to Claims; the Claims-specific policy signature error observed during the first check was corrected.
 
-## 2026-11-29 — Payment timeline Malaysia timezone follow-up
+## 2026-11-27 — Landing page left-panel redesign
 
-- Corrected elapsed working-time calculations to use 09:00–17:00 Malaysia time regardless of the Docker host timezone. Timeline timestamps now explicitly format in Malaysia time too.
-- Added focused tests covering a Friday-to-Monday interval, the Penang/KL holiday union, and timestamp formatting. All 10 deadline and duration tests pass; targeted ESLint passes.
-- Full `pnpm typecheck` remains blocked by six pre-existing dashboard test typing errors (`dashboardRoleWhere` and missing `purpose` fields). No dashboard files were changed in this follow-up.
-- The deadline branch remains local at the user's request; no push or deployment has occurred.
+- Added copy-ready `generated/src/app/beta/page.tsx` and `login-page.module.css` based on the existing live Beta landing page.
+- Redesigned only the left introduction panel to match the supplied prototype: existing Estuary navy icon, Estuary/Arus Academy lockup, stronger payment-workflow headline, three-step Request/Approve/Pay flow and decorative stream lines.
+- Preserved the right-side demo account form, authentication behavior and sign-in panel styling unchanged.
+- Added `generated/LANDING_PAGE_COPY_FILES.md` with the two manual copy destinations.
+- Verification: the landing page passes a focused TypeScript check and the live ESLint configuration through stdin.
+- Refined the Request/Approve/Pay connector from a straight dotted texture to alternating curved SVG paths with round dots, matching the supplied wave prototype at responsive widths.
 
-## 2026-11-30 — Local deadline interface preview
+## 2026-11-30 — Petty Cash overview redesign
 
-- Added a development-only page at `/dev-preview/payment-deadlines` that renders the real `PaymentProgressTimeline` and deadline functions with a fixed Payment Voucher sample. It does not use the database, and production requests to this route return 404.
-- Verified the page renders locally with the expected 24-hour and next-business-day due dates; all 10 focused deadline tests and targeted ESLint pass.
-- This preview is on the local `agent/payment-processing-deadlines` branch and has not been pushed or deployed.
+- Rebuilt the shared Petty Cash overview around the supplied ledger prototype while retaining the existing Prisma-backed `fetchPettyCashLedger` API and the shared route used by Staff, Manager, Director and Finance.
+- Replaced the former monthly bar-chart layout with a compact hero, brought-forward/money-in/money-out/available-balance cards and separate Penang/KL office balance cards with sufficient/low-balance states.
+- Added functional Office and Month filters that reload the ledger API, plus a transaction-direction filter for all, money-in or money-out entries.
+- Added a responsive recent-transactions table with derived Recorded/Pending review/Completed tones, money-in/out colouring, receipt links, closing balance and ten-row client pagination. Filter changes reset pagination to page one.
+- Added `generated/PETTY_CASH_OVERVIEW_REDESIGN_COPY_FILES.md` with the two manual copy destinations.
+- Verification: the redesigned overview passes the live ESLint configuration through stdin and a focused strict TypeScript configuration. The broader Petty Cash configuration remains blocked by pre-existing unrelated `vitest` resolution and Administration export diagnostics.
+- Refined the office cards with the existing `office-building-tile.png` asset and prototype-matched indicator tones: sufficient uses green `#1ead59`, while low balance uses amber `#e58500`, with matching badge treatments. Changed Office filtering to affect only ledger rows and counts; the overview totals and both office cards now remain visible and organisation-wide.
+- Increased the Petty Cash overview's supporting typography to a balanced medium scale: office-card labels, filters, table headers/rows, status badges and pagination/footer text are now readable at desktop width without competing with headings or monetary totals.
 
-## 2026-12-02 — Estuary Slack test-channel pilot
+## 2026-11-30 — Payment timeline summary refinement
 
-- Issue #215 tracks the first internal Slack connection. The user supplied channel ID `C0CLK9839N0` and confirmed the Estuary Slack app is installed and invited.
-- Added a server-only Slack sender for Payment Voucher submissions, including submission of drafts. Missing credentials skip delivery; Slack errors are logged without failing a successful voucher submission. Only reference and approval status are sent; an optional request link requires an explicitly configured stable HTTPS base URL.
-- Added a connection-test script to the production Docker image, server environment examples, and `docs/SLACK_PILOT.md` with Penang steps. The bot token is not in source control.
-- Four focused Slack tests, targeted ESLint, and a production build pass. A live Slack test requires the bot token to be set in Penang's `.env.server`.
+- Updated the shared Payment Progress timeline to display at most two summary cards. When a completed workflow supplies Current update, Total processing time and Paid on, the interface now keeps the second and last cards: processing time and paid date.
+- In-progress timelines that supply only Current update and Elapsed processing time remain unchanged. Summary cards use a balanced two-column desktop layout and stack on narrow screens.
+- Clarified the intended latest timeline design: workflows that provide deadline data now keep the two SLA banners (payment/proof and completion) instead of showing the summary-stat cards above them. The shared component accepts `deadlines`, formats due dates in MYT and displays pending/overdue/on-time/late states. Timelines without deadlines still use the two-card summary fallback.
+- Simplified completed workflows to one final completion banner. Both proof and completion deadlines remain visible while processing; after the final deadline receives `achievedAt`, the proof banner is collapsed and the remaining banner shows the actual completion timestamp plus on-time/late outcome.
 
-## 2026-12-02 — Programme Directory project choices
+## 2026-11-30 — Manager Pending Approvals redesign
 
-- Issue #217 covers the Penang report that active newly added programmes (including O-MEDICAL-CLAIM) appear in Settings but not in Payment Voucher Project Name. Root cause: several selectors still read static `DIVISION_OPTIONS` instead of the database-backed Programme Directory loaded by the beta shell.
-- Added one active-programme option mapper and reactive hook. Payment Voucher single and bulk entry, Cash Advance reconciliation, Team Records filters, and Manager/Director dashboard project filters now consume the shared directory. Existing selected values remain visible when editing older records; inactive programmes are omitted from new choices.
-- Admin-directory tests (8 total), targeted ESLint, and production build pass. The older `role-dashboard-api.test.ts` still fails on its pre-existing mock of `fetchDashboardSummary`; the dashboard implementation on `main` already calls that export.
-- No database migration. Live Penang verification awaits deployment after PR review.
+- Redesigned the Manager Pending Approvals queue to match the supplied prototype while preserving the existing Prisma/API loaders, record preview/review modals and approval actions.
+- Replaced the separate payment-type tabs with one unified queue and a compact payment-type dropdown, search field and functional expandable **More filters** panel for status, claim type, submitted month and ordering.
+- Added the orange pending-count/total summary card, purpose column, selected-row treatment and a page-level select-all checkbox that selects only bulk-eligible requests. Payment Voucher preview-only records remain deliberately excluded from bulk approval.
+- Preserved the existing sequential bulk-review confirmation workflow and added the selected amount total to its queue footer.
+- Added client pagination with configurable rows per page and first/previous/next/last controls.
+- Added `generated/MANAGER_PENDING_APPROVALS_REDESIGN_COPY_FILES.md` for manual live-project copying.
+- Verification: the updated TSX and both CSS modules were formatted with the live project's Prettier installation; the TSX passes the live ESLint configuration through stdin with no diagnostics.
+- Corrected the access guard for Prisma-assigned project managers whose base Beta account remains `staff` (for example Nadia Hassan). The queue now recognises the explicit `manager` role, an active programme-manager assignment, or the established Project/Operations Manager profile wording; its API requests continue to use Manager scope and assigned-manager IDs.
+- Split the Manager queue into two prominent clickable stat filters: **Pending approval** for requests requiring the Manager's decision and **Notifications** for preview/information-only payments. Each card shows its own record count and total, uses a distinct colour/icon treatment, clears incompatible bulk selections when switched and filters the same unified table.
+- Refined the split to the supplied compact prototype: both stat filters now sit inside the hero; the selected card controls the queue eyebrow, title and guidance; each reference shows whether the Manager approves it and its next destination or is only notified; and row actions adapt between **Review**, **View** and **Mark as seen**.
+- Fixed the Manager sidebar badge for project managers whose persisted Beta account role is `staff`. The combined queue now publishes its authoritative assigned-record count under the signed-in account's actual session role key, matching the sidebar listener and its session-storage fallback instead of publishing to an unused `manager` key.
 
-## 2026-12-02 — Assigned programme Manager routing
+## 2026-12-01 — Director Pending Approvals redesign
 
-- Issue #219 tracks the reported Payment Voucher submission failure after selecting a newly added programme. The single PV form still sent the fixed `nadia-hassan` Manager ID; the database correctly rejected it when the programme was assigned to someone else.
-- PV, Cash Advance and Invoice now derive their Manager from the selected programme, including resubmission. Removed Invoice's fallback to an unrelated Manager. Cash Advance and Petty Cash show assigned Managers instead of letting the requester choose an arbitrary one.
-- Claims now send assigned Manager IDs for all claim types, including multiple programmes, and require a programme on every item. A claim from its assigned programme Manager routes to Director approval. Petty Cash and Travel Allowance send all distinct assigned Manager IDs when entries span programmes; Travel Allowance no longer blocks such requests.
-- Cash Advance, Invoice, Petty Cash and Claims project selectors now use the shared Programme Directory. Existing selected values remain available where the form already supported them. Server-side assignment validation remains in place. No database migration.
-- Focused administration, Travel Allowance and Claims validation tests (14) and targeted ESLint pass; a production build completed successfully. Full `tsc --noEmit` still reports only the six pre-existing dashboard test fixture errors. Live deployment verification awaits merge and Penang rebuild.
+- Redesigned the Director Pending Approvals page to reuse the Manager queue's compact prototype-aligned layout while preserving the existing Director loaders, review details, signature requirements, rejection handling and submission actions.
+- Added clickable **Needs your approval** and **For your information** cards inside the hero. PV, Petty Cash, Travel Allowance and Cash Advance are presented as Director decisions; Invoice and Claims are presented as Manager-approved information records.
+- Replaced payment-type tabs with a unified queue, search, payment-type dropdown and functional expandable filters for Claim type, submitted month and ordering.
+- Added dynamic approval/information queue headings, reference-level workflow context, adaptive **Review** / **Mark as seen** actions, selected-row totals, page-level select-all and configurable pagination.
+- Added `generated/DIRECTOR_PENDING_APPROVALS_REDESIGN_COPY_FILES.md` with the manual copy destinations, including the already-shared Manager queue CSS dependencies.
+- Verification: the updated Director TSX was formatted with the live project's Prettier installation and passes the live ESLint configuration through stdin with no diagnostics.
+- Replaced the Manager and Director queues' inline **More filters** expansion with the supplied focused overlay design. Both roles now receive draft Submitted month, Sort by and Project Name controls, an **Any month** option derived from available records, a draft-only **Clear filters** action and an explicit **Show results** action that applies the filters and resets pagination.
+- Refined **More filters** after UI review: it is no longer a full-screen overlay. The same filter controls now open in a smaller, right-aligned panel immediately below the filter row, without dimming or blocking the queue behind it.
+- Finalised the More filters interaction as an anchored floating popover: the card is rendered inside the filter container, sits immediately beneath the trigger with almost no gap, overlays the table without changing page height and can be closed by clicking the More filters trigger again.
+- Revised the interaction again after visual testing: **More filters** is now a true hidden/expandable section in normal queue flow rather than a floating popover. When opened it pushes the table down slightly and presents Submitted month, Sort by and Project Name in one straight desktop row, stacking only on narrow screens.
+- Matched the expanded section to Team Records' compact extra-filter strip: smaller 40px controls, three fields in one row, actions aligned at the row end and no oversized modal heading. Project options now import the complete shared `DIVISION_SELECT_OPTIONS` list and merge it with any project names present in the loaded queue, preventing the dropdown from showing only the current record's project.
+
+## 2026-12-01 — Payment Voucher Manager/Director review modal redesign
+
+- Added one reusable Payment Voucher review modal shared by the Manager and Director Pending Approvals queues. Clicking a PV **Review**, **View** or notification action continues to open an in-page modal overlay; it no longer relies on a separate details route.
+- Matched the supplied prototype structure with a voucher header, queue navigation, role-aware action/information banner, Payment details, Recipient, line-item breakdown, supporting documents and a fixed-width workflow rail.
+- Reused the newly pulled `PaymentVoucherTracker` component inside the rail, preserving the current status, elapsed-processing and full Payment Voucher timeline calculations instead of maintaining a second timeline implementation.
+- Kept the role behavior distinct while sharing the interface: Managers see the blue notification state, Director owner and **Mark as seen** action; Directors see their saved signature, **Approve & sign**, and a remarks-required return/reject flow.
+- Used the existing `in-progress-clock-white.png` and `requires-action-bell-white.png` assets for the role banners. Missing signatures link to Settings and disable approval; absent supporting documents render an explicit empty state.
+- Added `generated/PAYMENT_VOUCHER_REVIEW_MODAL_COPY_FILES.md` with the four manual copy destinations.
+- Verification: the shared modal and both queue integrations were formatted with the live project's Prettier installation and all three TSX files pass the live ESLint configuration through stdin with no diagnostics.
+- Architecture follow-up: relocated the Manager/Director modal from the generic Payment Request area to `features/payment-voucher/components/shared`. The existing Staff `payment-voucher-review.tsx` deliberately remains Staff-specific because it reviews unsaved `CreatePaymentVoucherInput` and exposes edit/submit actions; the shared modal handles persisted records, role actions and workflow progress.
+- Removed the superseded inline Payment Voucher details branches from both pending-approval components. Those files now contain only the PV queue state/callback wiring and render the imported shared `PaymentVoucherReviewModal`; all PV detail markup lives in the Payment Voucher feature.
+- Refined the modal after browser review: it now has a narrower 1220px maximum width, responsive outer gaps, a fixed-height shell and one internal content scroller so the page/sidebar does not scroll behind it. Supporting labels and table/detail text use a medium readable scale.
+- Extended the existing `PaymentVoucherTracker` and shared `PaymentProgressTimeline` instead of adding another tracker. The modal requests the `approval` presentation for its compact styling and deadline information, while retaining the complete existing eight-stage PV workflow, including Manager preview, external recipient verification/signature, Staff confirmation and final Finance archive verification.
+- Added an approval-specific timeline treatment with prototype-aligned amber step badge, neutral summary tiles, larger stage titles/body text and more comfortable vertical spacing.
+- Added the prototype's **Payment due** card to the approval tracker while retaining the two Waiting with/Waiting for summaries. Its due timestamp is derived from submission plus 24 hours and rolls weekend dates forward to the next business day; an existing payment date completes the deadline state.
+- Refined that deadline card to match the supplied interface: existing clock image asset in a contrasting tile, prominent due/completed timestamp, On track/Overdue/Completed badge, green/red proportional progress bar, business time used and remaining, and a submitter-specific clock-start message.
+- Changed the deadline clock tile from pale blue to soft orange/cream (`#fff1df`) so the existing orange clock icon has the requested matching contrast.
+- Standardised the Payment Voucher modal typography at a compact medium scale: primary values, descriptions, table rows and document names use 13px; labels, metadata, status badges, table headings and helper text use 11px; section/page headings retain their larger hierarchy.
+- Compacted the content, Director action and approval-progress cards after UI review: reduced section/rail gaps and padding, shortened the signature preview and action buttons, reduced timeline padding/summary tiles, and tightened each workflow stage without changing its content or actions.
+- Made the Director action card stateful. Selecting **Return / reject** now hides the signature and approval controls, changes the action heading/guidance, and displays a remarks-first correction form with a red confirmation action and **Back to approval**. Cancelling restores the original signature/approval state without submitting a decision.
+
+## 2026-12-01 — Petty Cash shared review modal and corrected approval routing
+
+- Added a shared Petty Cash review modal for the Manager and Director unified Pending Approvals pages, reusing the established PV modal CSS so headers, role banners, detail cards, action rail, scrolling and typography remain standardised.
+- Added Request overview and Expenses paid by staff sections with office fund, project(s), requester/contact/routing information, reimbursement explanation, expense dates, suppliers, accounts, amounts and receipt links.
+- Added a Petty Cash tracker on the existing shared `PaymentProgressTimeline`: submitted, Manager notified for information, Director approval, Finance payment, Staff cash acknowledgement and completion. It reuses the compact approval summaries and Payment due progress card.
+- Manager Petty Cash records now always appear under **For your information**. The shared modal offers **Mark as seen**, which records the existing Manager preview transition without approving, reassigning or blocking the request.
+- Corrected Prisma routing for new Staff Petty Cash submissions from Manager-first approval to direct `PENDING_DIRECTOR_APPROVAL`; the Director remains the current assignee and approval sends the request directly to `PENDING_FINANCE_PAYMENT`.
+- Preserved legacy compatibility: an older `PENDING_MANAGER_APPROVAL` record moves to Director when its Manager preview is recorded. New Director-stage records remain in their current state when the Manager marks them seen.
+- Updated Petty Cash notifications so Staff submission informs the Manager that no action is required and simultaneously tells the Director approval is required. Manager preview no longer emits an approval/forwarding message.
+- Director Petty Cash uses the same dynamic Approve versus Return/reject action state as PV, without a signature requirement. Return remarks remain mandatory and visible to the requester.
+- Added `generated/PETTY_CASH_REVIEW_MODAL_COPY_FILES.md` with the seven manual copy destinations.
+- Verification: all modified TypeScript/TSX files were formatted with the live Prettier installation and pass the live ESLint configuration through stdin.
+- Simplified the Petty Cash Request overview to one full-width **Purpose** field by removing the redundant **How this was paid** explanation. The Petty Cash details card now follows the established My Requests typography tokens: 16px section headings, 10px/750 uppercase labels and 12px/650 values and table content.
+- Applied the same My Requests typography modifier to the shared Payment Voucher details card, keeping PV and Petty Cash review modals consistent without altering their role banners, action rails or workflow trackers.
+- Compacted the shared PV/Petty Cash modal header and role banner: the reference title is now 20px, banner title 14px and supporting copy 12px, with proportionally smaller tiles, icons, padding and gaps. Both payment types inherit the same medium hierarchy from the shared CSS.
+
+## 2026-12-01 — Invoice Payment shared review modal and Manager-to-Finance routing
+
+- Added one shared Invoice Payment review modal for the Manager and Director unified Pending Approvals queues, reusing the PV/Petty Cash modal shell, scrolling, medium typography and detail-card hierarchy.
+- Added Request overview, Invoice and payment, Purpose, total-to-vendor, breakdown and supporting-document sections. The Manager receives the dynamic Approve versus Return/reject action card; the Director receives an information-only Manager status card and Mark as seen action.
+- Added an Invoice-specific tracker using the existing shared `PaymentProgressTimeline`: submission, Manager approval, Director notification, Finance payment and completion, including the shared 24-business-hour payment-due card.
+- Corrected the Prisma workflow so Manager approval sends an Invoice directly from `PENDING_MANAGER_REVIEW` to `PENDING_FINANCE_REVIEW`. The Director step becomes informational and does not block Finance.
+- Updated Manager approval notifications to inform the Director and notify all Finance users. Manager and Director queues now retain only their actionable/unseen Invoice records.
+- Added `generated/INVOICE_PAYMENT_REVIEW_MODAL_COPY_FILES.md` with the seven manual copy destinations.
+- Verification: the new tracker/modal and both queue integrations pass the live ESLint configuration through stdin. The broader Invoice TypeScript configuration reaches unrelated pre-existing Travel Allowance model mismatches (`PAYMENT_PROCESSED`, `managerReviewRequired`, transaction-proof and completion fields), so it is not currently a clean whole-project verification signal for this change.
+- Removed an unsupported `hint` property from the Invoice tracker summary. `PaymentProgressSummary` accepts only its established summary fields; the Manager name remains available in the Manager approval timeline stage.
+
+## 2026-12-01 — Pending Approvals action-only requirement
+
+- Removed the **For your information** card and notification-only queue mode from both Manager and Director Pending Approvals after the updated user requirement.
+- Both pages now contain only records that require the signed-in role's approval. Their sidebar counts, hero total, filters, table rows and bulk selections are derived from this action-only set.
+- Simplified both hero descriptions, queue headings and row actions to approval language only. Notification-only **View** / **Mark as seen** rows are no longer reachable from Pending Approvals.
+- Kept Manager/Director informational stages inside PV, Petty Cash and Invoice timelines as workflow/audit history. Non-approvers refer to Team Records / Activity for request details instead of receiving a second Pending Approvals inbox.
+- Reduced the shared hero stat layout from two columns to one compact approval card.
+
+## 2026-12-02 — Review modal banner removal
+
+- Removed the wide action/information banner below the header from the shared Payment Voucher, Petty Cash and Invoice Payment review modals.
+- The modal now moves directly from its compact reference header into the standardised details/action/timeline layout. The role-specific action card remains in the right rail, so no approval or rejection capability was removed.
+
+## 2026-12-02 — Cash Advance Manager/Director review modal redesign
+
+- Added one shared Cash Advance review modal for Manager and Director Pending Approvals, using the same compact header, scrolling shell, medium typography and two-column detail/action layout as PV, Invoice and Petty Cash.
+- The modal intentionally has no wide action banner. It moves directly from the reference header into Request overview, Payment account, Planned expenses and Cash Advance signature sections.
+- Added role-aware signature actions: Manager signs and forwards to Director; Director approves, signs and forwards to Finance. Both roles can switch into the standard remarks-required Return/reject state.
+- Added signature-state cards for requester, project manager and Director, plus the signed-count summary and the active reviewer's saved-signature preview.
+- Added a focused six-stage Cash Advance approval tracker using the existing shared `PaymentProgressTimeline`: submission, Manager signature, Director signature, Finance payment, receipt reconciliation and completion. It includes the shared 24-business-hour payment-due card.
+- Manager and Director queue rows now retain the underlying `CashAdvanceRecord` and open this shared modal instead of the older generic details markup. Manager records are limited to `PENDING_MANAGER_APPROVAL`; Director records remain limited to `PENDING_DIRECTOR_APPROVAL`.
+- Added `generated/CASH_ADVANCE_REVIEW_MODAL_COPY_FILES.md` with the five manual copy destinations.
+- Verification: the new modal/tracker and both queue integrations were formatted with the live Prettier installation and pass the live ESLint configuration through stdin.
+- Cash Advance signature cards now resolve the immutable signature image stored at each signing stage. The requester card displays the Staff signature associated with `staffSignatureKey`; completed Manager and Director cards likewise display their historical signed images. The text-only **Signed** state remains only as a graceful fallback if an older signature image cannot be retrieved.
+- The signature loader does not synchronously clear React state inside its effect. Loaded images are tagged with their Cash Advance record ID and rendered only for that matching record, satisfying `react-hooks/set-state-in-effect` while preventing stale signatures during previous/next navigation.
+
+## 2026-12-02 — Travel Allowance Director approval modal redesign
+
+- Extended the existing Travel Allowance Director review and grouped-table files into the unified Pending Approvals modal; no parallel TA modal source file was introduced.
+- TA is treated as a Director-action modal in the unified queue. It uses the same compact header, scrolling shell, medium My Requests typography, dynamic Approve versus Return/reject action card and shared approval timeline as PV, CA, Invoice and Petty Cash.
+- Removed the wide action banner. The modal moves directly from the reference header into Request overview, Travel dates and staff, the Director action rail and Approval progress.
+- Added flexible handling for same-project duplicate dates and multi-date/multi-project requests. Multi-project records expose **By project** and **By date** grouping; project-first mode renders project subtotal headers with their dates, while date-first mode renders each date with its charged project.
+- The overview derives travel-date, project and unique-staff counts from the request lines and shows per-project dates and totals when more than one project is charged.
+- Added a five-stage TA tracker covering submission, Manager history/information, Director approval, Finance payment and completion. The stored payment target drives the shared deadline card.
+- Added `generated/TRAVEL_ALLOWANCE_REVIEW_MODAL_COPY_FILES.md` with the five manual copy destinations.
+- Verification: the modified TA Director review, grouped table and unified Director Pending Approvals files pass the live ESLint configuration through stdin.
+- Removed the obsolete inline TA branch from the Director queue's generic fallback. The redesigned TA modal is now the sole TA detail renderer, avoiding an impossible `travelAllowance` branch and the resulting TypeScript `Property 'lines' does not exist on type 'never'` errors.
+- Refined the TA-specific modal styling to match the prototype: orange TA tile with a subtle orange shadow, bordered segmented grouping controls, structured multi-project summary rows with blue/purple project badges, and styled project badges inside date-group table headers. These rules live in the shared review-modal CSS and TA grouped-table CSS and must both be copied with the TSX files.
+- Removed the TA tile glow at the user's request; the tile now uses a clean, flat orange background.
+- Expanded the Staff Travel Allowance review-step action footer to the full width of its action column. Both **Submit Travel Allowance** and **Back to edit** now stretch consistently instead of collapsing to their content width.
+- Preserved the Staff TA review's original two-column content/action layout. The right-panel action footer now explicitly stretches its one-column grid and removes button maximum-width constraints, so both buttons fill the right panel without relocating the summary.
+
+## 2026-12-02 — Claims Manager approval modal and workflow
+
+- Added a shared Claims review modal using the same compact reference header, medium typography, scrolling shell, detail card, action rail and approval timeline established for PV, Invoice, Petty Cash, Cash Advance and Travel Allowance.
+- Removed the wide action banner. Manager review now opens directly into Request overview, purpose and justification, expense details, the generated claim form, Manager action and Approval progress.
+- The Manager action supports Approve plus the standard remarks-required Return/reject state. Director mode is informational only because Directors now refer to Team Records/activity rather than maintaining a notification queue.
+- Updated the Claims workflow to `Staff submission → Manager approval → Finance verification/payment → completion`. Director notification remains represented only as workflow history.
+- New Claims are assigned to their Manager with `PENDING_MANAGER_APPROVAL`; Manager approval sends them directly to Finance and issues the informational Director notification.
+- Integrated Claims into the Manager Pending Approvals queue, including bulk approval and the shared review modal.
+- Added the claim payment-run deadline card for the 15th/30th schedule, with weekend adjustment and safe handling for requests dated on the 31st.
+- Added `generated/CLAIMS_REVIEW_MODAL_COPY_FILES.md` with the eight manual copy destinations.
+- Updated the Claims creation/amendment form for the Manager-first workflow. The old **Final approving Director** selector is now **Assigned Manager**, draft state and field validation use `managerId`, submission writes `managerApproverId`, and the Director is retained automatically only for informational notification/history.
+- Removed the remaining Director-required policy and repository checks from Claim submission/resubmission. Both layers now require a different active Manager before routing the Claim to `PENDING_MANAGER_APPROVAL`.
+- Expanded `generated/CLAIMS_REVIEW_MODAL_COPY_FILES.md` to include the Claim form, validation and policy files required by this correction.
+- The Claim **Assigned Manager** selector accepts both accounts whose demo role is `manager` and project/operations accounts whose position contains `Manager`. This is necessary because Nadia Hassan has a real database `MANAGER` membership but the demo `betaAccounts` fixture currently exposes her session role as `staff`. Server-side membership validation remains authoritative.
+- Updated the Claim submission confirmation to the current six-stage history: Claim submitted, Manager approval, Director notified for information, Finance verification and payment, transaction proof uploaded, and completed. Removed the obsolete Finance-first and Director-decision copy from the tracker, next-reviewer summary, header message and footer note.
+- Added `claim-confirmation.tsx` to the Claims manual copy manifest.
