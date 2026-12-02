@@ -5709,3 +5709,10 @@ obligations` and `Field disbursement`; each card now ends only with its
 - Added a development-only page at `/dev-preview/payment-deadlines` that renders the real `PaymentProgressTimeline` and deadline functions with a fixed Payment Voucher sample. It does not use the database, and production requests to this route return 404.
 - Verified the page renders locally with the expected 24-hour and next-business-day due dates; all 10 focused deadline tests and targeted ESLint pass.
 - This preview is on the local `agent/payment-processing-deadlines` branch and has not been pushed or deployed.
+
+## 2026-12-02 — Estuary Slack test-channel pilot
+
+- Issue #215 tracks the first internal Slack connection. The user supplied channel ID `C0CLK9839N0` and confirmed the Estuary Slack app is installed and invited.
+- Added a server-only Slack sender for Payment Voucher submissions, including submission of drafts. Missing credentials skip delivery; Slack errors are logged without failing a successful voucher submission. Only reference and approval status are sent; an optional request link requires an explicitly configured stable HTTPS base URL.
+- Added a connection-test script to the production Docker image, server environment examples, and `docs/SLACK_PILOT.md` with Penang steps. The bot token is not in source control.
+- Four focused Slack tests, targeted ESLint, and a production build pass. A live Slack test requires the bot token to be set in Penang's `.env.server`.

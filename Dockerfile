@@ -55,6 +55,7 @@ RUN groupadd --system --gid 1001 nodejs \
 
 COPY --from=builder --chown=nextjs:nodejs /app/.estuary-next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/.estuary-next/static ./.estuary-next/static
+COPY --from=builder --chown=nextjs:nodejs /app/scripts/test-slack-connection.mjs ./scripts/
 
 USER nextjs
 
