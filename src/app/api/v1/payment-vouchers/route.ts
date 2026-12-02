@@ -1,10 +1,12 @@
 import { z } from 'zod';
+import { after } from 'next/server';
 
 import {
   createPaymentVoucherInDatabase,
   listPaymentVouchersFromDatabase,
 } from '@/data/payment-vouchers/prisma-payment-voucher-repository';
 import { dataResponse } from '@/lib/api/response';
+import { notifyPaymentVoucherSubmittedToSlack } from '@/lib/slack/payment-voucher-notifier';
 import { bankAccountNumberError, identificationNumberError } from '@/shared/payment-identity-validation';
 
 export const dynamic = 'force-dynamic';
@@ -84,10 +86,13 @@ export async function POST(request: Request) {
   const { submitForApproval, ...input } = parsed.data;
 
   try {
-    return dataResponse(
-      await createPaymentVoucherInDatabase(input, submitForApproval),
-      { status: 201 },
-    );
+    const voucher = await createPaymentVoucherInDatabase(input, submitForApproval);
+    if (submitForApproval) {
+      after(async () => {
+        await notifyPaymentVoucherSubmittedToSlack(voucher);
+      });
+    }
+    return dataResponse(voucher, { status: 201 });
   } catch (error) {
     return databaseError(error);
   }

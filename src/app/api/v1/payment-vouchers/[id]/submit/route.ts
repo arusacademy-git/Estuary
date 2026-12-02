@@ -1,9 +1,11 @@
 import { z } from 'zod';
+import { after } from 'next/server';
 
 import {
   submitDraftPaymentVoucherInDatabase,
 } from '@/data/payment-vouchers/prisma-payment-voucher-repository';
 import { dataResponse } from '@/lib/api/response';
+import { notifyPaymentVoucherSubmittedToSlack } from '@/lib/slack/payment-voucher-notifier';
 
 export const dynamic = 'force-dynamic';
 
@@ -37,6 +39,9 @@ export async function POST(request: Request, context: RouteContext) {
       parsed.data.staffId,
     );
 
+    after(async () => {
+      await notifyPaymentVoucherSubmittedToSlack(voucher);
+    });
     return dataResponse(voucher);
   } catch (error) {
     console.error('Unable to submit Payment Voucher draft in PostgreSQL.', error);
