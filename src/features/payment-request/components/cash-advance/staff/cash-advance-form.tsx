@@ -28,13 +28,13 @@ import {
   invalidFieldProps,
 } from "@/features/validation/field-error";
 import {
+  CASH_ADVANCE_PROJECTS,
   type CashAdvanceDocument,
   type CashAdvanceRecord,
   type CashAdvanceRequestLine,
 } from "@/domain/payment-requests/cash-advance/types";
 import { betaAccounts, readBetaSession } from "@/lib/auth/beta-accounts";
-import { projectManagerFor } from "@/features/administration/admin-settings";
-import { useAdminProgrammeOptions } from "@/features/administration/use-admin-programme-options";
+import { isProjectManagerAccount } from "@/features/administration/admin-settings";
 import { useUserSignature } from "@/features/signatures/hooks/use-user-signature";
 import { BANK_NAME_SELECT_OPTIONS } from "@/shared/constants/payment-options";
 import { CashAdvanceConfirmation } from "./cash-advance-confirmation";
@@ -85,7 +85,6 @@ export function CashAdvanceForm({
 }: {
   initialRecord?: CashAdvanceRecord;
 }) {
-  const programmeOptions = useAdminProgrammeOptions();
   const [account] = useState<ReturnType<typeof readBetaSession>>(() =>
     readBetaSession(),
   );
@@ -111,7 +110,9 @@ export function CashAdvanceForm({
   const [isOtherProject, setIsOtherProject] = useState(
     initialRecord?.isOtherProject ?? false,
   );
-  const managerId = projectManagerFor(isOtherProject ? otherProject : projectName) ?? "";
+  const [managerId, setManagerId] = useState(
+    initialRecord?.managerApproverId ?? "",
+  );
   const [directorId, setDirectorId] = useState(
     initialRecord?.directorApproverId ?? "",
   );
@@ -150,6 +151,7 @@ export function CashAdvanceForm({
       projectName,
       otherProject,
       isOtherProject,
+      managerId,
       directorId,
       purpose,
       remarks,
@@ -165,6 +167,7 @@ export function CashAdvanceForm({
       projectName?: string;
       otherProject?: string;
       isOtherProject?: boolean;
+      managerId?: string;
       directorId?: string;
       purpose?: string;
       remarks?: string;
@@ -179,6 +182,7 @@ export function CashAdvanceForm({
       setProjectName(value.projectName ?? "");
       setOtherProject(value.otherProject ?? "");
       setIsOtherProject(value.isOtherProject ?? false);
+      setManagerId(value.managerId ?? "");
       setDirectorId(value.directorId ?? "");
       setPurpose(value.purpose ?? "");
       setRemarks(value.remarks ?? "");
@@ -188,6 +192,9 @@ export function CashAdvanceForm({
   });
 
   const { signature: activeSignature } = useUserSignature(account?.id);
+  const managers = betaAccounts.filter(
+    (item) => item.role === "manager" || isProjectManagerAccount(item),
+  );
   const directors = betaAccounts.filter((item) => item.role === "director");
   const total = useMemo(() => cashAdvanceRequestedTotal(lines), [lines]);
 
@@ -367,7 +374,9 @@ export function CashAdvanceForm({
         }
         error={error}
         lines={lines}
-        managerName={betaAccounts.find((item) => item.id === managerId)?.name ?? managerId}
+        managerName={
+          managers.find((item) => item.id === managerId)?.name ?? managerId
+        }
         onBack={() => setStage("FORM")}
         onConfirmedChange={setConfirmed}
         onSubmit={submit}
@@ -517,14 +526,10 @@ export function CashAdvanceForm({
                     }}
                   >
                     <option value="">Choose project</option>
-                    {projectName && !isOtherProject &&
-                      !programmeOptions.some((option) => option.value === projectName) && (
-                        <option value={projectName}>{projectName} (saved value)</option>
-                      )}
-                    {programmeOptions.map((project) => (
-                      <option key={project.value} value={project.value}>{project.label}</option>
+                    {CASH_ADVANCE_PROJECTS.map((project) => (
+                      <option key={project}>{project}</option>
                     ))}
-                    {isOtherProject && <option value="__OTHER__">Other (saved request)</option>}
+                    <option value="__OTHER__">Other</option>
                   </select>
                   <FieldError id="cash-project-error">
                     {fieldErrors.projectName}
@@ -556,14 +561,24 @@ export function CashAdvanceForm({
                   <label>
                     Manager approver <em className={styles.requiredMark}>*</em>
                   </label>
-                  <input
+                  <select
                     {...invalidFieldProps(
                       "cash-manager-error",
                       fieldErrors.managerId,
                     )}
-                    readOnly
-                    value={betaAccounts.find((item) => item.id === managerId)?.name ?? "No Manager assigned to this programme"}
-                  />
+                    value={managerId}
+                    onChange={(e) => {
+                      setManagerId(e.target.value);
+                      clearFieldError("managerId");
+                    }}
+                  >
+                    <option value="">Choose Manager</option>
+                    {managers.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.name}
+                      </option>
+                    ))}
+                  </select>
                   <FieldError id="cash-manager-error">
                     {fieldErrors.managerId}
                   </FieldError>

@@ -24,29 +24,39 @@ function displayDate(value: string) {
 
 export function TravelAllowanceGroupedTable({
   lines,
+  groupBy = "date",
 }: {
   lines: TravelAllowanceLine[];
+  groupBy?: "date" | "project";
 }) {
-  const groups = lines.reduce<
-    Array<{
-      key: string;
-      date: string;
-      project: string;
-      lines: TravelAllowanceLine[];
-    }>
-  >((current, line) => {
-    const key = `${line.travelDate}:${line.projectName}`;
-    const existing = current.find((group) => group.key === key);
-    if (existing) existing.lines.push(line);
-    else
-      current.push({
-        key,
-        date: line.travelDate,
-        project: line.projectName,
-        lines: [line],
-      });
-    return current;
-  }, []);
+  const groups = lines
+    .reduce<
+      Array<{
+        key: string;
+        date: string;
+        project: string;
+        lines: TravelAllowanceLine[];
+      }>
+    >((current, line) => {
+      const key = `${line.travelDate}:${line.projectName}`;
+      const existing = current.find((group) => group.key === key);
+      if (existing) existing.lines.push(line);
+      else
+        current.push({
+          key,
+          date: line.travelDate,
+          project: line.projectName,
+          lines: [line],
+        });
+      return current;
+    }, [])
+    .sort((left, right) =>
+      groupBy === "project"
+        ? left.project.localeCompare(right.project) ||
+          left.date.localeCompare(right.date)
+        : left.date.localeCompare(right.date) ||
+          left.project.localeCompare(right.project),
+    );
 
   return (
     <div className={styles.wrapper}>
@@ -67,6 +77,20 @@ export function TravelAllowanceGroupedTable({
               (sum, line) => sum + travelLineTotal(line),
               0,
             );
+            const startsProject =
+              groupBy === "project" &&
+              (groupIndex === 0 ||
+                groups[groupIndex - 1]?.project !== group.project);
+            const projectLines = lines.filter(
+              (line) => line.projectName === group.project,
+            );
+            const projectDates = new Set(
+              projectLines.map((line) => line.travelDate),
+            ).size;
+            const projectSubtotal = projectLines.reduce(
+              (sum, line) => sum + travelLineTotal(line),
+              0,
+            );
             const firstRowNumber =
               groups
                 .slice(0, groupIndex)
@@ -74,13 +98,25 @@ export function TravelAllowanceGroupedTable({
               1;
             return (
               <FragmentGroup key={group.key}>
+                {startsProject && (
+                  <tr className={styles.projectRow}>
+                    <td colSpan={4}>
+                      <strong>{group.project}</strong>
+                    </td>
+                    <td colSpan={2}>
+                      {projectDates} {projectDates === 1 ? "date" : "dates"}
+                      <strong>{money(projectSubtotal)}</strong>
+                    </td>
+                  </tr>
+                )}
                 <tr className={styles.groupRow}>
                   <td colSpan={4}>
                     <strong>{displayDate(group.date)}</strong>
-                    <span>{group.project}</span>
+                    {groupBy === "date" && <span>{group.project}</span>}
                   </td>
                   <td colSpan={2}>
-                    {group.lines.length} {group.lines.length === 1 ? "employee" : "employees"}
+                    {group.lines.length}{" "}
+                    {group.lines.length === 1 ? "employee" : "employees"}
                     <strong>{money(subtotal)}</strong>
                   </td>
                 </tr>
@@ -93,10 +129,7 @@ export function TravelAllowanceGroupedTable({
                       <td>{line.reason}</td>
                       <td>
                         {line.meals
-                          .map(
-                            (meal) =>
-                              meal[0] + meal.slice(1).toLowerCase(),
-                          )
+                          .map((meal) => meal[0] + meal.slice(1).toLowerCase())
                           .join(", ") || "—"}
                       </td>
                       <td>{money(line.specialAllowance)}</td>
@@ -116,10 +149,7 @@ export function TravelAllowanceGroupedTable({
             <td>
               <strong>
                 {money(
-                  lines.reduce(
-                    (sum, line) => sum + travelLineTotal(line),
-                    0,
-                  ),
+                  lines.reduce((sum, line) => sum + travelLineTotal(line), 0),
                 )}
               </strong>
             </td>
@@ -133,4 +163,3 @@ export function TravelAllowanceGroupedTable({
 function FragmentGroup({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
-

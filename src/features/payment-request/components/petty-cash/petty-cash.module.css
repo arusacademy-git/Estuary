@@ -2145,6 +2145,516 @@
   white-space: nowrap;
 }
 
+/* Shared Petty Cash overview — prototype-aligned ledger workspace. */
+.pettyOverviewPage {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+  color: #102a4c;
+}
+
+.pettyOverviewHero,
+.pettyLedgerPanel,
+.pettyOfficeGrid>article,
+.pettyOverviewStats>article {
+  box-sizing: border-box;
+  border: 1px solid #d8e3ef;
+  background: #fff;
+}
+
+.pettyOverviewHero {
+  display: flex;
+  min-height: 138px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 28px 32px;
+  border-radius: 16px;
+}
+
+.pettyOverviewHero p,
+.pettyLedgerPanel>header p {
+  margin: 0 0 7px;
+  color: #2563eb;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.pettyOverviewHero h1 {
+  margin: 0;
+  color: #102a4c;
+  font-size: clamp(28px, 3vw, 38px);
+  letter-spacing: -0.035em;
+}
+
+.pettyOverviewHero div>span,
+.pettyLedgerPanel>header div>span {
+  display: block;
+  margin-top: 8px;
+  color: #6b7f99;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.pettyViewBadge {
+  flex: 0 0 auto;
+  padding: 10px 13px;
+  border-radius: 8px;
+  color: #607795;
+  background: #f2f6fb;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.pettyOverviewStats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.pettyOverviewStats>article {
+  display: grid;
+  min-height: 112px;
+  gap: 7px;
+  padding: 18px 20px;
+  border-radius: 12px;
+}
+
+.pettyOverviewStats span {
+  color: #526987;
+  font-size: 11px;
+  font-weight: 750;
+}
+
+.pettyOverviewStats strong {
+  color: #102a4c;
+  font-size: 23px;
+  line-height: 1;
+}
+
+.pettyOverviewStats small {
+  color: #7b8da5;
+  font-size: 10px;
+}
+
+.pettyOverviewStats article[data-tone="in"] span {
+  color: #078353;
+}
+
+.pettyOverviewStats article[data-tone="out"] span,
+.pettyOverviewStats article[data-tone="out"] strong {
+  color: #c93636;
+}
+
+.pettyOverviewStats article[data-tone="balance"] {
+  border-color: #24466f;
+  color: #fff;
+  background: #24466f;
+}
+
+.pettyOverviewStats article[data-tone="balance"] span,
+.pettyOverviewStats article[data-tone="balance"] strong,
+.pettyOverviewStats article[data-tone="balance"] small {
+  color: #fff;
+}
+
+.pettyOfficeGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.pettyOfficeGrid>article {
+  padding: 20px;
+  border-radius: 14px;
+}
+
+.pettyOfficeGrid>article>header,
+.pettyOfficeGrid>article>header>div {
+  display: flex;
+  align-items: center;
+}
+
+.pettyOfficeGrid>article>header {
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.pettyOfficeGrid>article>header>div {
+  gap: 10px;
+}
+
+.pettyOfficeGrid header img {
+  display: block;
+  width: 40px;
+  height: 40px;
+  object-fit: contain;
+}
+
+.pettyOfficeGrid header span {
+  display: grid;
+  gap: 3px;
+}
+
+.pettyOfficeGrid header strong {
+  color: #173a64;
+  font-size: 14px;
+}
+
+.pettyOfficeGrid header small {
+  color: #7b8da5;
+  font-size: 10px;
+}
+
+.pettyOfficeGrid header b {
+  padding: 5px 8px;
+  border-radius: 999px;
+  color: #087a45;
+  background: #e1f7e9;
+  font-size: 10px;
+}
+
+.pettyOfficeGrid article[data-low] header b {
+  color: #a94e00;
+  background: #ffedd8;
+}
+
+.pettyOfficeGrid article>p {
+  margin: 22px 0 5px;
+  color: #71849c;
+  font-size: 11px;
+}
+
+.pettyOfficeGrid article>h2 {
+  margin: 0 0 16px;
+  color: #102a4c;
+  font-size: 27px;
+}
+
+.pettyBalanceTrack {
+  height: 7px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #e9eef5;
+}
+
+.pettyBalanceTrack span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #1ead59;
+}
+
+.pettyOfficeGrid article[data-low] .pettyBalanceTrack span {
+  background: #e58500;
+}
+
+.pettyBalanceCaption {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 7px;
+  color: #71849c;
+  font-size: 10px;
+}
+
+.pettyBalanceCaption strong {
+  color: #173a64;
+}
+
+.pettyOfficeGrid dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 24px;
+  margin: 18px 0 0;
+  padding-top: 15px;
+  border-top: 1px solid #e6ecf3;
+}
+
+.pettyOfficeGrid dl div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.pettyOfficeGrid dt {
+  color: #71849c;
+  font-size: 10px;
+}
+
+.pettyOfficeGrid dd {
+  margin: 0;
+  color: #173a64;
+  font-size: 10px;
+  font-weight: 750;
+  text-align: right;
+}
+
+.pettyOfficeGrid dl div:nth-child(2) dd {
+  color: #c93636;
+}
+
+.pettyOfficeGrid dl div:nth-child(3) dd {
+  color: #087a45;
+}
+
+.pettyLedgerPanel {
+  overflow: hidden;
+  border-radius: 16px;
+}
+
+.pettyLedgerPanel>header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 25px 28px 18px;
+}
+
+.pettyLedgerPanel>header h2 {
+  margin: 0;
+  color: #102a4c;
+  font-size: 22px;
+}
+
+.pettyLedgerPanel>header>b {
+  padding: 7px 10px;
+  border-radius: 999px;
+  color: #315578;
+  background: #edf3f9;
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.pettyLedgerFilters {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  padding: 0 28px 20px;
+}
+
+.pettyLedgerFilters label {
+  display: grid;
+  gap: 6px;
+  color: #526987;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.pettyLedgerFilters input,
+.pettyLedgerFilters select {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 42px;
+  padding: 9px 12px;
+  border: 1px solid #cad7e6;
+  border-radius: 9px;
+  color: #173a64;
+  background: #fff;
+  font: inherit;
+  font-size: 13px;
+}
+
+.pettyLedgerFilters input:focus,
+.pettyLedgerFilters select:focus {
+  border-color: #2563eb;
+  outline: 3px solid rgb(37 99 235 / 11%);
+}
+
+.pettyLedgerTableWrap {
+  margin: 0 28px;
+  overflow-x: auto;
+  border: 1px solid #dce5ef;
+  border-radius: 10px;
+}
+
+.pettyLedgerTableWrap table {
+  width: 100%;
+  min-width: 900px;
+  border-collapse: collapse;
+  color: #294463;
+  font-size: 12px;
+}
+
+.pettyLedgerTableWrap th,
+.pettyLedgerTableWrap td {
+  padding: 12px 13px;
+  border-bottom: 1px solid #e6ecf3;
+  text-align: left;
+  vertical-align: middle;
+}
+
+.pettyLedgerTableWrap th {
+  color: #607795;
+  background: #f2f6fb;
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.pettyLedgerTableWrap tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.pettyLedgerTableWrap td>strong {
+  color: #173a64;
+  font-size: 12px;
+}
+
+.pettyLedgerTableWrap td small {
+  display: block;
+  margin-top: 3px;
+  color: #7b8da5;
+  font-size: 10px;
+}
+
+.pettyLedgerTableWrap td a {
+  color: #1763cf;
+  font-weight: 750;
+  text-decoration: none;
+}
+
+.pettyLedgerStatus {
+  display: inline-flex;
+  padding: 5px 8px;
+  border-radius: 6px;
+  color: #48617e;
+  background: #eaf0f6;
+  font-size: 10px;
+  font-weight: 750;
+  white-space: nowrap;
+}
+
+.pettyLedgerStatus[data-status="Completed"] {
+  color: #08764d;
+  background: #def6e9;
+}
+
+.pettyLedgerStatus[data-status="Pending review"] {
+  color: #9a6700;
+  background: #fff1cf;
+}
+
+.pettyMoneyIn {
+  color: #078353;
+  font-weight: 800;
+}
+
+.pettyMoneyOut {
+  color: #c93636;
+  font-weight: 800;
+}
+
+.pettyLedgerBalance {
+  color: #173a64;
+  font-weight: 800;
+}
+
+.pettyLedgerEmpty {
+  margin: 0 28px;
+  padding: 34px;
+  border: 1px dashed #cbd8e6;
+  border-radius: 10px;
+  color: #71849c;
+  background: #fafcfe;
+  font-size: 12px;
+  text-align: center;
+}
+
+.pettyLedgerFooter {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 18px;
+  padding: 19px 28px 24px;
+  color: #71849c;
+  font-size: 11px;
+}
+
+.pettyLedgerFooter>strong {
+  color: #173a64;
+  font-size: 12px;
+}
+
+.pettyLedgerFooter nav {
+  display: flex;
+  justify-content: flex-end;
+  gap: 5px;
+}
+
+.pettyLedgerFooter button {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border: 1px solid #d4deea;
+  border-radius: 7px;
+  color: #526987;
+  background: #fff;
+  font: inherit;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.pettyLedgerFooter button[aria-current="page"] {
+  border-color: #173a64;
+  color: #fff;
+  background: #173a64;
+}
+
+.pettyLedgerFooter button:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+@media (max-width: 1000px) {
+  .pettyOverviewStats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .pettyOfficeGrid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 720px) {
+
+  .pettyOverviewHero,
+  .pettyLedgerPanel>header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .pettyOverviewStats,
+  .pettyLedgerFilters {
+    grid-template-columns: 1fr;
+  }
+
+  .pettyLedgerPanel>header,
+  .pettyLedgerFilters,
+  .pettyLedgerFooter {
+    padding-right: 18px;
+    padding-left: 18px;
+  }
+
+  .pettyLedgerTableWrap,
+  .pettyLedgerEmpty {
+    margin-right: 18px;
+    margin-left: 18px;
+  }
+
+  .pettyLedgerFooter {
+    grid-template-columns: 1fr;
+  }
+
+  .pettyLedgerFooter nav {
+    justify-content: flex-start;
+  }
+}
+
 /* Compact requester review */
 .compactReviewPage {
   padding: 20px;

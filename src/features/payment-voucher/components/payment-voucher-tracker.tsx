@@ -2,7 +2,6 @@ import type { PaymentVoucherStatus } from "@/domain/payment-vouchers/status";
 import type { PaymentVoucherRecord } from "@/domain/payment-vouchers/types";
 import { betaAccounts } from "@/lib/auth/beta-accounts";
 import { PaymentProgressTimeline } from "@/features/payment-records/components/shared/payment-progress-timeline";
-import { calendarHoursAfter, nextBusinessDayEnd } from "@/features/payment-records/components/shared/payment-deadlines";
 import {
   businessMinutesBetween,
   formatBusinessDuration,
@@ -51,6 +50,13 @@ type VoucherWithSubmission = PaymentVoucherRecord & { submittedAt?: string };
 function submissionTime(voucher: VoucherWithSubmission) {
   if (voucher.status === "DRAFT") return null;
   return voucher.submittedAt ?? voucher.createdAt;
+}
+
+function paymentDueAt(submittedAt: string | Date) {
+  const due = new Date(submittedAt);
+  due.setHours(due.getHours() + 24);
+  while ([0, 6].includes(due.getDay())) due.setDate(due.getDate() + 1);
+  return due.toISOString();
 }
 
 function createStages(
@@ -171,7 +177,7 @@ function createStages(
           : "Manager preview becomes available after Director approval.",
       actorName: voucher.projectManagerId
         ? betaAccounts.find((item) => item.id === voucher.projectManagerId)
-            ?.name
+          ?.name
         : undefined,
       actorRole: "Manager",
       informational: true,
@@ -232,8 +238,8 @@ function createStages(
             : "Staff confirmation opens after the recipient signs.",
       actorName: voucher.staffConfirmedSignedPvById
         ? betaAccounts.find(
-            (item) => item.id === voucher.staffConfirmedSignedPvById,
-          )?.name
+          (item) => item.id === voucher.staffConfirmedSignedPvById,
+        )?.name
         : undefined,
       actorRole: "Staff",
       state: staffState,
@@ -252,7 +258,7 @@ function createStages(
             : "Final verification begins after Staff confirmation.",
       actorName: voucher.financeCompletedById
         ? betaAccounts.find((item) => item.id === voucher.financeCompletedById)
-            ?.name
+          ?.name
         : undefined,
       actorRole: "Finance",
       state: verificationState,
@@ -297,32 +303,59 @@ function currentUpdate(voucher: PaymentVoucherRecord) {
 
 export function PaymentVoucherTracker({
   voucher,
+  view = "full",
 }: {
   voucher: PaymentVoucherRecord;
+  view?: "full" | "approval";
 }) {
   const extendedVoucher = voucher as VoucherWithSubmission;
   const directorName =
     betaAccounts.find((account) => account.id === voucher.directorId)?.name ??
     "the assigned Director";
-  const stages = createStages(extendedVoucher, directorName);
+  const submitterName =
+    betaAccounts.find((account) => account.id === voucher.submitterId)?.name ??
+    "the requester";
+  const allStages = createStages(extendedVoucher, directorName);
+  const stages = allStages;
   const submittedAt = submissionTime(extendedVoucher);
   const lifecycleEnd =
     voucher.financeVerifiedAt ??
     (voucher.status === "COMPLETED" ? voucher.updatedAt : new Date());
-  const summaries: PaymentProgressSummary[] = [
-    {
-      label: "Current update",
-      value: currentUpdate(voucher),
-      tone:
-        voucher.status === "COMPLETED"
-          ? "success"
-          : ["REJECTED", "INACTIVE"].includes(voucher.status)
-            ? "danger"
-            : "active",
-    },
-  ];
+  const summaries: PaymentProgressSummary[] =
+    view === "approval"
+      ? [
+        {
+          label: "Waiting with",
+          value:
+            voucher.status === "PENDING_DIRECTOR_APPROVAL"
+              ? "Director"
+              : currentUpdate(voucher),
+          tone: "neutral",
+        },
+        {
+          label: "Waiting for",
+          value: submittedAt
+            ? formatBusinessDuration(
+              businessMinutesBetween(submittedAt, new Date()),
+            )
+            : "—",
+          tone: "neutral",
+        },
+      ]
+      : [
+        {
+          label: "Current update",
+          value: currentUpdate(voucher),
+          tone:
+            voucher.status === "COMPLETED"
+              ? "success"
+              : ["REJECTED", "INACTIVE"].includes(voucher.status)
+                ? "danger"
+                : "active",
+        },
+      ];
 
-  if (submittedAt) {
+  if (submittedAt && view === "full") {
     summaries.push({
       label:
         voucher.status === "COMPLETED"
@@ -335,20 +368,26 @@ export function PaymentVoucherTracker({
     });
   }
 
-  const deadlines = submittedAt && !["REJECTED", "INACTIVE"].includes(voucher.status)
-    ? [
-        {
-          label: "Payment and transaction proof · within 24 hours",
-          dueAt: calendarHoursAfter(submittedAt, 24)!,
-          achievedAt: voucher.paymentProofUploadedAt,
-        },
-        {
-          label: "Payment Voucher completed · next business day",
-          dueAt: nextBusinessDayEnd(submittedAt),
-          achievedAt: voucher.financeVerifiedAt,
-        },
-      ]
-    : [];
-
-  return <PaymentProgressTimeline stages={stages} summaries={summaries} deadlines={deadlines} />;
+  return (
+    <PaymentProgressTimeline
+      deadlines={
+        view === "approval" && submittedAt
+          ? [
+            {
+              label: "Payment due",
+              dueAt: paymentDueAt(submittedAt),
+              achievedAt: voucher.paymentDate ?? null,
+              startedAt: submittedAt,
+              startedBy: submitterName.split(" ")[0],
+              targetBusinessMinutes: 24 * 60,
+            },
+          ]
+          : []
+      }
+      stages={stages}
+      summaries={summaries}
+      title={view === "approval" ? "Approval progress" : "Payment progress"}
+      variant={view === "approval" ? "approval" : "default"}
+    />
+  );
 }

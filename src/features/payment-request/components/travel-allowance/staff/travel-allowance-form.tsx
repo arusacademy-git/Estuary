@@ -33,8 +33,8 @@ import {
 } from "@/domain/payment-requests/travel-allowance/types";
 import { betaAccounts, readBetaSession } from "@/lib/auth/beta-accounts";
 import {
-  assignedProgrammeManagers,
   isProjectManagerAccount,
+  projectManagerFor,
   travelProjectCodesFor,
 } from "@/features/administration/admin-settings";
 import { EMPLOYEE_OPTIONS } from "@/shared/constants/employee-options";
@@ -148,18 +148,44 @@ export function TravelAllowanceForm({
   useEffect(() => {
     const session = readBetaSession();
     setAccount(session);
-  }, []);
+    if (
+      session &&
+      isProjectManagerAccount(session) &&
+      requestMode === "manager" &&
+      !initialRecord
+    ) {
+      setManagerApproverId(session.id);
+    }
+  }, [initialRecord, requestMode]);
 
   const directors = betaAccounts.filter((item) => item.role === "director");
   const isDirector = account?.role === "director";
   const availableProjects = travelProjectCodesFor(account);
-  const managerAssignments = assignedProgrammeManagers(lines.map((line) => line.projectName));
-  const assignedManagerIds = managerAssignments.ids;
+  const assignedManagerIds = useMemo(
+    () => [
+      ...new Set(
+        lines
+          .map((line) => projectManagerFor(line.projectName))
+          .filter((id): id is string => Boolean(id)),
+      ),
+    ],
+    [lines],
+  );
   const managers = betaAccounts.filter((item) =>
     assignedManagerIds.includes(item.id),
   );
   const employees = EMPLOYEE_OPTIONS;
-  const managerApproverId = assignedManagerIds[0] ?? "";
+  const [managerApproverId, setManagerApproverId] = useState(
+    initialRecord?.managerApproverId ?? "",
+  );
+  useEffect(() => {
+    if (initialRecord || requestMode === "manager") return;
+    queueMicrotask(() =>
+      setManagerApproverId(
+        assignedManagerIds.length === 1 ? assignedManagerIds[0] : "",
+      ),
+    );
+  }, [assignedManagerIds, initialRecord, requestMode]);
   const draft = useManualFormDraft({
     paymentType: "TRAVEL_ALLOWANCE",
     requesterId: account?.id,
@@ -185,6 +211,7 @@ export function TravelAllowanceForm({
       if (value.requestDate) setRequestDate(value.requestDate);
       setContact(value.contact ?? "");
       setProjectDirectorId(value.projectDirectorId ?? "");
+      setManagerApproverId(value.managerApproverId ?? "");
       setLines(value.lines?.length ? value.lines : [newLine()]);
       setDocuments(value.documents ?? []);
       setRemarks(value.remarks ?? "");
@@ -376,10 +403,6 @@ export function TravelAllowanceForm({
       });
       return;
     }
-    if (managerAssignments.missingCodes.length) {
-      setError(`Assign a Manager to programme ${managerAssignments.missingCodes.join(", ")} in Settings before submitting.`);
-      return;
-    }
     setFieldErrors({});
     setStage("REVIEW");
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -394,11 +417,6 @@ export function TravelAllowanceForm({
       setStage("FORM");
       return;
     }
-    if (managerAssignments.missingCodes.length) {
-      setError(`Assign a Manager to programme ${managerAssignments.missingCodes.join(", ")} in Settings before submitting.`);
-      setStage("FORM");
-      return;
-    }
     setIsSaving(true);
     try {
       const input = {
@@ -409,8 +427,8 @@ export function TravelAllowanceForm({
         requesterRole: requestMode,
         requesterPosition: account.position,
         contact: contact.trim(),
-        managerApproverId,
-        managerApproverIds: assignedManagerIds,
+        managerApproverId:
+          requestMode === "staff" ? managerApproverId : account.id,
         projectDirectorId,
         currency: "MYR",
         lines: lines.map(submissionLine),
@@ -600,14 +618,28 @@ export function TravelAllowanceForm({
                 <span>
                   Manager reviewer <em>*</em>
                 </span>
-                <input
+                {requestMode === "manager" ? (
+                  <input disabled value={account?.name ?? "Loading…"} />
+                ) : (
+                  <select
                     {...invalidFieldProps(
                       "travel-manager-error",
                       fieldErrors.managerApproverId,
                     )}
-                    readOnly
-                    value={managers.map((manager) => manager.name).join(", ") || "No Manager assigned to selected programmes"}
-                  />
+                    value={managerApproverId}
+                    onChange={(event) => {
+                      setManagerApproverId(event.target.value);
+                      clearFieldError("managerApproverId");
+                    }}
+                  >
+                    <option value="">Choose a Manager</option>
+                    {managers.map((manager) => (
+                      <option key={manager.id} value={manager.id}>
+                        {manager.name} - {manager.position}
+                      </option>
+                    ))}
+                  </select>
+                )}
                 <FieldError id="travel-manager-error">
                   {fieldErrors.managerApproverId}
                 </FieldError>
