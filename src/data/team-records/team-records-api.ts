@@ -4,7 +4,6 @@ import type {
     DashboardSummaryRecord,
 } from "@/domain/dashboard/types";
 import type { BetaAccount } from "@/lib/auth/beta-accounts";
-import { DIVISION_SELECT_OPTIONS } from "@/shared/constants/payment-options";
 
 export type TeamRecord = DashboardSummaryRecord & {
     typeLabel: string;
@@ -33,11 +32,6 @@ export const teamRecordTypeCodes: Record<DashboardSummaryPaymentType, string> =
     PETTY_CASH: "PC",
     EXPENSE_CLAIM: "CL",
 };
-
-export const teamProjectOptions = DIVISION_SELECT_OPTIONS.map((project) => ({
-    value: project.value,
-    label: project.label,
-}));
 
 export const completedTeamStatuses = new Set([
     "COMPLETED",

@@ -5716,3 +5716,10 @@ obligations` and `Field disbursement`; each card now ends only with its
 - Added a server-only Slack sender for Payment Voucher submissions, including submission of drafts. Missing credentials skip delivery; Slack errors are logged without failing a successful voucher submission. Only reference and approval status are sent; an optional request link requires an explicitly configured stable HTTPS base URL.
 - Added a connection-test script to the production Docker image, server environment examples, and `docs/SLACK_PILOT.md` with Penang steps. The bot token is not in source control.
 - Four focused Slack tests, targeted ESLint, and a production build pass. A live Slack test requires the bot token to be set in Penang's `.env.server`.
+
+## 2026-12-02 — Programme Directory project choices
+
+- Issue #217 covers the Penang report that active newly added programmes (including O-MEDICAL-CLAIM) appear in Settings but not in Payment Voucher Project Name. Root cause: several selectors still read static `DIVISION_OPTIONS` instead of the database-backed Programme Directory loaded by the beta shell.
+- Added one active-programme option mapper and reactive hook. Payment Voucher single and bulk entry, Cash Advance reconciliation, Team Records filters, and Manager/Director dashboard project filters now consume the shared directory. Existing selected values remain visible when editing older records; inactive programmes are omitted from new choices.
+- Admin-directory tests (8 total), targeted ESLint, and production build pass. The older `role-dashboard-api.test.ts` still fails on its pre-existing mock of `fetchDashboardSummary`; the dashboard implementation on `main` already calls that export.
+- No database migration. Live Penang verification awaits deployment after PR review.

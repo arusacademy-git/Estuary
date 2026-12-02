@@ -11,13 +11,12 @@ import { amountToMalayWords } from "@/lib/currency/amount-words";
 import {
   BANK_NAME_OPTIONS as bankNameOptions,
   DEFAULT_PAYMENT_VOUCHER_ACCOUNT_CODE,
-  DIVISION_LABELS as divisionLabels,
-  DIVISION_OPTIONS as divisionOptions,
   PAYMENT_METHOD_LABELS as paymentMethodLabels,
   PAYMENT_METHOD_OPTIONS as paymentMethodOptions,
   PAYMENT_VOUCHER_ACCOUNT_CODES as knownAccountCodes,
 } from "@/shared/constants/payment-options";
 import { useAdminAccountingOptions } from "@/features/administration/use-admin-accounting-options";
+import { useAdminProgrammeOptions } from "@/features/administration/use-admin-programme-options";
 import { parsePaymentAmountInput } from "@/shared/utils/payment-amount";
 import { PaymentAmountInput } from "@/shared/payment-amount-input";
 import { normalizeNumericIdentifier } from "@/shared/payment-identity-validation";
@@ -153,6 +152,7 @@ export function PaymentVoucherForm({
   onContinue,
 }: PaymentVoucherFormProps) {
   const paymentVoucherAccountOptions = useAdminAccountingOptions();
+  const programmeOptions = useAdminProgrammeOptions();
   const [account] = useState(() => readBetaSession());
   const [division, setDivision] = useState(initialVoucher?.division ?? "");
   const formRef = useRef<HTMLFormElement>(null);
@@ -206,14 +206,14 @@ export function PaymentVoucherForm({
           control.value = value;
         }
       });
+      setDivision(snapshot.fields?.division ?? "");
     },
   });
 
-  const selectedDivision = findOptionValue(
-    divisionLabels,
-    initialVoucher?.division,
-    "",
-  );
+  const selectableProgrammes =
+    division && !programmeOptions.some((option) => option.value === division)
+      ? [{ value: division, label: `${division} (previously selected)` }, ...programmeOptions]
+      : programmeOptions;
 
   const selectedPaymentMethod = findOptionValue(
     paymentMethodLabels,
@@ -358,7 +358,7 @@ export function PaymentVoucherForm({
 
       pvDate: String(formData.get("pvDate") ?? "").trim(),
 
-      division: divisionLabels[divisionValue] ?? divisionValue,
+      division: divisionValue,
 
       recipientName: String(formData.get("recipientName") ?? "").trim(),
 
@@ -612,7 +612,7 @@ export function PaymentVoucherForm({
 
                 <select
                   {...invalidFieldProps("project-error", fieldErrors.project)}
-                  defaultValue={selectedDivision}
+                  value={division}
                   name="division"
                   onChange={(event) => {
                     setDivision(event.target.value);
@@ -624,9 +624,9 @@ export function PaymentVoucherForm({
                     Select project
                   </option>
 
-                  {divisionOptions.map((division) => (
-                    <option key={division} value={division}>
-                      {division}
+                  {selectableProgrammes.map((programme) => (
+                    <option key={programme.value} value={programme.value}>
+                      {programme.label}
                     </option>
                   ))}
                 </select>

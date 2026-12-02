@@ -1,4 +1,4 @@
-import { DIVISION_OPTIONS, PAYMENT_VOUCHER_ACCOUNT_OPTIONS } from '@/shared/constants/payment-options';
+import { DIVISION_OPTIONS, PAYMENT_VOUCHER_ACCOUNT_OPTIONS, type PaymentSelectOption } from '@/shared/constants/payment-options';
 import { betaAccounts, type BetaAccount } from '@/lib/auth/beta-accounts';
 import {
   INTERNET_COMMUTE_LIMIT,
@@ -88,6 +88,17 @@ export function readAdminSettings(): AdminSettings {
   } catch {
     return defaults;
   }
+}
+
+export function activeProgrammeOptions(settings = readAdminSettings()): PaymentSelectOption[] {
+  return settings.programmes
+    .filter((programme) => programme.active)
+    .map((programme) => ({
+      value: programme.code,
+      label: programme.name && programme.name !== programme.code
+        ? `${programme.code} — ${programme.name}`
+        : programme.code,
+    }));
 }
 
 export function effectiveClaimPolicy(employeeId: string, settings = readAdminSettings()): AdminClaimPolicy {

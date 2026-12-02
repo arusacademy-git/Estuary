@@ -1,7 +1,7 @@
 import { createRuntimeId } from '@/lib/ids/runtime-id';
 import { useState } from 'react';
 import { CASH_ADVANCE_ACCOUNT_TYPES, type CashAdvanceDocument, type CashAdvanceExpense } from '@/domain/payment-requests/cash-advance/types';
-import { DIVISION_SELECT_OPTIONS } from '@/shared/constants/payment-options';
+import { useAdminProgrammeOptions } from '@/features/administration/use-admin-programme-options';
 import styles from '../../cash-advance.module.css';
 
 const MAX_RECEIPT_SIZE = 2.5 * 1024 * 1024;
@@ -94,6 +94,7 @@ export function CashSpentSummary({
   onError,
   totalSpent,
 }: CashSpentSummaryProps) {
+  const programmeOptions = useAdminProgrammeOptions();
   const updateExpense = (id: string, patch: Partial<CashAdvanceExpense>) => {
     onChange(
       expenses.map((expense) => (expense.id === id ? { ...expense, ...patch } : expense))
@@ -220,7 +221,10 @@ export function CashSpentSummary({
                   value={expense.division ?? ''}
                 >
                   <option value="">Choose division</option>
-                  {DIVISION_SELECT_OPTIONS.map((option) => (
+                  {expense.division && !programmeOptions.some((option) => option.value === expense.division) && (
+                    <option value={expense.division}>{expense.division} (previously selected)</option>
+                  )}
+                  {programmeOptions.map((option) => (
                     <option key={option.value} value={option.value}>
                       {option.label}
                     </option>
