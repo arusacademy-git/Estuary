@@ -47,4 +47,8 @@ describe("validateTravelAllowance", () => {
     });
     expect(errors.lines).toBeUndefined();
   });
+
+  it("allows entries assigned to different Managers on one request", () => {
+    expect(validateTravelAllowance({ ...input, assignedManagerCount: 2 })).toEqual({});
+  });
 });

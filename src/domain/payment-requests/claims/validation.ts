@@ -38,10 +38,10 @@ export function validateClaimLine(
   const errors: ClaimLineValidationErrors = {
     expenseDate: validDate(line.expenseDate, "Date"),
     details: requiredText(line.details, "Description and purpose"),
+    division: requiredText(line.division, "Project name"),
   };
 
   if (claimType === "MILEAGE") {
-    errors.division = requiredText(line.division, "Project name");
     errors.from = requiredText(line.from, "Starting point");
     errors.to = requiredText(line.to, "Destination");
     errors.kilometers = positiveNumber(line.kilometers, "Total distance");
@@ -52,7 +52,6 @@ export function validateClaimLine(
   errors.amount = positiveNumber(line.amount, "Amount");
   if (claimType === "EXPENSE") {
     errors.accountType = requiredText(line.accountType, "Type of account");
-    errors.division = requiredText(line.division, "Project name");
   }
 
   const hasStoredReceipt = Boolean(
@@ -87,7 +86,11 @@ export function validateClaimRequest(input: {
       (input.directorId === input.requesterId
         ? "Choose a Director other than the claimant."
         : undefined),
-    entries: input.lines.length ? undefined : "Add at least one claim item.",
+    entries: !input.lines.length
+      ? "Add at least one claim item."
+      : input.lines.some((line) => !line.division.trim())
+        ? "Choose a project for every claim item."
+        : undefined,
     confirmed: input.confirmed
       ? undefined
       : "Confirm that the claim and supporting documents are accurate.",

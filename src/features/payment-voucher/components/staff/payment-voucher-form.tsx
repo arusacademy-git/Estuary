@@ -17,6 +17,7 @@ import {
 } from "@/shared/constants/payment-options";
 import { useAdminAccountingOptions } from "@/features/administration/use-admin-accounting-options";
 import { useAdminProgrammeOptions } from "@/features/administration/use-admin-programme-options";
+import { projectManagerFor } from "@/features/administration/admin-settings";
 import { parsePaymentAmountInput } from "@/shared/utils/payment-amount";
 import { PaymentAmountInput } from "@/shared/payment-amount-input";
 import { normalizeNumericIdentifier } from "@/shared/payment-identity-validation";
@@ -337,6 +338,14 @@ export function PaymentVoucherForm({
       return;
     }
 
+    const projectManagerId = projectManagerFor(divisionValue);
+    if (!projectManagerId) {
+      setFormError(
+        `Assign a Manager to programme ${divisionValue} in Settings before submitting.`,
+      );
+      return;
+    }
+
     const selectedFiles = formData
       .getAll("supportingDocuments")
       .filter(
@@ -354,7 +363,7 @@ export function PaymentVoucherForm({
        */
       directorId: isAmendment ? initialVoucher.directorId : directorId,
 
-      projectManagerId: initialVoucher?.projectManagerId ?? "nadia-hassan",
+      projectManagerId,
 
       pvDate: String(formData.get("pvDate") ?? "").trim(),
 

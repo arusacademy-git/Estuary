@@ -142,6 +142,20 @@ export function projectManagerFor(
   return programme?.managerId || undefined;
 }
 
+export function assignedProgrammeManagers(
+  programmeCodes: string[],
+  settings = readAdminSettings(),
+) {
+  const ids = new Set<string>();
+  const missingCodes = new Set<string>();
+  for (const code of programmeCodes) {
+    const managerId = projectManagerFor(code, settings);
+    if (managerId) ids.add(managerId);
+    else if (code.trim()) missingCodes.add(code.trim());
+  }
+  return { ids: [...ids], missingCodes: [...missingCodes] };
+}
+
 export function activeProjectManagerAccounts(settings = readAdminSettings()) {
   const ids = new Set(
     settings.programmes

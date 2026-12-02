@@ -5723,3 +5723,11 @@ obligations` and `Field disbursement`; each card now ends only with its
 - Added one active-programme option mapper and reactive hook. Payment Voucher single and bulk entry, Cash Advance reconciliation, Team Records filters, and Manager/Director dashboard project filters now consume the shared directory. Existing selected values remain visible when editing older records; inactive programmes are omitted from new choices.
 - Admin-directory tests (8 total), targeted ESLint, and production build pass. The older `role-dashboard-api.test.ts` still fails on its pre-existing mock of `fetchDashboardSummary`; the dashboard implementation on `main` already calls that export.
 - No database migration. Live Penang verification awaits deployment after PR review.
+
+## 2026-12-02 — Assigned programme Manager routing
+
+- Issue #219 tracks the reported Payment Voucher submission failure after selecting a newly added programme. The single PV form still sent the fixed `nadia-hassan` Manager ID; the database correctly rejected it when the programme was assigned to someone else.
+- PV, Cash Advance and Invoice now derive their Manager from the selected programme, including resubmission. Removed Invoice's fallback to an unrelated Manager. Cash Advance and Petty Cash show assigned Managers instead of letting the requester choose an arbitrary one.
+- Claims now send assigned Manager IDs for all claim types, including multiple programmes, and require a programme on every item. A claim from its assigned programme Manager routes to Director approval. Petty Cash and Travel Allowance send all distinct assigned Manager IDs when entries span programmes; Travel Allowance no longer blocks such requests.
+- Cash Advance, Invoice, Petty Cash and Claims project selectors now use the shared Programme Directory. Existing selected values remain available where the form already supported them. Server-side assignment validation remains in place. No database migration.
+- Focused administration, Travel Allowance and Claims validation tests (14) and targeted ESLint pass; a production build completed successfully. Full `tsc --noEmit` still reports only the six pre-existing dashboard test fixture errors. Live deployment verification awaits merge and Penang rebuild.
