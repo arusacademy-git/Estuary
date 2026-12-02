@@ -585,6 +585,74 @@
     background: #fff0f3;
 }
 
+.eInvoiceDocument {
+    display: grid;
+    grid-template-columns: 38px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 14px;
+    padding: 13px 14px;
+    border: 1px solid #d9e4ef;
+    border-radius: 10px;
+    background: #fbfcfe;
+}
+
+.eInvoiceDocument>span:nth-child(2) {
+    display: grid;
+    gap: 3px;
+}
+
+.eInvoiceDocument strong {
+    color: #18365b;
+    font-size: 13px;
+}
+
+.eInvoiceDocument small,
+.eInvoicePreview small {
+    color: #71849d;
+    font-size: 11px;
+    line-height: 1.45;
+}
+
+.eInvoiceDocument a {
+    padding: 9px 14px;
+    border: 1px solid #9fb4ca;
+    border-radius: 8px;
+    color: #173e6d;
+    font-size: 12px;
+    font-weight: 700;
+    text-decoration: none;
+}
+
+.eInvoiceIcon {
+    display: grid;
+    width: 38px;
+    height: 44px;
+    place-items: center;
+    border: 1px solid #d8e3ee;
+    border-radius: 8px;
+    color: #07845f;
+    background: #fff;
+    font-size: 19px;
+}
+
+.eInvoicePreview {
+    display: grid;
+    gap: 8px;
+    margin-top: 12px;
+}
+
+.eInvoicePreview img,
+.eInvoicePreview iframe {
+    box-sizing: border-box;
+    display: block;
+    width: 100%;
+    height: 430px;
+    border: 1px solid #d9e4ef;
+    border-radius: 10px;
+    background: #f8fafc;
+    object-fit: contain;
+}
+
 .empty {
     margin: 0;
     color: #71849d;
@@ -855,5 +923,19 @@
 
     .titleBlock h2 {
         font-size: 18px;
+    }
+
+    .eInvoiceDocument {
+        grid-template-columns: 38px minmax(0, 1fr);
+    }
+
+    .eInvoiceDocument a {
+        grid-column: 1 / -1;
+        text-align: center;
+    }
+
+    .eInvoicePreview img,
+    .eInvoicePreview iframe {
+        height: 320px;
     }
 }
