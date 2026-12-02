@@ -3,10 +3,8 @@ import {
   formatBusinessDuration,
   formatTimelineTimestamp,
 } from "./payment-progress-duration";
-import { formatMalaysiaDeadline } from "./payment-deadlines";
 import type {
   BusinessCalendar,
-  PaymentProgressDeadline,
   PaymentProgressStage,
   PaymentProgressSummary,
 } from "./payment-progress-types";
@@ -16,11 +14,44 @@ import styles from "./payment-progress-timeline.module.css";
 type PaymentProgressTimelineProps = {
   stages: readonly PaymentProgressStage[];
   summaries?: readonly PaymentProgressSummary[];
-  deadlines?: readonly PaymentProgressDeadline[];
+  deadlines?: readonly {
+    label: string;
+    dueAt: string;
+    achievedAt?: string | null;
+    startedAt?: string | Date | null;
+    startedBy?: string;
+    targetBusinessMinutes?: number;
+    note?: string;
+  }[];
   calendar?: BusinessCalendar;
   now?: string | Date;
   title?: string;
+  variant?: "default" | "approval";
 };
+
+function formatDeadline(value: string) {
+  return new Intl.DateTimeFormat("en-MY", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+    timeZone: "Asia/Kuala_Lumpur",
+  }).format(new Date(value));
+}
+
+function formatApprovalDeadline(value: string) {
+  return new Intl.DateTimeFormat("en-MY", {
+    weekday: "short",
+    day: "2-digit",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+    timeZone: "Asia/Kuala_Lumpur",
+  }).format(new Date(value));
+}
 
 function durationRows(
   stage: PaymentProgressStage,
@@ -78,6 +109,7 @@ export function PaymentProgressTimeline({
   calendar = {},
   now = new Date(),
   title = "Payment progress",
+  variant = "default",
 }: PaymentProgressTimelineProps) {
   const completedCount = stages.filter((stage) =>
     ["complete", "returned", "rejected"].includes(stage.state),
@@ -89,9 +121,23 @@ export function PaymentProgressTimeline({
     stages.length,
     currentIndex >= 0 ? currentIndex + 1 : Math.max(1, completedCount),
   );
+  const displayedSummaries =
+    deadlines.length && variant !== "approval"
+      ? []
+      : summaries.length > 2
+        ? summaries.slice(-2)
+        : summaries;
+  const finalDeadline = deadlines.at(-1);
+  const displayedDeadlines = finalDeadline?.achievedAt
+    ? [finalDeadline]
+    : deadlines;
+  const nowTime = new Date(now).getTime();
 
   return (
-    <section className={styles.timeline} aria-label={title}>
+    <section
+      className={`${styles.timeline} ${variant === "approval" ? styles.approval : ""}`}
+      aria-label={title}
+    >
       <header className={styles.header}>
         <p>{title}</p>
         <span>
@@ -99,9 +145,9 @@ export function PaymentProgressTimeline({
         </span>
       </header>
 
-      {summaries.length > 0 && (
+      {displayedSummaries.length > 0 && (
         <div className={styles.summaryGrid}>
-          {summaries.map((summary) => (
+          {displayedSummaries.map((summary) => (
             <div data-tone={summary.tone ?? "neutral"} key={summary.label}>
               <span>{summary.label}</span>
               <strong>{summary.value}</strong>
@@ -110,22 +156,112 @@ export function PaymentProgressTimeline({
         </div>
       )}
 
-      {deadlines.length > 0 && (
-        <div className={styles.deadlineGrid} aria-label="Payment deadlines">
-          {deadlines.map((deadline) => {
-            const due = new Date(deadline.dueAt).getTime();
-            const achieved = deadline.achievedAt
+      {displayedDeadlines.length > 0 && (
+        <div className={styles.deadlineGrid}>
+          {displayedDeadlines.map((deadline) => {
+            const dueTime = new Date(deadline.dueAt).getTime();
+            const achievedTime = deadline.achievedAt
               ? new Date(deadline.achievedAt).getTime()
               : null;
-            const late = achieved === null ? new Date(now).getTime() > due : achieved > due;
+            const completed = achievedTime !== null;
+            const late = completed ? achievedTime > dueTime : nowTime > dueTime;
+            const targetMinutes = deadline.targetBusinessMinutes ?? 24 * 60;
+            const usedMinutes = deadline.startedAt
+              ? businessMinutesBetween(
+                  deadline.startedAt,
+                  deadline.achievedAt ?? now,
+                  calendar,
+                )
+              : 0;
+            const remainingMinutes = Math.max(0, targetMinutes - usedMinutes);
+            const progress = Math.min(
+              100,
+              Math.max(3, (usedMinutes / targetMinutes) * 100),
+            );
+
+            if (variant === "approval") {
+              return (
+                <div
+                  className={styles.approvalDeadline}
+                  data-state={
+                    completed
+                      ? late
+                        ? "late"
+                        : "complete"
+                      : late
+                        ? "overdue"
+                        : "pending"
+                  }
+                  key={`${deadline.label}-${deadline.dueAt}`}
+                >
+                  <div className={styles.approvalDeadlineHeading}>
+                    <span className={styles.deadlineIcon}>
+                      <img
+                        alt=""
+                        src="/assets/icons/in-progress-clock-icon.png"
+                      />
+                    </span>
+                    <div>
+                      <span>{deadline.label}</span>
+                      <strong>
+                        {completed && deadline.achievedAt
+                          ? `Completed ${formatApprovalDeadline(deadline.achievedAt)}`
+                          : formatApprovalDeadline(deadline.dueAt)}
+                      </strong>
+                    </div>
+                    <em>
+                      {completed
+                        ? late
+                          ? "Completed late"
+                          : "Completed on time"
+                        : late
+                          ? "Overdue"
+                          : "On track"}
+                    </em>
+                  </div>
+                  <div className={styles.deadlineProgress}>
+                    <i style={{ width: `${progress}%` }} />
+                  </div>
+                  <p>
+                    {formatBusinessDuration(usedMinutes, calendar)} used of{" "}
+                    {formatBusinessDuration(targetMinutes, calendar)} ·{" "}
+                    {formatBusinessDuration(remainingMinutes, calendar)} left.
+                  </p>
+                  <small>
+                    {deadline.note ??
+                      `The clock started when ${deadline.startedBy ?? "the requester"} submitted.`}
+                  </small>
+                </div>
+              );
+            }
+
             return (
-              <div data-late={late || undefined} key={deadline.label}>
+              <div
+                data-state={
+                  completed
+                    ? late
+                      ? "late"
+                      : "complete"
+                    : late
+                      ? "overdue"
+                      : "pending"
+                }
+                key={`${deadline.label}-${deadline.dueAt}`}
+              >
                 <span>{deadline.label}</span>
-                <strong>Due {formatMalaysiaDeadline(deadline.dueAt)} MYT</strong>
+                <strong>
+                  {completed && deadline.achievedAt
+                    ? `Completed ${formatDeadline(deadline.achievedAt)} MYT`
+                    : `Due ${formatDeadline(deadline.dueAt)} MYT`}
+                </strong>
                 <small>
-                  {achieved === null
-                    ? late ? "Overdue" : "Awaiting completion"
-                    : late ? "Completed after deadline" : "Completed on time"}
+                  {completed
+                    ? late
+                      ? "Completed after deadline"
+                      : "Completed on time"
+                    : late
+                      ? "Overdue"
+                      : "Pending completion"}
                 </small>
               </div>
             );

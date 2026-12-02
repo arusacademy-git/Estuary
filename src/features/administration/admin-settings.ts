@@ -1,4 +1,4 @@
-import { DIVISION_OPTIONS, PAYMENT_VOUCHER_ACCOUNT_OPTIONS, type PaymentSelectOption } from '@/shared/constants/payment-options';
+import { DIVISION_OPTIONS, PAYMENT_VOUCHER_ACCOUNT_OPTIONS } from '@/shared/constants/payment-options';
 import { betaAccounts, type BetaAccount } from '@/lib/auth/beta-accounts';
 import {
   INTERNET_COMMUTE_LIMIT,
@@ -90,17 +90,6 @@ export function readAdminSettings(): AdminSettings {
   }
 }
 
-export function activeProgrammeOptions(settings = readAdminSettings()): PaymentSelectOption[] {
-  return settings.programmes
-    .filter((programme) => programme.active)
-    .map((programme) => ({
-      value: programme.code,
-      label: programme.name && programme.name !== programme.code
-        ? `${programme.code} — ${programme.name}`
-        : programme.code,
-    }));
-}
-
 export function effectiveClaimPolicy(employeeId: string, settings = readAdminSettings()): AdminClaimPolicy {
   return { ...settings.claimPolicy, ...(settings.claimOverrides[employeeId] ?? {}) };
 }
@@ -140,20 +129,6 @@ export function projectManagerFor(
         item.name.trim().toLocaleLowerCase() === key),
   );
   return programme?.managerId || undefined;
-}
-
-export function assignedProgrammeManagers(
-  programmeCodes: string[],
-  settings = readAdminSettings(),
-) {
-  const ids = new Set<string>();
-  const missingCodes = new Set<string>();
-  for (const code of programmeCodes) {
-    const managerId = projectManagerFor(code, settings);
-    if (managerId) ids.add(managerId);
-    else if (code.trim()) missingCodes.add(code.trim());
-  }
-  return { ids: [...ids], missingCodes: [...missingCodes] };
 }
 
 export function activeProjectManagerAccounts(settings = readAdminSettings()) {

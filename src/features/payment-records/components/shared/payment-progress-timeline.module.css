@@ -11,6 +11,170 @@
     text-align: left;
 }
 
+.approval {
+    padding: 18px;
+}
+
+.approval .header p {
+    font-size: 12px;
+}
+
+.approval .header>span {
+    color: #9a5a00;
+    background: #fff1d2;
+    font-size: 11px;
+}
+
+.approval .summaryGrid>div {
+    padding: 10px 11px;
+    border: 0;
+    background: #f3f6fa;
+}
+
+.approval .summaryGrid span {
+    font-size: 11px;
+}
+
+.approval .summaryGrid strong {
+    font-size: 13px;
+}
+
+.approval .steps {
+    margin-top: 17px;
+}
+
+.approval .steps li {
+    grid-template-columns: 28px minmax(0, 1fr);
+    gap: 12px;
+    min-height: 68px;
+    padding-bottom: 13px;
+}
+
+.approval .steps li::before {
+    top: 25px;
+    left: 12px;
+}
+
+.approval .steps li>i {
+    width: 22px;
+    height: 22px;
+}
+
+.approval .stageHeading strong {
+    font-size: 13px;
+}
+
+.approval .actor,
+.approval .stageBody small {
+    font-size: 11px;
+    line-height: 1.5;
+}
+
+.approval .durations span {
+    font-size: 10px;
+}
+
+.approval .deadlineGrid {
+    margin-top: 14px;
+}
+
+.approval .deadlineGrid>.approvalDeadline {
+    display: block;
+    padding: 12px;
+    border: 1px solid #d7e3f1;
+    border-radius: 12px;
+    background: #fff;
+}
+
+.approvalDeadlineHeading {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.deadlineIcon {
+    display: grid;
+    width: 34px;
+    height: 34px;
+    flex: 0 0 auto;
+    place-items: center;
+    border-radius: 10px;
+    background: #fff1df;
+}
+
+.deadlineIcon img {
+    width: 20px;
+    height: 20px;
+    object-fit: contain;
+}
+
+.approvalDeadlineHeading>div {
+    display: grid;
+    min-width: 0;
+    gap: 3px;
+    flex: 1;
+}
+
+.approvalDeadlineHeading>div>span {
+    color: #71849d;
+    font-size: 11px;
+}
+
+.approvalDeadlineHeading strong {
+    color: #142b4a;
+    font-size: 13px;
+}
+
+.approvalDeadlineHeading em {
+    padding: 6px 9px;
+    border-radius: 999px;
+    color: #087a4b;
+    background: #e8f8ef;
+    font-size: 11px;
+    font-style: normal;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.approvalDeadline[data-state="overdue"] .approvalDeadlineHeading em,
+.approvalDeadline[data-state="late"] .approvalDeadlineHeading em {
+    color: #b42318;
+    background: #feecee;
+}
+
+.deadlineProgress {
+    height: 6px;
+    margin-top: 11px;
+    overflow: hidden;
+    border-radius: 999px;
+    background: #e8eef5;
+}
+
+.deadlineProgress i {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: #16a568;
+}
+
+.approvalDeadline[data-state="overdue"] .deadlineProgress i,
+.approvalDeadline[data-state="late"] .deadlineProgress i {
+    background: #d92d3a;
+}
+
+.approvalDeadline>p,
+.approvalDeadline>small {
+    display: block;
+    margin: 9px 0 0;
+    color: #617792;
+    font-size: 11px;
+    line-height: 1.45;
+}
+
+.approvalDeadline>small {
+    margin-top: 2px;
+}
+
 .header {
     display: flex;
     align-items: center;
@@ -41,7 +205,7 @@
 
 .summaryGrid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
     margin-top: 14px;
 }
@@ -65,38 +229,6 @@
     font-size: 13px;
 }
 
-.deadlineGrid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
-    gap: 8px;
-    margin-top: 10px;
-}
-
-.deadlineGrid>div {
-    display: grid;
-    gap: 4px;
-    padding: 11px 12px;
-    border: 1px solid #c7ded3;
-    border-radius: 10px;
-    background: #f2fbf5;
-}
-
-.deadlineGrid>div[data-late="true"] {
-    border-color: #f2c3b7;
-    background: #fff5f2;
-}
-
-.deadlineGrid span,
-.deadlineGrid small {
-    color: #607591;
-    font-size: 10px;
-}
-
-.deadlineGrid strong {
-    color: #142b4a;
-    font-size: 12px;
-}
-
 .summaryGrid>div[data-tone="active"],
 .summaryGrid>div[data-tone="warning"] {
     border-color: #f1d99a;
@@ -111,6 +243,53 @@
 .summaryGrid>div[data-tone="danger"] {
     border-color: #fecdd3;
     background: #fff1f2;
+}
+
+.deadlineGrid {
+    display: grid;
+    gap: 10px;
+    margin-top: 14px;
+}
+
+.deadlineGrid>div {
+    display: grid;
+    gap: 5px;
+    padding: 14px 15px;
+    border: 1px solid #cfe0ee;
+    border-radius: 11px;
+    background: #f6f9fc;
+}
+
+.deadlineGrid span,
+.deadlineGrid small {
+    color: #6a7f99;
+    font-size: 10px;
+}
+
+.deadlineGrid strong {
+    color: #142b4a;
+    font-size: 13px;
+}
+
+.deadlineGrid>div[data-state="complete"] {
+    border-color: #bde3d0;
+    background: #effaf5;
+}
+
+.deadlineGrid>div[data-state="late"],
+.deadlineGrid>div[data-state="overdue"] {
+    border-color: #fecdd3;
+    background: #fff1f2;
+}
+
+.deadlineGrid>div[data-state="late"] small,
+.deadlineGrid>div[data-state="overdue"] small {
+    color: #b42318;
+}
+
+.deadlineGrid>div[data-state="pending"] {
+    border-color: #f1d99a;
+    background: #fffbeb;
 }
 
 .steps {
@@ -281,5 +460,9 @@
     .stageHeading time {
         width: 100%;
         margin-left: 0;
+    }
+
+    .summaryGrid {
+        grid-template-columns: 1fr;
     }
 }

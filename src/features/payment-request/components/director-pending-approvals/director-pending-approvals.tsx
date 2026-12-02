@@ -33,14 +33,20 @@ import {
   rejectPaymentVoucher,
 } from "@/data/payment-vouchers/payment-voucher-api";
 import type { PaymentVoucherRecord } from "@/domain/payment-vouchers/types";
+import type { PettyCashRecord } from "@/domain/payment-requests/petty-cash/types";
+import type { InvoicePaymentRequestRecord } from "@/domain/payment-requests/invoice-payment/types";
+import type { CashAdvanceRecord } from "@/domain/payment-requests/cash-advance/types";
 import type { TravelAllowanceRecord } from "@/domain/payment-requests/travel-allowance/types";
-import { CLAIM_TYPES } from "@/domain/payment-requests/claims/types";
-import { amountToMalayWords } from "@/lib/currency/amount-words";
 import { usePaymentVouchers } from "@/features/payment-voucher/hooks/use-payment-vouchers";
 import { useUserSignature } from "@/features/signatures/hooks/use-user-signature";
 import { readBetaSession, type BetaAccount } from "@/lib/auth/beta-accounts";
 import { publishPendingQueueCount } from "@/app/beta/sidebar-action-counts";
-import { TravelAllowanceGroupedTable } from "@/features/payment-request/components/travel-allowance/travel-allowance-grouped-table";
+import { DIVISION_SELECT_OPTIONS } from "@/shared/constants/payment-options";
+import { PaymentVoucherReviewModal } from "@/features/payment-voucher/components/shared/payment-voucher-review-modal";
+import { PettyCashReviewModal } from "@/features/payment-request/components/petty-cash/shared/petty-cash-review-modal";
+import { InvoicePaymentReviewModal } from "@/features/payment-request/components/invoice-payment/shared/invoice-payment-review-modal";
+import { CashAdvanceReviewModal } from "@/features/payment-request/components/cash-advance/shared/cash-advance-review-modal";
+import { TravelAllowanceReviewModal } from "@/features/payment-request/components/travel-allowance/director/travel-allowance-director-review";
 
 import styles from "../manager-pending-approvals/manager-pending-approvals.module.css";
 import filterStyles from "../manager-pending-approvals/manager-pending-approvals-filter.module.css";
@@ -61,7 +67,10 @@ type Row = {
   documents: Array<{ name: string; href: string; download?: string }>;
   claimType?: string;
   voucher?: PaymentVoucherRecord;
+  pettyCash?: PettyCashRecord;
   travelAllowance?: TravelAllowanceRecord;
+  invoice?: InvoicePaymentRequestRecord;
+  cashAdvance?: CashAdvanceRecord;
 };
 
 const tabs: Array<{ value: PaymentType; label: string; colour: string }> = [
@@ -87,18 +96,52 @@ function displayDate(value: string) {
       });
 }
 
+function monthLabel(value: string) {
+  const parsed = new Date(`${value}-01T12:00:00`);
+  return parsed.toLocaleDateString("en-MY", {
+    month: "long",
+    year: "numeric",
+  });
+}
+
+function requiresDirectorApproval(row: Row) {
+  return row.type !== "INV" && row.type !== "CL";
+}
+
+function paymentTypeSummary(rows: Row[]) {
+  const labels: Record<PaymentType, string> = {
+    PV: "PV",
+    PC: "PC",
+    INV: "INV",
+    TA: "TA",
+    CA: "CA",
+    CL: "Claims",
+  };
+  return [...new Set(rows.map((row) => labels[row.type]))].join(", ");
+}
+
 export function DirectorPendingApprovals() {
   const [account] = useState<BetaAccount | null>(() => readBetaSession());
   const [rows, setRows] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [activeType, setActiveType] = useState<PaymentType>("PV");
+  const [activeType, setActiveType] = useState<PaymentType | "ALL">("ALL");
+  const [statusFilter, setStatusFilter] = useState<
+    "APPROVAL_REQUIRED" | "NOTIFICATIONS" | "ALL_PENDING"
+  >("APPROVAL_REQUIRED");
   const [search, setSearch] = useState("");
   const [month, setMonth] = useState("");
   const [sort, setSort] = useState<"OLDEST" | "NEWEST" | "AMOUNT_DESC">(
     "OLDEST",
   );
   const [claimType, setClaimType] = useState("ALL");
+  const [showMoreFilters, setShowMoreFilters] = useState(false);
+  const [projectFilter, setProjectFilter] = useState("ALL");
+  const [draftMonth, setDraftMonth] = useState("");
+  const [draftSort, setDraftSort] = useState<typeof sort>("OLDEST");
+  const [draftProject, setDraftProject] = useState("ALL");
+  const [page, setPage] = useState(1);
+  const [rowsPerPage, setRowsPerPage] = useState(10);
   const [refreshVersion, setRefreshVersion] = useState(0);
   const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
   const [reviewedKeys, setReviewedKeys] = useState<string[]>([]);
@@ -128,6 +171,7 @@ export function DirectorPendingApprovals() {
     if (!requestedType || !tabs.some((tab) => tab.value === requestedType))
       return;
     setActiveType(requestedType);
+    setStatusFilter("ALL_PENDING");
     setClaimType("ALL");
   }, []);
 
@@ -169,8 +213,11 @@ export function DirectorPendingApprovals() {
           ...invoices
             .filter(
               (r) =>
-                r.status === "PENDING_DIRECTOR_REVIEW" &&
-                r.directorApproverId === account.id,
+                ["PENDING_FINANCE_REVIEW", "PENDING_DIRECTOR_REVIEW"].includes(
+                  r.status,
+                ) &&
+                r.directorApproverId === account.id &&
+                !r.directorReviewedAt,
             )
             .map(
               (r): Row => ({
@@ -207,6 +254,7 @@ export function DirectorPendingApprovals() {
                   href: document.dataUrl,
                   download: document.fileName,
                 })),
+                invoice: r,
               }),
             ),
           ...travel
@@ -289,6 +337,7 @@ export function DirectorPendingApprovals() {
                   href: document.dataUrl,
                   download: document.fileName,
                 })),
+                cashAdvance: r,
               }),
             ),
           ...petty
@@ -327,6 +376,7 @@ export function DirectorPendingApprovals() {
                     name: `${line.supplier || `Expense ${index + 1}`} proof`,
                     href: line.proofLink,
                   })),
+                pettyCash: r,
               }),
             ),
           ...claims
@@ -434,7 +484,10 @@ export function DirectorPendingApprovals() {
             })),
     [account, vouchers],
   );
-  const allRows = useMemo(() => [...voucherRows, ...rows], [rows, voucherRows]);
+  const allRows = useMemo(
+    () => [...voucherRows, ...rows].filter(requiresDirectorApproval),
+    [rows, voucherRows],
+  );
   useEffect(() => {
     if (loading || vouchersLoading) return;
     publishPendingQueueCount("director", allRows.length);
@@ -450,7 +503,25 @@ export function DirectorPendingApprovals() {
       ),
     [allRows],
   );
-  const claimTypes = CLAIM_TYPES;
+  const projectOptions = useMemo(
+    () =>
+      [
+        ...new Set(
+          [
+            ...DIVISION_SELECT_OPTIONS.map((option) => option.value),
+            ...allRows.map((row) => row.programme.trim()),
+          ].filter(Boolean),
+        ),
+      ].sort(),
+    [allRows],
+  );
+  const monthOptions = useMemo(
+    () =>
+      [...new Set(allRows.map((row) => row.submittedAt.slice(0, 7)))].sort(
+        (left, right) => right.localeCompare(left),
+      ),
+    [allRows],
+  );
   useEffect(() => {
     if (deepLinkHandled || allRows.length === 0) return;
     const requestedRecord = new URLSearchParams(window.location.search).get(
@@ -466,20 +537,33 @@ export function DirectorPendingApprovals() {
     );
     if (!row) return;
     setActiveType(row.type);
+    setStatusFilter("ALL_PENDING");
     setClaimType("ALL");
     setStandalone(row);
     setDeepLinkHandled(true);
   }, [allRows, deepLinkHandled]);
+  const queueFilter = `${activeType}:${statusFilter}`;
+  const detailFilter = `${claimType}\u0000${projectFilter}`;
   const visible = useMemo(() => {
+    const [selectedType, selectedStatus] = queueFilter.split(":") as [
+      PaymentType | "ALL",
+      "APPROVAL_REQUIRED" | "NOTIFICATIONS" | "ALL_PENDING",
+    ];
+    const [selectedClaimType, selectedProject] = detailFilter.split("\u0000");
     const query = search.trim().toLowerCase();
     return allRows
       .filter(
         (row) =>
-          row.type === activeType &&
+          (selectedType === "ALL" || row.type === selectedType) &&
+          (selectedStatus === "ALL_PENDING" ||
+            (selectedStatus === "APPROVAL_REQUIRED"
+              ? requiresDirectorApproval(row)
+              : !requiresDirectorApproval(row))) &&
           (row.type !== "CL" ||
-            claimType === "ALL" ||
-            row.claimType === claimType) &&
+            selectedClaimType === "ALL" ||
+            row.claimType === selectedClaimType) &&
           (!month || row.submittedAt.startsWith(month)) &&
+          (selectedProject === "ALL" || row.programme === selectedProject) &&
           (!query ||
             [
               row.reference,
@@ -495,7 +579,17 @@ export function DirectorPendingApprovals() {
             ? b.submittedAt.localeCompare(a.submittedAt)
             : a.submittedAt.localeCompare(b.submittedAt),
       );
-  }, [activeType, allRows, claimType, month, search, sort]);
+  }, [allRows, detailFilter, month, queueFilter, search, sort]);
+  const approvalRows = allRows.filter(requiresDirectorApproval);
+  const pageCount = Math.max(1, Math.ceil(visible.length / rowsPerPage));
+  const currentPage = Math.min(page, pageCount);
+  const paginatedRows = visible.slice(
+    (currentPage - 1) * rowsPerPage,
+    currentPage * rowsPerPage,
+  );
+  const allVisibleSelected =
+    paginatedRows.length > 0 &&
+    paginatedRows.every((row) => selectedKeys.includes(row.key));
   const selected = allRows.filter((row) => selectedKeys.includes(row.key));
   const reviewedCount = selected.filter((row) =>
     reviewedKeys.includes(row.key),
@@ -512,6 +606,21 @@ export function DirectorPendingApprovals() {
   const standaloneIndex = standalone
     ? visible.findIndex((row) => row.key === standalone.key)
     : -1;
+  function toggleVisibleRows() {
+    const pageKeys = paginatedRows.map((row) => row.key);
+    setSelectedKeys((current) =>
+      allVisibleSelected
+        ? current.filter((key) => !pageKeys.includes(key))
+        : [...new Set([...current, ...pageKeys])],
+    );
+    setReviewedKeys((current) =>
+      current.filter((key) => !pageKeys.includes(key)),
+    );
+    setRejectedKeys((current) =>
+      current.filter((key) => !pageKeys.includes(key)),
+    );
+    setConfirmed(false);
+  }
   function toggle(row: Row) {
     setSelectedKeys((current) =>
       current.includes(row.key)
@@ -746,124 +855,206 @@ export function DirectorPendingApprovals() {
           <p>Director · Pending approvals</p>
           <h1>Pending approvals</h1>
           <span>
-            Every request waiting for your approval, across all payment types.
+            Requests that require your approval across all payment types.
           </span>
         </div>
-      </header>
-      <nav className={styles.tabs} aria-label="Payment type filters">
-        {tabs.map((tab) => (
+        <section className={styles.queueStats} aria-label="Queue filters">
           <button
-            data-active={activeType === tab.value}
-            key={tab.value}
+            aria-pressed={statusFilter === "APPROVAL_REQUIRED"}
+            data-tone="approval"
             onClick={() => {
-              setActiveType(tab.value);
-              setClaimType("ALL");
-            }}
-            style={{
-              borderBottomColor:
-                activeType === tab.value ? tab.colour : "transparent",
+              setStatusFilter("APPROVAL_REQUIRED");
+              setSelectedKeys([]);
+              setReviewedKeys([]);
+              setPage(1);
             }}
             type="button"
           >
-            <i style={{ background: tab.colour }} />
-            {tab.label}
-            <b>{counts[tab.value] ?? 0}</b>
+            <span>
+              <small>Needs your approval</small>
+              <strong>{approvalRows.length}</strong>
+              <em>
+                {money(approvalRows.reduce((sum, row) => sum + row.amount, 0))}
+                {approvalRows.length > 0
+                  ? ` · ${paymentTypeSummary(approvalRows)}`
+                  : " · No requests waiting"}
+              </em>
+            </span>
+            <i aria-hidden="true" />
           </button>
-        ))}
-      </nav>
+        </section>
+      </header>
       <section className={styles.queue}>
         <header>
           <div>
             <p>Approval queue</p>
-            <h2>{tabs.find((tab) => tab.value === activeType)?.label}</h2>
+            <h2>Requests waiting for your approval</h2>
+            <small>
+              Payment Vouchers, Petty Cash, Travel Allowances and Cash Advances
+              need your approval before continuing to Finance.
+            </small>
           </div>
-          <span>{visible.length} records</span>
+          <span>Oldest first</span>
         </header>
-        <div className={filterStyles.panel}>
-          <div className={filterStyles.heading}>
-            <div>
-              <h3>Find a pending approval</h3>
-              <p>Only records waiting for Director action are shown.</p>
-            </div>
-            <button
-              onClick={() => {
-                setSearch("");
-                setMonth("");
-                setSort("OLDEST");
-                setClaimType("ALL");
-              }}
-              type="button"
-            >
-              Clear filters
-            </button>
-          </div>
-          <div
-            className={`${filterStyles.fields} ${activeType === "CL" ? filterStyles.claimFields : ""}`}
-          >
+        <div className={filterStyles.compactPanel}>
+          <div className={filterStyles.compactFields}>
             <label>
-              <span>Search</span>
+              <span className={filterStyles.srOnly}>Search</span>
               <input
                 onChange={(event) => setSearch(event.target.value)}
-                placeholder="Reference, requester or programme"
+                placeholder="Search reference, requester or purpose..."
                 type="search"
                 value={search}
               />
             </label>
-            {activeType === "CL" && (
-              <label>
-                <span>Claim type</span>
-                <select
-                  onChange={(event) => setClaimType(event.target.value)}
-                  value={claimType}
-                >
-                  <option value="ALL">All Claim types</option>
-                  {claimTypes.map((type) => (
-                    <option key={type.value} value={type.value}>
-                      {type.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
             <label>
-              <span>Submitted month</span>
-              <input
-                onChange={(event) => setMonth(event.target.value)}
-                type="month"
-                value={month}
-              />
-            </label>
-            <label>
-              <span>Sort by</span>
+              <span className={filterStyles.srOnly}>Payment type</span>
               <select
-                onChange={(event) => setSort(event.target.value as typeof sort)}
-                value={sort}
+                onChange={(event) =>
+                  setActiveType(event.target.value as PaymentType | "ALL")
+                }
+                value={activeType}
               >
-                <option value="OLDEST">Oldest first</option>
-                <option value="NEWEST">Newest first</option>
-                <option value="AMOUNT_DESC">Highest amount</option>
+                <option value="ALL">All payment types</option>
+                {tabs.map((tab) => (
+                  <option key={tab.value} value={tab.value}>
+                    {tab.label} ({counts[tab.value] ?? 0})
+                  </option>
+                ))}
               </select>
             </label>
+            <button
+              aria-expanded={showMoreFilters}
+              className={filterStyles.moreButton}
+              onClick={() => {
+                if (showMoreFilters) {
+                  setShowMoreFilters(false);
+                  return;
+                }
+                setDraftMonth(month);
+                setDraftSort(sort);
+                setDraftProject(projectFilter);
+                setShowMoreFilters(true);
+              }}
+              type="button"
+            >
+              <span aria-hidden="true">☷</span> More filters
+            </button>
           </div>
+          {showMoreFilters && (
+            <div
+              className={filterStyles.filterBackdrop}
+              onMouseDown={(event) => {
+                if (event.currentTarget === event.target)
+                  setShowMoreFilters(false);
+              }}
+              role="presentation"
+            >
+              <section
+                aria-labelledby="director-more-filters-title"
+                aria-modal="true"
+                className={filterStyles.filterModal}
+                role="dialog"
+              >
+                <h3 id="director-more-filters-title">More filters</h3>
+                <div className={filterStyles.modalFields}>
+                  <label>
+                    <span>Submitted month</span>
+                    <select
+                      onChange={(event) => setDraftMonth(event.target.value)}
+                      value={draftMonth}
+                    >
+                      <option value="">Any month</option>
+                      {monthOptions.map((option) => (
+                        <option key={option} value={option}>
+                          {monthLabel(option)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    <span>Sort by</span>
+                    <select
+                      onChange={(event) =>
+                        setDraftSort(event.target.value as typeof sort)
+                      }
+                      value={draftSort}
+                    >
+                      <option value="OLDEST">Oldest first</option>
+                      <option value="NEWEST">Newest first</option>
+                      <option value="AMOUNT_DESC">Highest amount</option>
+                    </select>
+                  </label>
+                  <label className={filterStyles.projectField}>
+                    <span>Project Name</span>
+                    <select
+                      onChange={(event) => setDraftProject(event.target.value)}
+                      value={draftProject}
+                    >
+                      <option value="ALL">All projects</option>
+                      {projectOptions.map((project) => (
+                        <option key={project} value={project}>
+                          {project}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+                <footer className={filterStyles.filterActions}>
+                  <button
+                    onClick={() => {
+                      setDraftMonth("");
+                      setDraftSort("OLDEST");
+                      setDraftProject("ALL");
+                    }}
+                    type="button"
+                  >
+                    Clear filters
+                  </button>
+                  <button
+                    onClick={() => {
+                      setMonth(draftMonth);
+                      setSort(draftSort);
+                      setProjectFilter(draftProject);
+                      setPage(1);
+                      setShowMoreFilters(false);
+                    }}
+                    type="button"
+                  >
+                    Show results
+                  </button>
+                </footer>
+              </section>
+            </div>
+          )}
         </div>
         {error && <div className={styles.error}>{error}</div>}
         <div className={styles.tableWrap}>
           <table>
             <thead>
               <tr>
-                <th />
-                <th>Type</th>
+                <th>
+                  <input
+                    aria-label="Select all requests on this page"
+                    checked={allVisibleSelected}
+                    onChange={toggleVisibleRows}
+                    type="checkbox"
+                  />
+                </th>
                 <th>Reference</th>
                 <th>Requester</th>
                 <th>Amount</th>
                 <th>Submitted</th>
-                <th>Stage</th>
-                <th />
+                <th>Purpose</th>
+                <th>Action</th>
               </tr>
             </thead>
             <tbody>
-              {visible.map((row) => (
-                <tr key={row.key}>
+              {paginatedRows.map((row) => (
+                <tr
+                  data-selected={selectedKeys.includes(row.key)}
+                  key={row.key}
+                >
                   <td>
                     <input
                       aria-label={`Select ${row.reference}`}
@@ -873,28 +1064,21 @@ export function DirectorPendingApprovals() {
                     />
                   </td>
                   <td>
-                    <span className={styles.typeBadge} data-type={row.type}>
-                      {row.type}
-                    </span>
-                  </td>
-                  <td>
                     <strong>{row.reference}</strong>
+                    <small className={styles.referenceContext}>
+                      {row.type === "CA"
+                        ? "Manager signed · You sign"
+                        : "You approve → Finance"}
+                    </small>
                   </td>
-                  <td>
-                    {row.requester}
-                    <small>{row.programme}</small>
-                  </td>
+                  <td>{row.requester}</td>
                   <td className={styles.amount}>{money(row.amount)}</td>
                   <td>{displayDate(row.submittedAt)}</td>
                   <td>
-                    <span
-                      className={styles.stage}
-                      data-preview={row.type === "PC"}
-                    >
-                      {row.type === "PC"
-                        ? "Optional Director Preview"
-                        : "Pending Director Approval"}
-                    </span>
+                    {row.details.find((item) => item.label === "Purpose")
+                      ?.value ??
+                      row.lines[0]?.description ??
+                      row.programme}
                   </td>
                   <td>
                     <button onClick={() => setStandalone(row)} type="button">
@@ -913,7 +1097,9 @@ export function DirectorPendingApprovals() {
         )}
         {selected.length > 0 && (
           <footer className={filterStyles.selectionFooter}>
-            <span>{selected.length} selected</span>
+            <span>
+              <b>{selected.length} selected</b> {money(total)}
+            </span>
             <div>
               <button
                 onClick={() => {
@@ -930,6 +1116,56 @@ export function DirectorPendingApprovals() {
             </div>
           </footer>
         )}
+        <footer className={styles.pagination}>
+          <span>
+            Showing{" "}
+            {visible.length === 0 ? 0 : (currentPage - 1) * rowsPerPage + 1}–
+            {Math.min(currentPage * rowsPerPage, visible.length)} of{" "}
+            {visible.length} pending requests
+          </span>
+          <label>
+            Rows per page
+            <select
+              onChange={(event) => setRowsPerPage(Number(event.target.value))}
+              value={rowsPerPage}
+            >
+              <option value={5}>5</option>
+              <option value={10}>10</option>
+              <option value={20}>20</option>
+            </select>
+          </label>
+          <nav aria-label="Pending approval pages">
+            <button
+              disabled={currentPage === 1}
+              onClick={() => setPage(1)}
+              type="button"
+            >
+              «
+            </button>
+            <button
+              disabled={currentPage === 1}
+              onClick={() => setPage((value) => Math.max(1, value - 1))}
+              type="button"
+            >
+              ‹
+            </button>
+            <b>{currentPage}</b>
+            <button
+              disabled={currentPage === pageCount}
+              onClick={() => setPage((value) => Math.min(pageCount, value + 1))}
+              type="button"
+            >
+              ›
+            </button>
+            <button
+              disabled={currentPage === pageCount}
+              onClick={() => setPage(pageCount)}
+              type="button"
+            >
+              »
+            </button>
+          </nav>
+        </footer>
       </section>
       {showConfirmation && (
         <div className={styles.backdrop}>
@@ -942,7 +1178,9 @@ export function DirectorPendingApprovals() {
               <div>
                 <p>Approval confirmation</p>
                 <h2>Review {selected.length} selected requests</h2>
-                <span>Open each request and choose Approve or Reject.</span>
+                <span>
+                  Open each request and complete the available Director action.
+                </span>
               </div>
               <button onClick={() => setShowConfirmation(false)} type="button">
                 ×
@@ -966,9 +1204,11 @@ export function DirectorPendingApprovals() {
                   ? "Not reviewed"
                   : rejectedKeys.includes(row.key)
                     ? "Rejected"
-                    : row.type === "PC"
-                      ? "Previewed"
-                      : "Approved";
+                    : !requiresDirectorApproval(row)
+                      ? "Seen"
+                      : row.type === "PC"
+                        ? "Previewed"
+                        : "Approved";
                 return (
                   <li key={row.key}>
                     <div>
@@ -1042,191 +1282,341 @@ export function DirectorPendingApprovals() {
           </section>
         </div>
       )}
-      {activeReview && (
-        <div className={styles.backdrop}>
-          <section
-            className={styles.detailModal}
-            role="dialog"
-            aria-modal="true"
-          >
-            <header>
-              <div>
-                <p>
-                  {activeReview.voucher
-                    ? "Review selected voucher"
-                    : "Review details"}
-                </p>
-                <h2>{activeReview.reference}</h2>
-              </div>
-              <span className={filterStyles.modalPaymentType}>
-                <b className={styles.typeBadge} data-type={activeReview.type}>
-                  {activeReview.type}
-                </b>
-                {tabs.find((tab) => tab.value === activeReview.type)?.label}
-              </span>
-              <button
-                onClick={() => {
-                  setReviewIndex(null);
-                  setStandalone(null);
-                  setShowReject(false);
-                  setRejectReason("");
-                }}
-                type="button"
-              >
-                ×
-              </button>
-            </header>
-            <div className={filterStyles.directorReviewLayout}>
-              <div className={styles.detailBody}>
-                {activeReview.voucher ? (
-                  <>
-                    <section>
-                      <h3>Payment details</h3>
-                      <dl>
-                        <div>
-                          <dt>PV date</dt>
-                          <dd>{displayDate(activeReview.voucher.pvDate)}</dd>
-                        </div>
-                        <div>
-                          <dt>Submitter</dt>
-                          <dd>{activeReview.voucher.submitterId}</dd>
-                        </div>
-                        <div>
-                          <dt>Assigned Director</dt>
-                          <dd>{activeReview.voucher.directorId}</dd>
-                        </div>
-                        <div>
-                          <dt>Division</dt>
-                          <dd>{activeReview.voucher.division}</dd>
-                        </div>
-                        <div>
-                          <dt>Organization</dt>
-                          <dd>{activeReview.voucher.organizationId}</dd>
-                        </div>
-                        <div>
-                          <dt>Created</dt>
-                          <dd>{displayDate(activeReview.voucher.createdAt)}</dd>
-                        </div>
-                      </dl>
-                      <dl className={filterStyles.wideDetails}>
-                        <div>
-                          <dt>Purpose of payment</dt>
-                          <dd>{activeReview.voucher.purpose}</dd>
-                        </div>
-                        <div>
-                          <dt>Amount in words</dt>
-                          <dd>
-                            {amountToMalayWords(activeReview.voucher.amount)}
-                          </dd>
-                        </div>
-                      </dl>
-                    </section>
-                    <section>
-                      <h3>Recipient information</h3>
-                      <dl>
-                        <div>
-                          <dt>Recipient name</dt>
-                          <dd>{activeReview.voucher.recipientName}</dd>
-                        </div>
-                        <div>
-                          <dt>Recipient email</dt>
-                          <dd>{activeReview.voucher.recipientEmail}</dd>
-                        </div>
-                        <div>
-                          <dt>IC / identity number</dt>
-                          <dd>{activeReview.voucher.recipientIc ?? "—"}</dd>
-                        </div>
-                        <div>
-                          <dt>Malaysian</dt>
-                          <dd>
-                            {activeReview.voucher.recipientIsMalaysian
-                              ? "Yes"
-                              : "No"}
-                          </dd>
-                        </div>
-                        <div>
-                          <dt>Payment method</dt>
-                          <dd>{activeReview.voucher.paymentMethod}</dd>
-                        </div>
-                        <div>
-                          <dt>Bank name</dt>
-                          <dd>{activeReview.voucher.bankName ?? "—"}</dd>
-                        </div>
-                        <div>
-                          <dt>Bank account number</dt>
-                          <dd>
-                            {activeReview.voucher.bankAccountNumber ?? "—"}
-                          </dd>
-                        </div>
-                        <div>
-                          <dt>Recipient reference</dt>
-                          <dd>{activeReview.voucher.recipientReference}</dd>
-                        </div>
-                      </dl>
-                    </section>
-                    <section>
-                      <h3>Payment breakdown</h3>
-                      <table>
-                        <thead>
-                          <tr>
-                            <th>Account</th>
-                            <th>Description</th>
-                            <th>Quantity</th>
-                            <th>Unit amount</th>
-                            <th>Tax</th>
-                            <th>Total</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {activeReview.voucher.lines.map((line, index) => (
-                            <tr key={`${line.accountCode}-${index}`}>
-                              <td>{line.accountCode}</td>
-                              <td>{line.description}</td>
-                              <td>{line.quantity}</td>
-                              <td>{money(line.unitAmount)}</td>
-                              <td>{money(line.taxAmount)}</td>
-                              <td>
-                                {money(
-                                  line.quantity * line.unitAmount +
-                                    line.taxAmount,
-                                )}
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                      <div className={filterStyles.grandTotal}>
-                        <span>Grand total</span>
-                        <strong>{money(activeReview.voucher.amount)}</strong>
-                      </div>
-                    </section>
-                  </>
-                ) : activeReview.type === "TA" && activeReview.travelAllowance ? (
-                  <>
-                    <section className={filterStyles.travelDirectorOverview}>
-                      <div className={filterStyles.travelDirectorTitle}>
-                        <p><b>TA</b> Travel Allowance request</p>
-                        <h3>Request overview</h3>
-                        <span>
-                          Submitted on {displayDate(activeReview.submittedAt)} by {activeReview.requester}
-                        </span>
-                      </div>
-                      <dl>
-                        <div><dt>Requester</dt><dd>{activeReview.requester}</dd></div>
-                        <div><dt>Requester role</dt><dd>{activeReview.details.find((item) => item.label === "Requester role")?.value ?? "—"}</dd></div>
-                        <div><dt>Programme</dt><dd>{activeReview.programme}</dd></div>
-                        <div><dt>Contact</dt><dd>{activeReview.details.find((item) => item.label === "Contact")?.value ?? "—"}</dd></div>
-                        <div><dt>Payment target</dt><dd>{activeReview.details.find((item) => item.label === "Payment target")?.value ?? "—"}</dd></div>
-                        <div><dt>Supporting documents</dt><dd>{activeReview.documents.length}</dd></div>
-                        <div><dt>Remarks</dt><dd>{activeReview.details.find((item) => item.label === "Remarks")?.value ?? "—"}</dd></div>
-                      </dl>
-                    </section>
-                    <section>
-                      <h3>Request breakdown · {activeReview.travelAllowance.lines.length} entries</h3>
-                      <TravelAllowanceGroupedTable lines={activeReview.travelAllowance.lines} />
-                    </section>
-                  </>
-                ) : (
+      {activeReview?.voucher && (
+        <PaymentVoucherReviewModal
+          documents={activeReview.documents}
+          error={error}
+          mode="director"
+          nextDisabled={
+            standalone
+              ? standaloneIndex >= visible.length - 1
+              : reviewIndex === selected.length - 1
+          }
+          onApprove={() =>
+            standalone ? actOnActive("approve") : recordDecision("approve")
+          }
+          onCancelReject={() => {
+            setShowReject(false);
+            setRejectReason("");
+          }}
+          onClose={() => {
+            setReviewIndex(null);
+            setStandalone(null);
+            setShowReject(false);
+            setRejectReason("");
+          }}
+          onNext={() => {
+            setShowReject(false);
+            setRejectReason("");
+            if (standalone)
+              setStandalone(
+                visible[Math.min(visible.length - 1, standaloneIndex + 1)] ??
+                  null,
+              );
+            else
+              setReviewIndex((value) =>
+                value === null
+                  ? null
+                  : Math.min(selected.length - 1, value + 1),
+              );
+          }}
+          onOpenReject={() => setShowReject(true)}
+          onPrevious={() => {
+            setShowReject(false);
+            setRejectReason("");
+            if (standalone)
+              setStandalone(visible[Math.max(0, standaloneIndex - 1)] ?? null);
+            else
+              setReviewIndex((value) =>
+                value === null ? null : Math.max(0, value - 1),
+              );
+          }}
+          onReject={() =>
+            standalone ? actOnActive("reject") : recordDecision("reject")
+          }
+          onRejectReasonChange={setRejectReason}
+          position={`${standalone ? standaloneIndex + 1 : (reviewIndex ?? 0) + 1} of ${standalone ? visible.length : selected.length}`}
+          previousDisabled={
+            standalone ? standaloneIndex <= 0 : reviewIndex === 0
+          }
+          rejectOpen={showReject}
+          rejectReason={rejectReason}
+          saving={saving}
+          signatureUrl={signature?.imageUrl}
+          voucher={activeReview.voucher}
+        />
+      )}
+
+      {activeReview?.pettyCash && (
+        <PettyCashReviewModal
+          error={error}
+          mode="director"
+          nextDisabled={
+            standalone
+              ? standaloneIndex >= visible.length - 1
+              : reviewIndex === selected.length - 1
+          }
+          onApprove={() =>
+            standalone ? actOnActive("approve") : recordDecision("approve")
+          }
+          onCancelReject={() => {
+            setShowReject(false);
+            setRejectReason("");
+          }}
+          onClose={() => {
+            setReviewIndex(null);
+            setStandalone(null);
+            setShowReject(false);
+            setRejectReason("");
+          }}
+          onNext={() => {
+            setShowReject(false);
+            setRejectReason("");
+            if (standalone)
+              setStandalone(
+                visible[Math.min(visible.length - 1, standaloneIndex + 1)] ??
+                  null,
+              );
+            else
+              setReviewIndex((value) =>
+                value === null
+                  ? null
+                  : Math.min(selected.length - 1, value + 1),
+              );
+          }}
+          onOpenReject={() => setShowReject(true)}
+          onPrevious={() => {
+            setShowReject(false);
+            setRejectReason("");
+            if (standalone)
+              setStandalone(visible[Math.max(0, standaloneIndex - 1)] ?? null);
+            else
+              setReviewIndex((value) =>
+                value === null ? null : Math.max(0, value - 1),
+              );
+          }}
+          onReject={() =>
+            standalone ? actOnActive("reject") : recordDecision("reject")
+          }
+          onRejectReasonChange={setRejectReason}
+          position={`${standalone ? standaloneIndex + 1 : (reviewIndex ?? 0) + 1} of ${standalone ? visible.length : selected.length}`}
+          previousDisabled={
+            standalone ? standaloneIndex <= 0 : reviewIndex === 0
+          }
+          record={activeReview.pettyCash}
+          rejectOpen={showReject}
+          rejectReason={rejectReason}
+          saving={saving}
+        />
+      )}
+
+      {activeReview?.invoice && (
+        <InvoicePaymentReviewModal
+          error={error}
+          mode="director"
+          nextDisabled={
+            standalone
+              ? standaloneIndex >= visible.length - 1
+              : reviewIndex === selected.length - 1
+          }
+          onClose={() => {
+            setReviewIndex(null);
+            setStandalone(null);
+          }}
+          onMarkSeen={() =>
+            standalone ? actOnActive("approve") : recordDecision("approve")
+          }
+          onNext={() =>
+            standalone
+              ? setStandalone(
+                  visible[Math.min(visible.length - 1, standaloneIndex + 1)] ??
+                    null,
+                )
+              : setReviewIndex((value) =>
+                  value === null
+                    ? null
+                    : Math.min(selected.length - 1, value + 1),
+                )
+          }
+          onPrevious={() =>
+            standalone
+              ? setStandalone(visible[Math.max(0, standaloneIndex - 1)] ?? null)
+              : setReviewIndex((value) =>
+                  value === null ? null : Math.max(0, value - 1),
+                )
+          }
+          position={`${standalone ? standaloneIndex + 1 : (reviewIndex ?? 0) + 1} of ${standalone ? visible.length : selected.length}`}
+          previousDisabled={
+            standalone ? standaloneIndex <= 0 : reviewIndex === 0
+          }
+          record={activeReview.invoice}
+          saving={saving}
+        />
+      )}
+
+      {activeReview?.cashAdvance && (
+        <CashAdvanceReviewModal
+          error={error}
+          mode="director"
+          nextDisabled={
+            standalone
+              ? standaloneIndex >= visible.length - 1
+              : reviewIndex === selected.length - 1
+          }
+          onApprove={() =>
+            standalone ? actOnActive("approve") : recordDecision("approve")
+          }
+          onCancelReject={() => {
+            setShowReject(false);
+            setRejectReason("");
+          }}
+          onClose={() => {
+            setReviewIndex(null);
+            setStandalone(null);
+            setShowReject(false);
+            setRejectReason("");
+          }}
+          onNext={() => {
+            setShowReject(false);
+            setRejectReason("");
+            if (standalone)
+              setStandalone(
+                visible[Math.min(visible.length - 1, standaloneIndex + 1)] ??
+                  null,
+              );
+            else
+              setReviewIndex((value) =>
+                value === null
+                  ? null
+                  : Math.min(selected.length - 1, value + 1),
+              );
+          }}
+          onOpenReject={() => setShowReject(true)}
+          onPrevious={() => {
+            setShowReject(false);
+            setRejectReason("");
+            if (standalone)
+              setStandalone(visible[Math.max(0, standaloneIndex - 1)] ?? null);
+            else
+              setReviewIndex((value) =>
+                value === null ? null : Math.max(0, value - 1),
+              );
+          }}
+          onReject={() =>
+            standalone ? actOnActive("reject") : recordDecision("reject")
+          }
+          onRejectReasonChange={setRejectReason}
+          position={`${standalone ? standaloneIndex + 1 : (reviewIndex ?? 0) + 1} of ${standalone ? visible.length : selected.length}`}
+          previousDisabled={
+            standalone ? standaloneIndex <= 0 : reviewIndex === 0
+          }
+          record={activeReview.cashAdvance}
+          rejectOpen={showReject}
+          rejectReason={rejectReason}
+          saving={saving}
+          signatureUrl={signature?.imageUrl}
+        />
+      )}
+
+      {activeReview?.travelAllowance && (
+        <TravelAllowanceReviewModal
+          error={error}
+          nextDisabled={
+            standalone
+              ? standaloneIndex >= visible.length - 1
+              : reviewIndex === selected.length - 1
+          }
+          onApprove={() =>
+            standalone ? actOnActive("approve") : recordDecision("approve")
+          }
+          onCancelReject={() => {
+            setShowReject(false);
+            setRejectReason("");
+          }}
+          onClose={() => {
+            setReviewIndex(null);
+            setStandalone(null);
+            setShowReject(false);
+            setRejectReason("");
+          }}
+          onNext={() => {
+            setShowReject(false);
+            setRejectReason("");
+            if (standalone)
+              setStandalone(
+                visible[Math.min(visible.length - 1, standaloneIndex + 1)] ??
+                  null,
+              );
+            else
+              setReviewIndex((value) =>
+                value === null
+                  ? null
+                  : Math.min(selected.length - 1, value + 1),
+              );
+          }}
+          onOpenReject={() => setShowReject(true)}
+          onPrevious={() => {
+            setShowReject(false);
+            setRejectReason("");
+            if (standalone)
+              setStandalone(visible[Math.max(0, standaloneIndex - 1)] ?? null);
+            else
+              setReviewIndex((value) =>
+                value === null ? null : Math.max(0, value - 1),
+              );
+          }}
+          onReject={() =>
+            standalone ? actOnActive("reject") : recordDecision("reject")
+          }
+          onRejectReasonChange={setRejectReason}
+          position={`${standalone ? standaloneIndex + 1 : (reviewIndex ?? 0) + 1} of ${standalone ? visible.length : selected.length}`}
+          previousDisabled={
+            standalone ? standaloneIndex <= 0 : reviewIndex === 0
+          }
+          record={activeReview.travelAllowance}
+          rejectOpen={showReject}
+          rejectReason={rejectReason}
+          saving={saving}
+        />
+      )}
+
+      {activeReview &&
+        !activeReview.voucher &&
+        !activeReview.pettyCash &&
+        !activeReview.invoice &&
+        !activeReview.cashAdvance &&
+        !activeReview.travelAllowance && (
+          <div className={styles.backdrop}>
+            <section
+              className={styles.detailModal}
+              role="dialog"
+              aria-modal="true"
+            >
+              <header>
+                <div>
+                  <p>Review details</p>
+                  <h2>{activeReview.reference}</h2>
+                </div>
+                <span className={filterStyles.modalPaymentType}>
+                  <b className={styles.typeBadge} data-type={activeReview.type}>
+                    {activeReview.type}
+                  </b>
+                  {tabs.find((tab) => tab.value === activeReview.type)?.label}
+                </span>
+                <button
+                  onClick={() => {
+                    setReviewIndex(null);
+                    setStandalone(null);
+                    setShowReject(false);
+                    setRejectReason("");
+                  }}
+                  type="button"
+                >
+                  ×
+                </button>
+              </header>
+              <div className={filterStyles.directorReviewLayout}>
+                <div className={styles.detailBody}>
                   <>
                     <section>
                       <h3>Request overview</h3>
@@ -1283,65 +1673,58 @@ export function DirectorPendingApprovals() {
                       </table>
                     </section>
                   </>
-                )}
-                {activeReview.documents.length > 0 && (
-                  <section>
-                    <h3>Supporting documents</h3>
-                    <div className={filterStyles.documentList}>
-                      {activeReview.documents.map((document, index) => (
-                        <a
-                          download={document.download}
-                          href={document.href}
-                          key={`${document.name}-${index}`}
-                          rel="noreferrer"
-                          target="_blank"
-                        >
-                          <span>{document.name}</span>
-                          <b>{document.download ? "Download" : "Preview"} ↗</b>
-                        </a>
-                      ))}
-                    </div>
-                  </section>
-                )}
-              </div>
-              <aside className={filterStyles.directorActionRail}>
-                {["PV", "CA"].includes(activeReview.type) && !signature && (
-                  <section
-                    aria-labelledby="signature-required-title"
-                    className={filterStyles.signatureRequiredCard}
-                    role="alert"
-                  >
-                    <p>
-                      <i aria-hidden="true" /> Action required
-                    </p>
-                    <h3 id="signature-required-title">
-                      Upload your signature
-                    </h3>
+                  {activeReview.documents.length > 0 && (
+                    <section>
+                      <h3>Supporting documents</h3>
+                      <div className={filterStyles.documentList}>
+                        {activeReview.documents.map((document, index) => (
+                          <a
+                            download={document.download}
+                            href={document.href}
+                            key={`${document.name}-${index}`}
+                            rel="noreferrer"
+                            target="_blank"
+                          >
+                            <span>{document.name}</span>
+                            <b>
+                              {document.download ? "Download" : "Preview"} ↗
+                            </b>
+                          </a>
+                        ))}
+                      </div>
+                    </section>
+                  )}
+                </div>
+                <aside className={filterStyles.directorActionRail}>
+                  {["PV", "CA"].includes(activeReview.type) && !signature && (
+                    <section
+                      aria-labelledby="signature-required-title"
+                      className={filterStyles.signatureRequiredCard}
+                      role="alert"
+                    >
+                      <p>
+                        <i aria-hidden="true" /> Action required
+                      </p>
+                      <h3 id="signature-required-title">
+                        Upload your signature
+                      </h3>
+                      <span>
+                        Your signature is not set yet. Add it in Settings before
+                        you can approve this{" "}
+                        {activeReview.type === "PV" ? "voucher" : "request"}.
+                      </span>
+                      <Link href="/beta/settings/signature">
+                        Go to Settings
+                      </Link>
+                    </section>
+                  )}
+                  <section className={filterStyles.directorActionCard}>
+                    <p>Director action</p>
+                    <h3>Approve or reject</h3>
                     <span>
-                      Your signature is not set yet. Add it in Settings before
-                      you can approve this{" "}
-                      {activeReview.type === "PV" ? "voucher" : "request"}.
+                      Review the complete request details before approving it or
+                      returning it with correction remarks.
                     </span>
-                    <Link href="/beta/settings/signature">Go to Settings</Link>
-                  </section>
-                )}
-                <section className={filterStyles.directorActionCard}>
-                  <p>Director action</p>
-                  <h3>
-                    {activeReview.type === "PC" && activeReview.status !== "PENDING_DIRECTOR_APPROVAL"
-                      ? "Optional preview"
-                      : activeReview.type === "CL"
-                        ? "Final Claim decision"
-                        : "Approve or reject"}
-                  </h3>
-                  <span>
-                    {activeReview.type === "PC" && activeReview.status !== "PENDING_DIRECTOR_APPROVAL"
-                      ? "Review this request for visibility. Finance processing continues independently even if you do not preview it."
-                      : activeReview.type === "CL"
-                        ? "Finance has verified this Claim. Approve it for payment or reject it with a reason."
-                        : "Review the complete request details before approving it or returning it with correction remarks."}
-                  </span>
-                  {(activeReview.type !== "PC" || activeReview.status === "PENDING_DIRECTOR_APPROVAL") && (
                     <button
                       className={filterStyles.rejectButton}
                       disabled={saving}
@@ -1350,135 +1733,130 @@ export function DirectorPendingApprovals() {
                     >
                       Reject
                     </button>
-                  )}
-                  <button
-                    className={filterStyles.approveButton}
-                    disabled={
-                      saving ||
-                      (["PV", "CA"].includes(activeReview.type) && !signature)
-                    }
-                    onClick={() =>
-                      standalone
-                        ? actOnActive("approve")
-                        : recordDecision("approve")
-                    }
-                    type="button"
-                  >
-                    {saving
-                      ? "Saving…"
-                      : activeReview.type === "PC" && activeReview.status !== "PENDING_DIRECTOR_APPROVAL"
-                        ? "Mark as previewed"
-                        : activeReview.type === "CL"
-                          ? "Approve for payment"
-                          : "Approve and forward"}
-                  </button>
-                </section>
-                {showReject && (
-                  <section className={filterStyles.rejectPanel}>
-                    <label>
-                      <span>Rejection remarks *</span>
-                      <textarea
-                        autoFocus
-                        onChange={(event) =>
-                          setRejectReason(event.target.value)
-                        }
-                        placeholder="Explain what the requester needs to amend"
-                        rows={4}
-                        value={rejectReason}
-                      />
-                    </label>
-                    <div>
-                      <button
-                        onClick={() => {
-                          setShowReject(false);
-                          setRejectReason("");
-                        }}
-                        type="button"
-                      >
-                        Cancel
-                      </button>
-                      <button
-                        className={filterStyles.rejectButton}
-                        disabled={!rejectReason.trim() || saving}
-                        onClick={() =>
-                          standalone
-                            ? actOnActive("reject")
-                            : recordDecision("reject")
-                        }
-                        type="button"
-                      >
-                        {saving
-                          ? "Returning…"
-                          : standalone
-                            ? "Reject and return"
-                            : "Confirm rejection"}
-                      </button>
-                    </div>
+                    <button
+                      className={filterStyles.approveButton}
+                      disabled={
+                        saving ||
+                        (["PV", "CA"].includes(activeReview.type) && !signature)
+                      }
+                      onClick={() =>
+                        standalone
+                          ? actOnActive("approve")
+                          : recordDecision("approve")
+                      }
+                      type="button"
+                    >
+                      {saving ? "Saving…" : "Approve and forward"}
+                    </button>
                   </section>
-                )}
-              </aside>
-            </div>
-            <footer>
-              <button
-                disabled={standalone ? standaloneIndex <= 0 : reviewIndex === 0}
-                onClick={() => {
-                  setShowReject(false);
-                  setRejectReason("");
-                  if (standalone)
-                    setStandalone(
-                      visible[Math.max(0, standaloneIndex - 1)] ?? null,
-                    );
-                  else
-                    setReviewIndex((value) =>
-                      value === null ? null : Math.max(0, value - 1),
-                    );
-                }}
-                type="button"
-              >
-                Previous
-              </button>
-              <button
-                disabled={
-                  standalone
-                    ? standaloneIndex >= visible.length - 1
-                    : reviewIndex === selected.length - 1
-                }
-                onClick={() => {
-                  setShowReject(false);
-                  setRejectReason("");
-                  if (standalone)
-                    setStandalone(
-                      visible[
-                        Math.min(visible.length - 1, standaloneIndex + 1)
-                      ] ?? null,
-                    );
-                  else
-                    setReviewIndex((value) =>
-                      value === null
-                        ? null
-                        : Math.min(selected.length - 1, value + 1),
-                    );
-                }}
-                type="button"
-              >
-                Next
-              </button>
-              <span />
-              <button
-                onClick={() => {
-                  setReviewIndex(null);
-                  setStandalone(null);
-                  setShowReject(false);
-                  setRejectReason("");
-                }}
-                type="button"
-              >
-                Close
-              </button>
-            </footer>
-          </section>
-        </div>
-      )}
+                  {showReject && (
+                    <section className={filterStyles.rejectPanel}>
+                      <label>
+                        <span>Rejection remarks *</span>
+                        <textarea
+                          autoFocus
+                          onChange={(event) =>
+                            setRejectReason(event.target.value)
+                          }
+                          placeholder="Explain what the requester needs to amend"
+                          rows={4}
+                          value={rejectReason}
+                        />
+                      </label>
+                      <div>
+                        <button
+                          onClick={() => {
+                            setShowReject(false);
+                            setRejectReason("");
+                          }}
+                          type="button"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          className={filterStyles.rejectButton}
+                          disabled={!rejectReason.trim() || saving}
+                          onClick={() =>
+                            standalone
+                              ? actOnActive("reject")
+                              : recordDecision("reject")
+                          }
+                          type="button"
+                        >
+                          {saving
+                            ? "Returning…"
+                            : standalone
+                              ? "Reject and return"
+                              : "Confirm rejection"}
+                        </button>
+                      </div>
+                    </section>
+                  )}
+                </aside>
+              </div>
+              <footer>
+                <button
+                  disabled={
+                    standalone ? standaloneIndex <= 0 : reviewIndex === 0
+                  }
+                  onClick={() => {
+                    setShowReject(false);
+                    setRejectReason("");
+                    if (standalone)
+                      setStandalone(
+                        visible[Math.max(0, standaloneIndex - 1)] ?? null,
+                      );
+                    else
+                      setReviewIndex((value) =>
+                        value === null ? null : Math.max(0, value - 1),
+                      );
+                  }}
+                  type="button"
+                >
+                  Previous
+                </button>
+                <button
+                  disabled={
+                    standalone
+                      ? standaloneIndex >= visible.length - 1
+                      : reviewIndex === selected.length - 1
+                  }
+                  onClick={() => {
+                    setShowReject(false);
+                    setRejectReason("");
+                    if (standalone)
+                      setStandalone(
+                        visible[
+                          Math.min(visible.length - 1, standaloneIndex + 1)
+                        ] ?? null,
+                      );
+                    else
+                      setReviewIndex((value) =>
+                        value === null
+                          ? null
+                          : Math.min(selected.length - 1, value + 1),
+                      );
+                  }}
+                  type="button"
+                >
+                  Next
+                </button>
+                <span />
+                <button
+                  onClick={() => {
+                    setReviewIndex(null);
+                    setStandalone(null);
+                    setShowReject(false);
+                    setRejectReason("");
+                  }}
+                  type="button"
+                >
+                  Close
+                </button>
+              </footer>
+            </section>
+          </div>
+        )}
     </main>
   );
 }

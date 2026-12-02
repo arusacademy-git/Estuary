@@ -21,6 +21,7 @@ import {
   invalidFieldProps,
 } from "@/features/validation/field-error";
 import {
+  DIVISION_TYPES,
   PETTY_CASH_ACCOUNT_TYPES,
   PETTY_CASH_LOCATIONS,
   type CreatePettyCashInput,
@@ -28,8 +29,7 @@ import {
   type PettyCashRequestLine,
 } from "@/domain/payment-requests/petty-cash/types";
 import { betaAccounts, readBetaSession } from "@/lib/auth/beta-accounts";
-import { assignedProgrammeManagers, isProjectManagerAccount } from "@/features/administration/admin-settings";
-import { useAdminProgrammeOptions } from "@/features/administration/use-admin-programme-options";
+import { isProjectManagerAccount } from "@/features/administration/admin-settings";
 import { notifyPettyCashSubmitted } from "@/features/payment-request/notifications/petty-cash-notifications";
 import { ManualDraftConfirmation } from "../../shared/manual-draft-confirmation";
 import { ManualDraftStatus } from "../../shared/manual-draft-status";
@@ -57,7 +57,6 @@ export function PettyCashForm({
 }: {
   initialRecord?: PettyCashRecord;
 }) {
-  const programmeOptions = useAdminProgrammeOptions();
   const [account, setAccount] =
     useState<ReturnType<typeof readBetaSession>>(null);
   const [requestDate, setRequestDate] = useState(
@@ -66,6 +65,9 @@ export function PettyCashForm({
   const [contact, setContact] = useState(initialRecord?.requesterContact ?? "");
   const [location, setLocation] = useState<CreatePettyCashInput["location"]>(
     initialRecord?.location ?? "PENANG",
+  );
+  const [managerId, setManagerId] = useState(
+    initialRecord?.managerApproverId ?? "",
   );
   const [directorId, setDirectorId] = useState(
     initialRecord?.directorApproverId ?? "",
@@ -90,8 +92,9 @@ export function PettyCashForm({
   const [stage, setStage] = useState<"FORM" | "REVIEW">("FORM");
 
   useEffect(() => setAccount(readBetaSession()), []);
-  const managerAssignments = assignedProgrammeManagers(lines.map((line) => line.division));
-  const managerIds = managerAssignments.ids;
+  const managers = betaAccounts.filter(
+    (item) => item.role === "manager" || isProjectManagerAccount(item),
+  );
   const directors = betaAccounts.filter((item) => item.role === "director");
   const financeReviewers = betaAccounts.filter(
     (item) =>
@@ -108,6 +111,7 @@ export function PettyCashForm({
       requestDate,
       contact,
       location,
+      managerId,
       directorId,
       financeReviewerId,
       financeReviewerRole,
@@ -118,6 +122,7 @@ export function PettyCashForm({
       requestDate?: string;
       contact?: string;
       location?: CreatePettyCashInput["location"];
+      managerId?: string;
       directorId?: string;
       financeReviewerId?: string;
       financeReviewerRole?: "manager" | "director" | "finance" | "";
@@ -127,6 +132,7 @@ export function PettyCashForm({
       if (value.requestDate) setRequestDate(value.requestDate);
       setContact(value.contact ?? "");
       setLocation(value.location ?? "PENANG");
+      setManagerId(value.managerId ?? "");
       setDirectorId(value.directorId ?? "");
       setFinanceReviewerId(value.financeReviewerId ?? "");
       setFinanceReviewerRole(value.financeReviewerRole ?? "");
@@ -171,7 +177,7 @@ export function PettyCashForm({
       requesterRole: account.role,
       requestDate,
       contact,
-      managerId: managerIds[0] ?? "",
+      managerId,
       directorId,
       financeReviewerId,
       lines,
@@ -191,8 +197,13 @@ export function PettyCashForm({
       requesterContact: contact.trim(),
       requestDate,
       location,
-      managerApproverId: managerIds[0] ?? "",
-      managerApproverIds: managerIds,
+      managerApproverId:
+        currentAccount.role === "staff"
+          ? managerId
+          : currentAccount.role === "finance" &&
+              financeReviewerRole === "manager"
+            ? financeReviewerId
+            : currentAccount.id,
       directorApproverId:
         currentAccount.role === "staff" || currentAccount.role === "manager"
           ? directorId
@@ -227,10 +238,6 @@ export function PettyCashForm({
       });
       return;
     }
-    if (managerAssignments.missingCodes.length) {
-      setError(`Assign a Manager to programme ${managerAssignments.missingCodes.join(", ")} in Settings before submitting.`);
-      return;
-    }
     setFieldErrors({});
     setStage("REVIEW");
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -242,11 +249,6 @@ export function PettyCashForm({
     const nextFieldErrors = validate();
     if (hasValidationErrors(nextFieldErrors)) {
       setFieldErrors(nextFieldErrors);
-      setStage("FORM");
-      return;
-    }
-    if (managerAssignments.missingCodes.length) {
-      setError(`Assign a Manager to programme ${managerAssignments.missingCodes.join(", ")} in Settings before submitting.`);
       setStage("FORM");
       return;
     }
@@ -593,14 +595,24 @@ export function PettyCashForm({
                       Manager reviewer{" "}
                       <em className={styles.requiredMark}>*</em>
                     </span>
-                    <input
+                    <select
                       {...invalidFieldProps(
                         "petty-manager-error",
                         fieldErrors.managerId,
                       )}
-                      readOnly
-                      value={managerIds.map((id) => betaAccounts.find((item) => item.id === id)?.name ?? id).join(", ") || "No Manager assigned to selected programmes"}
-                    />
+                      value={managerId}
+                      onChange={(event) => {
+                        setManagerId(event.target.value);
+                        clearFieldError("managerId");
+                      }}
+                    >
+                      <option value="">Choose Manager</option>
+                      {managers.map((item) => (
+                        <option key={item.id} value={item.id}>
+                          {item.name}
+                        </option>
+                      ))}
+                    </select>
                     <FieldError id="petty-manager-error">
                       {fieldErrors.managerId}
                     </FieldError>
@@ -771,14 +783,16 @@ export function PettyCashForm({
                         >
                           <option value="">Choose project</option>
                           {line.division &&
-                            !programmeOptions.some((option) => option.value === line.division) && (
+                            !DIVISION_TYPES.includes(
+                              line.division as (typeof DIVISION_TYPES)[number],
+                            ) && (
                               <option value={line.division}>
                                 {line.division} (saved value)
                               </option>
                             )}
-                          {programmeOptions.map((item) => (
-                            <option key={item.value} value={item.value}>
-                              {item.label}
+                          {DIVISION_TYPES.map((item) => (
+                            <option key={item} value={item}>
+                              {item}
                             </option>
                           ))}
                         </select>

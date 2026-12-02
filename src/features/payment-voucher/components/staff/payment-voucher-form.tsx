@@ -11,13 +11,13 @@ import { amountToMalayWords } from "@/lib/currency/amount-words";
 import {
   BANK_NAME_OPTIONS as bankNameOptions,
   DEFAULT_PAYMENT_VOUCHER_ACCOUNT_CODE,
+  DIVISION_LABELS as divisionLabels,
+  DIVISION_OPTIONS as divisionOptions,
   PAYMENT_METHOD_LABELS as paymentMethodLabels,
   PAYMENT_METHOD_OPTIONS as paymentMethodOptions,
   PAYMENT_VOUCHER_ACCOUNT_CODES as knownAccountCodes,
 } from "@/shared/constants/payment-options";
 import { useAdminAccountingOptions } from "@/features/administration/use-admin-accounting-options";
-import { useAdminProgrammeOptions } from "@/features/administration/use-admin-programme-options";
-import { projectManagerFor } from "@/features/administration/admin-settings";
 import { parsePaymentAmountInput } from "@/shared/utils/payment-amount";
 import { PaymentAmountInput } from "@/shared/payment-amount-input";
 import { normalizeNumericIdentifier } from "@/shared/payment-identity-validation";
@@ -153,7 +153,6 @@ export function PaymentVoucherForm({
   onContinue,
 }: PaymentVoucherFormProps) {
   const paymentVoucherAccountOptions = useAdminAccountingOptions();
-  const programmeOptions = useAdminProgrammeOptions();
   const [account] = useState(() => readBetaSession());
   const [division, setDivision] = useState(initialVoucher?.division ?? "");
   const formRef = useRef<HTMLFormElement>(null);
@@ -207,14 +206,14 @@ export function PaymentVoucherForm({
           control.value = value;
         }
       });
-      setDivision(snapshot.fields?.division ?? "");
     },
   });
 
-  const selectableProgrammes =
-    division && !programmeOptions.some((option) => option.value === division)
-      ? [{ value: division, label: `${division} (previously selected)` }, ...programmeOptions]
-      : programmeOptions;
+  const selectedDivision = findOptionValue(
+    divisionLabels,
+    initialVoucher?.division,
+    "",
+  );
 
   const selectedPaymentMethod = findOptionValue(
     paymentMethodLabels,
@@ -338,14 +337,6 @@ export function PaymentVoucherForm({
       return;
     }
 
-    const projectManagerId = projectManagerFor(divisionValue);
-    if (!projectManagerId) {
-      setFormError(
-        `Assign a Manager to programme ${divisionValue} in Settings before submitting.`,
-      );
-      return;
-    }
-
     const selectedFiles = formData
       .getAll("supportingDocuments")
       .filter(
@@ -363,11 +354,11 @@ export function PaymentVoucherForm({
        */
       directorId: isAmendment ? initialVoucher.directorId : directorId,
 
-      projectManagerId,
+      projectManagerId: initialVoucher?.projectManagerId ?? "nadia-hassan",
 
       pvDate: String(formData.get("pvDate") ?? "").trim(),
 
-      division: divisionValue,
+      division: divisionLabels[divisionValue] ?? divisionValue,
 
       recipientName: String(formData.get("recipientName") ?? "").trim(),
 
@@ -621,7 +612,7 @@ export function PaymentVoucherForm({
 
                 <select
                   {...invalidFieldProps("project-error", fieldErrors.project)}
-                  value={division}
+                  defaultValue={selectedDivision}
                   name="division"
                   onChange={(event) => {
                     setDivision(event.target.value);
@@ -633,9 +624,9 @@ export function PaymentVoucherForm({
                     Select project
                   </option>
 
-                  {selectableProgrammes.map((programme) => (
-                    <option key={programme.value} value={programme.value}>
-                      {programme.label}
+                  {divisionOptions.map((division) => (
+                    <option key={division} value={division}>
+                      {division}
                     </option>
                   ))}
                 </select>

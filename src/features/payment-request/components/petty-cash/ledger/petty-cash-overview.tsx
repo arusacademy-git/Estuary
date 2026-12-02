@@ -1,9 +1,11 @@
 "use client";
 
+import Image from "next/image";
 import { useEffect, useMemo, useState } from "react";
 
 import { fetchPettyCashLedger } from "@/data/payment-requests/petty-cash/api";
 import type {
+  PettyCashLedgerTransaction,
   PettyCashLedgerSummary,
   PettyCashLocation,
   PettyCashRole,
@@ -11,166 +13,74 @@ import type {
 
 import styles from "../petty-cash.module.css";
 
+const PAGE_SIZE = 10;
 const currentMonth = () =>
   new Date(Date.now() - new Date().getTimezoneOffset() * 60_000)
     .toISOString()
     .slice(0, 7);
 const money = (value: number) =>
-  new Intl.NumberFormat("en-MY", { style: "currency", currency: "MYR" }).format(
-    value,
-  );
+  new Intl.NumberFormat("en-MY", {
+    style: "currency",
+    currency: "MYR",
+    minimumFractionDigits: 2,
+  }).format(value);
+
 function date(value: string) {
   const parsed = new Date(value.length === 10 ? `${value}T12:00:00` : value);
   return Number.isNaN(parsed.getTime())
     ? value
-    : parsed.toLocaleDateString("en-MY");
+    : parsed.toLocaleDateString("en-MY", { day: "numeric", month: "short" });
 }
-function displayNote(note: string, name: string, requestNumber?: string) {
-  const legacy = requestNumber ? `${requestNumber} · ${name}` : "";
-  return !note.trim() || note.trim() === legacy ? "—" : note;
+
+function fullDate(value: string) {
+  const parsed = new Date(value.length === 10 ? `${value}T12:00:00` : value);
+  return Number.isNaN(parsed.getTime())
+    ? value
+    : parsed.toLocaleDateString("en-MY", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+      });
 }
+
+function monthLabel(value: string) {
+  const parsed = new Date(`${value}-01T12:00:00`);
+  return Number.isNaN(parsed.getTime())
+    ? value
+    : parsed.toLocaleDateString("en-MY", {
+        month: "long",
+        year: "numeric",
+      });
+}
+
 function locationLabel(location: PettyCashLocation) {
-  return location === "PENANG" ? "Penang" : "Kuala Lumpur";
+  return location === "PENANG" ? "Penang Office" : "KL Office";
 }
 
-function PettyCashUsageChart({
-  summaries,
-  month,
-  location,
-  loading,
-  error,
-  onMonthChange,
-  onLocationChange,
-}: {
-  summaries: PettyCashLedgerSummary[];
-  month: string;
-  location: PettyCashLocation | "";
-  loading: boolean;
-  error: string;
-  onMonthChange: (value: string) => void;
-  onLocationChange: (value: PettyCashLocation | "") => void;
-}) {
-  const chartMaximum = Math.max(
-    ...summaries.flatMap((summary) => [
-      summary.moneyIn,
-      summary.moneyOut,
-      Math.max(summary.balance, 0),
-    ]),
-    1,
-  );
+function locationShortLabel(location: PettyCashLocation) {
+  return location === "PENANG" ? "Penang" : "KL";
+}
 
-  return (
-    <section
-      className={styles.ledgerChart}
-      aria-labelledby="petty-cash-usage-title"
-    >
-      <div className={styles.ledgerChartHeader}>
-        <div>
-          <h3 id="petty-cash-usage-title">Monthly fund usage</h3>
-          <p>
-            Compare funds brought forward and added this month with the amount
-            spent and still available.
-          </p>
-        </div>
-        <div className={styles.ledgerChartFilters}>
-          <label>
-            <span>Location</span>
-            <select
-              value={location}
-              onChange={(event) =>
-                onLocationChange(event.target.value as PettyCashLocation | "")
-              }
-            >
-              <option value="">All locations</option>
-              <option value="PENANG">Penang</option>
-              <option value="KUALA_LUMPUR">Kuala Lumpur</option>
-            </select>
-          </label>
-          <label>
-            <span>Month</span>
-            <input
-              type="month"
-              value={month}
-              onChange={(event) => onMonthChange(event.target.value)}
-            />
-          </label>
-        </div>
-      </div>
-      <div className={styles.ledgerChartLegend} aria-label="Chart legend">
-        <span data-tone="allocation">Funds in</span>
-        <span data-tone="spent">Spent</span>
-        <span data-tone="available">Available</span>
-      </div>
-      {loading ? (
-        <div className={styles.ledgerChartEmpty}>
-          Loading the selected monthly fund usage…
-        </div>
-      ) : error ? (
-        <div className={styles.ledgerChartEmpty}>{error}</div>
-      ) : summaries.length === 0 ? (
-        <div className={styles.ledgerChartEmpty}>
-          The graph will appear when the selected month has Petty Cash activity.
-        </div>
-      ) : (
-        <div className={styles.ledgerChartRows}>
-          {summaries.map((summary) => {
-            const utilization =
-              summary.moneyIn > 0
-                ? Math.round((summary.moneyOut / summary.moneyIn) * 100)
-                : 0;
-            const bars = [
-              { key: "allocation", label: "Funds in", value: summary.moneyIn },
-              { key: "spent", label: "Spent", value: summary.moneyOut },
-              {
-                key: "available",
-                label: "Available",
-                value: Math.max(summary.balance, 0),
-              },
-            ];
+function transactionDescription(item: PettyCashLedgerTransaction) {
+  const legacy = item.requestNumber
+    ? `${item.requestNumber} · ${item.name}`
+    : "";
+  const note = item.notes.trim();
+  return !note || note === legacy ? item.name : note;
+}
 
-            return (
-              <article className={styles.ledgerChartRow} key={summary.location}>
-                <div
-                  className={styles.ledgerChartBars}
-                  role="img"
-                  aria-label={`${locationLabel(summary.location)}: ${money(summary.moneyIn)} allocation, ${money(summary.moneyOut)} spent and ${money(summary.balance)} available`}
-                >
-                  {bars.map((bar) => (
-                    <div className={styles.ledgerChartColumn} key={bar.key}>
-                      <strong>{money(bar.value)}</strong>
-                      <div className={styles.ledgerChartColumnTrack}>
-                        <span
-                          data-tone={bar.key}
-                          style={{
-                            height: `${(bar.value / chartMaximum) * 100}%`,
-                          }}
-                          title={`${bar.label}: ${money(bar.value)}`}
-                        />
-                      </div>
-                      <small>{bar.label}</small>
-                    </div>
-                  ))}
-                </div>
-                <div className={styles.ledgerChartLocation}>
-                  <strong>{locationLabel(summary.location)}</strong>
-                  <span>
-                    Opening {money(summary.openingBalance)} · {utilization}% of
-                    funds used
-                  </span>
-                </div>
-              </article>
-            );
-          })}
-        </div>
-      )}
-    </section>
-  );
+function transactionStatus(item: PettyCashLedgerTransaction) {
+  if (item.notes.toLowerCase().includes("pending")) return "Pending review";
+  return item.moneyIn > 0 ? "Completed" : "Recorded";
 }
 
 export function PettyCashOverview({ role }: { role: PettyCashRole }) {
   const [month, setMonth] = useState(currentMonth());
   const [location, setLocation] = useState<PettyCashLocation | "">("");
-  const [search, setSearch] = useState("");
+  const [transactionType, setTransactionType] = useState<
+    "ALL" | "MONEY_IN" | "MONEY_OUT"
+  >("ALL");
+  const [page, setPage] = useState(1);
   const [summaries, setSummaries] = useState<PettyCashLedgerSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -180,7 +90,6 @@ export function PettyCashOverview({ role }: { role: PettyCashRole }) {
     fetchPettyCashLedger({
       organizationId: "beta-arus-org",
       month,
-      location: location || undefined,
     })
       .then((values) => {
         if (!cancelled) setSummaries(values);
@@ -199,194 +108,345 @@ export function PettyCashOverview({ role }: { role: PettyCashRole }) {
     return () => {
       cancelled = true;
     };
-  }, [location, month]);
+  }, [month]);
+
+  function changeLocation(value: PettyCashLocation | "") {
+    setPage(1);
+    setLocation(value);
+  }
 
   function changeMonth(value: string) {
     setLoading(true);
     setError("");
+    setPage(1);
     setMonth(value);
   }
 
-  function changeLocation(value: PettyCashLocation | "") {
-    setLoading(true);
-    setError("");
-    setLocation(value);
+  function changeTransactionType(value: "ALL" | "MONEY_IN" | "MONEY_OUT") {
+    setPage(1);
+    setTransactionType(value);
   }
 
   const totals = useMemo(
     () =>
       summaries.reduce(
         (value, summary) => ({
+          openingBalance: value.openingBalance + summary.openingBalance,
           moneyIn: value.moneyIn + summary.moneyIn,
           moneyOut: value.moneyOut + summary.moneyOut,
           balance: value.balance + summary.balance,
         }),
-        { moneyIn: 0, moneyOut: 0, balance: 0 },
+        { openingBalance: 0, moneyIn: 0, moneyOut: 0, balance: 0 },
       ),
     [summaries],
   );
-  const transactions = useMemo(() => {
-    const term = search.trim().toLowerCase();
-    return summaries
-      .flatMap((summary) => summary.transactions)
-      .filter(
-        (item) =>
-          !term ||
-          [item.name, item.notes, item.requestNumber ?? "", item.location].some(
-            (value) => value.toLowerCase().includes(term),
-          ),
-      )
-      .sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
-  }, [search, summaries]);
+
+  const transactions = useMemo(
+    () =>
+      summaries
+        .flatMap((summary) => summary.transactions)
+        .filter((item) => {
+          if (location && item.location !== location) return false;
+          if (transactionType === "MONEY_IN") return item.moneyIn > 0;
+          if (transactionType === "MONEY_OUT") return item.moneyOut > 0;
+          return true;
+        })
+        .sort(
+          (a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id),
+        ),
+    [location, summaries, transactionType],
+  );
+
+  const pageCount = Math.max(1, Math.ceil(transactions.length / PAGE_SIZE));
+  const currentPage = Math.min(page, pageCount);
+  const visibleTransactions = transactions.slice(
+    (currentPage - 1) * PAGE_SIZE,
+    currentPage * PAGE_SIZE,
+  );
+  const rangeStart = transactions.length
+    ? (currentPage - 1) * PAGE_SIZE + 1
+    : 0;
+  const rangeEnd = Math.min(currentPage * PAGE_SIZE, transactions.length);
+  const roleLabel = {
+    staff: "Staff",
+    manager: "Manager",
+    director: "Director",
+    finance: "Finance",
+  }[role];
 
   return (
-    <main className={styles.managerPage}>
-      <header className={styles.managerHeader}>
+    <main className={styles.pettyOverviewPage}>
+      <header className={styles.pettyOverviewHero}>
         <div>
-          <p className={styles.eyebrow}>Petty Cash · Overview</p>
-          <h1>Monthly fund overview</h1>
-          <p>
-            Monitor Penang and Kuala Lumpur allocations, payments and available
-            balances.
-          </p>
+          <p>Petty Cash · Overview</p>
+          <h1>Petty cash</h1>
+          <span>
+            Cash held at the Penang and KL offices: what came in, what was spent
+            and what is left.
+          </span>
         </div>
-        <div className={styles.managerAccountCard}>
-          <span>Viewing as</span>
-          <strong>
-            {
-              {
-                staff: "Staff",
-                manager: "Manager",
-                director: "Director",
-                finance: "Finance",
-              }[role]
-            }
-          </strong>
-          <small>Petty Cash overview and ledger access</small>
-        </div>
+        <span className={styles.pettyViewBadge}>◉ View only · {roleLabel}</span>
       </header>
 
-      <section className={styles.managerSummary}>
+      <section className={styles.pettyOverviewStats}>
         <article>
-          <span>Total money in</span>
-          <strong className={styles.moneyIn}>{money(totals.moneyIn)}</strong>
-          <small>Opening balance plus monthly allocation</small>
+          <span>Brought forward</span>
+          <strong>{money(totals.openingBalance)}</strong>
+          <small>Balance from the previous month</small>
         </article>
-        <article>
-          <span>Total money out</span>
-          <strong className={styles.moneyOut}>{money(totals.moneyOut)}</strong>
-          <small>Paid Petty Cash requests</small>
+        <article data-tone="in">
+          <span>Money in</span>
+          <strong>{money(totals.moneyIn)}</strong>
+          <small>Allocations and top-ups</small>
         </article>
-        <article>
+        <article data-tone="out">
+          <span>Money out</span>
+          <strong>{money(totals.moneyOut)}</strong>
+          <small>Paid petty cash requests</small>
+        </article>
+        <article data-tone="balance">
           <span>Available balance</span>
           <strong>{money(totals.balance)}</strong>
-          <small>Across the selected locations</small>
+          <small>Both offices · {monthLabel(month)}</small>
         </article>
       </section>
 
-      <PettyCashUsageChart
-        summaries={summaries}
-        month={month}
-        location={location}
-        loading={loading}
-        error={error}
-        onMonthChange={changeMonth}
-        onLocationChange={changeLocation}
-      />
+      <section className={styles.pettyOfficeGrid}>
+        {summaries.map((summary) => {
+          const availableBase = Math.max(
+            summary.openingBalance + summary.moneyIn,
+            1,
+          );
+          const remainingPercent = Math.max(
+            0,
+            Math.min(100, Math.round((summary.balance / availableBase) * 100)),
+          );
+          const lowBalance = remainingPercent <= 25;
+          const latestTransaction = [...summary.transactions].sort((a, b) =>
+            b.date.localeCompare(a.date),
+          )[0];
+          return (
+            <article key={summary.location} data-low={lowBalance || undefined}>
+              <header>
+                <div>
+                  <Image
+                    alt=""
+                    aria-hidden="true"
+                    height={40}
+                    src="/assets/icons/office-building-tile.png"
+                    width={40}
+                  />
+                  <span>
+                    <strong>{locationLabel(summary.location)}</strong>
+                    <small>
+                      Updated{" "}
+                      {latestTransaction
+                        ? fullDate(latestTransaction.date)
+                        : monthLabel(summary.month)}
+                    </small>
+                  </span>
+                </div>
+                <b>{lowBalance ? "Low balance" : "Sufficient"}</b>
+              </header>
+              <p>Available cash</p>
+              <h2>{money(summary.balance)}</h2>
+              <div className={styles.pettyBalanceTrack}>
+                <span style={{ width: `${remainingPercent}%` }} />
+              </div>
+              <div className={styles.pettyBalanceCaption}>
+                <span>Balance against float of {money(availableBase)}</span>
+                <strong>{remainingPercent}%</strong>
+              </div>
+              <dl>
+                <div>
+                  <dt>Opening balance</dt>
+                  <dd>{money(summary.openingBalance)}</dd>
+                </div>
+                <div>
+                  <dt>Spent</dt>
+                  <dd>{money(summary.moneyOut)}</dd>
+                </div>
+                <div>
+                  <dt>Money in</dt>
+                  <dd>{money(summary.moneyIn)}</dd>
+                </div>
+                <div>
+                  <dt>Monthly allocation</dt>
+                  <dd>{money(summary.allocation)}</dd>
+                </div>
+              </dl>
+            </article>
+          );
+        })}
+      </section>
 
-      <section className={styles.managerQueuePanel}>
-        <div className={styles.managerQueueHeader}>
+      <section className={styles.pettyLedgerPanel}>
+        <header>
           <div>
-            <h2>Petty Cash ledger</h2>
-            <p>
-              Every monthly allocation and paid request is shown in this table.
-            </p>
+            <p>Recent transactions</p>
+            <h2>Petty cash ledger</h2>
+            <span>
+              Every allocation, top-up and payment across both offices, newest
+              first.
+            </span>
           </div>
-          <label className={styles.managerSearch}>
-            <span>Search</span>
+          <b>
+            {location ? locationLabel(location) : "Both offices"} ·{" "}
+            {monthLabel(month)} · {transactions.length} transactions
+          </b>
+        </header>
+
+        <div className={styles.pettyLedgerFilters}>
+          <label>
+            <span>Office</span>
+            <select
+              value={location}
+              onChange={(event) =>
+                changeLocation(event.target.value as PettyCashLocation | "")
+              }
+            >
+              <option value="">All offices</option>
+              <option value="PENANG">Penang Office</option>
+              <option value="KUALA_LUMPUR">KL Office</option>
+            </select>
+          </label>
+          <label>
+            <span>Month</span>
             <input
-              type="search"
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder="Name, reference or notes"
+              type="month"
+              value={month}
+              onChange={(event) => changeMonth(event.target.value)}
             />
           </label>
+          <label>
+            <span>Transaction</span>
+            <select
+              value={transactionType}
+              onChange={(event) =>
+                changeTransactionType(
+                  event.target.value as "ALL" | "MONEY_IN" | "MONEY_OUT",
+                )
+              }
+            >
+              <option value="ALL">All transactions</option>
+              <option value="MONEY_IN">Money in</option>
+              <option value="MONEY_OUT">Money out</option>
+            </select>
+          </label>
         </div>
+
         {error && <div className={styles.error}>{error}</div>}
         {loading ? (
-          <div className={styles.managerEmpty}>
-            <h2>Loading ledger</h2>
-            <p>Reading the selected monthly transactions…</p>
-          </div>
+          <div className={styles.pettyLedgerEmpty}>Loading ledger…</div>
         ) : transactions.length === 0 ? (
-          <div className={styles.managerEmpty}>
-            <h2>No ledger transactions found</h2>
-            <p>No money-in or money-out entries match these filters.</p>
+          <div className={styles.pettyLedgerEmpty}>
+            No transactions match the selected filters.
           </div>
         ) : (
-          <div className={styles.managerTableWrapper}>
+          <div className={styles.pettyLedgerTableWrap}>
             <table>
               <thead>
                 <tr>
                   <th>Date</th>
-                  <th>Name</th>
-                  <th>Location</th>
-                  <th>Money In</th>
-                  <th>Money Out</th>
+                  <th>Office</th>
+                  <th>Description</th>
+                  <th>Status</th>
+                  <th>Money in</th>
+                  <th>Money out</th>
                   <th>Balance</th>
-                  <th>Proof</th>
-                  <th>Notes</th>
+                  <th>Receipt</th>
                 </tr>
               </thead>
               <tbody>
-                {transactions.map((item) => (
-                  <tr key={item.id}>
-                    <td>{date(item.date)}</td>
-                    <td>
-                      <strong>{item.name}</strong>
-                    </td>
-                    <td>
-                      {item.location === "PENANG" ? "Penang" : "Kuala Lumpur"}
-                    </td>
-                    <td className={styles.moneyIn}>
-                      {item.moneyIn ? money(item.moneyIn) : "—"}
-                    </td>
-                    <td className={item.moneyOut ? styles.moneyOut : undefined}>
-                      {item.moneyOut ? money(item.moneyOut) : "—"}
-                    </td>
-                    <td className={styles.managerAmount}>
-                      {money(item.balance)}
-                    </td>
-                    <td>
-                      {item.proofLink ? (
-                        <a
-                          className={styles.proofLink}
-                          href={item.proofLink}
-                          rel="noreferrer"
-                          target="_blank"
+                {visibleTransactions.map((item) => {
+                  const status = transactionStatus(item);
+                  return (
+                    <tr key={item.id}>
+                      <td>{date(item.date)}</td>
+                      <td>
+                        <strong>{locationShortLabel(item.location)}</strong>
+                      </td>
+                      <td>
+                        <strong>{transactionDescription(item)}</strong>
+                        <small>
+                          {[item.requestNumber, item.name]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </small>
+                      </td>
+                      <td>
+                        <span
+                          className={styles.pettyLedgerStatus}
+                          data-status={status}
                         >
-                          Open proof ↗
-                        </a>
-                      ) : (
-                        "—"
-                      )}
-                    </td>
-                    <td>
-                      {displayNote(item.notes, item.name, item.requestNumber)}
-                    </td>
-                  </tr>
-                ))}
+                          {status}
+                        </span>
+                      </td>
+                      <td className={styles.pettyMoneyIn}>
+                        {item.moneyIn ? `+${money(item.moneyIn)}` : "—"}
+                      </td>
+                      <td className={styles.pettyMoneyOut}>
+                        {item.moneyOut ? `−${money(item.moneyOut)}` : "—"}
+                      </td>
+                      <td className={styles.pettyLedgerBalance}>
+                        {money(item.balance)}
+                      </td>
+                      <td>
+                        {item.proofLink ? (
+                          <a
+                            href={item.proofLink}
+                            rel="noreferrer"
+                            target="_blank"
+                          >
+                            View
+                          </a>
+                        ) : (
+                          "—"
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
         )}
-        <div className={styles.ledgerOverviewFooter}>
+
+        <footer className={styles.pettyLedgerFooter}>
           <span>
-            {transactions.length} transaction
-            {transactions.length === 1 ? "" : "s"}
+            Showing {rangeStart}–{rangeEnd} of {transactions.length}{" "}
+            transactions
           </span>
-          <strong>Selected balance: {money(totals.balance)}</strong>
-        </div>
+          <strong>Closing balance: {money(totals.balance)}</strong>
+          <nav aria-label="Petty Cash ledger pages">
+            <button
+              disabled={currentPage === 1}
+              onClick={() => setPage((value) => Math.max(1, value - 1))}
+              type="button"
+            >
+              ‹
+            </button>
+            {Array.from({ length: pageCount }, (_, index) => index + 1).map(
+              (pageNumber) => (
+                <button
+                  aria-current={pageNumber === currentPage ? "page" : undefined}
+                  key={pageNumber}
+                  onClick={() => setPage(pageNumber)}
+                  type="button"
+                >
+                  {pageNumber}
+                </button>
+              ),
+            )}
+            <button
+              disabled={currentPage === pageCount}
+              onClick={() => setPage((value) => Math.min(pageCount, value + 1))}
+              type="button"
+            >
+              ›
+            </button>
+          </nav>
+        </footer>
       </section>
     </main>
   );

@@ -20,7 +20,7 @@ const recordHref = (record: ClaimRecord) =>
 function notifyFinance(
   record: ClaimRecord,
   actor: BetaAccount,
-  type: "CLAIM_SUBMITTED" | "CLAIM_MANAGER_APPROVED" | "CLAIM_DIRECTOR_FORWARDED",
+  type: "CLAIM_SUBMITTED" | "CLAIM_DIRECTOR_FORWARDED",
   title: string,
   message: string,
 ) {
@@ -45,75 +45,25 @@ function notifyFinance(
 }
 
 export function notifyClaimSubmitted(record: ClaimRecord, actor: BetaAccount) {
-  if (record.approvalRoute === "MANAGER" && (record.managerApproverIds?.length || record.managerApproverId)) {
-    (record.managerApproverIds?.length ? record.managerApproverIds : [record.managerApproverId!]).forEach((managerId) => createSafely({
-      recipientId: managerId,
-      actorId: actor.id,
-      type: "CLAIM_SUBMITTED",
-      entityType: "EXPENSE_CLAIM",
-      entityId: record.id,
-      referenceNumber: record.claimNumber,
-      title: "Claim requires Manager approval",
-      message: `${actor.name} submitted ${record.claimNumber}. Your approval is required before Finance verification.`,
-      href: `/beta/project-manager/payment-requests/claims/${encodeURIComponent(record.claimNumber)}`,
-    }));
-    if (record.directorApproverId && record.directorApproverId !== actor.id) {
-      createSafely({
-        recipientId: record.directorApproverId,
-        actorId: actor.id,
-        type: "CLAIM_SUBMITTED",
-        entityType: "EXPENSE_CLAIM",
-        entityId: record.id,
-        referenceNumber: record.claimNumber,
-        title: "Claim submitted for your information",
-        message: `${actor.name} submitted ${record.claimNumber}. The assigned Manager will approve it; no Director action is required.`,
-        href: `/beta/director/payment-requests/claims/${encodeURIComponent(record.claimNumber)}`,
-      });
-    }
+  if (record.status !== "PENDING_MANAGER_APPROVAL" || !record.managerApproverId)
     return;
-  }
-  if (record.approvalRoute === "DIRECTOR" && record.directorApproverId) {
-    createSafely({
-      recipientId: record.directorApproverId,
-      actorId: actor.id,
-      type: "CLAIM_SUBMITTED",
-      entityType: "EXPENSE_CLAIM",
-      entityId: record.id,
-      referenceNumber: record.claimNumber,
-      title: "Manager's Claim requires Director approval",
-      message: `${actor.name} submitted ${record.claimNumber}. Your approval is required before Finance verification.`,
-      href: `/beta/director/payment-requests/claims/${encodeURIComponent(record.claimNumber)}`,
-    });
-    (record.managerApproverIds ?? []).filter((id) => id !== actor.id).forEach((managerId) => createSafely({
-      recipientId: managerId,
-      actorId: actor.id,
-      type: "CLAIM_SUBMITTED",
-      entityType: "EXPENSE_CLAIM",
-      entityId: record.id,
-      referenceNumber: record.claimNumber,
-      title: "Claim submitted for your information",
-      message: `${actor.name} submitted ${record.claimNumber}. Director approval is required; no Manager action is needed.`,
-      href: `/beta/project-manager/payment-requests/claims/${encodeURIComponent(record.claimNumber)}`,
-    }));
-    return;
-  }
-  if (record.status !== "PENDING_FINANCE_VERIFICATION") return;
-  notifyFinance(
-    record,
-    actor,
-    "CLAIM_SUBMITTED",
-    "Claim requires Finance verification",
-    `${actor.name} submitted ${record.claimNumber}. Verify the Claim before sending it to the assigned Director.`,
-  );
+  createSafely({
+    recipientId: record.managerApproverId,
+    actorId: actor.id,
+    type: "CLAIM_SUBMITTED",
+    entityType: "EXPENSE_CLAIM",
+    entityId: record.id,
+    referenceNumber: record.claimNumber,
+    title: "Claim requires your approval",
+    message: `${actor.name} submitted ${record.claimNumber}. Review the expenses and receipts before sending it to Finance.`,
+    href: `/beta/project-manager/pending-approvals?type=CL&request=${encodeURIComponent(record.id)}`,
+  });
 }
 
 export function notifyClaimManagerApproved(
   record: ClaimRecord,
   actor: BetaAccount,
 ) {
-  if (record.approvalRoute === "MANAGER" && record.status === "PENDING_FINANCE_VERIFICATION") {
-    notifyFinance(record, actor, "CLAIM_MANAGER_APPROVED", "Claim requires Finance verification", `${actor.name} approved ${record.claimNumber}. Finance verification can begin.`);
-  }
   createSafely({
     recipientId: record.requesterId,
     actorId: actor.id,
@@ -121,10 +71,30 @@ export function notifyClaimManagerApproved(
     entityType: "EXPENSE_CLAIM",
     entityId: record.id,
     referenceNumber: record.claimNumber,
-    title: record.approvalRoute === "MANAGER" ? "Claim approved by Manager" : "Manager preview recorded",
-    message: record.approvalRoute === "MANAGER" ? record.status === "PENDING_FINANCE_VERIFICATION" ? `${actor.name} approved ${record.claimNumber}. All assigned Managers have approved; it has moved to Finance.` : `${actor.name} approved their programme entries in ${record.claimNumber}. Other Manager approvals are still pending.` : `${actor.name} completed the informational preview for ${record.claimNumber}. Finance processing continues independently.`,
+    title: "Claim approved by Manager",
+    message: `${actor.name} approved ${record.claimNumber}. It is now with Finance for verification and payment.`,
     href: recordHref(record),
   });
+  if (record.directorApproverId) {
+    createSafely({
+      recipientId: record.directorApproverId,
+      actorId: actor.id,
+      type: "CLAIM_MANAGER_APPROVED",
+      entityType: "EXPENSE_CLAIM",
+      entityId: record.id,
+      referenceNumber: record.claimNumber,
+      title: "Claim approved by Manager",
+      message: `${actor.name} approved ${record.claimNumber} and sent it directly to Finance. No Director action is required.`,
+      href: recordHref(record),
+    });
+  }
+  notifyFinance(
+    record,
+    actor,
+    "CLAIM_DIRECTOR_FORWARDED",
+    "Claim ready for Finance verification",
+    `${record.claimNumber} was approved by ${actor.name} and is ready for Finance verification.`,
+  );
 }
 
 export function notifyClaimDirectorForwarded(
@@ -142,13 +112,13 @@ export function notifyClaimDirectorForwarded(
     message: `${actor.name} approved ${record.claimNumber}. It has returned to Finance for payment processing.`,
     href: recordHref(record),
   });
-  if (record.status === "APPROVED_FOR_PAYMENT" || record.approvalRoute === "DIRECTOR" && record.status === "PENDING_FINANCE_VERIFICATION") {
+  if (record.status === "APPROVED_FOR_PAYMENT") {
     notifyFinance(
       record,
       actor,
       "CLAIM_DIRECTOR_FORWARDED",
-      record.status === "APPROVED_FOR_PAYMENT" ? "Claim approved for payment" : "Claim requires Finance verification",
-      record.status === "APPROVED_FOR_PAYMENT" ? `${record.claimNumber} was approved by the assigned Director and is ready for payment processing.` : `${record.claimNumber} was approved by the assigned Director and requires Finance verification.`,
+      "Claim approved for payment",
+      `${record.claimNumber} was approved by the assigned Director and is ready for payment processing.`,
     );
   }
 }

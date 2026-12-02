@@ -6,24 +6,48 @@ import { useEffect, useMemo, useState } from "react";
 import {
   approveCashAdvanceByManager,
   fetchCashAdvances,
+  returnCashAdvanceByManager,
 } from "@/data/payment-requests/cash-advance/cash-advance-api";
 import {
   fetchInvoicePayments,
   reviewInvoicePaymentByManager,
+  returnInvoicePaymentByManager,
 } from "@/data/payment-requests/invoice-payment/api";
 import {
   approvePettyCashByManager,
   fetchPettyCashRequests,
 } from "@/data/payment-requests/petty-cash/api";
-import { approveClaimByManager, fetchClaimRequests } from "@/data/payment-requests/claims/api";
+import {
+  approveClaimByManager,
+  fetchClaimRequests,
+  returnClaimByManager,
+} from "@/data/payment-requests/claims/api";
 import { usePaymentVouchers } from "@/features/payment-voucher/hooks/use-payment-vouchers";
 import { markPaymentVoucherManagerViewed } from "@/data/payment-vouchers/payment-voucher-api";
 import type { PaymentVoucherRecord } from "@/domain/payment-vouchers/types";
-import { amountToMalayWords } from "@/lib/currency/amount-words";
+import type { PettyCashRecord } from "@/domain/payment-requests/petty-cash/types";
+import type { InvoicePaymentRequestRecord } from "@/domain/payment-requests/invoice-payment/types";
+import type { CashAdvanceRecord } from "@/domain/payment-requests/cash-advance/types";
+import type { ClaimRecord } from "@/domain/payment-requests/claims/types";
 import { publishPendingQueueCount } from "@/app/beta/sidebar-action-counts";
 import { readBetaSession, type BetaAccount } from "@/lib/auth/beta-accounts";
 import { useUserSignature } from "@/features/signatures/hooks/use-user-signature";
 import { isProjectManagerAccount } from "@/features/administration/admin-settings";
+import { DIVISION_SELECT_OPTIONS } from "@/shared/constants/payment-options";
+import { PaymentVoucherReviewModal } from "@/features/payment-voucher/components/shared/payment-voucher-review-modal";
+import { PettyCashReviewModal } from "@/features/payment-request/components/petty-cash/shared/petty-cash-review-modal";
+import { InvoicePaymentReviewModal } from "@/features/payment-request/components/invoice-payment/shared/invoice-payment-review-modal";
+import { notifyDirectorInvoicePaymentApprovedByManager } from "@/features/payment-request/notifications/invoice-payment-notifications";
+import { CashAdvanceReviewModal } from "@/features/payment-request/components/cash-advance/shared/cash-advance-review-modal";
+import { ClaimReviewModal } from "@/features/payment-request/components/claims/claim-review-shared";
+import {
+  notifyClaimManagerApproved,
+  notifyClaimReturned,
+} from "@/features/payment-request/notifications/claim-notifications";
+import {
+  notifyCashAdvanceManagerApproved,
+  notifyCashAdvanceReturned,
+} from "@/features/payment-request/notifications/cash-advance-notifications";
 
 import styles from "./manager-pending-approvals.module.css";
 import filterStyles from "./manager-pending-approvals-filter.module.css";
@@ -48,6 +72,10 @@ type ApprovalRow = {
   documents: Array<{ name: string; href: string; download?: string }>;
   href: string;
   voucher?: PaymentVoucherRecord;
+  pettyCash?: PettyCashRecord;
+  invoice?: InvoicePaymentRequestRecord;
+  cashAdvance?: CashAdvanceRecord;
+  claim?: ClaimRecord;
 };
 
 const tabs: Array<{ value: PaymentType; label: string; colour: string }> = [
@@ -76,6 +104,14 @@ function date(value: string) {
       });
 }
 
+function monthLabel(value: string) {
+  const parsed = new Date(`${value}-01T12:00:00`);
+  return parsed.toLocaleDateString("en-MY", {
+    month: "long",
+    year: "numeric",
+  });
+}
+
 function typeDetail(row: ApprovalRow) {
   const label =
     row.type === "CL"
@@ -93,23 +129,58 @@ function typeDetail(row: ApprovalRow) {
 }
 
 function initialStatus() {
-  return "ALL_PENDING";
+  return "APPROVAL_REQUIRED";
+}
+
+function requiresManagerApproval(row: ApprovalRow) {
+  if (row.type === "PV") return false;
+  if (row.type === "INV" || row.type === "CA") return true;
+  if (row.type === "PC") return false;
+  return row.type === "CL";
+}
+
+function paymentTypeSummary(rows: ApprovalRow[]) {
+  const labels: Record<PaymentType, string> = {
+    PV: "PV",
+    PC: "Petty Cash",
+    INV: "Invoices",
+    CA: "CA",
+    CL: "Claims",
+  };
+  return [...new Set(rows.map((row) => labels[row.type]))].join(", ");
+}
+
+function approvalDestination(row: ApprovalRow) {
+  return row.type === "CA" || row.type === "PC" ? "Director" : "Finance";
 }
 
 export function ManagerPendingApprovals() {
   const [account] = useState<BetaAccount | null>(() => readBetaSession());
+  const hasManagerAccess = Boolean(
+    account &&
+    (account.role === "manager" ||
+      isProjectManagerAccount(account) ||
+      /\b(?:project|operations) manager\b/i.test(account.position.trim())),
+  );
   const { signature } = useUserSignature(account?.id);
   const [rows, setRows] = useState<ApprovalRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [activeType, setActiveType] = useState<PaymentType>("PV");
+  const [activeType, setActiveType] = useState<PaymentType | "ALL">("ALL");
   const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState("ALL_PENDING");
+  const [statusFilter, setStatusFilter] = useState("APPROVAL_REQUIRED");
   const [claimTypeFilter, setClaimTypeFilter] = useState("ALL");
   const [month, setMonth] = useState("");
   const [sort, setSort] = useState<"OLDEST" | "NEWEST" | "AMOUNT_DESC">(
     "OLDEST",
   );
+  const [showMoreFilters, setShowMoreFilters] = useState(false);
+  const [projectFilter, setProjectFilter] = useState("ALL");
+  const [draftMonth, setDraftMonth] = useState("");
+  const [draftSort, setDraftSort] = useState<typeof sort>("OLDEST");
+  const [draftProject, setDraftProject] = useState("ALL");
+  const [page, setPage] = useState(1);
+  const [rowsPerPage, setRowsPerPage] = useState(10);
   const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
   const [reviewedKeys, setReviewedKeys] = useState<string[]>([]);
   const [reviewIndex, setReviewIndex] = useState<number | null>(null);
@@ -119,6 +190,12 @@ export function ManagerPendingApprovals() {
   const [showConfirmation, setShowConfirmation] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [showInvoiceReject, setShowInvoiceReject] = useState(false);
+  const [invoiceRejectReason, setInvoiceRejectReason] = useState("");
+  const [showCashReject, setShowCashReject] = useState(false);
+  const [cashRejectReason, setCashRejectReason] = useState("");
+  const [showClaimReject, setShowClaimReject] = useState(false);
+  const [claimRejectReason, setClaimRejectReason] = useState("");
   const [message, setMessage] = useState("");
   const [deepLinkHandled, setDeepLinkHandled] = useState(false);
   const {
@@ -126,7 +203,6 @@ export function ManagerPendingApprovals() {
     isLoading: vouchersLoading,
     refresh: refreshVouchers,
   } = usePaymentVouchers();
-  const projectManager = isProjectManagerAccount(account);
 
   useEffect(() => {
     const requestedType = new URLSearchParams(window.location.search).get(
@@ -140,7 +216,7 @@ export function ManagerPendingApprovals() {
   }, []);
 
   useEffect(() => {
-    if (!account || !projectManager) return;
+    if (!account || !hasManagerAccess) return;
     let cancelled = false;
     Promise.all([
       fetchInvoicePayments({
@@ -155,16 +231,17 @@ export function ManagerPendingApprovals() {
         role: "manager",
         userId: account.id,
       }),
-      fetchClaimRequests({
-        role: "manager",
-        userId: account.id,
-      }),
+      fetchClaimRequests({ role: "manager", userId: account.id }),
     ])
       .then(([invoices, cash, petty, claims]) => {
         if (cancelled) return;
         const next: ApprovalRow[] = [
           ...invoices
-            .filter((record) => record.managerApproverId === account.id)
+            .filter(
+              (record) =>
+                record.managerApproverId === account.id &&
+                record.status === "PENDING_MANAGER_REVIEW",
+            )
             .map((record) => ({
               key: `INV:${record.id}`,
               id: record.id,
@@ -202,9 +279,14 @@ export function ManagerPendingApprovals() {
                 download: document.fileName,
               })),
               href: `/beta/project-manager/payment-requests/invoice-payments/${record.id}`,
+              invoice: record,
             })),
           ...cash
-            .filter((record) => record.managerApproverId === account.id && ["PENDING_MANAGER_APPROVAL", "PENDING_DIRECTOR_APPROVAL"].includes(record.status))
+            .filter(
+              (record) =>
+                record.managerApproverId === account.id &&
+                record.status === "PENDING_MANAGER_APPROVAL",
+            )
             .map((record) => ({
               key: `CA:${record.id}`,
               id: record.id,
@@ -216,10 +298,10 @@ export function ManagerPendingApprovals() {
               amount: record.totalAmount,
               submittedAt: record.requestDate,
               status: record.status,
-              stage: record.managerPreviewedAt ? "Viewed" : record.status === "PENDING_DIRECTOR_APPROVAL" ? "Information only" : "Preview",
+              stage: record.managerPreviewedAt ? "Viewed" : "Preview",
               actionable:
                 !record.managerPreviewedAt &&
-                ["PENDING_MANAGER_APPROVAL", "PENDING_DIRECTOR_APPROVAL"].includes(record.status),
+                !["RETURNED_TO_STAFF", "COMPLETED"].includes(record.status),
               reviewed: Boolean(record.managerPreviewedAt),
               details: [
                 { label: "Project", value: record.projectName },
@@ -237,11 +319,12 @@ export function ManagerPendingApprovals() {
                 download: document.fileName,
               })),
               href: `/beta/project-manager/payment-requests/cash-advance/${encodeURIComponent(record.requestNumber)}`,
+              cashAdvance: record,
             })),
           ...petty
             .filter(
               (record) =>
-                (record.managerApproverIds ?? [record.managerApproverId]).includes(account.id) ||
+                record.managerApproverId === account.id ||
                 record.financeReviewerId === account.id,
             )
             .map((record) => ({
@@ -256,9 +339,8 @@ export function ManagerPendingApprovals() {
               amount: record.totalAmount,
               submittedAt: record.requestDate,
               status: record.status,
-              stage: record.managerActionRequired === false ? "Information only" : record.managerApprovedAt ? (record.requesterRole === "staff" ? "Approved" : "Previewed") : record.requesterRole === "staff" ? "Pending Manager Approval" : "Needs preview",
+              stage: record.managerApprovedAt ? "Seen" : "Notified",
               actionable:
-                record.managerActionRequired !== false &&
                 !record.managerApprovedAt &&
                 !["RETURNED_TO_STAFF", "RECONCILED", "PAID"].includes(
                   record.status,
@@ -285,39 +367,52 @@ export function ManagerPendingApprovals() {
                   href: line.proofLink,
                 })),
               href: `/beta/project-manager/payment-requests/petty-cash/${encodeURIComponent(record.requestNumber)}`,
+              pettyCash: record,
             })),
           ...claims
-            .filter((record) => (record.managerApproverIds ?? [record.managerApproverId]).includes(account.id))
+            .filter(
+              (record) =>
+                record.managerApproverId === account.id &&
+                record.status === "PENDING_MANAGER_APPROVAL",
+            )
             .map((record) => ({
               key: `CL:${record.id}`,
               id: record.id,
               type: "CL" as const,
               reference: record.claimNumber,
               requester: record.requesterName,
-              programme: [...new Set(record.lines.map((line) => line.division))].join(", "),
+              requesterRole: record.requesterPosition,
+              programme: record.lines[0]?.division || "—",
               amount: record.totalAmount,
-              submittedAt: record.createdAt,
+              submittedAt: record.claimDate,
               status: record.status,
-              stage: record.managerApprovals?.some((item) => item.managerId === account.id && item.approvedAt) ? "Approved" : record.approvalRoute === "MANAGER" ? "Pending Manager Approval" : record.approvalRoute === "DIRECTOR" ? "Information only" : "Manager preview",
-              actionable: !record.managerApprovals?.some((item) => item.managerId === account.id && item.approvedAt) && !["DRAFT", "RETURNED_TO_CLAIMANT"].includes(record.status) && (record.approvalRoute === "MANAGER" ? record.status === "PENDING_MANAGER_APPROVAL" : record.approvalRoute !== "DIRECTOR"),
-              reviewed: Boolean(record.managerApprovals?.some((item) => item.managerId === account.id && item.approvedAt)),
+              stage: "Pending Manager Approval",
+              actionable: true,
+              reviewed: false,
               details: [
-                { label: "Claim type", value: record.claimType.replaceAll("_", " ") },
-                { label: "Projects", value: [...new Set(record.lines.map((line) => line.division))].join(", ") },
-                { label: "Contact", value: record.requesterContact },
+                { label: "Claim type", value: record.claimType },
+                { label: "Project", value: record.lines[0]?.division || "—" },
+                {
+                  label: "Purpose",
+                  value: record.notes || record.lines[0]?.details || "—",
+                },
+                { label: "Entries", value: String(record.lines.length) },
               ],
               lines: record.lines.map((line) => ({
-                label: line.supplier || line.accountType,
+                label: line.supplier || `${line.from} to ${line.to}`,
                 description: line.details,
                 amount: line.amount,
               })),
               documents: record.lines
-                .filter((line) => line.receiptLink)
-                .map((line, index) => ({
-                  name: line.receiptFileName || `Receipt ${index + 1}`,
-                  href: line.receiptLink!,
+                .filter((line) => line.receiptDocumentId || line.receiptLink)
+                .map((line) => ({
+                  name: line.receiptFileName || "Receipt",
+                  href: line.receiptDocumentId
+                    ? `/api/v1/payment-requests/claims/documents/${encodeURIComponent(line.receiptDocumentId)}?userId=${encodeURIComponent(account.id)}`
+                    : line.receiptLink!,
                 })),
               href: `/beta/project-manager/payment-requests/claims/${encodeURIComponent(record.claimNumber)}`,
+              claim: record,
             })),
         ];
         setRows(next);
@@ -335,7 +430,7 @@ export function ManagerPendingApprovals() {
     return () => {
       cancelled = true;
     };
-  }, [account, projectManager]);
+  }, [account, hasManagerAccess]);
 
   const voucherRows = useMemo<ApprovalRow[]>(() => {
     if (!account) return [];
@@ -378,14 +473,17 @@ export function ManagerPendingApprovals() {
   }, [account, vouchers]);
 
   const allRows = useMemo(
-    () => [...voucherRows, ...rows].filter((row) => row.actionable),
+    () =>
+      [...voucherRows, ...rows].filter(
+        (row) => row.actionable && requiresManagerApproval(row),
+      ),
     [rows, voucherRows],
   );
   useEffect(() => {
-    if (loading || vouchersLoading) return;
-    publishPendingQueueCount("manager", allRows.length);
+    const sessionRole = readBetaSession()?.role;
+    if (!sessionRole || loading || vouchersLoading) return;
+    publishPendingQueueCount(sessionRole, allRows.length);
   }, [allRows.length, loading, vouchersLoading]);
-
 
   useEffect(() => {
     if (deepLinkHandled || allRows.length === 0) return;
@@ -416,43 +514,46 @@ export function ManagerPendingApprovals() {
       ),
     [allRows],
   );
-  const statusOptions = [
-    { value: "ALL_PENDING", label: "All pending actions" },
-    { value: "APPROVAL_REQUIRED", label: "Approval required" },
-    { value: "OPTIONAL_PREVIEW", label: "Optional preview" },
-  ];
-  const claimTypeOptions = useMemo(
+  const approvalRows = allRows.filter(requiresManagerApproval);
+  const detailFilter = `${claimTypeFilter}\u0000${projectFilter}`;
+  const projectOptions = useMemo(
     () =>
       [
         ...new Set(
-          allRows
-            .filter((row) => row.type === "CL")
-            .map(typeDetail)
-            .filter(Boolean),
+          [
+            ...DIVISION_SELECT_OPTIONS.map((option) => option.value),
+            ...allRows.map((row) => row.programme.trim()),
+          ].filter(Boolean),
         ),
       ].sort(),
     [allRows],
   );
+  const monthOptions = useMemo(
+    () =>
+      [...new Set(allRows.map((row) => row.submittedAt.slice(0, 7)))].sort(
+        (left, right) => right.localeCompare(left),
+      ),
+    [allRows],
+  );
   const visible = useMemo(() => {
+    const [selectedClaimType, selectedProject] = detailFilter.split("\u0000");
     const query = search.trim().toLowerCase();
     const matchesStatus = (row: ApprovalRow) => {
       if (statusFilter === "ALL_PENDING") return true;
-      const requiresApproval =
-        row.type === "INV" ||
-        (row.type === "PC" && row.status === "PENDING_MANAGER_APPROVAL");
       return statusFilter === "APPROVAL_REQUIRED"
-        ? requiresApproval
-        : !requiresApproval;
+        ? requiresManagerApproval(row)
+        : !requiresManagerApproval(row);
     };
     return allRows
       .filter(
         (row) =>
-          row.type === activeType &&
+          (activeType === "ALL" || row.type === activeType) &&
           matchesStatus(row) &&
           (row.type !== "CL" ||
-            claimTypeFilter === "ALL" ||
-            typeDetail(row) === claimTypeFilter) &&
+            selectedClaimType === "ALL" ||
+            typeDetail(row) === selectedClaimType) &&
           (!month || row.submittedAt.startsWith(month)) &&
+          (selectedProject === "ALL" || row.programme === selectedProject) &&
           (!query ||
             [
               row.reference,
@@ -469,7 +570,19 @@ export function ManagerPendingApprovals() {
             ? b.submittedAt.localeCompare(a.submittedAt)
             : a.submittedAt.localeCompare(b.submittedAt),
       );
-  }, [activeType, allRows, claimTypeFilter, month, search, sort, statusFilter]);
+  }, [activeType, allRows, detailFilter, month, search, sort, statusFilter]);
+  const pageCount = Math.max(1, Math.ceil(visible.length / rowsPerPage));
+  const currentPage = Math.min(page, pageCount);
+  const paginatedRows = visible.slice(
+    (currentPage - 1) * rowsPerPage,
+    currentPage * rowsPerPage,
+  );
+  const selectableRows = paginatedRows.filter(
+    (row) => row.type !== "PV" && row.actionable,
+  );
+  const allVisibleSelected =
+    selectableRows.length > 0 &&
+    selectableRows.every((row) => selectedKeys.includes(row.key));
   const selected = allRows.filter((row) => selectedKeys.includes(row.key));
   const reviewedCount = selected.filter((row) =>
     reviewedKeys.includes(row.key),
@@ -494,6 +607,19 @@ export function ManagerPendingApprovals() {
     setConfirmed(false);
   }
 
+  function toggleVisibleRows() {
+    const pageKeys = selectableRows.map((row) => row.key);
+    setSelectedKeys((current) =>
+      allVisibleSelected
+        ? current.filter((key) => !pageKeys.includes(key))
+        : [...new Set([...current, ...pageKeys])],
+    );
+    setReviewedKeys((current) =>
+      current.filter((key) => !pageKeys.includes(key)),
+    );
+    setConfirmed(false);
+  }
+
   async function markReviewed() {
     if (!activeReview) return;
     if (activeReview.type === "PV") {
@@ -509,6 +635,31 @@ export function ManagerPendingApprovals() {
           caught instanceof Error
             ? caught.message
             : "The Payment Voucher could not be marked as reviewed.",
+        );
+      } finally {
+        setSaving(false);
+      }
+      return;
+    }
+    if (activeReview.type === "PC" && activeReview.pettyCash) {
+      if (!account) return;
+      setSaving(true);
+      try {
+        await approvePettyCashByManager(activeReview.id, account.id);
+        setRows((current) =>
+          current.map((row) =>
+            row.key === activeReview.key
+              ? { ...row, reviewed: true, actionable: false, stage: "Viewed" }
+              : row,
+          ),
+        );
+        setMessage(`${activeReview.reference} was marked as seen.`);
+        setStandaloneReview(null);
+      } catch (caught) {
+        setError(
+          caught instanceof Error
+            ? caught.message
+            : "The Petty Cash request could not be marked as seen.",
         );
       } finally {
         setSaving(false);
@@ -546,16 +697,23 @@ export function ManagerPendingApprovals() {
     const failures: string[] = [];
     for (const row of selected) {
       try {
-        if (row.type === "INV")
-          await reviewInvoicePaymentByManager(row.id, account.id);
+        if (row.type === "INV") {
+          const updated = await reviewInvoicePaymentByManager(
+            row.id,
+            account.id,
+          );
+          notifyDirectorInvoicePaymentApprovedByManager(updated, account);
+        }
         if (row.type === "CA") {
           if (!signature) throw new Error("An active signature is required.");
           await approveCashAdvanceByManager(row.id, account.id, signature.id);
         }
         if (row.type === "PC")
           await approvePettyCashByManager(row.id, account.id);
-        if (row.type === "CL")
-          await approveClaimByManager(row.id, account.id);
+        if (row.type === "CL") {
+          const updated = await approveClaimByManager(row.id, account.id);
+          notifyClaimManagerApproved(updated, account);
+        }
         succeeded.push(row.key);
       } catch (error) {
         failures.push(
@@ -583,11 +741,139 @@ export function ManagerPendingApprovals() {
     setError(failures.length > 0 ? failures.join(" ") : "");
   }
 
-  if (!account || !projectManager)
+  async function actOnInvoice(action: "approve" | "reject") {
+    if (!account || !activeReview?.invoice) return;
+    if (action === "reject" && !invoiceRejectReason.trim()) {
+      setError("Enter remarks so the requester knows what to correct.");
+      return;
+    }
+    setSaving(true);
+    setError("");
+    try {
+      if (action === "approve") {
+        const updated = await reviewInvoicePaymentByManager(
+          activeReview.id,
+          account.id,
+        );
+        notifyDirectorInvoicePaymentApprovedByManager(updated, account);
+      } else
+        await returnInvoicePaymentByManager(
+          activeReview.id,
+          account.id,
+          invoiceRejectReason.trim(),
+        );
+      const completedKey = activeReview.key;
+      setRows((current) => current.filter((row) => row.key !== completedKey));
+      setSelectedKeys((current) =>
+        current.filter((key) => key !== completedKey),
+      );
+      setStandaloneReview(null);
+      setReviewIndex(null);
+      setShowInvoiceReject(false);
+      setInvoiceRejectReason("");
+    } catch (caught) {
+      setError(
+        caught instanceof Error
+          ? caught.message
+          : "The Invoice Payment could not be updated.",
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function actOnCashAdvance(action: "approve" | "reject") {
+    if (!account || !activeReview?.cashAdvance) return;
+    if (action === "approve" && !signature) {
+      setError("Upload your signature in Settings before approving.");
+      return;
+    }
+    if (action === "reject" && !cashRejectReason.trim()) {
+      setError("Enter remarks so the requester knows what to correct.");
+      return;
+    }
+    setSaving(true);
+    setError("");
+    try {
+      if (action === "approve") {
+        const updated = await approveCashAdvanceByManager(
+          activeReview.id,
+          account.id,
+          signature!.id,
+        );
+        notifyCashAdvanceManagerApproved(updated, account);
+      } else {
+        const updated = await returnCashAdvanceByManager(
+          activeReview.id,
+          account.id,
+          cashRejectReason.trim(),
+        );
+        notifyCashAdvanceReturned(updated, account, "Manager");
+      }
+      const completedKey = activeReview.key;
+      setRows((current) => current.filter((row) => row.key !== completedKey));
+      setSelectedKeys((current) =>
+        current.filter((key) => key !== completedKey),
+      );
+      setStandaloneReview(null);
+      setReviewIndex(null);
+      setShowCashReject(false);
+      setCashRejectReason("");
+    } catch (caught) {
+      setError(
+        caught instanceof Error
+          ? caught.message
+          : "The Cash Advance could not be updated.",
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function actOnClaim(action: "approve" | "reject") {
+    if (!account || !activeReview?.claim) return;
+    if (action === "reject" && !claimRejectReason.trim()) {
+      setError("Enter remarks so the requester knows what to correct.");
+      return;
+    }
+    setSaving(true);
+    setError("");
+    try {
+      const updated =
+        action === "approve"
+          ? await approveClaimByManager(activeReview.id, account.id)
+          : await returnClaimByManager(
+              activeReview.id,
+              account.id,
+              claimRejectReason.trim(),
+            );
+      if (action === "approve") notifyClaimManagerApproved(updated, account);
+      else notifyClaimReturned(updated, account, "Manager");
+      const completedKey = activeReview.key;
+      setRows((current) => current.filter((row) => row.key !== completedKey));
+      setSelectedKeys((current) =>
+        current.filter((key) => key !== completedKey),
+      );
+      setStandaloneReview(null);
+      setReviewIndex(null);
+      setShowClaimReject(false);
+      setClaimRejectReason("");
+    } catch (caught) {
+      setError(
+        caught instanceof Error
+          ? caught.message
+          : "The Claim could not be updated.",
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (!account || !hasManagerAccess)
     return (
       <main className={styles.state}>
         <h1>Manager access required</h1>
-        <p>You need an active project manager assignment.</p>
+        <p>Sign in using a Manager account.</p>
       </main>
     );
   if (loading || vouchersLoading)
@@ -605,119 +891,178 @@ export function ManagerPendingApprovals() {
           <p>Manager · Pending approvals</p>
           <h1>Pending approvals</h1>
           <span>
-            Every request assigned to you, across all payment types, in one
-            list.
+            Requests that require your approval across all payment types.
           </span>
         </div>
-      </header>
-      <nav className={styles.tabs} aria-label="Payment type filters">
-        {tabs.map((tab) => (
+        <section className={styles.queueStats} aria-label="Queue filters">
           <button
-            data-active={activeType === tab.value}
-            key={tab.value}
+            aria-pressed={statusFilter === "APPROVAL_REQUIRED"}
+            data-tone="approval"
             onClick={() => {
-              setActiveType(tab.value);
-              setStatusFilter(initialStatus());
-              setClaimTypeFilter("ALL");
-            }}
-            style={{
-              borderBottomColor:
-                activeType === tab.value ? tab.colour : "transparent",
+              setStatusFilter("APPROVAL_REQUIRED");
+              setSelectedKeys([]);
+              setReviewedKeys([]);
+              setPage(1);
             }}
             type="button"
           >
-            <i style={{ background: tab.colour }} />
-            {tab.label}
-            <b>{counts[tab.value] ?? 0}</b>
+            <span>
+              <small>Needs your approval</small>
+              <strong>{approvalRows.length}</strong>
+              <em>
+                {money(approvalRows.reduce((sum, row) => sum + row.amount, 0))}
+                {approvalRows.length > 0
+                  ? ` · ${paymentTypeSummary(approvalRows)}`
+                  : " · No requests waiting"}
+              </em>
+            </span>
+            <i aria-hidden="true" />
           </button>
-        ))}
-      </nav>
+        </section>
+      </header>
       <section className={styles.queue}>
         <header>
           <div>
             <p>Approval queue</p>
-            <h2>{tabs.find((tab) => tab.value === activeType)?.label}</h2>
+            <h2>Requests waiting for your approval</h2>
+            <small>
+              Invoices, Claims and Cash Advances need your approval. Approved
+              requests continue to their next workflow stage.
+            </small>
           </div>
-          <span>{visible.length} records</span>
+          <span>Oldest first</span>
         </header>
-        <div className={filterStyles.panel}>
-          <div className={filterStyles.heading}>
-            <div>
-              <h3>Find a pending approval</h3>
-              <p>Search, filter and sort the requests assigned to you.</p>
-            </div>
-            <button
-              onClick={() => {
-                setSearch("");
-                setStatusFilter(initialStatus());
-                setClaimTypeFilter("ALL");
-                setMonth("");
-                setSort("OLDEST");
-              }}
-              type="button"
-            >
-              Clear filters
-            </button>
-          </div>
-          <div
-            className={`${filterStyles.fields} ${activeType === "CL" ? filterStyles.claimFields : ""}`}
-          >
+        <div className={filterStyles.compactPanel}>
+          <div className={filterStyles.compactFields}>
             <label>
-              <span>Search</span>
+              <span className={filterStyles.srOnly}>Search</span>
               <input
                 onChange={(event) => setSearch(event.target.value)}
-                placeholder="Reference, requester or programme"
+                placeholder="Search reference, requester or purpose..."
                 type="search"
                 value={search}
               />
             </label>
             <label>
-              <span>Status</span>
+              <span className={filterStyles.srOnly}>Payment type</span>
               <select
-                onChange={(event) => setStatusFilter(event.target.value)}
-                value={statusFilter}
+                onChange={(event) =>
+                  setActiveType(event.target.value as PaymentType | "ALL")
+                }
+                value={activeType}
               >
-                {statusOptions.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
+                <option value="ALL">All payment types</option>
+                {tabs.map((tab) => (
+                  <option key={tab.value} value={tab.value}>
+                    {tab.label} ({counts[tab.value] ?? 0})
                   </option>
                 ))}
               </select>
             </label>
-            {activeType === "CL" && (
-              <label>
-                <span>Claim type</span>
-                <select
-                  onChange={(event) => setClaimTypeFilter(event.target.value)}
-                  value={claimTypeFilter}
-                >
-                  <option value="ALL">All Claim types</option>
-                  {claimTypeOptions.map((value) => (
-                    <option key={value}>{value}</option>
-                  ))}
-                </select>
-              </label>
-            )}
-            <label>
-              <span>Submitted month</span>
-              <input
-                onChange={(event) => setMonth(event.target.value)}
-                type="month"
-                value={month}
-              />
-            </label>
-            <label>
-              <span>Sort by</span>
-              <select
-                onChange={(event) => setSort(event.target.value as typeof sort)}
-                value={sort}
-              >
-                <option value="OLDEST">Oldest first</option>
-                <option value="NEWEST">Newest first</option>
-                <option value="AMOUNT_DESC">Highest amount</option>
-              </select>
-            </label>
+            <button
+              aria-expanded={showMoreFilters}
+              className={filterStyles.moreButton}
+              onClick={() => {
+                if (showMoreFilters) {
+                  setShowMoreFilters(false);
+                  return;
+                }
+                setDraftMonth(month);
+                setDraftSort(sort);
+                setDraftProject(projectFilter);
+                setShowMoreFilters(true);
+              }}
+              type="button"
+            >
+              <span aria-hidden="true">☷</span> More filters
+            </button>
           </div>
+          {showMoreFilters && (
+            <div
+              className={filterStyles.filterBackdrop}
+              onMouseDown={(event) => {
+                if (event.currentTarget === event.target)
+                  setShowMoreFilters(false);
+              }}
+              role="presentation"
+            >
+              <section
+                aria-labelledby="manager-more-filters-title"
+                aria-modal="true"
+                className={filterStyles.filterModal}
+                role="dialog"
+              >
+                <h3 id="manager-more-filters-title">More filters</h3>
+                <div className={filterStyles.modalFields}>
+                  <label>
+                    <span>Submitted month</span>
+                    <select
+                      onChange={(event) => setDraftMonth(event.target.value)}
+                      value={draftMonth}
+                    >
+                      <option value="">Any month</option>
+                      {monthOptions.map((option) => (
+                        <option key={option} value={option}>
+                          {monthLabel(option)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    <span>Sort by</span>
+                    <select
+                      onChange={(event) =>
+                        setDraftSort(event.target.value as typeof sort)
+                      }
+                      value={draftSort}
+                    >
+                      <option value="OLDEST">Oldest first</option>
+                      <option value="NEWEST">Newest first</option>
+                      <option value="AMOUNT_DESC">Highest amount</option>
+                    </select>
+                  </label>
+                  <label className={filterStyles.projectField}>
+                    <span>Project Name</span>
+                    <select
+                      onChange={(event) => setDraftProject(event.target.value)}
+                      value={draftProject}
+                    >
+                      <option value="ALL">All projects</option>
+                      {projectOptions.map((project) => (
+                        <option key={project} value={project}>
+                          {project}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+                <footer className={filterStyles.filterActions}>
+                  <button
+                    onClick={() => {
+                      setDraftMonth("");
+                      setDraftSort("OLDEST");
+                      setDraftProject("ALL");
+                    }}
+                    type="button"
+                  >
+                    Clear filters
+                  </button>
+                  <button
+                    onClick={() => {
+                      setMonth(draftMonth);
+                      setSort(draftSort);
+                      setProjectFilter(draftProject);
+                      setPage(1);
+                      setShowMoreFilters(false);
+                    }}
+                    type="button"
+                  >
+                    Show results
+                  </button>
+                </footer>
+              </section>
+            </div>
+          )}
         </div>
         {error && <div className={styles.error}>{error}</div>}
         {message && <div className={styles.message}>{message}</div>}
@@ -725,19 +1070,28 @@ export function ManagerPendingApprovals() {
           <table>
             <thead>
               <tr>
-                <th />
-                <th>Type</th>
+                <th>
+                  <input
+                    aria-label="Select all eligible requests on this page"
+                    checked={allVisibleSelected}
+                    onChange={toggleVisibleRows}
+                    type="checkbox"
+                  />
+                </th>
                 <th>Reference</th>
                 <th>Requester</th>
                 <th>Amount</th>
                 <th>Submitted</th>
-                <th>Stage</th>
-                <th />
+                <th>Purpose</th>
+                <th>Action</th>
               </tr>
             </thead>
             <tbody>
-              {visible.map((row) => (
-                <tr key={row.key}>
+              {paginatedRows.map((row) => (
+                <tr
+                  data-selected={selectedKeys.includes(row.key)}
+                  key={row.key}
+                >
                   <td>
                     <input
                       aria-label={`Select ${row.reference}`}
@@ -748,33 +1102,24 @@ export function ManagerPendingApprovals() {
                     />
                   </td>
                   <td>
-                    <span className={styles.typeBadge} data-type={row.type}>
-                      {row.type}
-                    </span>
-                  </td>
-                  <td>
                     <strong>{row.reference}</strong>
+                    <small className={styles.referenceContext}>
+                      {`You approve → ${approvalDestination(row)}`}
+                    </small>
                   </td>
-                  <td>
-                    {row.requester}
-                    <small>{row.programme}</small>
-                  </td>
+                  <td>{row.requester}</td>
                   <td className={styles.amount}>{money(row.amount)}</td>
                   <td>{date(row.submittedAt)}</td>
                   <td>
-                    <span
-                      className={styles.stage}
-                      data-preview={row.type === "PV"}
-                    >
-                      {row.stage}
-                    </span>
+                    {row.details.find((item) => item.label === "Purpose")
+                      ?.value ?? typeDetail(row)}
                   </td>
                   <td>
                     <button
                       onClick={() => setStandaloneReview(row)}
                       type="button"
                     >
-                      {row.type === "PV" ? "Preview" : "Review"}
+                      Review
                     </button>
                   </td>
                 </tr>
@@ -789,7 +1134,9 @@ export function ManagerPendingApprovals() {
         )}
         {selected.length > 0 && (
           <footer className={filterStyles.selectionFooter}>
-            <span>{selected.length} selected</span>
+            <span>
+              <b>{selected.length} selected</b> {money(totalSelected)}
+            </span>
             <div>
               <button
                 onClick={() => {
@@ -806,6 +1153,56 @@ export function ManagerPendingApprovals() {
             </div>
           </footer>
         )}
+        <footer className={styles.pagination}>
+          <span>
+            Showing{" "}
+            {visible.length === 0 ? 0 : (currentPage - 1) * rowsPerPage + 1}–
+            {Math.min(currentPage * rowsPerPage, visible.length)} of{" "}
+            {visible.length} pending requests
+          </span>
+          <label>
+            Rows per page
+            <select
+              onChange={(event) => setRowsPerPage(Number(event.target.value))}
+              value={rowsPerPage}
+            >
+              <option value={5}>5</option>
+              <option value={10}>10</option>
+              <option value={20}>20</option>
+            </select>
+          </label>
+          <nav aria-label="Pending approval pages">
+            <button
+              disabled={currentPage === 1}
+              onClick={() => setPage(1)}
+              type="button"
+            >
+              «
+            </button>
+            <button
+              disabled={currentPage === 1}
+              onClick={() => setPage((value) => Math.max(1, value - 1))}
+              type="button"
+            >
+              ‹
+            </button>
+            <b>{currentPage}</b>
+            <button
+              disabled={currentPage === pageCount}
+              onClick={() => setPage((value) => Math.min(pageCount, value + 1))}
+              type="button"
+            >
+              ›
+            </button>
+            <button
+              disabled={currentPage === pageCount}
+              onClick={() => setPage(pageCount)}
+              type="button"
+            >
+              »
+            </button>
+          </nav>
+        </footer>
       </section>
 
       {showConfirmation && (
@@ -877,7 +1274,10 @@ export function ManagerPendingApprovals() {
               <strong>{money(totalSelected)}</strong>
             </div>
             {selectedRequiresSignature && !signature && (
-              <section className={filterStyles.signatureRequiredCard} role="alert">
+              <section
+                className={filterStyles.signatureRequiredCard}
+                role="alert"
+              >
                 <p>
                   <i /> Action required
                 </p>
@@ -925,185 +1325,324 @@ export function ManagerPendingApprovals() {
         </div>
       )}
 
-      {activeReview && (
-        <div className={styles.backdrop} role="presentation">
-          <section
-            className={`${styles.detailModal} ${
-              activeReview.type === "CA"
-                ? filterStyles.cashAdvancePreviewModal
-                : ""
-            }`}
-            role="dialog"
-            aria-modal="true"
-          >
-            <header>
-              <div>
-                <p>
-                  {activeReview.type === "PV"
-                    ? "Review selected voucher"
-                    : "Preview details"}
-                </p>
-                <h2>{activeReview.reference}</h2>
-              </div>
-              <span
-                className={
-                  activeReview.type === "CA"
-                    ? filterStyles.cashAdvanceType
-                    : undefined
-                }
-              >
-                {tabs.find((tab) => tab.value === activeReview.type)?.label}
-              </span>
-              <button
-                aria-label="Close"
-                onClick={() => {
-                  setReviewIndex(null);
-                  setStandaloneReview(null);
-                }}
-                type="button"
-              >
-                ×
-              </button>
-            </header>
-            <div
-              className={`${filterStyles.directorReviewLayout} ${
+      {activeReview?.voucher && (
+        <PaymentVoucherReviewModal
+          documents={activeReview.documents}
+          error={error}
+          mode="manager"
+          nextDisabled={
+            standaloneReview
+              ? standaloneIndex >= visible.length - 1
+              : reviewIndex === selected.length - 1
+          }
+          onClose={() => {
+            setReviewIndex(null);
+            setStandaloneReview(null);
+          }}
+          onMarkSeen={markReviewed}
+          onNext={() =>
+            standaloneReview
+              ? setStandaloneReview(
+                  visible[Math.min(visible.length - 1, standaloneIndex + 1)] ??
+                    null,
+                )
+              : setReviewIndex((current) =>
+                  current === null
+                    ? null
+                    : Math.min(selected.length - 1, current + 1),
+                )
+          }
+          onPrevious={() =>
+            standaloneReview
+              ? setStandaloneReview(
+                  visible[Math.max(0, standaloneIndex - 1)] ?? null,
+                )
+              : setReviewIndex((current) =>
+                  current === null ? null : Math.max(0, current - 1),
+                )
+          }
+          position={`${
+            standaloneReview ? standaloneIndex + 1 : (reviewIndex ?? 0) + 1
+          } of ${standaloneReview ? visible.length : selected.length}`}
+          previousDisabled={
+            standaloneReview ? standaloneIndex <= 0 : reviewIndex === 0
+          }
+          saving={saving}
+          voucher={activeReview.voucher}
+        />
+      )}
+
+      {activeReview?.pettyCash && (
+        <PettyCashReviewModal
+          error={error}
+          mode="manager"
+          nextDisabled={
+            standaloneReview
+              ? standaloneIndex >= visible.length - 1
+              : reviewIndex === selected.length - 1
+          }
+          onClose={() => {
+            setReviewIndex(null);
+            setStandaloneReview(null);
+          }}
+          onMarkSeen={markReviewed}
+          onNext={() =>
+            standaloneReview
+              ? setStandaloneReview(
+                  visible[Math.min(visible.length - 1, standaloneIndex + 1)] ??
+                    null,
+                )
+              : setReviewIndex((current) =>
+                  current === null
+                    ? null
+                    : Math.min(selected.length - 1, current + 1),
+                )
+          }
+          onPrevious={() =>
+            standaloneReview
+              ? setStandaloneReview(
+                  visible[Math.max(0, standaloneIndex - 1)] ?? null,
+                )
+              : setReviewIndex((current) =>
+                  current === null ? null : Math.max(0, current - 1),
+                )
+          }
+          position={`${standaloneReview ? standaloneIndex + 1 : (reviewIndex ?? 0) + 1} of ${standaloneReview ? visible.length : selected.length}`}
+          previousDisabled={
+            standaloneReview ? standaloneIndex <= 0 : reviewIndex === 0
+          }
+          record={activeReview.pettyCash}
+          saving={saving}
+        />
+      )}
+
+      {activeReview?.invoice && (
+        <InvoicePaymentReviewModal
+          error={error}
+          mode="manager"
+          nextDisabled={
+            standaloneReview
+              ? standaloneIndex >= visible.length - 1
+              : reviewIndex === selected.length - 1
+          }
+          onApprove={() => actOnInvoice("approve")}
+          onCancelReject={() => {
+            setShowInvoiceReject(false);
+            setInvoiceRejectReason("");
+          }}
+          onClose={() => {
+            setReviewIndex(null);
+            setStandaloneReview(null);
+            setShowInvoiceReject(false);
+            setInvoiceRejectReason("");
+          }}
+          onNext={() =>
+            standaloneReview
+              ? setStandaloneReview(
+                  visible[Math.min(visible.length - 1, standaloneIndex + 1)] ??
+                    null,
+                )
+              : setReviewIndex((current) =>
+                  current === null
+                    ? null
+                    : Math.min(selected.length - 1, current + 1),
+                )
+          }
+          onOpenReject={() => setShowInvoiceReject(true)}
+          onPrevious={() =>
+            standaloneReview
+              ? setStandaloneReview(
+                  visible[Math.max(0, standaloneIndex - 1)] ?? null,
+                )
+              : setReviewIndex((current) =>
+                  current === null ? null : Math.max(0, current - 1),
+                )
+          }
+          onReject={() => actOnInvoice("reject")}
+          onRejectReasonChange={setInvoiceRejectReason}
+          position={`${standaloneReview ? standaloneIndex + 1 : (reviewIndex ?? 0) + 1} of ${standaloneReview ? visible.length : selected.length}`}
+          previousDisabled={
+            standaloneReview ? standaloneIndex <= 0 : reviewIndex === 0
+          }
+          record={activeReview.invoice}
+          rejectOpen={showInvoiceReject}
+          rejectReason={invoiceRejectReason}
+          saving={saving}
+        />
+      )}
+
+      {activeReview?.cashAdvance && (
+        <CashAdvanceReviewModal
+          error={error}
+          mode="manager"
+          nextDisabled={
+            standaloneReview
+              ? standaloneIndex >= visible.length - 1
+              : reviewIndex === selected.length - 1
+          }
+          onApprove={() => actOnCashAdvance("approve")}
+          onCancelReject={() => {
+            setShowCashReject(false);
+            setCashRejectReason("");
+          }}
+          onClose={() => {
+            setReviewIndex(null);
+            setStandaloneReview(null);
+            setShowCashReject(false);
+            setCashRejectReason("");
+          }}
+          onNext={() =>
+            standaloneReview
+              ? setStandaloneReview(
+                  visible[Math.min(visible.length - 1, standaloneIndex + 1)] ??
+                    null,
+                )
+              : setReviewIndex((current) =>
+                  current === null
+                    ? null
+                    : Math.min(selected.length - 1, current + 1),
+                )
+          }
+          onOpenReject={() => setShowCashReject(true)}
+          onPrevious={() =>
+            standaloneReview
+              ? setStandaloneReview(
+                  visible[Math.max(0, standaloneIndex - 1)] ?? null,
+                )
+              : setReviewIndex((current) =>
+                  current === null ? null : Math.max(0, current - 1),
+                )
+          }
+          onReject={() => actOnCashAdvance("reject")}
+          onRejectReasonChange={setCashRejectReason}
+          position={`${standaloneReview ? standaloneIndex + 1 : (reviewIndex ?? 0) + 1} of ${standaloneReview ? visible.length : selected.length}`}
+          previousDisabled={
+            standaloneReview ? standaloneIndex <= 0 : reviewIndex === 0
+          }
+          record={activeReview.cashAdvance}
+          rejectOpen={showCashReject}
+          rejectReason={cashRejectReason}
+          saving={saving}
+          signatureUrl={signature?.imageUrl}
+        />
+      )}
+
+      {activeReview?.claim && account && (
+        <ClaimReviewModal
+          error={error}
+          mode="manager"
+          nextDisabled={
+            standaloneReview
+              ? standaloneIndex >= visible.length - 1
+              : reviewIndex === selected.length - 1
+          }
+          onApprove={() => actOnClaim("approve")}
+          onCancelReject={() => {
+            setShowClaimReject(false);
+            setClaimRejectReason("");
+          }}
+          onClose={() => {
+            setReviewIndex(null);
+            setStandaloneReview(null);
+            setShowClaimReject(false);
+            setClaimRejectReason("");
+          }}
+          onNext={() =>
+            standaloneReview
+              ? setStandaloneReview(
+                  visible[Math.min(visible.length - 1, standaloneIndex + 1)] ??
+                    null,
+                )
+              : setReviewIndex((current) =>
+                  current === null
+                    ? null
+                    : Math.min(selected.length - 1, current + 1),
+                )
+          }
+          onOpenReject={() => setShowClaimReject(true)}
+          onPrevious={() =>
+            standaloneReview
+              ? setStandaloneReview(
+                  visible[Math.max(0, standaloneIndex - 1)] ?? null,
+                )
+              : setReviewIndex((current) =>
+                  current === null ? null : Math.max(0, current - 1),
+                )
+          }
+          onReject={() => actOnClaim("reject")}
+          onRejectReasonChange={setClaimRejectReason}
+          position={`${standaloneReview ? standaloneIndex + 1 : (reviewIndex ?? 0) + 1} of ${standaloneReview ? visible.length : selected.length}`}
+          previousDisabled={
+            standaloneReview ? standaloneIndex <= 0 : reviewIndex === 0
+          }
+          record={activeReview.claim}
+          rejectOpen={showClaimReject}
+          rejectReason={claimRejectReason}
+          saving={saving}
+          userId={account.id}
+        />
+      )}
+
+      {activeReview &&
+        !activeReview.voucher &&
+        !activeReview.pettyCash &&
+        !activeReview.invoice &&
+        !activeReview.cashAdvance &&
+        !activeReview.claim && (
+          <div className={styles.backdrop} role="presentation">
+            <section
+              className={`${styles.detailModal} ${
                 activeReview.type === "CA"
-                  ? filterStyles.cashAdvancePreviewLayout
+                  ? filterStyles.cashAdvancePreviewModal
                   : ""
               }`}
+              role="dialog"
+              aria-modal="true"
             >
+              <header>
+                <div>
+                  <p>
+                    {activeReview.type === "PV"
+                      ? "Review selected voucher"
+                      : "Preview details"}
+                  </p>
+                  <h2>{activeReview.reference}</h2>
+                </div>
+                <span
+                  className={
+                    activeReview.type === "CA"
+                      ? filterStyles.cashAdvanceType
+                      : undefined
+                  }
+                >
+                  {tabs.find((tab) => tab.value === activeReview.type)?.label}
+                </span>
+                <button
+                  aria-label="Close"
+                  onClick={() => {
+                    setReviewIndex(null);
+                    setStandaloneReview(null);
+                  }}
+                  type="button"
+                >
+                  ×
+                </button>
+              </header>
               <div
-                className={`${styles.detailBody} ${
+                className={`${filterStyles.directorReviewLayout} ${
                   activeReview.type === "CA"
-                    ? filterStyles.cashAdvancePreviewBody
+                    ? filterStyles.cashAdvancePreviewLayout
                     : ""
                 }`}
               >
-                {activeReview.voucher ? (
-                  <>
-                    <section>
-                      <h3>Payment details</h3>
-                      <dl>
-                        <div>
-                          <dt>PV date</dt>
-                          <dd>{date(activeReview.voucher.pvDate)}</dd>
-                        </div>
-                        <div>
-                          <dt>Submitter</dt>
-                          <dd>{activeReview.voucher.submitterId}</dd>
-                        </div>
-                        <div>
-                          <dt>Assigned Director</dt>
-                          <dd>{activeReview.voucher.directorId}</dd>
-                        </div>
-                        <div>
-                          <dt>Division</dt>
-                          <dd>{activeReview.voucher.division}</dd>
-                        </div>
-                        <div>
-                          <dt>Organization</dt>
-                          <dd>{activeReview.voucher.organizationId}</dd>
-                        </div>
-                        <div>
-                          <dt>Created</dt>
-                          <dd>{date(activeReview.voucher.createdAt)}</dd>
-                        </div>
-                      </dl>
-                      <dl className={filterStyles.wideDetails}>
-                        <div>
-                          <dt>Purpose of payment</dt>
-                          <dd>{activeReview.voucher.purpose}</dd>
-                        </div>
-                        <div>
-                          <dt>Amount in words</dt>
-                          <dd>
-                            {amountToMalayWords(activeReview.voucher.amount)}
-                          </dd>
-                        </div>
-                      </dl>
-                    </section>
-                    <section>
-                      <h3>Recipient information</h3>
-                      <dl>
-                        <div>
-                          <dt>Recipient name</dt>
-                          <dd>{activeReview.voucher.recipientName}</dd>
-                        </div>
-                        <div>
-                          <dt>Recipient email</dt>
-                          <dd>{activeReview.voucher.recipientEmail}</dd>
-                        </div>
-                        <div>
-                          <dt>IC / identity number</dt>
-                          <dd>{activeReview.voucher.recipientIc ?? "—"}</dd>
-                        </div>
-                        <div>
-                          <dt>Malaysian</dt>
-                          <dd>
-                            {activeReview.voucher.recipientIsMalaysian
-                              ? "Yes"
-                              : "No"}
-                          </dd>
-                        </div>
-                        <div>
-                          <dt>Payment method</dt>
-                          <dd>{activeReview.voucher.paymentMethod}</dd>
-                        </div>
-                        <div>
-                          <dt>Bank name</dt>
-                          <dd>{activeReview.voucher.bankName ?? "—"}</dd>
-                        </div>
-                        <div>
-                          <dt>Bank account number</dt>
-                          <dd>
-                            {activeReview.voucher.bankAccountNumber ?? "—"}
-                          </dd>
-                        </div>
-                        <div>
-                          <dt>Recipient reference</dt>
-                          <dd>{activeReview.voucher.recipientReference}</dd>
-                        </div>
-                      </dl>
-                    </section>
-                    <section>
-                      <h3>Payment breakdown</h3>
-                      <table>
-                        <thead>
-                          <tr>
-                            <th>Account</th>
-                            <th>Description</th>
-                            <th>Quantity</th>
-                            <th>Unit amount</th>
-                            <th>Tax</th>
-                            <th>Total</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {activeReview.voucher.lines.map((line, index) => (
-                            <tr key={`${line.accountCode}-${index}`}>
-                              <td>{line.accountCode}</td>
-                              <td>{line.description}</td>
-                              <td>{line.quantity}</td>
-                              <td>{money(line.unitAmount)}</td>
-                              <td>{money(line.taxAmount)}</td>
-                              <td>
-                                {money(
-                                  line.quantity * line.unitAmount +
-                                    line.taxAmount,
-                                )}
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                      <div className={filterStyles.grandTotal}>
-                        <span>Grand total</span>
-                        <strong>{money(activeReview.voucher.amount)}</strong>
-                      </div>
-                    </section>
-                  </>
-                ) : (
-                  activeReview.type === "CA" ? (
+                <div
+                  className={`${styles.detailBody} ${
+                    activeReview.type === "CA"
+                      ? filterStyles.cashAdvancePreviewBody
+                      : ""
+                  }`}
+                >
+                  {activeReview.type === "CA" ? (
                     <section className={filterStyles.cashAdvanceUnifiedCard}>
                       <div className={filterStyles.cashAdvanceOverview}>
                         <h3>Request overview</h3>
@@ -1180,209 +1719,213 @@ export function ManagerPendingApprovals() {
                     </section>
                   ) : (
                     <>
-                    <section>
-                      <h3>Request overview</h3>
-                      <dl>
-                        <div>
-                          <dt>Requester</dt>
-                          <dd>{activeReview.requester}</dd>
-                        </div>
-                        <div>
-                          <dt>Position</dt>
-                          <dd>{activeReview.requesterRole ?? "—"}</dd>
-                        </div>
-                        <div>
-                          <dt>Date</dt>
-                          <dd>{date(activeReview.submittedAt)}</dd>
-                        </div>
-                        <div>
-                          <dt>Programme</dt>
-                          <dd>{activeReview.programme}</dd>
-                        </div>
-                        <div>
-                          <dt>Entries</dt>
-                          <dd>{activeReview.lines.length}</dd>
-                        </div>
-                        <div>
-                          <dt>Total</dt>
-                          <dd>{money(activeReview.amount)}</dd>
-                        </div>
-                        {activeReview.details.map((item) => (
-                          <div key={item.label}>
-                            <dt>{item.label}</dt>
-                            <dd>{item.value}</dd>
+                      <section>
+                        <h3>Request overview</h3>
+                        <dl>
+                          <div>
+                            <dt>Requester</dt>
+                            <dd>{activeReview.requester}</dd>
                           </div>
-                        ))}
-                      </dl>
-                    </section>
-                    <section>
-                      <h3>Request breakdown ({activeReview.lines.length})</h3>
-                      <table>
-                        <thead>
-                          <tr>
-                            <th>#</th>
-                            <th>Item</th>
-                            <th>Details</th>
-                            <th>Amount</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {activeReview.lines.map((line, index) => (
-                            <tr key={`${line.label}-${index}`}>
-                              <td>{index + 1}</td>
-                              <td>{line.label}</td>
-                              <td>{line.description}</td>
-                              <td>
-                                {line.amount === undefined
-                                  ? "—"
-                                  : money(line.amount)}
-                              </td>
-                            </tr>
+                          <div>
+                            <dt>Position</dt>
+                            <dd>{activeReview.requesterRole ?? "—"}</dd>
+                          </div>
+                          <div>
+                            <dt>Date</dt>
+                            <dd>{date(activeReview.submittedAt)}</dd>
+                          </div>
+                          <div>
+                            <dt>Programme</dt>
+                            <dd>{activeReview.programme}</dd>
+                          </div>
+                          <div>
+                            <dt>Entries</dt>
+                            <dd>{activeReview.lines.length}</dd>
+                          </div>
+                          <div>
+                            <dt>Total</dt>
+                            <dd>{money(activeReview.amount)}</dd>
+                          </div>
+                          {activeReview.details.map((item) => (
+                            <div key={item.label}>
+                              <dt>{item.label}</dt>
+                              <dd>{item.value}</dd>
+                            </div>
                           ))}
-                        </tbody>
-                      </table>
-                    </section>
+                        </dl>
+                      </section>
+                      <section>
+                        <h3>Request breakdown ({activeReview.lines.length})</h3>
+                        <table>
+                          <thead>
+                            <tr>
+                              <th>#</th>
+                              <th>Item</th>
+                              <th>Details</th>
+                              <th>Amount</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {activeReview.lines.map((line, index) => (
+                              <tr key={`${line.label}-${index}`}>
+                                <td>{index + 1}</td>
+                                <td>{line.label}</td>
+                                <td>{line.description}</td>
+                                <td>
+                                  {line.amount === undefined
+                                    ? "—"
+                                    : money(line.amount)}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </section>
                     </>
-                  )
-                )}
-                {activeReview.documents.length > 0 && (
-                  <section>
-                    <h3>Supporting documents</h3>
-                    <div className={filterStyles.documentList}>
-                      {activeReview.documents.map((document, index) => (
-                        <a
-                          download={document.download}
-                          href={document.href}
-                          key={`${document.href}-${index}`}
-                          rel="noreferrer"
-                          target="_blank"
-                        >
-                          <span>{document.name}</span>
-                          <b>Preview / download</b>
-                        </a>
-                      ))}
-                    </div>
-                  </section>
-                )}
-              </div>
-              <aside className={filterStyles.directorActionRail}>
-                {activeReview.type === "CA" && !signature && (
-                  <section
-                    className={filterStyles.signatureRequiredCard}
-                    role="alert"
-                  >
-                    <p>
-                      <i /> Action required
-                    </p>
-                    <h3>Upload your signature</h3>
-                    <span>
-                      Your signature is not set yet. Add it in Settings before
-                      approving this Cash Advance.
-                    </span>
-                    <Link href="/beta/settings/signature">Go to Settings</Link>
-                  </section>
-                )}
-                <section className={filterStyles.directorActionCard}>
-                  <p>Manager action</p>
-                  <h3>
-                    {activeReview.type === "PC" && activeReview.status === "PENDING_MANAGER_APPROVAL"
-                      ? "Approve and forward"
-                      : activeReview.type === "INV"
-                      ? "Review and forward"
-                      : activeReview.type === "CA"
-                        ? "Sign and forward"
-                        : "Optional preview"}
-                  </h3>
-                  <span>
-                    {activeReview.type === "PC" && activeReview.status === "PENDING_MANAGER_APPROVAL"
-                      ? "This Staff Petty Cash request requires your approval before it can move to the Director."
-                      : activeReview.type === "INV"
-                      ? "Review the request details and supporting documents before forwarding it to the next stage."
-                      : activeReview.type === "CA"
-                        ? "Review the request and attach your saved signature before forwarding it to the Director."
-                      : "This preview is informational. The request can continue through its workflow even if it is not opened here."}
-                  </span>
-                  <button
-                    className={filterStyles.approveButton}
-                    disabled={
-                      saving ||
-                      activeReview.reviewed ||
-                      !activeReview.actionable ||
-                      (activeReview.type === "CA" && !signature)
-                    }
-                    onClick={markReviewed}
-                    type="button"
-                  >
-                    {saving
-                      ? "Saving…"
-                      : activeReview.reviewed || !activeReview.actionable
-                        ? "Reviewed"
-                        : activeReview.type === "PC" && activeReview.status === "PENDING_MANAGER_APPROVAL"
-                          ? "Approve and forward"
+                  )}
+                  {activeReview.documents.length > 0 && (
+                    <section>
+                      <h3>Supporting documents</h3>
+                      <div className={filterStyles.documentList}>
+                        {activeReview.documents.map((document, index) => (
+                          <a
+                            download={document.download}
+                            href={document.href}
+                            key={`${document.href}-${index}`}
+                            rel="noreferrer"
+                            target="_blank"
+                          >
+                            <span>{document.name}</span>
+                            <b>Preview / download</b>
+                          </a>
+                        ))}
+                      </div>
+                    </section>
+                  )}
+                </div>
+                <aside className={filterStyles.directorActionRail}>
+                  {activeReview.type === "CA" && !signature && (
+                    <section
+                      className={filterStyles.signatureRequiredCard}
+                      role="alert"
+                    >
+                      <p>
+                        <i /> Action required
+                      </p>
+                      <h3>Upload your signature</h3>
+                      <span>
+                        Your signature is not set yet. Add it in Settings before
+                        approving this Cash Advance.
+                      </span>
+                      <Link href="/beta/settings/signature">
+                        Go to Settings
+                      </Link>
+                    </section>
+                  )}
+                  <section className={filterStyles.directorActionCard}>
+                    <p>Manager action</p>
+                    <h3>
+                      {activeReview.type === "PC" &&
+                      activeReview.status === "PENDING_MANAGER_APPROVAL"
+                        ? "Approve and forward"
                         : activeReview.type === "INV"
-                          ? "Review and continue"
+                          ? "Review and forward"
                           : activeReview.type === "CA"
                             ? "Sign and forward"
-                          : "Mark as previewed"}
-                  </button>
-                </section>
-              </aside>
-            </div>
-            <footer>
-              <button
-                disabled={
-                  standaloneReview ? standaloneIndex <= 0 : reviewIndex === 0
-                }
-                onClick={() =>
-                  standaloneReview
-                    ? setStandaloneReview(
-                        visible[Math.max(0, standaloneIndex - 1)] ?? null,
-                      )
-                    : setReviewIndex((current) =>
-                        current === null ? null : Math.max(0, current - 1),
-                      )
-                }
-                type="button"
-              >
-                Previous
-              </button>
-              <button
-                disabled={
-                  standaloneReview
-                    ? standaloneIndex >= visible.length - 1
-                    : reviewIndex === selected.length - 1
-                }
-                onClick={() =>
-                  standaloneReview
-                    ? setStandaloneReview(
-                        visible[
-                          Math.min(visible.length - 1, standaloneIndex + 1)
-                        ] ?? null,
-                      )
-                    : setReviewIndex((current) =>
-                        current === null
-                          ? null
-                          : Math.min(selected.length - 1, current + 1),
-                      )
-                }
-                type="button"
-              >
-                Next
-              </button>
-              <span />
-              <button
-                onClick={() => {
-                  setReviewIndex(null);
-                  setStandaloneReview(null);
-                }}
-                type="button"
-              >
-                Close
-              </button>
-            </footer>
-          </section>
-        </div>
-      )}
+                            : "Optional preview"}
+                    </h3>
+                    <span>
+                      {activeReview.type === "PC" &&
+                      activeReview.status === "PENDING_MANAGER_APPROVAL"
+                        ? "This Staff Petty Cash request requires your approval before it can move to the Director."
+                        : activeReview.type === "INV"
+                          ? "Review the request details and supporting documents before forwarding it to the next stage."
+                          : activeReview.type === "CA"
+                            ? "Review the request and attach your saved signature before forwarding it to the Director."
+                            : "This preview is informational. The request can continue through its workflow even if it is not opened here."}
+                    </span>
+                    <button
+                      className={filterStyles.approveButton}
+                      disabled={
+                        saving ||
+                        activeReview.reviewed ||
+                        !activeReview.actionable ||
+                        (activeReview.type === "CA" && !signature)
+                      }
+                      onClick={markReviewed}
+                      type="button"
+                    >
+                      {saving
+                        ? "Saving…"
+                        : activeReview.reviewed || !activeReview.actionable
+                          ? "Reviewed"
+                          : activeReview.type === "PC" &&
+                              activeReview.status === "PENDING_MANAGER_APPROVAL"
+                            ? "Approve and forward"
+                            : activeReview.type === "INV"
+                              ? "Review and continue"
+                              : activeReview.type === "CA"
+                                ? "Sign and forward"
+                                : "Mark as previewed"}
+                    </button>
+                  </section>
+                </aside>
+              </div>
+              <footer>
+                <button
+                  disabled={
+                    standaloneReview ? standaloneIndex <= 0 : reviewIndex === 0
+                  }
+                  onClick={() =>
+                    standaloneReview
+                      ? setStandaloneReview(
+                          visible[Math.max(0, standaloneIndex - 1)] ?? null,
+                        )
+                      : setReviewIndex((current) =>
+                          current === null ? null : Math.max(0, current - 1),
+                        )
+                  }
+                  type="button"
+                >
+                  Previous
+                </button>
+                <button
+                  disabled={
+                    standaloneReview
+                      ? standaloneIndex >= visible.length - 1
+                      : reviewIndex === selected.length - 1
+                  }
+                  onClick={() =>
+                    standaloneReview
+                      ? setStandaloneReview(
+                          visible[
+                            Math.min(visible.length - 1, standaloneIndex + 1)
+                          ] ?? null,
+                        )
+                      : setReviewIndex((current) =>
+                          current === null
+                            ? null
+                            : Math.min(selected.length - 1, current + 1),
+                        )
+                  }
+                  type="button"
+                >
+                  Next
+                </button>
+                <span />
+                <button
+                  onClick={() => {
+                    setReviewIndex(null);
+                    setStandaloneReview(null);
+                  }}
+                  type="button"
+                >
+                  Close
+                </button>
+              </footer>
+            </section>
+          </div>
+        )}
     </main>
   );
 }

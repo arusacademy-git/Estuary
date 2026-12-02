@@ -13,10 +13,10 @@ import { amountToMalayWords } from "@/lib/currency/amount-words";
 import {
   BANK_NAME_SELECT_OPTIONS,
   DEFAULT_PAYMENT_VOUCHER_ACCOUNT_CODE,
+  DIVISION_SELECT_OPTIONS,
   PAYMENT_METHOD_SELECT_OPTIONS,
   PAYMENT_VOUCHER_ACCOUNT_OPTIONS,
 } from "@/shared/constants/payment-options";
-import { useAdminProgrammeOptions } from "@/features/administration/use-admin-programme-options";
 
 import {
   calculateBulkPaymentVoucherAmount,
@@ -80,6 +80,8 @@ type SelectFieldProps = {
   errorMessage?: string;
   errorId: string;
 };
+
+const divisions: Option[] = DIVISION_SELECT_OPTIONS;
 
 const bankNames: Option[] = BANK_NAME_SELECT_OPTIONS;
 
@@ -189,13 +191,11 @@ function SelectField({
 
 function VoucherEditor({
   row,
-  divisions,
   onUpdate,
   onSupportingDocumentsChange,
   fieldErrors = {},
 }: {
   row: BulkPaymentVoucherRow;
-  divisions: Option[];
   onUpdate: RowUpdateFunction;
 
   onSupportingDocumentsChange: (fileNames: string[]) => void;
@@ -290,9 +290,6 @@ function VoucherEditor({
               value: "",
               label: "Select project",
             },
-            ...(row.division && !divisions.some((option) => option.value === row.division)
-              ? [{ value: row.division, label: `${row.division} (previously selected)` }]
-              : []),
             ...divisions,
           ]}
           required
@@ -577,7 +574,6 @@ export function BulkManualEntryPanel({
   onContinue,
 }: BulkManualEntryPanelProps) {
   const [account] = useState(() => readBetaSession());
-  const divisions = useAdminProgrammeOptions();
   const [draftSaved, setDraftSaved] = useState(false);
   const [expandedRowId, setExpandedRowId] = useState<string | null>(
     rows[0]?.rowId ?? null,
@@ -1029,7 +1025,6 @@ export function BulkManualEntryPanel({
               {isExpanded && (
                 <div id={`bulk-voucher-content-${row.rowId}`}>
                   <VoucherEditor
-                    divisions={divisions}
                     fieldErrors={inlineFieldErrors}
                     row={row}
                     onUpdate={(field, value) =>

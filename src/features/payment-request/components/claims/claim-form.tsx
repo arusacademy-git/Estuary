@@ -29,6 +29,7 @@ import {
 } from "@/features/validation/field-error";
 import {
   CLAIM_ACCOUNT_TYPES,
+  CLAIM_DIVISION_TYPES,
   CLAIM_TYPES,
   claimTypeDetails,
   type ClaimLine,
@@ -38,8 +39,6 @@ import {
   type CreateClaimInput,
 } from "@/domain/payment-requests/claims/types";
 import { betaAccounts, readBetaSession } from "@/lib/auth/beta-accounts";
-import { assignedProgrammeManagers } from "@/features/administration/admin-settings";
-import { useAdminProgrammeOptions } from "@/features/administration/use-admin-programme-options";
 
 import { ClaimConfirmation } from "./claim-confirmation";
 import { ManualDraftConfirmation } from "../shared/manual-draft-confirmation";
@@ -52,7 +51,7 @@ type ClaimDraftSnapshot = {
   claimType: ClaimType;
   claimDate: string;
   contact: string;
-  directorId: string;
+  managerId: string;
   techExtended: boolean;
   lines: ClaimLine[];
   notes: string;
@@ -111,8 +110,8 @@ export function ClaimForm({
     initialRecord?.claimDate ?? today(),
   );
   const [contact, setContact] = useState(initialRecord?.requesterContact ?? "");
-  const [directorId, setDirectorId] = useState(
-    initialRecord?.directorApproverId ?? "",
+  const [managerId, setManagerId] = useState(
+    initialRecord?.managerApproverId ?? "",
   );
   const [techExtended, setTechExtended] = useState(
     initialRecord?.techExtended ?? false,
@@ -144,7 +143,7 @@ export function ClaimForm({
       claimType,
       claimDate,
       contact,
-      directorId,
+      managerId,
       techExtended,
       lines: lines.map((line) => ({ ...line })),
       notes,
@@ -153,7 +152,7 @@ export function ClaimForm({
       setClaimType(snapshot.claimType ?? "EXPENSE");
       setClaimDate(snapshot.claimDate ?? today());
       setContact(snapshot.contact ?? "");
-      setDirectorId(snapshot.directorId ?? "");
+      setManagerId(snapshot.managerId ?? "");
       setTechExtended(Boolean(snapshot.techExtended));
       setLines(
         snapshot.lines?.length
@@ -202,30 +201,23 @@ export function ClaimForm({
   function buildInput(
     currentAccount: NonNullable<typeof account>,
   ): CreateClaimInput {
-    const managerIds = assignedProgrammeManagers(lines.map((line) => line.division)).ids;
     return {
       organizationId: "beta-arus-org",
       requesterId: currentAccount.id,
       requesterName: currentAccount.name,
       requesterPosition: currentAccount.position,
-      requesterRole: managerIds.includes(currentAccount.id) ? "manager" : currentAccount.role,
-      managerApproverId: managerIds[0],
-      managerApproverIds: managerIds,
+      requesterRole: currentAccount.role,
       requesterContact: contact.trim(),
-      directorApproverId: directorId,
+      managerApproverId: managerId,
+      directorApproverId:
+        initialRecord?.directorApproverId ??
+        betaAccounts.find((item) => item.role === "director")?.id,
       claimDate,
       claimType,
       techExtended: claimType === "TECH" && techExtended,
       lines,
       notes: notes.trim() || undefined,
     };
-  }
-
-  function missingManagerMessage() {
-    const missing = assignedProgrammeManagers(lines.map((line) => line.division)).missingCodes;
-    return missing.length
-      ? `Assign a Manager to programme ${missing.join(", ")} in Settings before submitting.`
-      : "";
   }
 
   function chooseType(next: ClaimType) {
@@ -320,7 +312,7 @@ export function ClaimForm({
     const nextFieldErrors = validateClaimRequest({
       claimDate,
       contact,
-      directorId,
+      managerId,
       requesterId: account.id,
       claimType,
       techExtended,
@@ -337,8 +329,6 @@ export function ClaimForm({
       });
       return;
     }
-    const managerError = missingManagerMessage();
-    if (managerError) return setError(managerError);
     setFieldErrors({});
     setStage("REVIEW");
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -349,7 +339,7 @@ export function ClaimForm({
     const nextFieldErrors = validateClaimRequest({
       claimDate,
       contact,
-      directorId,
+      managerId,
       requesterId: account.id,
       claimType,
       techExtended,
@@ -359,12 +349,6 @@ export function ClaimForm({
     });
     if (hasValidationErrors(nextFieldErrors)) {
       setFieldErrors(nextFieldErrors);
-      setStage("FORM");
-      return;
-    }
-    const managerError = missingManagerMessage();
-    if (managerError) {
-      setError(managerError);
       setStage("FORM");
       return;
     }
@@ -752,37 +736,41 @@ export function ClaimForm({
                 {account && (
                   <label className={styles.halfField}>
                     <span>
-                      Final approving Director{" "}
+                      Assigned Manager{" "}
                       <em className={styles.requiredMark}>*</em>
                     </span>
                     <select
                       {...invalidFieldProps(
-                        "claim-director-error",
-                        fieldErrors.directorId,
+                        "claim-manager-error",
+                        fieldErrors.managerId,
                       )}
-                      value={directorId}
+                      value={managerId}
                       onChange={(event) => {
-                        setDirectorId(event.target.value);
+                        setManagerId(event.target.value);
                         setFieldErrors((current) => ({
                           ...current,
-                          directorId: undefined,
+                          managerId: undefined,
                         }));
                       }}
                     >
-                      <option value="">Choose a Director</option>
+                      <option value="">Choose a Manager</option>
                       {betaAccounts
                         .filter(
                           (item) =>
-                            item.role === "director" && item.id !== account.id,
+                            (item.role === "manager" ||
+                              item.position
+                                .toLowerCase()
+                                .includes("manager")) &&
+                            item.id !== account.id,
                         )
-                        .map((director) => (
-                          <option key={director.id} value={director.id}>
-                            {director.name} — {director.position}
+                        .map((manager) => (
+                          <option key={manager.id} value={manager.id}>
+                            {manager.name} — {manager.position}
                           </option>
                         ))}
                     </select>
-                    <FieldError id="claim-director-error">
-                      {fieldErrors.directorId}
+                    <FieldError id="claim-manager-error">
+                      {fieldErrors.managerId}
                     </FieldError>
                   </label>
                 )}
@@ -870,7 +858,7 @@ export function ClaimForm({
                   placeholder="Add clear operational context that will help the reviewer understand this claim"
                 />
                 <small>
-                  Explain the business purpose to support Director review and
+                  Explain the business purpose to support Manager approval and
                   Finance verification.
                 </small>
               </label>
@@ -956,11 +944,11 @@ export function ClaimForm({
                   {claimType === "MILEAGE"
                     ? 0
                     : lines.filter(
-                        (line) =>
-                          !line.receiptFileName &&
-                          !line.receiptLink &&
-                          !line.receiptDocumentId,
-                      ).length}
+                      (line) =>
+                        !line.receiptFileName &&
+                        !line.receiptLink &&
+                        !line.receiptDocumentId,
+                    ).length}
                 </dd>
               </div>
               <div>
@@ -1024,15 +1012,15 @@ export function ClaimForm({
               setEntryModal((current) =>
                 current
                   ? {
-                      ...current,
-                      line: {
-                        ...current.line,
-                        receiptDocumentId: undefined,
-                        receiptFileName: "",
-                        receiptMimeType: "",
-                        receiptFileSize: 0,
-                      },
-                    }
+                    ...current,
+                    line: {
+                      ...current.line,
+                      receiptDocumentId: undefined,
+                      receiptFileName: "",
+                      receiptMimeType: "",
+                      receiptFileSize: 0,
+                    },
+                  }
                   : current,
               );
               return;
@@ -1051,15 +1039,15 @@ export function ClaimForm({
             setEntryModal((current) =>
               current
                 ? {
-                    ...current,
-                    line: {
-                      ...current.line,
-                      receiptLink: undefined,
-                      receiptFileName: file.name,
-                      receiptMimeType: file.type,
-                      receiptFileSize: file.size,
-                    },
-                  }
+                  ...current,
+                  line: {
+                    ...current.line,
+                    receiptLink: undefined,
+                    receiptFileName: file.name,
+                    receiptMimeType: file.type,
+                    receiptFileSize: file.size,
+                  },
+                }
                 : current,
             );
           }}
@@ -1166,7 +1154,6 @@ function ClaimEntryModal({
   onReceipt: (file?: File) => void;
   onSave: (addAnother?: boolean) => void;
 }) {
-  const programmeOptions = useAdminProgrammeOptions();
   const mileage = claimType === "MILEAGE";
   const generalExpense = claimType === "EXPENSE";
   const entryLabel = claimEntryLabel(claimType);
@@ -1305,9 +1292,9 @@ function ClaimEntryModal({
                   }
                 >
                   <option value="">Choose project</option>
-                  {programmeOptions.map((item) => (
-                    <option key={item.value} value={item.value}>
-                      {item.label}
+                  {CLAIM_DIVISION_TYPES.map((item) => (
+                    <option key={item} value={item}>
+                      {item}
                     </option>
                   ))}
                 </select>
@@ -1394,9 +1381,9 @@ function ClaimEntryModal({
                       }
                     >
                       <option value="">Choose project</option>
-                      {programmeOptions.map((item) => (
-                        <option key={item.value} value={item.value}>
-                          {item.label}
+                      {CLAIM_DIVISION_TYPES.map((item) => (
+                        <option key={item} value={item}>
+                          {item}
                         </option>
                       ))}
                     </select>
@@ -1564,7 +1551,6 @@ export function ExpenseTable({
   updateLine: (id: string, patch: Partial<ClaimLine>) => void;
   removeLine: (id: string) => void;
 }) {
-  const programmeOptions = useAdminProgrammeOptions();
   const expense = claimType === "EXPENSE";
   return (
     <table className={styles.claimTable}>
@@ -1639,9 +1625,9 @@ export function ExpenseTable({
                     }
                   >
                     <option value="">Choose project</option>
-                    {programmeOptions.map((item) => (
-                      <option key={item.value} value={item.value}>
-                        {item.label}
+                    {CLAIM_DIVISION_TYPES.map((item) => (
+                      <option key={item} value={item}>
+                        {item}
                       </option>
                     ))}
                   </select>
@@ -1724,7 +1710,6 @@ export function MileageTable({
   updateLine: (id: string, patch: Partial<ClaimLine>) => void;
   removeLine: (id: string) => void;
 }) {
-  const programmeOptions = useAdminProgrammeOptions();
   return (
     <table className={`${styles.claimTable} ${styles.mileageTable}`}>
       <thead>
@@ -1769,9 +1754,9 @@ export function MileageTable({
                 }
               >
                 <option value="">Choose project</option>
-                {programmeOptions.map((item) => (
-                  <option key={item.value} value={item.value}>
-                    {item.label}
+                {CLAIM_DIVISION_TYPES.map((item) => (
+                  <option key={item} value={item}>
+                    {item}
                   </option>
                 ))}
               </select>
