@@ -50,7 +50,9 @@ export function validateTravelAllowance(
 
   if (input.requestMode === "staff") {
     errors.managerApproverId =
-      input.assignedManagerCount === 0
+      input.assignedManagerCount > 1
+        ? "The selected projects have different managers. Submit separate requests per project manager."
+        : input.assignedManagerCount === 0
           ? "Assign a manager to the selected project in Settings first."
           : requiredText(input.managerApproverId, "Manager reviewer");
   }
