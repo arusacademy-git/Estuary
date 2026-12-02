@@ -2,7 +2,7 @@ import { fetchDashboardSummary } from "@/data/dashboard/api";
 import { getPaymentVoucherStatusLabel } from "@/domain/payment-vouchers/status";
 import type { PaymentVoucherRecord } from "@/domain/payment-vouchers/types";
 import type { BetaAccount } from "@/lib/auth/beta-accounts";
-import { DIVISION_SELECT_OPTIONS } from "@/shared/constants/payment-options";
+import { activeProgrammeOptions } from "@/features/administration/admin-settings";
 
 export type ManagerDashboardType =
     | "PAYMENT_VOUCHER"
@@ -128,7 +128,7 @@ export async function fetchManagerDashboard(account: BetaAccount) {
             projectName: record.projectName,
             href: detailHref(record.paymentType, record.id),
         })),
-        projects: DIVISION_SELECT_OPTIONS.map<ManagerProjectOption>((project) => ({
+        projects: activeProgrammeOptions().map<ManagerProjectOption>((project) => ({
             value: project.value,
             label: project.label,
         })),

@@ -8,7 +8,6 @@ import { ListPagination } from "@/components/ui/list-pagination/list-pagination"
 import { useListPagination } from "@/components/ui/list-pagination/use-list-pagination";
 import {
   completedTeamStatuses,
-  teamProjectOptions,
   teamRecordGroup,
   teamRecordTypeLabels,
   type TeamRecord,
@@ -16,6 +15,7 @@ import {
 import type { DashboardSummaryPaymentType } from "@/domain/dashboard/types";
 import type { ProjectBudgetPosition } from "@/domain/projects/project-budget-types";
 import type { BetaAccount } from "@/lib/auth/beta-accounts";
+import { useAdminProgrammeOptions } from "@/features/administration/use-admin-programme-options";
 
 import styles from "./team-records.module.css";
 
@@ -117,6 +117,7 @@ export function TeamRecordsWorkspace({
   loading?: boolean;
   records: TeamRecord[];
 }) {
+  const teamProjectOptions = useAdminProgrammeOptions();
   const [view, setView] = useState<View>(initialView);
   const [group, setGroup] = useState<TeamRecordGroup>(initialGroup);
   const [project, setProject] = useState("ALL");
@@ -507,6 +508,7 @@ export function TeamRecordsWorkspace({
         </>
       ) : (
         <Analysis
+          teamProjectOptions={teamProjectOptions}
           account={account}
           analysisView={analysisView}
           available={available}
@@ -529,6 +531,7 @@ export function TeamRecordsWorkspace({
 }
 
 function Analysis({
+  teamProjectOptions,
   account,
   analysisView,
   available,
@@ -545,6 +548,7 @@ function Analysis({
   setProject,
   total,
 }: {
+  teamProjectOptions: Array<{ value: string; label: string }>;
   account?: BetaAccount;
   analysisView: AnalysisView;
   available: number;

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { getBetaAccount } from '@/lib/auth/beta-accounts';
 import {
+  activeProgrammeOptions,
   createDefaultAdminSettings,
   effectiveClaimPolicy,
   isProjectManagerAccount,
@@ -11,6 +12,18 @@ import {
 } from './admin-settings';
 
 describe('project-scoped manager settings', () => {
+  it('offers newly added active programmes and hides inactive ones', () => {
+    const settings = createDefaultAdminSettings();
+    settings.programmes = [
+      { id: 'new', code: 'O-MEDICAL-CLAIM', name: 'Medical Claim', managerId: 'amir-iskandar', active: true },
+      { id: 'old', code: 'OLD-PROGRAMME', name: 'Old Programme', managerId: '', active: false },
+    ];
+
+    expect(activeProgrammeOptions(settings)).toEqual([
+      { value: 'O-MEDICAL-CLAIM', label: 'O-MEDICAL-CLAIM — Medical Claim' },
+    ]);
+  });
+
   it('keeps a project manager as Staff at organization level', () => {
     const nadia = getBetaAccount('nadia-hassan');
     const settings = createDefaultAdminSettings();
