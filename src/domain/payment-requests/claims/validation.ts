@@ -24,7 +24,7 @@ export type ClaimLineValidationErrors = {
 export type ClaimValidationErrors = {
   claimDate?: string;
   contact?: string;
-  directorId?: string;
+  managerId?: string;
   entries?: string;
   total?: string;
   confirmed?: string;
@@ -38,10 +38,10 @@ export function validateClaimLine(
   const errors: ClaimLineValidationErrors = {
     expenseDate: validDate(line.expenseDate, "Date"),
     details: requiredText(line.details, "Description and purpose"),
-    division: requiredText(line.division, "Project name"),
   };
 
   if (claimType === "MILEAGE") {
+    errors.division = requiredText(line.division, "Project name");
     errors.from = requiredText(line.from, "Starting point");
     errors.to = requiredText(line.to, "Destination");
     errors.kilometers = positiveNumber(line.kilometers, "Total distance");
@@ -52,6 +52,7 @@ export function validateClaimLine(
   errors.amount = positiveNumber(line.amount, "Amount");
   if (claimType === "EXPENSE") {
     errors.accountType = requiredText(line.accountType, "Type of account");
+    errors.division = requiredText(line.division, "Project name");
   }
 
   const hasStoredReceipt = Boolean(
@@ -70,7 +71,7 @@ export function validateClaimLine(
 export function validateClaimRequest(input: {
   claimDate: string;
   contact: string;
-  directorId: string;
+  managerId: string;
   requesterId: string;
   claimType: ClaimType;
   techExtended: boolean;
@@ -81,16 +82,12 @@ export function validateClaimRequest(input: {
   const errors: ClaimValidationErrors = {
     claimDate: validDate(input.claimDate, "Claim date"),
     contact: requiredText(input.contact, "Contact details"),
-    directorId:
-      requiredText(input.directorId, "Final approving Director") ??
-      (input.directorId === input.requesterId
-        ? "Choose a Director other than the claimant."
+    managerId:
+      requiredText(input.managerId, "Assigned Manager") ??
+      (input.managerId === input.requesterId
+        ? "Choose a Manager other than the claimant."
         : undefined),
-    entries: !input.lines.length
-      ? "Add at least one claim item."
-      : input.lines.some((line) => !line.division.trim())
-        ? "Choose a project for every claim item."
-        : undefined,
+    entries: input.lines.length ? undefined : "Add at least one claim item.",
     confirmed: input.confirmed
       ? undefined
       : "Confirm that the claim and supporting documents are accurate.",

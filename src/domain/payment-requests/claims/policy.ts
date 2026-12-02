@@ -58,21 +58,13 @@ export function validateClaimInput(
 ) {
   if (!input.requesterContact.trim() || !input.claimDate)
     return "Complete the claim date and contact information.";
-  if (!input.directorApproverId?.trim())
-    return "Choose the Director who will make the final Claim decision.";
-  if (input.directorApproverId === input.requesterId)
-    return "A claimant cannot approve their own Claim. Choose another Director.";
   if (
     !options.legacyApproval &&
-    input.requesterRole !== "manager" &&
     !(input.managerApproverIds?.length || input.managerApproverId?.trim())
   )
-    return "Each Claim programme must have an assigned Manager.";
-  if (
-    input.requesterRole !== "manager" &&
-    input.managerApproverId === input.requesterId
-  )
-    return "A claimant cannot approve their own Claim.";
+    return "Choose the Manager who will approve this Claim.";
+  if (input.managerApproverId === input.requesterId)
+    return "A claimant cannot approve their own Claim. Choose another Manager.";
   if (!input.lines.length) return "Add at least one claim item.";
   if (input.claimType === "TECH" && context.techExtendedLockedUntil) {
     return `Tech claims are unavailable until ${formatDate(context.techExtendedLockedUntil)} because the RM1,000.00 option was previously used.`;

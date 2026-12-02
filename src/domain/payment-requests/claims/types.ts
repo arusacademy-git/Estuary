@@ -46,8 +46,8 @@ export type CreateClaimInput = {
 export type ClaimStatus =
   | "DRAFT"
   | "CLAIM_SUBMITTED"
-  | "PENDING_FINANCE_VERIFICATION"
   | "PENDING_MANAGER_APPROVAL"
+  | "PENDING_FINANCE_VERIFICATION"
   | "PENDING_DIRECTOR_APPROVAL"
   | "RETURNED_TO_CLAIMANT"
   | "PAYMENT_REJECTED"
@@ -57,8 +57,6 @@ export type ClaimStatus =
   | "COMPLETED";
 
 export type ClaimRecord = CreateClaimInput & {
-  approvalRoute?: "MANAGER" | "DIRECTOR";
-  managerApprovals?: Array<{ managerId: string; approvedAt?: string }>;
   id: string;
   claimNumber: string;
   requestType: "CLAIM_REQUEST";
@@ -69,9 +67,6 @@ export type ClaimRecord = CreateClaimInput & {
   directorReviewedAt?: string;
   directorReviewedById?: string;
   financeProcessedAt?: string;
-  financeVerifiedAt?: string;
-  financeProofUploadedAt?: string;
-  completedAt?: string;
   financeProcessedById?: string;
   paymentDate?: string;
   paymentReference?: string;
@@ -81,7 +76,6 @@ export type ClaimRecord = CreateClaimInput & {
   returnRemarks?: string;
   returnedFromStage?: "MANAGER" | "DIRECTOR" | "FINANCE";
   createdAt: string;
-  submittedAt?: string;
   updatedAt: string;
 };
 
