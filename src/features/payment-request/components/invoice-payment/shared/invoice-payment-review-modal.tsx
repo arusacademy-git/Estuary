@@ -50,6 +50,23 @@ function personName(id?: string) {
   return betaAccounts.find((account) => account.id === id)?.name ?? id ?? "—";
 }
 
+function isImageLink(value: string) {
+  return /\.(?:avif|gif|jpe?g|png|webp)(?:[?#].*)?$/i.test(value);
+}
+
+function eInvoiceName(record: InvoicePaymentRequestRecord) {
+  try {
+    const pathname = new URL(record.eInvoiceLink).pathname;
+    const fileName = decodeURIComponent(
+      pathname.split("/").filter(Boolean).at(-1) ?? "",
+    );
+    if (fileName && fileName.includes(".")) return fileName;
+  } catch {
+    // The validated request normally contains an HTTP URL; retain a useful label for legacy data.
+  }
+  return `e-invoice-${record.requestNumber}.pdf`;
+}
+
 export function InvoicePaymentReviewModal({
   record,
   mode,
@@ -231,6 +248,48 @@ export function InvoicePaymentReviewModal({
                       </tr>
                     </tbody>
                   </table>
+                </div>
+              </section>
+              <section className={styles.section}>
+                <div className={styles.sectionHeading}>
+                  <h3>E-invoice</h3>
+                  <span>Previewed in this review</span>
+                </div>
+                <div className={styles.eInvoiceDocument}>
+                  <span className={styles.eInvoiceIcon} aria-hidden="true">
+                    ▤
+                  </span>
+                  <span>
+                    <strong>E-invoice</strong>
+                    <small>{eInvoiceName(record)}</small>
+                  </span>
+                  <a
+                    href={record.eInvoiceLink}
+                    rel="noreferrer"
+                    target="_blank"
+                  >
+                    Open original
+                  </a>
+                </div>
+                <div className={styles.eInvoicePreview}>
+                  {isImageLink(record.eInvoiceLink) ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      alt={`E-invoice preview for ${record.requestNumber}`}
+                      src={record.eInvoiceLink}
+                    />
+                  ) : (
+                    <iframe
+                      loading="lazy"
+                      referrerPolicy="no-referrer"
+                      src={record.eInvoiceLink}
+                      title={`E-invoice preview for ${record.requestNumber}`}
+                    />
+                  )}
+                  <small>
+                    The e-invoice is displayed here for Manager and Director
+                    review. If its source blocks embedding, use Open original.
+                  </small>
                 </div>
               </section>
               <section className={styles.section}>
