@@ -29,7 +29,6 @@ import {
 } from "@/features/validation/field-error";
 import {
   CLAIM_ACCOUNT_TYPES,
-  CLAIM_DIVISION_TYPES,
   CLAIM_TYPES,
   claimTypeDetails,
   type ClaimLine,
@@ -39,6 +38,8 @@ import {
   type CreateClaimInput,
 } from "@/domain/payment-requests/claims/types";
 import { betaAccounts, readBetaSession } from "@/lib/auth/beta-accounts";
+import { assignedProgrammeManagers } from "@/features/administration/admin-settings";
+import { useAdminProgrammeOptions } from "@/features/administration/use-admin-programme-options";
 
 import { ClaimConfirmation } from "./claim-confirmation";
 import { ManualDraftConfirmation } from "../shared/manual-draft-confirmation";
@@ -201,12 +202,15 @@ export function ClaimForm({
   function buildInput(
     currentAccount: NonNullable<typeof account>,
   ): CreateClaimInput {
+    const managerIds = assignedProgrammeManagers(lines.map((line) => line.division)).ids;
     return {
       organizationId: "beta-arus-org",
       requesterId: currentAccount.id,
       requesterName: currentAccount.name,
       requesterPosition: currentAccount.position,
-      requesterRole: currentAccount.role,
+      requesterRole: managerIds.includes(currentAccount.id) ? "manager" : currentAccount.role,
+      managerApproverId: managerIds[0],
+      managerApproverIds: managerIds,
       requesterContact: contact.trim(),
       directorApproverId: directorId,
       claimDate,
@@ -215,6 +219,13 @@ export function ClaimForm({
       lines,
       notes: notes.trim() || undefined,
     };
+  }
+
+  function missingManagerMessage() {
+    const missing = assignedProgrammeManagers(lines.map((line) => line.division)).missingCodes;
+    return missing.length
+      ? `Assign a Manager to programme ${missing.join(", ")} in Settings before submitting.`
+      : "";
   }
 
   function chooseType(next: ClaimType) {
@@ -326,6 +337,8 @@ export function ClaimForm({
       });
       return;
     }
+    const managerError = missingManagerMessage();
+    if (managerError) return setError(managerError);
     setFieldErrors({});
     setStage("REVIEW");
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -346,6 +359,12 @@ export function ClaimForm({
     });
     if (hasValidationErrors(nextFieldErrors)) {
       setFieldErrors(nextFieldErrors);
+      setStage("FORM");
+      return;
+    }
+    const managerError = missingManagerMessage();
+    if (managerError) {
+      setError(managerError);
       setStage("FORM");
       return;
     }
@@ -1147,6 +1166,7 @@ function ClaimEntryModal({
   onReceipt: (file?: File) => void;
   onSave: (addAnother?: boolean) => void;
 }) {
+  const programmeOptions = useAdminProgrammeOptions();
   const mileage = claimType === "MILEAGE";
   const generalExpense = claimType === "EXPENSE";
   const entryLabel = claimEntryLabel(claimType);
@@ -1285,9 +1305,9 @@ function ClaimEntryModal({
                   }
                 >
                   <option value="">Choose project</option>
-                  {CLAIM_DIVISION_TYPES.map((item) => (
-                    <option key={item} value={item}>
-                      {item}
+                  {programmeOptions.map((item) => (
+                    <option key={item.value} value={item.value}>
+                      {item.label}
                     </option>
                   ))}
                 </select>
@@ -1374,9 +1394,9 @@ function ClaimEntryModal({
                       }
                     >
                       <option value="">Choose project</option>
-                      {CLAIM_DIVISION_TYPES.map((item) => (
-                        <option key={item} value={item}>
-                          {item}
+                      {programmeOptions.map((item) => (
+                        <option key={item.value} value={item.value}>
+                          {item.label}
                         </option>
                       ))}
                     </select>
@@ -1544,6 +1564,7 @@ export function ExpenseTable({
   updateLine: (id: string, patch: Partial<ClaimLine>) => void;
   removeLine: (id: string) => void;
 }) {
+  const programmeOptions = useAdminProgrammeOptions();
   const expense = claimType === "EXPENSE";
   return (
     <table className={styles.claimTable}>
@@ -1618,9 +1639,9 @@ export function ExpenseTable({
                     }
                   >
                     <option value="">Choose project</option>
-                    {CLAIM_DIVISION_TYPES.map((item) => (
-                      <option key={item} value={item}>
-                        {item}
+                    {programmeOptions.map((item) => (
+                      <option key={item.value} value={item.value}>
+                        {item.label}
                       </option>
                     ))}
                   </select>
@@ -1703,6 +1724,7 @@ export function MileageTable({
   updateLine: (id: string, patch: Partial<ClaimLine>) => void;
   removeLine: (id: string) => void;
 }) {
+  const programmeOptions = useAdminProgrammeOptions();
   return (
     <table className={`${styles.claimTable} ${styles.mileageTable}`}>
       <thead>
@@ -1747,9 +1769,9 @@ export function MileageTable({
                 }
               >
                 <option value="">Choose project</option>
-                {CLAIM_DIVISION_TYPES.map((item) => (
-                  <option key={item} value={item}>
-                    {item}
+                {programmeOptions.map((item) => (
+                  <option key={item.value} value={item.value}>
+                    {item.label}
                   </option>
                 ))}
               </select>

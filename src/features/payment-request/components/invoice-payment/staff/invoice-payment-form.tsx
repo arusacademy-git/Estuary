@@ -12,7 +12,6 @@ import type {
   InvoiceTransferType,
   PaymentRequestDocument,
 } from "@/domain/payment-requests/invoice-payment/types";
-import { INVOICE_PAYMENT_PROJECTS } from "@/domain/payment-requests/invoice-payment/types";
 import {
   type InvoicePaymentValidationErrors,
   validateInvoicePayment,
@@ -29,10 +28,8 @@ import { ManualDraftConfirmation } from "../../shared/manual-draft-confirmation"
 import { ManualDraftStatus } from "../../shared/manual-draft-status";
 import { ProjectBudgetWarning } from "../../shared/project-budget-warning";
 import { useManualFormDraft } from "@/features/payment-request/components/shared/use-manual-form-draft";
-import {
-  activeProjectManagerAccounts,
-  projectManagerFor,
-} from "@/features/administration/admin-settings";
+import { projectManagerFor } from "@/features/administration/admin-settings";
+import { useAdminProgrammeOptions } from "@/features/administration/use-admin-programme-options";
 
 import { InvoicePaymentReview } from "./invoice-payment-review";
 import { InvoicePaymentConfirmation } from "./invoice-payment-confirmation";
@@ -85,26 +82,14 @@ export function InvoicePaymentForm({
 }: {
   initialRecord?: InvoicePaymentRequestRecord;
 }) {
-  const initialProjectIsListed = initialRecord
-    ? (INVOICE_PAYMENT_PROJECTS as readonly string[]).includes(
-        initialRecord.projectName,
-      )
-    : false;
+  const programmeOptions = useAdminProgrammeOptions();
   const [account, setAccount] =
     useState<ReturnType<typeof readBetaSession>>(null);
   const [requestDate, setRequestDate] = useState(
     initialRecord?.requestDate ?? localDate(),
   );
-  const [projectSelection, setProjectSelection] = useState(
-    initialRecord
-      ? initialProjectIsListed
-        ? initialRecord.projectName
-        : "OTHER"
-      : "",
-  );
-  const [otherProjectName, setOtherProjectName] = useState(
-    initialRecord && !initialProjectIsListed ? initialRecord.projectName : "",
-  );
+  const [projectSelection, setProjectSelection] = useState(initialRecord?.projectName ?? "");
+  const [otherProjectName, setOtherProjectName] = useState("");
   const [purpose, setPurpose] = useState(initialRecord?.purpose ?? "");
   const [vendorName, setVendorName] = useState(initialRecord?.vendorName ?? "");
   const [eInvoiceLink, setEInvoiceLink] = useState(
@@ -118,9 +103,6 @@ export function InvoicePaymentForm({
   >(initialRecord?.paymentPortion ?? "");
   const [paymentPortionOther, setPaymentPortionOther] = useState(
     initialRecord?.paymentPortionOther ?? "",
-  );
-  const [managerApproverId, setManagerApproverId] = useState(
-    initialRecord?.managerApproverId ?? "",
   );
   const [directorApproverId, setDirectorApproverId] = useState(
     initialRecord?.directorApproverId ?? "",
@@ -200,7 +182,6 @@ export function InvoicePaymentForm({
       setTransferType(value.transferType ?? "");
       setPaymentPortion(value.paymentPortion ?? "");
       setPaymentPortionOther(value.paymentPortionOther ?? "");
-      setManagerApproverId(value.managerApproverId ?? "");
       setDirectorApproverId(value.directorApproverId ?? "");
       setRemarks(value.remarks ?? "");
       setInvoiceTotal(value.invoiceTotal ?? "");
@@ -211,13 +192,7 @@ export function InvoicePaymentForm({
 
   const projectName =
     projectSelection === "OTHER" ? otherProjectName.trim() : projectSelection;
-
-  useEffect(() => {
-    if (initialRecord) return;
-    const assignedManager = projectManagerFor(projectName);
-    const fallbackManager = activeProjectManagerAccounts()[0]?.id;
-    setManagerApproverId(assignedManager ?? fallbackManager ?? "");
-  }, [initialRecord, projectName]);
+  const managerApproverId = projectManagerFor(projectName) ?? "";
 
   const requestedAmount = useMemo(() => {
     const total = Number(invoiceTotal) || 0;
@@ -514,7 +489,7 @@ export function InvoicePaymentForm({
                 errorId="invoice-project-error"
                 label="Project name"
                 required
-                help="If your project is not listed, select Other and enter it below."
+                help="Ask an administrator to add a missing programme in Settings."
               >
                 <select
                   {...invalidFieldProps(
@@ -534,12 +509,16 @@ export function InvoicePaymentForm({
                   }}
                 >
                   <option value="">Select a project</option>
-                  {INVOICE_PAYMENT_PROJECTS.map((project) => (
-                    <option key={project} value={project}>
-                      {project}
+                  {projectSelection && projectSelection !== "OTHER" &&
+                    !programmeOptions.some((option) => option.value === projectSelection) && (
+                      <option value={projectSelection}>{projectSelection} (saved value)</option>
+                    )}
+                  {programmeOptions.map((project) => (
+                    <option key={project.value} value={project.value}>
+                      {project.label}
                     </option>
                   ))}
-                  <option value="OTHER">Other</option>
+                  {projectSelection === "OTHER" && <option value="OTHER">Other (saved draft)</option>}
                 </select>
 
                 {projectSelection === "OTHER" && (

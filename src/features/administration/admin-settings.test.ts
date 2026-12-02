@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { getBetaAccount } from '@/lib/auth/beta-accounts';
 import {
+  assignedProgrammeManagers,
   activeProgrammeOptions,
   createDefaultAdminSettings,
   effectiveClaimPolicy,
@@ -52,6 +53,10 @@ describe('project-scoped manager settings', () => {
     expect(projectManagerFor('PROJECT-B', settings)).toBe('nadia-hassan');
     expect(projectManagerFor('PROJECT-C', settings)).toBeUndefined();
     expect(managedProgrammesFor('afiq-rahman', settings).map((item) => item.code)).toEqual(['PROJECT-A']);
+    expect(assignedProgrammeManagers(['PROJECT-A', 'PROJECT-B', 'PROJECT-A', 'PROJECT-C'], settings)).toEqual({
+      ids: ['afiq-rahman', 'nadia-hassan'],
+      missingCodes: ['PROJECT-C'],
+    });
   });
 
   it('limits project Managers to assigned travel projects while Directors see all active projects', () => {

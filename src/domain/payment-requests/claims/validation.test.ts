@@ -32,6 +32,21 @@ describe("Claims validation", () => {
     expect(errors.division).toBe("Project name is required.");
   });
 
+  it("requires a programme on non-expense Claims before Manager routing", () => {
+    expect(validateClaimLine("MEDICAL", { ...line, division: "" }, false).division).toBe("Project name is required.");
+    expect(validateClaimRequest({
+      claimDate: "2026-11-27",
+      contact: "0123456789",
+      directorId: "director-1",
+      requesterId: "staff-1",
+      claimType: "MEDICAL",
+      techExtended: false,
+      lines: [{ ...line, division: "" }],
+      context: { medicalUsedThisYear: 0 },
+      confirmed: true,
+    }).entries).toBe("Choose a project for every claim item.");
+  });
+
   it("requires the request declaration", () => {
     const errors = validateClaimRequest({
       claimDate: "2026-11-27",
