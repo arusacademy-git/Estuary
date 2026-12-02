@@ -7,11 +7,11 @@ import { useState } from "react";
 import { ListPagination } from "@/components/ui/list-pagination/list-pagination";
 import { useListPagination } from "@/components/ui/list-pagination/use-list-pagination";
 import {
+  teamProjectOptions,
   teamRecordGroup,
   type TeamRecord,
 } from "@/data/team-records/team-records-api";
 import type { BetaAccount } from "@/lib/auth/beta-accounts";
-import { useAdminProgrammeOptions } from "@/features/administration/use-admin-programme-options";
 import {
   sendWorkflowReminder,
   workflowReminderAction,
@@ -111,7 +111,6 @@ export function WorkflowHealthWorkspace({
   loading: boolean;
   records: TeamRecord[];
 }) {
-  const teamProjectOptions = useAdminProgrammeOptions();
   const [stage, setStage] = useState(initialStage);
   const [project, setProject] = useState("ALL");
   const [period, setPeriod] = useState<Period>("6");
