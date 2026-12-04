@@ -8,15 +8,15 @@ import {
   managerNeedsApproval,
   managerRequesterAction,
   type ManagerDashboardRecord,
-  type ManagerProjectOption,
 } from "@/data/dashboard/manager-dashboard-api";
 import type { BetaAccount } from "@/lib/auth/beta-accounts";
 
-import { ManagerDashboardMyRequest } from "./manager-dashboard-my-request";
 import styles from "./manager-dashboard.module.css";
+import { ManagerDashboardMyRequest } from "./manager-dashboard-my-request";
 import { ManagerDashboardTeamRecords } from "./manager-dashboard-team-records";
 
 type ManagerTab = "TEAM" | "MINE";
+
 const createOptions = [
   {
     type: "PAYMENT_VOUCHER",
@@ -59,7 +59,6 @@ const createOptions = [
 export function ManagerDashboard({ account }: { account: BetaAccount }) {
   const [tab, setTab] = useState<ManagerTab>("TEAM");
   const [records, setRecords] = useState<ManagerDashboardRecord[]>([]);
-  const [projects, setProjects] = useState<ManagerProjectOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [now, setNow] = useState(() => new Date());
   const [paymentMenuOpen, setPaymentMenuOpen] = useState(false);
@@ -75,7 +74,6 @@ export function ManagerDashboard({ account }: { account: BetaAccount }) {
       .then((result) => {
         if (!active) return;
         setRecords(result.records);
-        setProjects(result.projects);
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -85,10 +83,10 @@ export function ManagerDashboard({ account }: { account: BetaAccount }) {
     };
   }, [account]);
 
-  const mine = records.filter((record) => record.requesterId === account.id);
   const pendingApprovals = records.filter(managerNeedsApproval).length;
+  const mine = records.filter((record) => record.requesterId === account.id);
   const myActions = mine.filter(managerRequesterAction).length;
-  const lastUsedType = [...records].sort((a, b) =>
+  const lastUsedType = [...mine].sort((a, b) =>
     b.updatedAt.localeCompare(a.updatedAt),
   )[0]?.type;
   const recentOption = createOptions.find(
@@ -129,15 +127,8 @@ export function ManagerDashboard({ account }: { account: BetaAccount }) {
             ＋ Request a payment
           </button>
           {!paymentMenuOpen && (
-            <Link
-              data-followup
-              href={
-                tab === "TEAM"
-                  ? "/beta/project-manager/pending-approvals"
-                  : "/beta/payment-records?scope=mine&summary=ACTION"
-              }
-            >
-              {tab === "TEAM" ? pendingApprovals : myActions} to follow up
+            <Link data-followup href="/beta/project-manager/pending-approvals">
+              {pendingApprovals + myActions} to follow up
             </Link>
           )}
           {paymentMenuOpen && (
@@ -194,13 +185,10 @@ export function ManagerDashboard({ account }: { account: BetaAccount }) {
         </button>
       </nav>
 
-      {tab === "TEAM" ? (
-        <ManagerDashboardTeamRecords
-          account={account}
-          projects={projects}
-          records={records}
-        />
-      ) : (
+      {tab === "TEAM" && (
+        <ManagerDashboardTeamRecords account={account} records={records} />
+      )}
+      {tab === "MINE" && (
         <ManagerDashboardMyRequest account={account} records={mine} />
       )}
     </main>

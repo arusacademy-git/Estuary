@@ -243,26 +243,11 @@
     border-radius: 15px;
     background: #fff;
     color: #102a4e;
-    text-decoration: none;
     box-shadow: 0 5px 16px rgb(15 31 61 / 6%);
-    transition:
-        transform 0.16s ease,
-        box-shadow 0.16s ease,
-        border-color 0.16s ease;
 }
 
-.statCard:hover {
-    transform: translateY(-4px);
-    box-shadow: 0 11px 26px rgb(15 31 61 / 13%);
-}
-
-.statCard:focus-visible {
-    outline: 3px solid rgb(37 99 235 / 30%);
-    outline-offset: 3px;
-}
-
-.statCard[data-tone="approval"] {
-    border-color: #f0b664;
+.statCard[data-tone="notified"] {
+    border-color: #f1d7ac;
 }
 
 .statCard>span {
@@ -298,7 +283,12 @@
     background: #e7efff;
 }
 
-.stats .statCard[data-tone="approval"]>i {
+.stats .statCard[data-tone="notified"]>i,
+.stats .statCard[data-tone="progress"]>i {
+    background: #2f66ef;
+}
+
+.stats .statCard[data-tone="notified"]>i {
     background: #f59a23;
 }
 
@@ -308,10 +298,6 @@
 
 .stats .statCard[data-tone="complete"]>i {
     background: #0e8750;
-}
-
-.stats .statCard[data-tone="approval"]>i img {
-    filter: brightness(0) invert(1);
 }
 
 .statCard>i img {
@@ -344,21 +330,18 @@
     gap: 7px;
 }
 
-.approvalPanel h2>span {
+.approvalPanel h2>i {
     display: inline-grid;
-    width: 19px;
-    height: 19px;
+    width: 22px;
+    height: 22px;
     place-items: center;
-    border: 1px solid #f59a23;
-    border-radius: 50%;
-    color: #c05b06;
-    font-size: 11px;
-    line-height: 1;
+    border-radius: 7px;
+    background: #fff0df;
 }
 
-.approvalPanel h2>img {
-    width: 24px;
-    height: 24px;
+.approvalPanel h2>i img {
+    width: 16px;
+    height: 16px;
     object-fit: contain;
 }
 
@@ -603,10 +586,13 @@
 }
 
 .tableWrap td:first-child small {
-    display: block;
+    display: flex;
+    align-items: center;
+    gap: 5px;
     margin-top: 3px;
     color: #71849c;
     font-size: 10px;
+    white-space: nowrap;
 }
 
 .tableWrap td:last-child {
@@ -703,6 +689,167 @@
     font-size: 10px;
 }
 
+.managerApprovalTable {
+    display: block !important;
+    margin-top: 15px !important;
+    padding: 0 !important;
+    overflow-x: auto;
+    border: 1px solid #dbe5f1 !important;
+    border-radius: 11px !important;
+    background: #fff !important;
+}
+
+.managerApprovalTable table {
+    width: 100%;
+    min-width: 780px;
+    border-collapse: collapse;
+}
+
+.managerApprovalTable th {
+    padding: 11px 13px;
+    background: #f1f5fa;
+    color: #526b8c;
+    font-size: 9px;
+    letter-spacing: 0.08em;
+    text-align: left;
+    text-transform: uppercase;
+}
+
+.managerApprovalTable td {
+    padding: 12px 13px;
+    border-top: 1px solid #e4eaf2;
+    color: #385273;
+    font-size: 11px;
+}
+
+.managerApprovalTable td:first-child strong,
+.managerApprovalTable td:nth-child(4) strong {
+    color: #102a4e;
+}
+
+.managerApprovalTable td:last-child {
+    text-align: right;
+}
+
+.managerApprovalTable td:last-child button {
+    min-width: 84px;
+    min-height: 34px;
+    padding: 0 12px;
+    border-color: #1f3a5f;
+    border-radius: 8px;
+    background: #1f3a5f;
+    color: #fff;
+    font-size: 11px;
+    line-height: 1;
+    text-decoration: none;
+}
+
+.dueBadge {
+    display: inline-flex;
+    padding: 5px 7px;
+    border-radius: 999px;
+    color: #9a5b06;
+    background: #fff1c7;
+    font-size: 9px;
+    font-weight: 700;
+}
+
+.emptyTable {
+    margin: 0;
+    padding: 18px;
+    color: #0e8750;
+    font-size: 12px;
+    text-align: center;
+}
+
+.notificationGuide {
+    display: grid;
+    grid-template-columns: 22px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 9px;
+    margin-bottom: 13px;
+    padding: 10px 12px;
+    border: 1px solid #d8e5ff;
+    border-radius: 9px;
+    color: #285cc4;
+    background: #eef4ff;
+    font-size: 11px;
+}
+
+.notificationGuide p {
+    margin: 0;
+}
+
+.notificationGuide>i {
+    display: grid;
+    width: 22px;
+    height: 22px;
+    place-items: center;
+    border-radius: 7px;
+    background: #2f66ef;
+}
+
+.notificationGuide>i img {
+    width: 16px;
+    height: 16px;
+    object-fit: contain;
+}
+
+.notificationGuide button {
+    border: 0;
+    color: #245bc4;
+    background: transparent;
+    font-size: 10px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.notificationGuide button:disabled {
+    color: #8da4c4;
+    cursor: default;
+}
+
+.activityFilters button {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.activityFilters button em,
+.newBadge {
+    padding: 3px 5px;
+    border-radius: 999px;
+    color: #fff;
+    background: #2f66ef;
+    font-size: 8px;
+    font-style: normal;
+    font-weight: 800;
+}
+
+.newBadge {
+    display: inline-flex;
+    margin-left: 0;
+    vertical-align: middle;
+}
+
+.myRequestEmpty {
+    border-top: 1px solid #e4eaf2;
+    border-radius: 0;
+    background: #fff;
+}
+
+.myRequestTable,
+.myRequestTable table,
+.recentEmpty {
+    background: #fff;
+}
+
+.myRequestTable .recentEmpty {
+    height: 64px;
+    color: #71849c;
+    text-align: center;
+}
+
 @media (max-width: 900px) {
     .dashboard {
         padding: 18px;
@@ -769,5 +916,15 @@
     .activityFilters label {
         align-items: stretch;
         flex-direction: column;
+    }
+
+    .notificationGuide {
+        grid-template-columns: 22px minmax(0, 1fr);
+    }
+
+    .notificationGuide button {
+        grid-column: 2;
+        justify-self: start;
+        padding: 0;
     }
 }

@@ -8,7 +8,6 @@ import {
   managerCompletedStatuses,
   managerRequesterAction,
   managerReturnedStatuses,
-  managerTypeCodes,
   managerTypeLabels,
   type ManagerDashboardRecord,
   type ManagerDashboardType,
@@ -16,7 +15,8 @@ import {
 import { MyRequestAction } from "@/features/payment-records/components/shared/my-request-action";
 import type { BetaAccount } from "@/lib/auth/beta-accounts";
 
-import styles from "./manager-dashboard.module.css";
+import staffStyles from "../staff/staff-dashboard.module.css";
+import managerStyles from "./manager-dashboard.module.css";
 
 type StatusFilter = "ALL" | "PROGRESS" | "COMPLETED";
 type MyRequestSortKey =
@@ -36,6 +36,19 @@ const date = (value: string) =>
     month: "short",
     year: "numeric",
   }).format(new Date(value));
+
+function actionLabel(record: ManagerDashboardRecord) {
+  if (record.status.includes("RECONCILIATION")) return "Reconcile";
+  if (record.status.includes("REJECTED")) return "View reason";
+  if (managerReturnedStatuses.has(record.status)) return "Fix now";
+  return "View";
+}
+
+function actionTone(record: ManagerDashboardRecord) {
+  if (record.status.includes("REJECTED")) return "red";
+  if (record.status.includes("RECONCILIATION")) return "amber";
+  return "rose";
+}
 
 export function ManagerDashboardMyRequest({
   account,
@@ -76,7 +89,7 @@ export function ManagerDashboardMyRequest({
         (status === "COMPLETED"
           ? managerCompletedStatuses.has(record.status)
           : !managerCompletedStatuses.has(record.status) &&
-          !managerReturnedStatuses.has(record.status)),
+            !managerReturnedStatuses.has(record.status)),
     )
     .sort((left, right) => {
       const values: Record<
@@ -94,21 +107,17 @@ export function ManagerDashboardMyRequest({
         typeof leftValue === "number" && typeof rightValue === "number"
           ? leftValue - rightValue
           : String(leftValue).localeCompare(String(rightValue), "en-MY", {
-            numeric: true,
-            sensitivity: "base",
-          });
+              numeric: true,
+              sensitivity: "base",
+            });
       return sortDirection === "asc" ? result : -result;
     })
     .slice(0, 10);
 
   return (
     <>
-      <section className={styles.stats}>
-        <Link
-          className={styles.statCard}
-          data-tone="approval"
-          href="/beta/payment-records?scope=mine&summary=ACTION"
-        >
+      <section className={staffStyles.staffKpis}>
+        <article className={staffStyles.staffKpiCard} data-tone="action">
           <span>Needs your action</span>
           <strong>{actions.length}</strong>
           <small>Returned or reconciliation due</small>
@@ -120,12 +129,8 @@ export function ManagerDashboardMyRequest({
               width={22}
             />
           </i>
-        </Link>
-        <Link
-          className={styles.statCard}
-          data-tone="team"
-          href="/beta/payment-records?scope=mine&summary=PROGRESS"
-        >
+        </article>
+        <article className={staffStyles.staffKpiCard} data-tone="progress">
           <span>In progress</span>
           <strong>{progress.length}</strong>
           <small>Awaiting approval or processing</small>
@@ -137,12 +142,8 @@ export function ManagerDashboardMyRequest({
               width={22}
             />
           </i>
-        </Link>
-        <Link
-          className={styles.statCard}
-          data-tone="complete"
-          href="/beta/payment-records?scope=mine&summary=COMPLETED"
-        >
+        </article>
+        <article className={staffStyles.staffKpiCard} data-tone="completed">
           <span>Completed</span>
           <strong>{completed.length}</strong>
           <small>Paid or closed</small>
@@ -154,10 +155,10 @@ export function ManagerDashboardMyRequest({
               width={22}
             />
           </i>
-        </Link>
+        </article>
       </section>
-      <section className={styles.approvalPanel}>
-        <header>
+      <section className={staffStyles.staffActionPanel}>
+        <header className={staffStyles.staffActionHeader}>
           <div>
             <h2>
               <span aria-hidden="true">!</span> Needs your action
@@ -171,47 +172,73 @@ export function ManagerDashboardMyRequest({
             {actions.length} request{actions.length === 1 ? "" : "s"}
           </span>
         </header>
-        {(Object.keys(managerTypeLabels) as ManagerDashboardType[]).map(
-          (paymentType) => {
-            const typeActions = actions.filter(
-              (record) => record.type === paymentType,
-            );
-            if (!typeActions.length) return null;
-            const first = typeActions[0];
-            return (
-              <div data-type={paymentType} key={paymentType}>
-                <i>{managerTypeCodes[paymentType]}</i>
-                <section>
-                  <strong>
-                    {managerTypeLabels[paymentType]}
-                    <em>
-                      {typeActions.length} item
-                      {typeActions.length === 1 ? "" : "s"}
-                    </em>
-                  </strong>
-                  <small>
-                    {first.reference} · {first.statusLabel} ·{" "}
-                    {money(first.amount)}
-                  </small>
-                </section>
-                <Link
-                  href={`/beta/payment-records?scope=mine&summary=ACTION&type=${paymentType === "EXPENSE_CLAIM" ? "CLAIM" : paymentType}`}
-                >
-                  Review correction →
-                </Link>
-              </div>
-            );
-          },
-        )}
-        {!actions.length && (
-          <div>
-            <strong>All caught up</strong>
-            <small>Nothing needs your action right now.</small>
-          </div>
-        )}
+        <div className={staffStyles.staffActionTable}>
+          <table>
+            <thead>
+              <tr>
+                <th>Reference</th>
+                <th>Purpose</th>
+                <th>Amount</th>
+                <th>What&apos;s needed</th>
+                <th aria-label="Action" />
+              </tr>
+            </thead>
+            <tbody>
+              {actions.map((record) => (
+                <tr key={`${record.type}:${record.id}`}>
+                  <td>
+                    <strong>{record.reference}</strong>
+                  </td>
+                  <td>{record.purpose}</td>
+                  <td>
+                    <strong>{money(record.amount)}</strong>
+                  </td>
+                  <td>
+                    <span
+                      className={staffStyles.actionStatus}
+                      data-tone={actionTone(record)}
+                    >
+                      {record.statusLabel}
+                    </span>
+                    <small>
+                      Open this request to complete the required action.
+                    </small>
+                  </td>
+                  <td>
+                    <MyRequestAction
+                      label={actionLabel(record)}
+                      onDraftDeleted={() => undefined}
+                      organizationId="beta-arus-org"
+                      record={{
+                        id: record.id,
+                        type:
+                          record.type === "EXPENSE_CLAIM"
+                            ? "CLAIM"
+                            : record.type,
+                        reference: record.reference,
+                        purpose: record.purpose,
+                        amount: record.amount,
+                        href: record.href,
+                        draft: false,
+                      }}
+                      requesterId={account.id}
+                    />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {!actions.length && (
+            <p
+              className={`${staffStyles.staffActionEmpty} ${managerStyles.myRequestEmpty}`}
+            >
+              Nothing needs your action right now.
+            </p>
+          )}
+        </div>
       </section>
-      <section className={styles.activity}>
-        <header>
+      <section className={staffStyles.section}>
+        <header className={staffStyles.sectionHeading}>
           <div>
             <p>Recent activity</p>
             <h2>My latest payments and requests</h2>
@@ -221,8 +248,8 @@ export function ManagerDashboardMyRequest({
           </div>
           <Link href="/beta/payment-records?scope=mine">View all records</Link>
         </header>
-        <div className={styles.activityFilters}>
-          <div>
+        <div className={staffStyles.recentFilters}>
+          <div className={staffStyles.recentStatusTabs}>
             {(["ALL", "PROGRESS", "COMPLETED"] as const).map((value) => (
               <button
                 aria-pressed={status === value}
@@ -238,7 +265,7 @@ export function ManagerDashboardMyRequest({
               </button>
             ))}
           </div>
-          <label>
+          <label className={staffStyles.recentTypeFilter}>
             Payment type
             <select
               onChange={(event) =>
@@ -255,7 +282,9 @@ export function ManagerDashboardMyRequest({
             </select>
           </label>
         </div>
-        <div className={styles.tableWrap}>
+        <div
+          className={`${staffStyles.tableWrap} ${managerStyles.myRequestTable}`}
+        >
           <table>
             <thead>
               <tr>
@@ -279,7 +308,7 @@ export function ManagerDashboardMyRequest({
                     key={key}
                   >
                     <button
-                      className={styles.sortHeader}
+                      className={managerStyles.sortHeader}
                       data-active={sortKey === key}
                       onClick={() => toggleSort(key)}
                       type="button"
@@ -303,7 +332,9 @@ export function ManagerDashboardMyRequest({
                 <tr key={record.id}>
                   <td>
                     <strong>{record.reference}</strong>
-                    <small>{record.typeLabel}</small>
+                    <small className={staffStyles.referenceType}>
+                      {record.typeLabel}
+                    </small>
                   </td>
                   <td>{record.requesterName}</td>
                   <td>
@@ -312,13 +343,16 @@ export function ManagerDashboardMyRequest({
                   <td>{date(record.updatedAt)}</td>
                   <td>
                     <span
-                      className={styles.status}
-                      data-complete={managerCompletedStatuses.has(
-                        record.status,
-                      )}
-                      data-pending={
-                        record.status.startsWith("PENDING_") ||
-                        record.status.startsWith("AWAITING_")
+                      className={staffStyles.status}
+                      data-tone={
+                        managerCompletedStatuses.has(record.status)
+                          ? "green"
+                          : managerReturnedStatuses.has(record.status)
+                            ? "red"
+                            : record.status.startsWith("PENDING_") ||
+                                record.status.startsWith("AWAITING_")
+                              ? "amber"
+                              : "blue"
                       }
                     >
                       {record.statusLabel}
@@ -346,12 +380,16 @@ export function ManagerDashboardMyRequest({
                   </td>
                 </tr>
               ))}
+              {!visible.length && (
+                <tr>
+                  <td className={managerStyles.recentEmpty} colSpan={6}>
+                    No requests to show.
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>
-        <small className={styles.showing}>
-          Showing {visible.length} of {records.length} requests
-        </small>
       </section>
     </>
   );
