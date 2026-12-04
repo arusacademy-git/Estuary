@@ -5850,3 +5850,267 @@ obligations` and `Field disbursement`; each card now ends only with its
 - The Claim **Assigned Manager** selector accepts both accounts whose demo role is `manager` and project/operations accounts whose position contains `Manager`. This is necessary because Nadia Hassan has a real database `MANAGER` membership but the demo `betaAccounts` fixture currently exposes her session role as `staff`. Server-side membership validation remains authoritative.
 - Updated the Claim submission confirmation to the current six-stage history: Claim submitted, Manager approval, Director notified for information, Finance verification and payment, transaction proof uploaded, and completed. Removed the obsolete Finance-first and Director-decision copy from the tracker, next-reviewer summary, header message and footer note.
 - Added `claim-confirmation.tsx` to the Claims manual copy manifest.
+
+## 2026-12-02 — Invoice review inline e-invoice preview
+
+- Added an **E-invoice** section to the shared Manager/Director Invoice Payment review modal. It displays the linked e-invoice directly inside the existing modal rather than requiring reviewers to navigate to another page.
+- Image e-invoices render as contained images; PDF and other supported HTTP sources render in a lazy iframe. A compact **Open original** fallback remains for sources that prohibit embedding.
+- Added shared responsive styling for the e-invoice document row and preview viewport in `payment-voucher-review-modal.module.css`, including a shorter mobile preview.
+
+## 2026-12-02 — Manager and Director approval result banners
+
+- Added a reusable, dismissible `ApprovalResultBanner` with success, warning and error states to both Manager and Director Pending Approvals queues.
+- Single approvals and returns/rejections now show a confirmation containing the request reference and what happened next. Informational mark-as-seen/reviewed actions also confirm that the action was recorded.
+- Manager bulk approval reports full success, mixed success/failure, or complete failure. Successful rows are removed; failed rows remain selected for retry.
+- Director bulk decisions report separate approved, returned/rejected and failed counts, including mixed outcomes such as `1 approved; 2 returned/rejected` or partial processing failures.
+- Added `generated/APPROVAL_RESULT_BANNER_COPY_FILES.md` with the four manual copy destinations.
+
+## 2026-12-02 — Staff Overview action workspace redesign
+
+- Redesigned the Staff Overview's three summary cards as read-only statistics. They no longer navigate or behave like clickable filters.
+- Replaced the payment-type-grouped follow-up cards with the prototype's row-level **Needs your action** table: Reference, Purpose, Amount, What's needed and Action.
+- Added status-aware action labels and guidance: **Fix now** for drafts/returned requests, **Reconcile** for reconciliation stages, **View reason** for rejected requests and **View** for other requester actions.
+- Reused the existing `MyRequestAction` request viewer, so action buttons open request details and their existing action controls in a same-page modal instead of navigating from the Overview.
+- Added `purpose` to `StaffDashboardRecord` from the existing dashboard summary so the action table displays the real request purpose rather than only the payment type.
+- Added `generated/STAFF_OVERVIEW_COPY_FILES.md` with the three manual copy destinations.
+- Updated the Staff statistic-card icons to match the prototype's filled tiles: orange attention, blue in-progress clock and green completed check. The blue and green cards use the existing white icon assets for proper contrast.
+
+## 2026-12-02 — Manager overview redesign
+
+- Rebuilt the Manager Overview around three read-only statistics: Notified to you, In progress, and Completed payments.
+- Restored the Manager dashboard's two-tab navigation: Team approvals and My requests, each with its relevant action count.
+- Manager My requests now uses the Staff-style read-only statistics, row-level action queue and same-page request-detail modals.
+- Matched the Manager visual details to the Staff Overview: amber notification tile, clipboard icon for the approval queue, amber status pills, and compact rounded Review buttons.
+- Kept the Team Activity `New` badge inline beside the payment-type label instead of wrapping below it.
+- Added the pending approvals table and kept Review actions inside the current page through the shared payment-detail modal.
+- Added the Team payment activity filters, including Notified to you, unseen counts, New badges, and a local Mark all as seen interaction.
+- View actions now open the shared detail modal and mark informational items seen in the current overview session.
+- Added `generated/MANAGER_OVERVIEW_COPY_FILES.md` with the five copy destinations for the live Next.js project.
+
+## 2026-12-02 — Director Team Approvals and My Requests redesign
+
+- Made the shared Team Records overview role-aware so Director Team Approvals uses Director-specific counts, approval copy, filters and the existing same-page detail modals.
+- Kept the shared Team Records component's original two-prop contract (`account`, `records`) and derived the role internally, preventing partial-copy TypeScript errors between the Director caller and shared component.
+- Rebuilt Director My Requests with read-only summary cards and a row-level Needs your action table instead of grouped links to another page.
+- Review, View and requester-action controls now open the existing shared request-detail modal without leaving the Director dashboard.
+- Added `generated/DIRECTOR_OVERVIEW_COPY_FILES.md` with the required manual copy destinations.
+
+## 2026-12-02 — Shared requester presentation
+
+- Manager and Director My Requests now consume the Staff dashboard's exact KPI, action queue, filter, table, status and action-button CSS classes.
+- Applied the Staff `referenceType` table class so the payment type sits on a separate line below the reference without text overlap.
+- Simplified My Requests tables with white backgrounds and an inline no-results row; removed the showing-count footer entirely so no grey/white strip appears below the table.
+- Role-specific data selection remains in the Manager and Director dashboards, while the requester presentation and same-page modal behavior stay visually consistent with Staff.
+
+## 2026-12-03 — Finance processing master-list interface
+
+- Redesigned the existing Finance Pending Processing component as one master queue rather than separate payment-type tabs.
+- Added unified stage summary chips, Finance action and payment-type filters, the 12:00/16:00 Director-list banner, stage-coloured statuses, and compact Process, Close, Reconcile and Waiting row actions.
+- Added mixed-selection bulk controls that split selected requests into Process, Close and Reconcile batches while continuing to open the existing Finance review modals.
+- Requests with uploaded transaction proof leave the displayed queue; the sidebar queue count now follows the active master list.
+- This session changed the interface only. The new Finance/Director bank-checker workflow transitions, CSV processing, receipt/report handling and notifications remain follow-on implementation work.
+- Added `generated/FINANCE_PROCESSING_COPY_FILES.md` with the two existing-file destinations.
+- Kept the pre-workflow Finance status vocabulary in the action filter and row status presentation until the workflow transition work begins.
+- Replaced the temporary Felicia banner copy with the existing Maryam/Farid Iskandar Director demo roles.
+- Added separate Purpose and Project Name fields to every master-list row, displaying the actual request purpose and providing a single Project Name dropdown filter.
+- Refined the Finance master queue bulk-selection footer to match the manager/director pending-approval pattern, and changed Finance row actions to white outlined buttons with dark-blue text and a dark-navy hover/focus state.
+- Corrected the Finance row-action CSS specificity against the shared manager table styles, so Process, Close, Reconcile, and disabled Waiting actions now visibly retain the intended white default background.
+- Restored the missing `Finance transaction uploaded` Finance-action filter. Completed proof-upload records remain out of the default pending queue but become available when this status is selected, with a green completed badge and View action.
+- Standardized Invoice Payment review details through `invoice-payment/shared/invoice-payment-review-details.tsx`. Manager/director review and the Finance modal now render the same left-side Request overview, Invoice and payment, breakdown, embedded e-invoice, and supporting-document sections; the existing Finance action rail and current/next-process panel remain unchanged.
+- Restored the Finance review modal header using the manager/director visual language: payment-type tile colors (including green INV, red CA, orange TA, outlined PC, dark CL, and blue PV), status badge, request context, and queue position. This replaces the generic reference-only header removed during Invoice detail standardization.
+- Made the main Finance queue card header explicit and self-styled (`FINANCE QUEUE`, `Finance queue`, and the sorting explanation) so it remains visible above the filters instead of depending only on inherited manager queue-header styles.
+- Standardized Cash Advance details through `cash-advance/shared/cash-advance-review-details.tsx`. Manager/director review and Finance now share the same left-side request overview, payment account, planned-expense table, and requester/manager/director signature cards; Finance actions, reconciliation decisions, and the current/next-process rail remain unchanged.
+- Restored the Cash Advance review modal's derived `canApprove` flag after the shared-details cleanup so signature-dependent Manager/Director approval controls compile and remain correctly disabled when no saved signature is available.
+- Standardized Travel Allowance details through `travel-allowance/shared/travel-allowance-review-details.tsx`. Director and Finance now share the same request overview, multi-project allocation summary, By project/By date grouping controls, travel-entry table, and supporting documents; the Finance payment/return action rail and current/next-process panel remain unchanged.
+- Corrected the Finance queue stage order: `PENDING_FINANCE_VERIFICATION` is now treated as the initial `Finance processing` step with a Process action. Only `PAYMENT_PROCESSED` advances to `Finance verifying` / `Waiting for Director`.
+- Standardized Petty Cash details through `petty-cash/shared/petty-cash-review-details.tsx`. Manager/director and Finance now share the same request overview, office fund/project/approver fields, purpose, staff-paid expense receipt table, and reimbursement total; the Finance payment, proof, release, return, and reconciliation action rail remains unchanged.
+
+# Session update — 03 Dec 2026 (Claims Finance details standardization)
+
+- Follow-up: removed the legacy black `border-top` indicator from the Claims
+  details wrapper so the Finance card uses the same neutral border treatment as
+  the other standardized payment details.
+- Follow-up: removed the obsolete Claims workflow stylesheet import and unused
+  `contextLabel` binding after the shared details redesign so the copied source
+  passes `@typescript-eslint/no-unused-vars`.
+- Standardized the existing shared Claims details component used by Finance, Manager, and Director review pages.
+- Replaced the older Claims hero/stacked-section presentation with the same compact approval-modal layout used across PV, INV, PC, CA, and TA:
+  - request overview and approval ownership;
+  - purpose and justification;
+  - consolidated expense/trip table with receipts and total;
+  - inline claim-form preview/download;
+  - Finance payment record when available.
+- Kept the Finance action and current/next-process rail unchanged.
+- Reused `claim-review-shared.tsx`; no duplicate Claims details component was added.
+
+# Session update — 03 Dec 2026 (Payment Voucher Finance details standardization)
+
+- Added `PaymentVoucherReviewDetails` to the existing shared PV review-modal
+  source and switched the Finance processing panel from its legacy standalone
+  details markup to that shared standardized view.
+- Finance PV details now follow the same compact layout used for Manager and
+  Director reviews: payment overview, purpose/amount in words, recipient data,
+  line-item table and supporting-document area.
+- Preserved the existing Finance action controls and workflow behavior on the
+  right side.
+- Removed obsolete Finance-only formatting and account-name helpers after the
+  shared view took ownership of the details presentation.
+
+# Session update — 03 Dec 2026 (Finance workflow timeline)
+
+- Replaced the small embedded “Current next process” card with a shared Finance
+  workflow timeline used by Invoice, Travel Allowance, Cash Advance, Petty Cash
+  and Claims Finance detail modals.
+- The timeline now presents the updated operational handoff:
+  1. Finance processing;
+  2. payment processed and waiting for Director bank approval;
+  3. approved in bank;
+  4. transaction proof uploaded/closed;
+  5. completed.
+- Cash Advance includes Finance reconciliation before completion. Petty Cash
+  adds reconciliation when its record has entered the reconciliation path.
+- Added forward-compatible recognition for `PENDING_DIRECTOR_BANK_APPROVAL`
+  and `APPROVED_IN_BANK`, while mapping current `PAYMENT_PROCESSED` and
+  `FINANCE_VERIFIED` records onto the new timeline.
+- Updated the shared standard status labels to distinguish “waiting for
+  Director” from “approved in bank”.
+
+# Session update — 03 Dec 2026 (Finance processed-payment handoff UI)
+
+- Follow-up: the Finance project filter now reuses
+  `DIVISION_SELECT_OPTIONS` from the shared payment constants and merges any
+  queue-specific values, so the dropdown shows the complete existing project
+  list instead of only projects present in the current queue.
+- Follow-up: disabled row-level `Waiting` buttons so only the batch banner can
+  open the Slack-send modal; imported the existing shared `ListPagination` and
+  `useListPagination` for the Finance master table; refined the modal preview
+  to match the supplied Estuary/Slack layout with grouped rows, PDF chip and
+  Director action previews.
+- Follow-up: restored the missing white bordered header card around the Finance
+  Pending Processing title, description and four queue-summary chips.
+- Standardized the initial Finance action label to **Mark as payment
+  processed** across Invoice, Travel Allowance, Cash Advance, Petty Cash,
+  Claims and Payment Voucher Finance panels.
+- Updated the master Finance queue states and actions:
+  - processed payments show `Waiting` and open the Director-send modal;
+  - bank-approved payments show `Upload proof`;
+  - the stage descriptions distinguish waiting for bank approval from proof
+    upload.
+- Added a prototype-only **Send payment list on Slack** modal to the existing
+  Finance queue. It groups waiting payments by type, shows the list total and
+  PDF attachment preview, and simulates sending without an external Slack API.
+- After the simulated send, the queue shows a success message and a yellow
+  `Waiting for the Director` batch description. Real Slack delivery remains a
+  later integration task.
+
+# Session update — 03 Dec 2026 (Payment Voucher sequence correction)
+
+- Follow-up based on the user-selected pasted implementation: restored the full
+  Generate Payment Voucher right-side form (payment date, reference, Finance
+  remarks, processed confirmation, Generate PV and Reject PV). The standardized
+  shared PV details remain on the left.
+- Restored Payment Voucher as an exception to the standardized initial Finance
+  button: PV now starts with **Generate PV**.
+- The selected prototype records payment date/reference/remarks and requires
+  payment confirmation during PV generation, then sends the generated PV into
+  the external-recipient signature workflow. Final Finance verification remains
+  responsible for signed-PV review, proof upload and archival.
+
+# Session update — 04 Dec 2026 (Claims Finance workflow correction)
+
+- Removed the legacy Claims Finance step that verified the Claim and forwarded
+  it to the Director for a final approval decision.
+- Claims now consistently follow the approved flow: Manager approval → Director
+  notified for information → direct Finance processing.
+- The Claims Finance action now accepts `PENDING_FINANCE_VERIFICATION` directly,
+  shows the payment fields and **Mark as payment processed**, and retains the
+  existing return-to-claimant option.
+- Updated the Claims repository transition so Finance can process payment from
+  either the current direct-Finance state or legacy `APPROVED_FOR_PAYMENT`
+  records.
+
+# Session update — 04 Dec 2026 (Slack approval preview refinement)
+
+- Removed **Open Maybank2u Biz** from the Finance payment-list Slack preview.
+- The outgoing Slack preview now contains only **Approved in bank** and
+  **Return to Finance**. These controls are disabled inside Estuary because
+  they represent Slack-only interactive actions.
+- The payment-list PDF remains represented as a Slack attachment. Actual Slack
+  file upload, Slack-hosted PDF preview and interactive callback handling are
+  intentionally deferred until the Slack app integration is implemented.
+
+# Session update — 04 Dec 2026 (Slack integration scaffold)
+
+- Added a server-side Finance payment-list PDF builder. It groups the complete
+  batch by payment type and includes reference, requester, project, purpose,
+  amount, per-type subtotals and the grand total.
+- Connected the existing Finance **Send to Slack** modal to a copy-ready API
+  endpoint. Mock mode is the safe default and generates the PDF without making
+  an external Slack request.
+- Added an opt-in live Slack adapter using Slack's external file-upload flow,
+  followed by a message containing only **Approved in bank** and **Return to
+  Finance** interactive actions.
+- Added a signed Slack interactivity callback route. It validates the Slack
+  timestamp/signature and parses the two decisions, but deliberately returns
+  `integrationPending: true` until Afiq connects batch decisions to the live
+  per-payment repositories and audit records.
+- Documented the required environment variables and Slack Interactivity URL in
+  `README.md`. No credentials were added.
+- Follow-up: copied the `pdf-lib` byte output into a plain `ArrayBuffer` before
+  the external Slack upload request, resolving the `BodyInit` TypeScript
+  incompatibility reported by the live project.
+
+# Session update — 04 Dec 2026 (Approval queue action buttons)
+
+- Updated the shared Manager/Director pending-approval table action buttons to
+  use a white background, dark navy text and a subtle blue-grey border.
+- Hover and keyboard focus now invert the action to a dark navy background with
+  white text while preserving the existing compact sizing and rounded corners.
+
+# Session update — 04 Dec 2026 (Payment Voucher workflow correction)
+
+- Restored Payment Voucher as a distinct Finance workflow:
+  requester submission → Director approval → Manager information → Finance
+  processing → payment processed/waiting for Director bank approval → approved
+  in bank → Finance generates PV → requester/external-recipient signing loop →
+  requester returns the signed PV → Finance verifies and archives.
+- Split the previous combined **Generate PV** action. Finance now first records
+  the payment information and presses **Mark as payment processed**. The PV
+  generation action is unavailable until the Director records **Approved in
+  bank**.
+- Added `PAYMENT_PROCESSED` and `APPROVED_IN_BANK` PV states, transition rules,
+  database transition functions and API endpoints for processed, approved and
+  returned-from-bank decisions.
+- Updated the Finance master queue so processed PVs show disabled **Waiting**,
+  bank-approved PVs show **Generate PV**, and returned signed PVs show **Review
+  signed PV**. Non-PV workflows remain unchanged.
+- Updated the PV progress timeline with separate Finance processing, Director
+  bank approval and Finance PV-generation stages.
+
+# Session update — 04 Dec 2026 (Claims expense columns)
+
+- Split the shared Claims expense-details table into separate **Supplier**,
+  **Purpose**, **Account** and **Project** columns.
+- Applied the same column structure to both shared Claims detail renderings, so
+  Manager, Director and Finance review modals remain consistent.
+
+# Session update — 04 Dec 2026 (Finance overlay footer buttons)
+
+- Reduced the Finance review overlay's **Previous**, **Next** and **Close**
+  button text to `12px` while preserving the existing button dimensions,
+  spacing and disabled styling.
+
+# Session update — 04 Dec 2026 (Manager/Director workspace routing)
+
+- Fixed Directors being routed into the Manager dashboard when they were also
+  assigned to a programme in Administration settings.
+- Project-manager detection on the dashboard is now limited to Staff accounts,
+  and explicit Director routing runs before Manager/project-manager routing.
+- The existing role-specific tabs are preserved: Director has **Org overview**,
+  **Team approvals** and **My requests**; Manager has **Team approvals** and
+  **My requests**.
+- Verified the live demo-account source contains four Director-role users:
+  Amir Iskandar, Farid Hakim, Maryam Iskandar and Daniel Lee.
+- Follow-up: replaced two legacy fallback comparisons against the narrowed
+  `account.role` with `effectiveRole`, resolving the `TS2367` Director
+  comparison errors without changing the role-specific dashboard routing.
