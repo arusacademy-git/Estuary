@@ -2,129 +2,139 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
 import {
   managerCompletedStatuses,
+  managerIsNotified,
   managerNeedsApproval,
   type ManagerDashboardRecord,
-  type ManagerProjectOption,
 } from "@/data/dashboard/manager-dashboard-api";
-import { MyRequestAction } from "@/features/payment-records/components/shared/my-request-action";
+import {
+  MyRequestAction,
+  type MyRequestActionRecord,
+} from "@/features/payment-records/components/shared/my-request-action";
 import type { BetaAccount } from "@/lib/auth/beta-accounts";
 
 import styles from "./manager-dashboard.module.css";
+
+type ActivityFilter = "ALL" | "NOTIFIED" | "PROGRESS" | "COMPLETED";
 
 const money = (value: number) =>
   new Intl.NumberFormat("en-MY", { style: "currency", currency: "MYR" }).format(
     value,
   );
 
-type TeamSortKey =
-  | "reference"
-  | "requester"
-  | "project"
-  | "purpose"
-  | "amount"
-  | "status";
-type SortDirection = "asc" | "desc";
+function requestRecord(record: ManagerDashboardRecord): MyRequestActionRecord {
+  return {
+    id: record.id,
+    type: record.type === "EXPENSE_CLAIM" ? ("CLAIM" as const) : record.type,
+    reference: record.reference,
+    purpose: record.purpose,
+    amount: record.amount,
+    href: record.href,
+    draft: false,
+  };
+}
 
 export function ManagerDashboardTeamRecords({
   account,
-  approvalHref = "/beta/project-manager/pending-approvals",
-  needsApproval = managerNeedsApproval,
-  projects,
   records,
+  role = "manager",
+  needsApproval = managerNeedsApproval,
 }: {
   account: BetaAccount;
-  approvalHref?: string;
-  needsApproval?: (record: ManagerDashboardRecord) => boolean;
-  projects: ManagerProjectOption[];
   records: ManagerDashboardRecord[];
+  role?: "manager" | "director";
+  needsApproval?: (record: ManagerDashboardRecord) => boolean;
 }) {
-  const [project, setProject] = useState("ALL");
-  const [sortKey, setSortKey] = useState<TeamSortKey>("reference");
-  const [sortDirection, setSortDirection] = useState<SortDirection>("asc");
-  const toggleSort = (nextKey: TeamSortKey) => {
-    if (nextKey === sortKey) {
-      setSortDirection((current) => (current === "asc" ? "desc" : "asc"));
-      return;
-    }
-    setSortKey(nextKey);
-    setSortDirection(nextKey === "amount" ? "desc" : "asc");
-  };
-  const visible = records
-    .filter((record) => project === "ALL" || record.projectCode === project)
-    .sort((left, right) => {
-      const values: Record<TeamSortKey, [string | number, string | number]> = {
-        reference: [left.reference, right.reference],
-        requester: [left.requesterName, right.requesterName],
-        project: [
-          left.projectName ?? left.projectCode ?? "",
-          right.projectName ?? right.projectCode ?? "",
-        ],
-        purpose: [left.purpose, right.purpose],
-        amount: [left.amount, right.amount],
-        status: [left.statusLabel, right.statusLabel],
-      };
-      const [leftValue, rightValue] = values[sortKey];
-      const result =
-        typeof leftValue === "number" && typeof rightValue === "number"
-          ? leftValue - rightValue
-          : String(leftValue).localeCompare(String(rightValue), "en-MY", {
-              numeric: true,
-              sensitivity: "base",
-            });
-      return sortDirection === "asc" ? result : -result;
-    })
-    .slice(0, 10);
+  const [filter, setFilter] = useState<ActivityFilter>("ALL");
+  const [seenKeys, setSeenKeys] = useState<string[]>(() =>
+    records
+      .filter((record) => record.managerViewed)
+      .map((record) => `${record.type}:${record.id}`),
+  );
+  const isDirector = role === "director";
   const pending = records.filter(needsApproval);
+  const notified = records.filter(managerIsNotified);
   const completed = records.filter((record) =>
     managerCompletedStatuses.has(record.status),
   );
+  const inProgress = records.filter(
+    (record) => !managerCompletedStatuses.has(record.status),
+  );
+  const unseenNotified = notified.filter(
+    (record) => !seenKeys.includes(`${record.type}:${record.id}`),
+  );
+  const activityFilters = isDirector
+    ? ([
+        ["ALL", "All"],
+        ["PROGRESS", "In progress"],
+        ["COMPLETED", "Completed"],
+      ] as const)
+    : ([
+        ["ALL", "All"],
+        ["NOTIFIED", "Notified to you"],
+        ["PROGRESS", "In progress"],
+        ["COMPLETED", "Completed"],
+      ] as const);
+  const visible = useMemo(
+    () =>
+      records
+        .filter((record) => {
+          if (filter === "NOTIFIED") return managerIsNotified(record);
+          if (filter === "PROGRESS")
+            return !managerCompletedStatuses.has(record.status);
+          if (filter === "COMPLETED")
+            return managerCompletedStatuses.has(record.status);
+          return true;
+        })
+        .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt))
+        .slice(0, 10),
+    [filter, records],
+  );
+
+  const markSeen = (record: ManagerDashboardRecord) => {
+    const key = `${record.type}:${record.id}`;
+    setSeenKeys((current) =>
+      current.includes(key) ? current : [...current, key],
+    );
+  };
 
   return (
     <>
-      <section className={styles.stats}>
-        <Link
-          className={styles.statCard}
-          data-tone="approval"
-          href={approvalHref}
-        >
-          <span>Pending your approval</span>
-          <strong>{pending.length}</strong>
-          <small>Requests waiting for your review</small>
+      <section className={styles.stats} aria-label="Team payment summary">
+        <article className={styles.statCard} data-tone="notified">
+          <span>{isDirector ? "Needs your approval" : "Notified to you"}</span>
+          <strong>{isDirector ? pending.length : notified.length}</strong>
+          <small>
+            {isDirector
+              ? "Requests waiting for your decision"
+              : `${unseenNotified.length} new · approved by the Director`}
+          </small>
           <i>
             <Image
               alt=""
               height={22}
-              src="/assets/icons/clipboard-check.png"
+              src="/assets/icons/requires-action-bell-white.png"
               width={22}
             />
           </i>
-        </Link>
-        <Link
-          className={styles.statCard}
-          data-tone="team"
-          href="/beta/team-records"
-        >
-          <span>Team records</span>
-          <strong>{records.length}</strong>
-          <small>Assigned and submitted records</small>
+        </article>
+        <article className={styles.statCard} data-tone="progress">
+          <span>In progress</span>
+          <strong>{inProgress.length}</strong>
+          <small>With the Director or Finance</small>
           <i>
             <Image
               alt=""
               height={22}
-              src="/assets/icons/team-records-white.png"
+              src="/assets/icons/in-progress-clock-white.png"
               width={22}
             />
           </i>
-        </Link>
-        <Link
-          className={styles.statCard}
-          data-tone="complete"
-          href="/beta/team-records?group=COMPLETED"
-        >
+        </article>
+        <article className={styles.statCard} data-tone="complete">
           <span>Completed payments</span>
           <strong>{completed.length}</strong>
           <small>Paid or fully closed</small>
@@ -136,154 +146,198 @@ export function ManagerDashboardTeamRecords({
               width={22}
             />
           </i>
-        </Link>
+        </article>
       </section>
 
       <section className={styles.approvalPanel}>
         <header>
           <div>
             <h2>
-              <Image
-                alt=""
-                aria-hidden="true"
-                height={24}
-                src="/assets/icons/clipboard-check.png"
-                width={24}
-              />
+              <i aria-hidden="true">
+                <Image
+                  alt=""
+                  height={18}
+                  src="/assets/icons/clipboard-check.png"
+                  width={18}
+                />
+              </i>{" "}
               Pending approvals
             </h2>
             <p>
-              Review requests assigned to you before they move to the next
-              payment stage.
+              {isDirector
+                ? "Payment Vouchers, Petty Cash, Travel Allowances and Cash Advances waiting for your approval. Click Review to approve without leaving this page."
+                : "Invoices, Claims and Cash Advances waiting for your approval. Click Review to approve without leaving this page."}
             </p>
           </div>
           <span>{pending.length} pending</span>
         </header>
-        <div>
-          <strong>{pending.length} requests awaiting review</strong>
-          <small>Open your approval queue to review each request.</small>
-          <Link href={approvalHref}>Review →</Link>
+        <div className={styles.managerApprovalTable}>
+          <table>
+            <thead>
+              <tr>
+                <th>Reference</th>
+                <th>Requester</th>
+                <th>Purpose</th>
+                <th>Amount</th>
+                <th>Status</th>
+                <th aria-label="Action" />
+              </tr>
+            </thead>
+            <tbody>
+              {pending.map((record) => (
+                <tr key={`${record.type}:${record.id}`}>
+                  <td>
+                    <strong>{record.reference}</strong>
+                  </td>
+                  <td>{record.requesterName}</td>
+                  <td>{record.purpose}</td>
+                  <td>
+                    <strong>{money(record.amount)}</strong>
+                  </td>
+                  <td>
+                    <span className={styles.dueBadge}>
+                      {record.statusLabel}
+                    </span>
+                  </td>
+                  <td>
+                    <MyRequestAction
+                      label="Review"
+                      onDraftDeleted={() => undefined}
+                      organizationId="beta-arus-org"
+                      record={requestRecord(record)}
+                      requesterId={account.id}
+                    />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {!pending.length && (
+            <p className={styles.emptyTable}>No requests need your approval.</p>
+          )}
         </div>
       </section>
 
       <section className={styles.activity}>
         <header>
           <div>
-            <p>Team activity</p>
-            <h2>Team payment activity</h2>
+            <p>{isDirector ? "Organisation activity" : "Team activity"}</p>
+            <h2>
+              {isDirector
+                ? "Organisation payment activity"
+                : "Team payment activity"}
+            </h2>
             <span>
-              Requests from your team, with requester, purpose, amount and
-              approval status.
+              {isDirector
+                ? "Latest requests and payments across the organisation."
+                : "Other team requests and payments kept for your information."}
             </span>
           </div>
-          <label>
-            Project
-            <select
-              onChange={(event) => setProject(event.target.value)}
-              value={project}
-            >
-              <option value="ALL">All projects</option>
-              {projects.map((item) => (
-                <option key={item.value} value={item.value}>
-                  {item.label}
-                </option>
-              ))}
-            </select>
-          </label>
         </header>
+        {!isDirector && (
+          <div className={styles.notificationGuide}>
+            <i>
+              <Image
+                alt=""
+                height={16}
+                src="/assets/icons/requires-action-bell-white.png"
+                width={16}
+              />
+            </i>
+            <p>
+              The Director approves these (Payment Voucher, Petty Cash, Travel
+              Allowance). You&apos;re kept informed — no action needed.
+            </p>
+            <button
+              disabled={!unseenNotified.length}
+              onClick={() =>
+                setSeenKeys((current) => [
+                  ...new Set([
+                    ...current,
+                    ...notified.map((record) => `${record.type}:${record.id}`),
+                  ]),
+                ])
+              }
+              type="button"
+            >
+              Mark all as seen
+            </button>
+          </div>
+        )}
+        <div className={styles.activityFilters}>
+          <div>
+            {activityFilters.map(([value, label]) => (
+              <button
+                aria-pressed={filter === value}
+                key={value}
+                onClick={() => setFilter(value)}
+                type="button"
+              >
+                {label}
+                {value === "NOTIFIED" && unseenNotified.length > 0 && (
+                  <em>{unseenNotified.length} new</em>
+                )}
+              </button>
+            ))}
+          </div>
+        </div>
         <div className={styles.tableWrap}>
           <table>
             <thead>
               <tr>
-                {(
-                  [
-                    ["reference", "Reference"],
-                    ["requester", "Requester"],
-                    ["project", "Project name"],
-                    ["purpose", "Purpose"],
-                    ["amount", "Amount"],
-                    ["status", "Status"],
-                  ] as const
-                ).map(([key, label]) => (
-                  <th
-                    aria-sort={
-                      sortKey === key
-                        ? sortDirection === "asc"
-                          ? "ascending"
-                          : "descending"
-                        : "none"
-                    }
-                    key={key}
-                  >
-                    <button
-                      className={styles.sortHeader}
-                      data-active={sortKey === key}
-                      onClick={() => toggleSort(key)}
-                      type="button"
-                    >
-                      {label}
-                      <span aria-hidden="true">
-                        {sortKey === key
-                          ? sortDirection === "asc"
-                            ? "▲"
-                            : "▼"
-                          : "↕"}
-                      </span>
-                    </button>
-                  </th>
-                ))}
-                <th />
+                <th>Reference</th>
+                <th>Requester</th>
+                <th>Purpose</th>
+                <th>Amount</th>
+                <th>Status</th>
+                <th aria-label="Action" />
               </tr>
             </thead>
             <tbody>
-              {visible.map((record) => (
-                <tr key={record.id}>
-                  <td>
-                    <strong>{record.reference}</strong>
-                    <small>{record.typeLabel}</small>
-                  </td>
-                  <td>{record.requesterName}</td>
-                  <td>{record.projectName ?? record.projectCode ?? "—"}</td>
-                  <td>{record.purpose}</td>
-                  <td>
-                    <strong>{money(record.amount)}</strong>
-                  </td>
-                  <td>
-                    <span
-                      className={styles.status}
-                      data-complete={managerCompletedStatuses.has(
-                        record.status,
-                      )}
-                      data-pending={
-                        record.status.startsWith("PENDING_") ||
-                        record.status.startsWith("AWAITING_")
-                      }
-                    >
-                      {record.statusLabel}
-                    </span>
-                  </td>
-                  <td>
-                    <MyRequestAction
-                      label={needsApproval(record) ? "Review" : "Open"}
-                      onDraftDeleted={() => undefined}
-                      organizationId="beta-arus-org"
-                      record={{
-                        id: record.id,
-                        type:
-                          record.type === "EXPENSE_CLAIM"
-                            ? "CLAIM"
-                            : record.type,
-                        reference: record.reference,
-                        purpose: record.purpose,
-                        amount: record.amount,
-                        href: record.href,
-                        draft: false,
-                      }}
-                      requesterId={account.id}
-                    />
-                  </td>
-                </tr>
-              ))}
+              {visible.map((record) => {
+                const key = `${record.type}:${record.id}`;
+                const isNew =
+                  managerIsNotified(record) && !seenKeys.includes(key);
+                return (
+                  <tr key={key}>
+                    <td>
+                      <strong>{record.reference}</strong>
+                      <small>
+                        {record.typeLabel}
+                        {isNew && <em className={styles.newBadge}>New</em>}
+                      </small>
+                    </td>
+                    <td>{record.requesterName}</td>
+                    <td>{record.purpose}</td>
+                    <td>
+                      <strong>{money(record.amount)}</strong>
+                    </td>
+                    <td>
+                      <span
+                        className={styles.status}
+                        data-complete={managerCompletedStatuses.has(
+                          record.status,
+                        )}
+                        data-pending={
+                          !managerCompletedStatuses.has(record.status)
+                        }
+                      >
+                        {record.statusLabel}
+                      </span>
+                    </td>
+                    <td>
+                      <MyRequestAction
+                        label="View"
+                        onDraftDeleted={() => undefined}
+                        onOpen={() => markSeen(record)}
+                        organizationId="beta-arus-org"
+                        record={requestRecord(record)}
+                        requesterId={account.id}
+                      />
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

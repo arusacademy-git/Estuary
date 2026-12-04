@@ -580,7 +580,8 @@ export default function BetaDashboardPage() {
     "ALL" | DashboardType
   >("ALL");
   const [pendingQueueCount, setPendingQueueCount] = useState(0);
-  const projectManager = account ? isProjectManagerAccount(account) : false;
+  const projectManager =
+    account?.role === "staff" ? isProjectManagerAccount(account) : false;
   const effectiveRole: BetaRole = projectManager
     ? "manager"
     : (account?.role ?? "staff");
@@ -768,11 +769,11 @@ export default function BetaDashboardPage() {
   if (account?.role === "staff" && !projectManager)
     return <StaffDashboard account={account} />;
 
+  if (account?.role === "director")
+    return <DirectorDashboard account={account} />;
+
   if (account && (account.role === "manager" || projectManager))
     return <ManagerDashboard account={account} />;
-
-  if (account && (["director"] as BetaRole[]).includes(account.role))
-    return <DirectorDashboard account={account} />;
 
   if (account?.role === "finance" && activeFinanceWorkspace === "staff")
     return <StaffDashboard account={{ ...account, role: "staff" }} />;
@@ -905,7 +906,7 @@ export default function BetaDashboardPage() {
               note: "Cash Advance and Petty Cash",
             },
           ]
-        : account.role === "director"
+        : effectiveRole === "director"
           ? [
               {
                 label: "Records visible to Director",
@@ -1002,7 +1003,7 @@ export default function BetaDashboardPage() {
                   ? "/beta/payment-records?scope=mine"
                   : projectManager || account.role === "manager"
                     ? "/beta/project-manager/pending-approvals"
-                    : account.role === "director"
+                    : effectiveRole === "director"
                       ? "/beta/director/pending-approvals"
                       : "/beta/finance/pending-processing"
                 : "/beta/payment-records?scope=mine"

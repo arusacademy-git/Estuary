@@ -239,17 +239,7 @@
     border-radius: 15px;
     background: #fff;
     color: #102a4e;
-    text-decoration: none;
     box-shadow: 0 5px 16px rgba(15, 31, 61, 0.06);
-    transition:
-        transform 0.16s ease,
-        box-shadow 0.16s ease,
-        border-color 0.16s ease;
-}
-
-.staffKpiCard:hover {
-    transform: translateY(-4px);
-    box-shadow: 0 11px 26px rgba(15, 31, 61, 0.13);
 }
 
 .staffKpiCard[data-tone="action"] {
@@ -308,11 +298,11 @@
 }
 
 .staffKpiCard[data-tone="progress"]>i {
-    background: #245bc4;
+    background: #2f66ef;
 }
 
 .staffKpiCard[data-tone="completed"]>i {
-    background: #0e8750;
+    background: #15905a;
 }
 
 .staffActionPanel {
@@ -360,6 +350,108 @@
     color: #a34e07;
     font-size: 11px;
     white-space: nowrap;
+}
+
+.actionSummary {
+    margin: 10px 0 0;
+    color: #a34e07;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.staffActionTable {
+    margin-top: 14px;
+    overflow-x: auto;
+    border: 1px solid #dbe5f1;
+    border-radius: 11px;
+}
+
+.staffActionTable table {
+    width: 100%;
+    min-width: 760px;
+    border-collapse: collapse;
+}
+
+.staffActionTable th {
+    padding: 11px 13px;
+    background: #f1f5fa;
+    color: #526b8c;
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-align: left;
+    text-transform: uppercase;
+}
+
+.staffActionTable td {
+    padding: 12px 13px;
+    border-top: 1px solid #e4eaf2;
+    color: #385273;
+    font-size: 11px;
+    vertical-align: middle;
+}
+
+.staffActionTable td:first-child strong,
+.staffActionTable td:nth-child(3) strong {
+    color: #102a4e;
+}
+
+.staffActionTable td:nth-child(4) {
+    min-width: 245px;
+}
+
+.staffActionTable td:nth-child(4) small {
+    display: block;
+    margin-top: 4px;
+    color: #71849c;
+    font-size: 10px;
+}
+
+.staffActionTable td:last-child {
+    text-align: right;
+}
+
+.staffActionTable td:last-child button,
+.staffActionTable td:last-child a {
+    min-width: 84px;
+    min-height: 34px;
+    padding: 0 12px;
+    border: 1px solid #c8d6e8;
+    border-radius: 8px;
+    background: #fff;
+    color: #17365f;
+    font-size: 11px;
+    font-weight: 700;
+    text-decoration: none;
+}
+
+.staffActionTable tr:not(:last-child) td:last-child button {
+    border-color: #1f3a5f;
+    background: #1f3a5f;
+    color: #fff;
+}
+
+.actionStatus {
+    display: inline-flex;
+    padding: 4px 7px;
+    border-radius: 999px;
+    font-size: 9px;
+    font-weight: 700;
+}
+
+.actionStatus[data-tone="rose"] {
+    color: #b42318;
+    background: #ffebe9;
+}
+
+.actionStatus[data-tone="amber"] {
+    color: #9a5b06;
+    background: #fff1c7;
+}
+
+.actionStatus[data-tone="red"] {
+    color: #b42318;
+    background: #ffe2e3;
 }
 
 .staffActionList {

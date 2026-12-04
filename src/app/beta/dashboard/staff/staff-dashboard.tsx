@@ -12,7 +12,6 @@ import {
   staffNeedsAction,
   staffRequestsHref,
   staffReturnedStatuses,
-  staffTypeCodes,
   staffTypeLabels,
   staffTypeOrder,
   type StaffDashboardRecord,
@@ -87,6 +86,35 @@ function date(value: string) {
   }).format(new Date(value));
 }
 
+function isRejected(record: StaffDashboardRecord) {
+  return ["REJECTED", "PAYMENT_REJECTED"].includes(record.status);
+}
+
+function isReconciliation(record: StaffDashboardRecord) {
+  return [
+    "PENDING_RECONCILIATION",
+    "PROCESSED_PENDING_RECONCILIATION",
+  ].includes(record.status);
+}
+
+function actionLabel(record: StaffDashboardRecord) {
+  if (isRejected(record)) return "View reason";
+  if (isReconciliation(record)) return "Reconcile";
+  if (staffReturnedStatuses.has(record.status) || record.status === "DRAFT")
+    return "Fix now";
+  return "View";
+}
+
+function actionInstruction(record: StaffDashboardRecord) {
+  if (isRejected(record)) return "Review the rejection reason and next steps";
+  if (isReconciliation(record))
+    return "Upload receipts and confirm the remaining balance";
+  if (record.status === "DRAFT") return "Complete and submit this draft";
+  if (staffReturnedStatuses.has(record.status))
+    return "Correct the highlighted information and resubmit";
+  return "Open the request and complete the required action";
+}
+
 export function StaffDashboard({ account }: { account: BetaAccount }) {
   const [records, setRecords] = useState<StaffDashboardRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -126,6 +154,14 @@ export function StaffDashboard({ account }: { account: BetaAccount }) {
     () => records.filter(staffNeedsAction),
     [records],
   );
+  const rejectedCount = actionRecords.filter(isRejected).length;
+  const reconcileCount = actionRecords.filter(isReconciliation).length;
+  const fixCount = actionRecords.filter(
+    (record) =>
+      !isRejected(record) &&
+      !isReconciliation(record) &&
+      (staffReturnedStatuses.has(record.status) || record.status === "DRAFT"),
+  ).length;
   const completed = records.filter((record) =>
     staffCompletedStatuses.has(record.status),
   ).length;
@@ -286,7 +322,7 @@ export function StaffDashboard({ account }: { account: BetaAccount }) {
             [
               "Needs your action",
               actionRecords.length,
-              "Requests waiting for your follow-up",
+              `${fixCount} to fix · ${reconcileCount} to reconcile · ${rejectedCount} rejected`,
               "action",
               "ACTION",
               "/assets/icons/requires-action-bell-white.png",
@@ -308,20 +344,15 @@ export function StaffDashboard({ account }: { account: BetaAccount }) {
               "/assets/icons/completed-check-white.png",
             ],
           ] as const
-        ).map(([label, value, note, tone, summary, icon]) => (
-          <Link
-            className={styles.staffKpiCard}
-            data-tone={tone}
-            href={staffRequestsHref(undefined, summary)}
-            key={label}
-          >
+        ).map(([label, value, note, tone, , icon]) => (
+          <article className={styles.staffKpiCard} data-tone={tone} key={label}>
             <span>{label}</span>
             <strong>{value}</strong>
             <small>{note}</small>
             <i aria-hidden="true">
               <Image alt="" height={22} src={icon} width={22} />
             </i>
-          </Link>
+          </article>
         ))}
       </section>
 
@@ -335,8 +366,8 @@ export function StaffDashboard({ account }: { account: BetaAccount }) {
               <span>!</span> Needs your action
             </h2>
             <p>
-              These requests need a response from you before they can move
-              forward.
+              Fix or respond to these right here. Each button opens the request
+              on this page.
             </p>
           </div>
           <strong>
@@ -344,48 +375,80 @@ export function StaffDashboard({ account }: { account: BetaAccount }) {
             {actionRecords.length === 1 ? "" : "s"}
           </strong>
         </header>
-        <div className={styles.staffActionList}>
-          {staffTypeOrder.map((type) => {
-            const typeActions = actionRecords.filter(
-              (record) => record.type === type,
-            );
-            const count = typeActions.length;
-            if (!count) return null;
-            const returned = typeActions.find((record) =>
-              staffReturnedStatuses.has(record.status),
-            );
-            return (
-              <div
-                className={styles.staffActionRow}
-                data-type={type}
-                key={type}
-              >
-                <i>{staffTypeCodes[type]}</i>
-                <div>
-                  <strong>
-                    {staffTypeLabels[type]}
-                    <small>
-                      {count} item{count === 1 ? "" : "s"}
-                    </small>
-                  </strong>
-                  <span>
-                    {returned
-                      ? `${returned.reference} · ${returned.statusLabel} · ${money(returned.amount)}`
-                      : `${count} request${count === 1 ? "" : "s"} need follow-up: add missing details or confirm receipts.`}
-                  </span>
-                </div>
-                <Link
-                  data-primary={Boolean(returned)}
-                  href={staffRequestsHref(type, "ACTION")}
-                >
-                  {returned
-                    ? "Review correction"
-                    : `Review ${staffTypeLabels[type].toLowerCase()}`}{" "}
-                  →
-                </Link>
-              </div>
-            );
-          })}
+        {actionRecords.length > 0 && (
+          <p className={styles.actionSummary}>
+            {fixCount} to fix · {reconcileCount} to reconcile · {rejectedCount}{" "}
+            rejected
+          </p>
+        )}
+        <div className={styles.staffActionTable}>
+          {actionRecords.length > 0 && (
+            <table>
+              <thead>
+                <tr>
+                  <th>Reference</th>
+                  <th>Purpose</th>
+                  <th>Amount</th>
+                  <th>What&apos;s needed</th>
+                  <th aria-label="Action" />
+                </tr>
+              </thead>
+              <tbody>
+                {actionRecords.map((record) => (
+                  <tr key={`${record.type}-${record.id}`}>
+                    <td>
+                      <strong>{record.reference}</strong>
+                    </td>
+                    <td>{record.purpose || record.typeLabel}</td>
+                    <td>
+                      <strong>{money(record.amount)}</strong>
+                    </td>
+                    <td>
+                      <span
+                        className={styles.actionStatus}
+                        data-tone={
+                          isRejected(record)
+                            ? "red"
+                            : isReconciliation(record)
+                              ? "amber"
+                              : "rose"
+                        }
+                      >
+                        {record.statusLabel}
+                      </span>
+                      <small>{actionInstruction(record)}</small>
+                    </td>
+                    <td>
+                      <MyRequestAction
+                        label={actionLabel(record)}
+                        onDraftDeleted={(id) =>
+                          setRecords((current) =>
+                            current.filter((item) => item.id !== id),
+                          )
+                        }
+                        organizationId="beta-arus-org"
+                        record={{
+                          id: record.id,
+                          type:
+                            record.type === "EXPENSE_CLAIM"
+                              ? "CLAIM"
+                              : record.type,
+                          reference: record.reference,
+                          purpose: record.purpose || record.typeLabel,
+                          amount: record.amount,
+                          href: record.href,
+                          // Overview actions always open in the same-page request modal.
+                          // Draft details expose their existing continue/edit control there.
+                          draft: false,
+                        }}
+                        requesterId={account.id}
+                      />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
           {!actionRecords.length && (
             <div className={styles.staffActionEmpty}>
               All caught up. Nothing needs your action right now.
@@ -497,8 +560,8 @@ export function StaffDashboard({ account }: { account: BetaAccount }) {
                           : staffReturnedStatuses.has(record.status)
                             ? "red"
                             : record.status.startsWith("PENDING_") ||
-                                record.status.startsWith("AWAITING_") ||
-                                staffNeedsAction(record)
+                              record.status.startsWith("AWAITING_") ||
+                              staffNeedsAction(record)
                               ? "amber"
                               : "blue"
                       }
