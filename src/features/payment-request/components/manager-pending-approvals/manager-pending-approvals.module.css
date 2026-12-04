@@ -125,7 +125,7 @@
 }
 
 .queueStats [data-tone="approval"] i::after {
-  mask-image: url("/assets/icons/in-progress-clock-icon.png");
+  mask-image: url("/assets/icons/clipboard-check.png");
 }
 
 .queueStats [data-tone="notification"] i {
@@ -318,13 +318,28 @@
   padding: 7px 12px;
   border: 1px solid #bfd0e4;
   border-radius: 7px;
-  color: #fff;
-  border-color: #173a64;
-  background: #173a64;
+  color: #173a64;
+  border-color: #bfd0e4;
+  background: #fff;
   font: inherit;
   font-size: 10px;
   font-weight: 700;
   text-decoration: none;
+  cursor: pointer;
+  transition:
+    border-color 160ms ease,
+    background-color 160ms ease,
+    color 160ms ease;
+}
+
+.tableWrap td:last-child a:hover,
+.tableWrap td:last-child a:focus-visible,
+.tableWrap td:last-child button:hover,
+.tableWrap td:last-child button:focus-visible {
+  border-color: #173a64;
+  color: #fff;
+  background: #173a64;
+  outline: none;
 }
 
 .pagination {

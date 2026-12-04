@@ -47,6 +47,10 @@ import { PettyCashReviewModal } from "@/features/payment-request/components/pett
 import { InvoicePaymentReviewModal } from "@/features/payment-request/components/invoice-payment/shared/invoice-payment-review-modal";
 import { CashAdvanceReviewModal } from "@/features/payment-request/components/cash-advance/shared/cash-advance-review-modal";
 import { TravelAllowanceReviewModal } from "@/features/payment-request/components/travel-allowance/director/travel-allowance-director-review";
+import {
+  ApprovalResultBanner,
+  type ApprovalResult,
+} from "@/features/payment-request/components/shared/approval-result-banner";
 
 import styles from "../manager-pending-approvals/manager-pending-approvals.module.css";
 import filterStyles from "../manager-pending-approvals/manager-pending-approvals-filter.module.css";
@@ -156,6 +160,7 @@ export function DirectorPendingApprovals() {
   const [saving, setSaving] = useState(false);
   const [showReject, setShowReject] = useState(false);
   const [rejectReason, setRejectReason] = useState("");
+  const [actionResult, setActionResult] = useState<ApprovalResult | null>(null);
   const [deepLinkHandled, setDeepLinkHandled] = useState(false);
   const {
     records: vouchers,
@@ -679,6 +684,9 @@ export function DirectorPendingApprovals() {
     setSaving(true);
     setError("");
     const succeeded: string[] = [];
+    let approvedCount = 0;
+    let rejectedCount = 0;
+    let failedCount = 0;
     for (const row of selected) {
       try {
         if (rejectedKeys.includes(row.key)) {
@@ -695,6 +703,7 @@ export function DirectorPendingApprovals() {
             await returnPettyCashByDirector(row.id, account.id, remarks);
           if (row.type === "CL")
             await returnClaimByDirector(row.id, account.id, remarks);
+          rejectedCount += 1;
         } else {
           if (row.type === "PV")
             await approvePaymentVoucher(row.id, account.id, signature!.id);
@@ -712,9 +721,11 @@ export function DirectorPendingApprovals() {
             await approvePettyCashByDirector(row.id, account.id);
           if (row.type === "CL")
             await forwardClaimByDirector(row.id, account.id);
+          approvedCount += 1;
         }
         succeeded.push(row.key);
       } catch {
+        failedCount += 1;
         /* Keep failed rows selected. */
       }
     }
@@ -737,7 +748,34 @@ export function DirectorPendingApprovals() {
     setShowConfirmation(false);
     setConfirmed(false);
     setSaving(false);
-    if (succeeded.length !== selected.length)
+    setActionResult({
+      tone:
+        failedCount === 0
+          ? "success"
+          : succeeded.length > 0
+            ? "warning"
+            : "error",
+      title:
+        failedCount === 0
+          ? [
+              approvedCount > 0 ? `${approvedCount} approved` : "",
+              rejectedCount > 0 ? `${rejectedCount} returned/rejected` : "",
+            ]
+              .filter(Boolean)
+              .join("; ")
+          : [
+              approvedCount > 0 ? `${approvedCount} approved` : "",
+              rejectedCount > 0 ? `${rejectedCount} returned/rejected` : "",
+              `${failedCount} failed`,
+            ]
+              .filter(Boolean)
+              .join("; "),
+      detail:
+        failedCount === 0
+          ? "All selected decisions were recorded successfully."
+          : "Successful decisions were saved. Failed requests remain selected so you can retry.",
+    });
+    if (failedCount > 0)
       setError(
         "Some decisions could not be submitted. The remaining selections are ready to retry.",
       );
@@ -823,6 +861,14 @@ export function DirectorPendingApprovals() {
       setReviewIndex(null);
       setShowReject(false);
       setRejectReason("");
+      setActionResult({
+        tone: "success",
+        title: `${activeReview.reference} ${action === "approve" ? "approved" : "returned/rejected"} successfully`,
+        detail:
+          action === "approve"
+            ? "The request was forwarded to its next workflow stage."
+            : "The requester can now review your remarks.",
+      });
     } catch (caught) {
       setError(
         caught instanceof Error
@@ -1029,6 +1075,12 @@ export function DirectorPendingApprovals() {
           )}
         </div>
         {error && <div className={styles.error}>{error}</div>}
+        {actionResult && (
+          <ApprovalResultBanner
+            result={actionResult}
+            onDismiss={() => setActionResult(null)}
+          />
+        )}
         <div className={styles.tableWrap}>
           <table>
             <thead>

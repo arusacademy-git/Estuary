@@ -58,6 +58,7 @@ export function MyRequestAction({
   requesterId,
   onDraftDeleted,
   autoOpen = false,
+  onOpen,
 }: {
   record: MyRequestActionRecord;
   label: string;
@@ -65,6 +66,7 @@ export function MyRequestAction({
   requesterId: string;
   onDraftDeleted: (id: string) => void;
   autoOpen?: boolean;
+  onOpen?: () => void;
 }) {
   const [detailOpen, setDetailOpen] = useState(() => autoOpen && !record.draft);
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -149,7 +151,10 @@ export function MyRequestAction({
     <>
       <button
         className={styles.openButton}
-        onClick={() => setDetailOpen(true)}
+        onClick={() => {
+          onOpen?.();
+          setDetailOpen(true);
+        }}
         type="button"
       >
         {label}

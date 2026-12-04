@@ -1116,10 +1116,6 @@
   font-size: clamp(22px, 2.3vw, 28px) !important;
 }
 
-.detailMain {
-  border-top: 4px solid #000 !important;
-}
-
 .rail {
   position: static !important;
   top: auto !important;

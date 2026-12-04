@@ -1,5 +1,4 @@
 "use client";
-import { createRuntimeId } from '@/lib/ids/runtime-id';
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -13,34 +12,36 @@ import {
   notifyTravelAllowanceCompleted,
   notifyTravelAllowanceReturned,
 } from "@/features/payment-request/notifications/travel-allowance-notifications";
-import type { PaymentRequestDocument, TravelAllowanceRecord } from "@/domain/payment-requests/travel-allowance/types";
-import { standardPaymentStatusLabel } from "@/domain/payment-requests/standard-payment-status";
-import { travelAllowanceProgress, travelAllowanceStageTitle } from "@/domain/payment-requests/travel-allowance/types";
+import type {
+  PaymentRequestDocument,
+  TravelAllowanceRecord,
+} from "@/domain/payment-requests/travel-allowance/types";
 import { readBetaSession, type BetaAccount } from "@/lib/auth/beta-accounts";
 
 import styles from "../travel-allowance-workflow.module.css";
-import { TravelAllowanceGroupedTable } from "../travel-allowance-grouped-table";
+import { TravelAllowanceReviewDetails } from "../shared/travel-allowance-review-details";
 import { FinanceCurrentNextProcess } from "../../finance-pending-processing/finance-current-next-process";
 
 const baseHref = "/beta/finance/payment-requests/travel-allowances";
-const money = (value: number) =>
-  new Intl.NumberFormat("en-MY", { style: "currency", currency: "MYR" }).format(
-    value,
-  );
 function displayDate(value: string) {
   const parsed = new Date(`${value}T12:00:00`);
   return Number.isNaN(parsed.getTime())
     ? value
     : parsed.toLocaleDateString("en-MY");
 }
-function statusLabel(status: TravelAllowanceRecord["status"]) {
-  return standardPaymentStatusLabel(status);
-}
 function readProof(file: File) {
   return new Promise<PaymentRequestDocument>((resolve, reject) => {
     const reader = new FileReader();
-    reader.onload = () => resolve({ id: createRuntimeId(), fileName: file.name, mimeType: file.type, size: file.size, dataUrl: String(reader.result) });
-    reader.onerror = () => reject(new Error("The transaction proof could not be read."));
+    reader.onload = () =>
+      resolve({
+        id: crypto.randomUUID(),
+        fileName: file.name,
+        mimeType: file.type,
+        size: file.size,
+        dataUrl: String(reader.result),
+      });
+    reader.onerror = () =>
+      reject(new Error("The transaction proof could not be read."));
     reader.readAsDataURL(file);
   });
 }
@@ -63,8 +64,8 @@ export function TravelAllowanceFinanceReview({
   );
   const [paymentReference, setPaymentReference] = useState(
     initialRecord?.financePaymentReference?.trim() ||
-    initialRecord?.requestNumber ||
-    "",
+      initialRecord?.requestNumber ||
+      "",
   );
   const [paymentProcessed, setPaymentProcessed] = useState(false);
   const [transactionProof, setTransactionProof] = useState<File | null>(null);
@@ -88,7 +89,7 @@ export function TravelAllowanceFinanceReview({
       setPaymentDate(initialRecord.financePaymentDate ?? "");
       setPaymentReference(
         initialRecord.financePaymentReference?.trim() ||
-        initialRecord.requestNumber,
+          initialRecord.requestNumber,
       );
       setPaymentProcessed(false);
       setFinanceRemarks(initialRecord.financeRemarks ?? "");
@@ -119,8 +120,14 @@ export function TravelAllowanceFinanceReview({
     if (!record || !account) return;
     const isProofStage = record.status === "PAYMENT_PROCESSED";
     const isCompletionStage = record.status === "TRANSACTION_PROOF_UPLOADED";
-    if (!paymentDate || !paymentReference.trim() || (!isProofStage && !isCompletionStage && !paymentProcessed)) {
-      setError("Check the payment details and confirm that the payment has been processed.");
+    if (
+      !paymentDate ||
+      !paymentReference.trim() ||
+      (!isProofStage && !isCompletionStage && !paymentProcessed)
+    ) {
+      setError(
+        "Check the payment details and confirm that the payment has been processed.",
+      );
       return;
     }
     if (isProofStage && !transactionProof) {
@@ -134,7 +141,9 @@ export function TravelAllowanceFinanceReview({
       if (transactionProof && transactionProof.size > 2.5 * 1024 * 1024) {
         throw new Error("The transaction proof must not exceed 2.5 MB.");
       }
-      const proof = transactionProof ? await readProof(transactionProof) : undefined;
+      const proof = transactionProof
+        ? await readProof(transactionProof)
+        : undefined;
       const updated = await completeTravelAllowanceByFinance(
         record.id,
         account.id,
@@ -143,7 +152,8 @@ export function TravelAllowanceFinanceReview({
         proof,
         financeRemarks,
       );
-      if (updated.status === "COMPLETED") notifyTravelAllowanceCompleted(updated, account);
+      if (updated.status === "COMPLETED")
+        notifyTravelAllowanceCompleted(updated, account);
       setRecord(updated);
       window.dispatchEvent(new Event("estuary:finance-queue-changed"));
       window.dispatchEvent(new Event("estuary:action-counts-changed"));
@@ -213,7 +223,12 @@ export function TravelAllowanceFinanceReview({
       />
     );
   if (
-    !["PENDING_FINANCE_VERIFICATION", "PAYMENT_PROCESSED", "TRANSACTION_PROOF_UPLOADED", "COMPLETED"].includes(record.status) &&
+    ![
+      "PENDING_FINANCE_VERIFICATION",
+      "PAYMENT_PROCESSED",
+      "TRANSACTION_PROOF_UPLOADED",
+      "COMPLETED",
+    ].includes(record.status) &&
     !record.financeReturnedAt
   )
     return (
@@ -223,10 +238,13 @@ export function TravelAllowanceFinanceReview({
       />
     );
 
-  const canAct = ["PENDING_FINANCE_VERIFICATION", "PAYMENT_PROCESSED", "TRANSACTION_PROOF_UPLOADED"].includes(record.status);
+  const canAct = [
+    "PENDING_FINANCE_VERIFICATION",
+    "PAYMENT_PROCESSED",
+    "TRANSACTION_PROOF_UPLOADED",
+  ].includes(record.status);
   const isProofStage = record.status === "PAYMENT_PROCESSED";
   const isCompletionStage = record.status === "TRANSACTION_PROOF_UPLOADED";
-  const formHref = `/api/v1/payment-requests/travel-allowance/${encodeURIComponent(record.id)}/form`;
   return (
     <main className={styles.page}>
       {!embedded && (
@@ -245,83 +263,31 @@ export function TravelAllowanceFinanceReview({
         </div>
       )}
       <div className={styles.detailLayout}>
-        <section className={styles.detailMain}>
-          <header className={styles.hero}>
-            <div>
-              <p>Finance verification</p>
-              <h1>{record.requestNumber}</h1>
-              <span>Submitted by {record.requesterName}</span>
-            </div>
-            <div>
-              <small>Total allowance</small>
-              <strong>{money(record.totalAmount)}</strong>
-              <span className={styles.status} data-status={record.status}>
-                {statusLabel(record.status)}
-              </span>
-            </div>
-          </header>
-          <InfoSection title="Request Overview">
-            <dl className={styles.infoGrid}>
-              <Value
-                label="Request date"
-                value={displayDate(record.requestDate)}
-              />
-              <Value label="Submitted by" value={record.requesterName} />
-              <Value
-                label="Requester role"
-                value={
-                  record.requesterRole === "manager"
-                    ? "Manager — on behalf of Staff"
-                    : "Staff"
-                }
-              />
-              <Value label="Entries" value={String(record.lines.length)} />
-              <Value label="Contact" value={record.contact} />
-              <Value
-                label="Payment target"
-                value={displayDate(record.paymentDueDate)}
-              />
-            </dl>
-          </InfoSection>
-          <InfoSection title="TA Form">
-            <div className={styles.taFormCard}>
-              <span className={styles.taFormIcon} aria-hidden="true">
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.75"
-                >
-                  <path d="M14 2.75H6.75A1.75 1.75 0 0 0 5 4.5v15A1.75 1.75 0 0 0 6.75 21h10.5A1.75 1.75 0 0 0 19 19.5V7.75L14 2.75Z" />
-                  <path d="M14 2.75v5h5M8.5 13h7M8.5 16.5h7" />
-                </svg>
-              </span>
-              <div className={styles.taFormCopy}>
-                <strong>Travel Allowance Form (PDF)</strong>
-                <span>Generated automatically upon Director approval</span>
-              </div>
-              <div className={styles.taFormActions}>
-                <a href={formHref} target="_blank" rel="noreferrer">
-                  Preview TA Form
-                </a>
-                <a href={`${formHref}?download=1`}>Download TA Form (PDF)</a>
-              </div>
-            </div>
-          </InfoSection>
-          <InfoSection title={`Allowance by employee · ${record.lines.length} entries`}>
-            <TravelAllowanceGroupedTable lines={record.lines} />
-          </InfoSection>
-        </section>
+        <TravelAllowanceReviewDetails record={record} />
         <aside className={styles.rail}>
           <section className={styles.actionCard}>
             <p>Finance action</p>
-            <h2>{canAct ? "Verify payment" : "Payment completed"}</h2>
+            <h2>
+              {isProofStage
+                ? "Upload transaction proof"
+                : isCompletionStage
+                  ? "Complete payment record"
+                  : canAct
+                    ? "Mark payment as processed"
+                    : "Payment completed"}
+            </h2>
             {canAct ? (
               <>
-                <span>{isCompletionStage ? "The transaction proof is uploaded. Confirm completion to archive this request in Payment Records." : isProofStage ? "The payment is recorded. Upload its transaction proof now or close and return later." : "Check the payment details, then confirm that it has been processed."}</span>
+                <span>
+                  {isCompletionStage
+                    ? "The transaction proof is uploaded. Confirm completion to archive this request in Payment Records."
+                    : isProofStage
+                      ? "The payment is recorded. Upload its transaction proof now or close and return later."
+                      : "Check the payment details, then confirm that it has been processed."}
+                </span>
                 <div className={styles.financeFields}>
                   <label>
-                    <span>Payment date <em className={styles.requiredMark} aria-hidden="true">*</em></span>
+                    <span>Payment date *</span>
                     <input
                       readOnly={isProofStage}
                       type="date"
@@ -330,60 +296,95 @@ export function TravelAllowanceFinanceReview({
                     />
                   </label>
                   <label>
-                    <span>Payment reference <em className={styles.requiredMark} aria-hidden="true">*</em></span>
+                    <span>Payment reference *</span>
                     <input readOnly value={paymentReference} />
                   </label>
-                  {!isProofStage && !isCompletionStage && <label>
-                    <span>Finance remarks</span>
-                    <textarea rows={3} value={financeRemarks} onChange={(event) => setFinanceRemarks(event.target.value)} />
-                  </label>}
+                  {!isProofStage && !isCompletionStage && (
+                    <label>
+                      <span>Finance remarks</span>
+                      <textarea
+                        rows={3}
+                        value={financeRemarks}
+                        onChange={(event) =>
+                          setFinanceRemarks(event.target.value)
+                        }
+                      />
+                    </label>
+                  )}
                 </div>
                 {isProofStage ? (
-                  <div className={styles.proofField}>
-                    <span className={styles.proofLabel}>
-                      Transaction proof <em className={styles.requiredMark} aria-hidden="true">*</em>
-                    </span>
-                    <div className={styles.uploadProofBox}>
-                      <label htmlFor={`travel-proof-${record.id}`}>Choose File</label>
-                      <span>{transactionProof?.name ?? "No file chosen"}</span>
-                      <input accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" id={`travel-proof-${record.id}`} onChange={(event) => setTransactionProof(event.currentTarget.files?.[0] ?? null)} required type="file" />
-                      <small>PDF, JPG or PNG · maximum 2.5 MB</small>
-                    </div>
+                  <div className={styles.uploadProofBox}>
+                    <label htmlFor={`travel-proof-${record.id}`}>
+                      Choose File
+                    </label>
+                    <span>{transactionProof?.name ?? "No file chosen"}</span>
+                    <input
+                      accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
+                      id={`travel-proof-${record.id}`}
+                      onChange={(event) =>
+                        setTransactionProof(
+                          event.currentTarget.files?.[0] ?? null,
+                        )
+                      }
+                      type="file"
+                    />
+                    <small>PDF, JPG or PNG · maximum 2.5 MB</small>
                   </div>
-                ) : !isCompletionStage ? <label className={styles.financePaymentConfirmation}>
-                  <input
-                    checked={paymentProcessed}
-                    onChange={(event) =>
-                      setPaymentProcessed(event.target.checked)
-                    }
-                    type="checkbox"
-                  />
-                  <span>I confirm that this payment has been processed.</span>
-                </label> : null}
+                ) : !isCompletionStage ? (
+                  <label className={styles.financePaymentConfirmation}>
+                    <input
+                      checked={paymentProcessed}
+                      onChange={(event) =>
+                        setPaymentProcessed(event.target.checked)
+                      }
+                      type="checkbox"
+                    />
+                    <span>I confirm that this payment has been processed.</span>
+                  </label>
+                ) : null}
                 <button
                   className={styles.primary}
                   disabled={
                     isSaving ||
                     !paymentDate ||
                     !paymentReference.trim() ||
-                    (!isProofStage && !isCompletionStage && !paymentProcessed) ||
+                    (!isProofStage &&
+                      !isCompletionStage &&
+                      !paymentProcessed) ||
                     (isProofStage && !transactionProof)
                   }
                   type="button"
                   onClick={complete}
                 >
-                  {isCompletionStage ? "Complete and move to Payment Records →" : isProofStage ? "Upload transaction proof →" : "Record payment →"}
+                  {isCompletionStage
+                    ? "Complete and move to Payment Records →"
+                    : isProofStage
+                      ? "Upload transaction proof →"
+                      : "Mark as payment processed →"}
                 </button>
-                {!isProofStage && !isCompletionStage && <>
-                  <div className={styles.divider}>or return with notes</div>
-                  <label>
-                    <span>Reason for returning</span>
-                    <textarea rows={4} value={returnReason} onChange={(event) => setReturnReason(event.target.value)} />
-                  </label>
-                  <button className={styles.returnButton} disabled={isSaving || returnReason.trim().length < 5} type="button" onClick={returnToRequester}>
-                    Return to requester
-                  </button>
-                </>}
+                {!isProofStage && !isCompletionStage && (
+                  <>
+                    <div className={styles.divider}>or return with notes</div>
+                    <label>
+                      <span>Reason for returning</span>
+                      <textarea
+                        rows={4}
+                        value={returnReason}
+                        onChange={(event) =>
+                          setReturnReason(event.target.value)
+                        }
+                      />
+                    </label>
+                    <button
+                      className={styles.returnButton}
+                      disabled={isSaving || returnReason.trim().length < 5}
+                      type="button"
+                      onClick={returnToRequester}
+                    >
+                      Return to requester
+                    </button>
+                  </>
+                )}
               </>
             ) : (
               <dl className={styles.infoGrid}>
@@ -400,6 +401,7 @@ export function TravelAllowanceFinanceReview({
           </section>
           {embedded ? (
             <FinanceCurrentNextProcess
+              status={record.status}
               title="Finance payment"
               copy="Review the allowance entries, record payment information and complete or return the request."
             />
@@ -413,53 +415,64 @@ export function TravelAllowanceFinanceReview({
 }
 
 function Progress({ record }: { record: TravelAllowanceRecord }) {
-  const progress = travelAllowanceProgress(record);
+  const steps =
+    record.requesterRole === "manager"
+      ? [
+          "Request Submitted by Manager",
+          "Director Review",
+          "Finance Verification",
+          "Completed",
+        ]
+      : [
+          "Request Submitted",
+          "Manager Review",
+          "Director Review",
+          "Finance Verification",
+          "Completed",
+        ];
+  const active =
+    record.status === "PENDING_FINANCE_VERIFICATION"
+      ? record.requesterRole === "manager"
+        ? 3
+        : 4
+      : record.status === "COMPLETED"
+        ? steps.length
+        : Math.min(2, steps.length);
   return (
     <section className={styles.progress}>
       <header>
         <p>Payment progress</p>
         <span>
-          Step {progress.active} of {progress.total}
+          Step {active} of {steps.length}
         </span>
       </header>
       <ol>
-        {progress.stages.map((stage, index) => {
+        {steps.map((title, index) => {
           const number = index + 1;
-          const state = progress.stateOf(number);
+          const state =
+            number < active ||
+            (record.status === "COMPLETED" && number === steps.length)
+              ? "complete"
+              : number === active
+                ? "active"
+                : "pending";
           return (
-            <li data-state={state} key={stage}>
+            <li data-state={state} key={title}>
               <i>{state === "complete" ? "✓" : number}</i>
               <div>
-                <strong>{travelAllowanceStageTitle(stage, record)}</strong>
+                <strong>{title}</strong>
                 <small>
-                  {state === "complete"
-                    ? "Completed"
-                    : state === "returned"
-                      ? "Returned for correction"
-                      : state === "active"
-                        ? "Current stage"
-                        : "Waiting"}
+                  {state === "active"
+                    ? "Current stage"
+                    : state === "complete"
+                      ? "Completed"
+                      : "Waiting"}
                 </small>
               </div>
             </li>
           );
         })}
       </ol>
-    </section>
-  );
-}
-
-function InfoSection({
-  title,
-  children,
-}: {
-  title: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <section className={styles.infoSection}>
-      <h2>{title}</h2>
-      {children}
     </section>
   );
 }

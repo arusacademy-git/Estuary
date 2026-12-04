@@ -58,6 +58,178 @@ function personName(id?: string) {
   return betaAccounts.find((account) => account.id === id)?.name ?? id;
 }
 
+export function PaymentVoucherReviewDetails({
+  voucher,
+  documents = [],
+}: {
+  voucher: PaymentVoucherRecord;
+  documents?: DocumentLink[];
+}) {
+  const managerName = personName(voucher.projectManagerId);
+  const directorName = personName(voucher.directorId);
+
+  return (
+    <article className={`${styles.detailsCard} ${styles.myRequestTypography}`}>
+      <section className={styles.section}>
+        <div className={styles.sectionHeading}>
+          <h3>Payment details</h3>
+          <span>Reference {voucher.voucherNumber}</span>
+        </div>
+        <dl className={styles.detailGrid}>
+          <div>
+            <dt>PV date</dt>
+            <dd>{displayDate(voucher.pvDate)}</dd>
+          </div>
+          <div>
+            <dt>Submitted by</dt>
+            <dd>{personName(voucher.submitterId)}</dd>
+          </div>
+          <div>
+            <dt>Project name</dt>
+            <dd>{voucher.division}</dd>
+          </div>
+          <div>
+            <dt>Organisation</dt>
+            <dd>{voucher.organizationId}</dd>
+          </div>
+          <div>
+            <dt>Director</dt>
+            <dd>{directorName}</dd>
+          </div>
+          <div>
+            <dt>Manager (notified)</dt>
+            <dd>{managerName}</dd>
+          </div>
+        </dl>
+        <div className={styles.featureGrid}>
+          <div>
+            <span>Purpose of payment</span>
+            <strong>{voucher.purpose}</strong>
+          </div>
+          <div>
+            <span>Amount in words</span>
+            <strong>{amountToMalayWords(voucher.amount)}</strong>
+          </div>
+        </div>
+      </section>
+
+      <section className={styles.section}>
+        <div className={styles.sectionHeading}>
+          <h3>Recipient</h3>
+          <span>Check these before processing</span>
+        </div>
+        <dl className={styles.detailGrid}>
+          <div>
+            <dt>Recipient name</dt>
+            <dd>{voucher.recipientName}</dd>
+          </div>
+          <div>
+            <dt>Email</dt>
+            <dd>{voucher.recipientEmail}</dd>
+          </div>
+          <div>
+            <dt>Payment method</dt>
+            <dd>{voucher.paymentMethod}</dd>
+          </div>
+          <div>
+            <dt>IC / identity number</dt>
+            <dd>{voucher.recipientIc ?? "—"}</dd>
+          </div>
+          <div>
+            <dt>Bank</dt>
+            <dd>{voucher.bankName ?? "—"}</dd>
+          </div>
+          <div>
+            <dt>Recipient reference</dt>
+            <dd>{voucher.recipientReference}</dd>
+          </div>
+          <div>
+            <dt>Malaysian</dt>
+            <dd>{voucher.recipientIsMalaysian ? "Yes" : "No"}</dd>
+          </div>
+          <div>
+            <dt>Account number</dt>
+            <dd>{voucher.bankAccountNumber ?? "—"}</dd>
+          </div>
+        </dl>
+      </section>
+
+      <section className={styles.section}>
+        <div className={styles.sectionHeading}>
+          <h3>Payment breakdown</h3>
+          <span>
+            {voucher.lines.length} line{" "}
+            {voucher.lines.length === 1 ? "item" : "items"}
+          </span>
+        </div>
+        <div className={styles.tableWrap}>
+          <table>
+            <thead>
+              <tr>
+                <th>Account</th>
+                <th>Description</th>
+                <th>Qty</th>
+                <th>Unit</th>
+                <th>Tax</th>
+                <th>Total</th>
+              </tr>
+            </thead>
+            <tbody>
+              {voucher.lines.map((line, index) => (
+                <tr key={`${line.accountCode}-${index}`}>
+                  <td>{line.accountCode}</td>
+                  <td>{line.description}</td>
+                  <td>{line.quantity}</td>
+                  <td>{money(line.unitAmount)}</td>
+                  <td>{money(line.taxAmount)}</td>
+                  <td>
+                    <strong>
+                      {money(line.quantity * line.unitAmount + line.taxAmount)}
+                    </strong>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr>
+                <td colSpan={5}>Total to pay</td>
+                <td>{money(voucher.amount)}</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </section>
+
+      <section className={styles.section}>
+        <div className={styles.sectionHeading}>
+          <h3>Supporting documents</h3>
+          <span>Attached by the requester</span>
+        </div>
+        {documents.length ? (
+          <div className={styles.documents}>
+            {documents.map((document, index) => (
+              <div key={`${document.name}-${index}`}>
+                <span className={styles.documentIcon}>▤</span>
+                <strong>{document.name}</strong>
+                <a
+                  download={document.download}
+                  href={document.href}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  View
+                </a>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className={styles.empty}>No supporting documents attached.</p>
+        )}
+      </section>
+    </article>
+  );
+}
+
 export function PaymentVoucherReviewModal({
   voucher,
   documents,
