@@ -70,13 +70,15 @@ export async function fetchDirectorDashboard(account: BetaAccount) {
     statusLabel:
       record.paymentType === "PAYMENT_VOUCHER"
         ? getPaymentVoucherStatusLabel(
-          record.status as PaymentVoucherRecord["status"],
-        )
+            record.status as PaymentVoucherRecord["status"],
+          )
         : titleCase(record.status),
     amount: record.amount,
     updatedAt: record.updatedAt,
     projectCode: record.projectCode,
     projectName: record.projectName,
+    notifiedToManager: false,
+    managerViewed: true,
     href: directorRecordHref(record.paymentType, record.id),
   });
 

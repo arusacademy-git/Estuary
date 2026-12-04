@@ -1,7 +1,7 @@
 import type {
   CreatePaymentVoucherInput,
   PaymentVoucherRecord,
-} from '@/domain/payment-vouchers/types';
+} from "@/domain/payment-vouchers/types";
 
 type ApiEnvelope<T> = {
   data?: T;
@@ -9,7 +9,9 @@ type ApiEnvelope<T> = {
 };
 
 async function readEnvelope<T>(response: Response): Promise<ApiEnvelope<T>> {
-  const body = (await response.json().catch(() => null)) as ApiEnvelope<T> | null;
+  const body = (await response
+    .json()
+    .catch(() => null)) as ApiEnvelope<T> | null;
 
   if (!response.ok) {
     throw new Error(
@@ -18,15 +20,15 @@ async function readEnvelope<T>(response: Response): Promise<ApiEnvelope<T>> {
   }
 
   if (!body || body.data === undefined) {
-    throw new Error('The Payment Voucher API returned no data.');
+    throw new Error("The Payment Voucher API returned no data.");
   }
 
   return body;
 }
 
 export async function fetchPaymentVouchers() {
-  const response = await fetch('/api/v1/payment-vouchers', {
-    cache: 'no-store',
+  const response = await fetch("/api/v1/payment-vouchers", {
+    cache: "no-store",
   });
 
   return (await readEnvelope<PaymentVoucherRecord[]>(response)).data ?? [];
@@ -35,7 +37,7 @@ export async function fetchPaymentVouchers() {
 export async function fetchPaymentVoucher(id: string) {
   const response = await fetch(
     `/api/v1/payment-vouchers/${encodeURIComponent(id)}`,
-    { cache: 'no-store' },
+    { cache: "no-store" },
   );
 
   return (await readEnvelope<PaymentVoucherRecord>(response)).data ?? null;
@@ -45,10 +47,10 @@ export async function createPaymentVoucher(
   input: CreatePaymentVoucherInput,
   submitForApproval = true,
 ) {
-  const response = await fetch('/api/v1/payment-vouchers', {
-    method: 'POST',
+  const response = await fetch("/api/v1/payment-vouchers", {
+    method: "POST",
     headers: {
-      'Content-Type': 'application/json',
+      "Content-Type": "application/json",
     },
     body: JSON.stringify({
       ...input,
@@ -56,7 +58,8 @@ export async function createPaymentVoucher(
     }),
   });
 
-  return (await readEnvelope<PaymentVoucherRecord>(response)).data as PaymentVoucherRecord;
+  return (await readEnvelope<PaymentVoucherRecord>(response))
+    .data as PaymentVoucherRecord;
 }
 
 export async function resubmitPaymentVoucher(
@@ -66,33 +69,32 @@ export async function resubmitPaymentVoucher(
   const response = await fetch(
     `/api/v1/payment-vouchers/${encodeURIComponent(id)}/resubmit`,
     {
-      method: 'POST',
+      method: "POST",
       headers: {
-        'Content-Type': 'application/json',
+        "Content-Type": "application/json",
       },
       body: JSON.stringify(input),
     },
   );
 
-  return (await readEnvelope<PaymentVoucherRecord>(response)).data as PaymentVoucherRecord;
+  return (await readEnvelope<PaymentVoucherRecord>(response))
+    .data as PaymentVoucherRecord;
 }
 
-export async function submitDraftPaymentVoucher(
-  id: string,
-  staffId: string,
-) {
+export async function submitDraftPaymentVoucher(id: string, staffId: string) {
   const response = await fetch(
     `/api/v1/payment-vouchers/${encodeURIComponent(id)}/submit`,
     {
-      method: 'POST',
+      method: "POST",
       headers: {
-        'Content-Type': 'application/json',
+        "Content-Type": "application/json",
       },
       body: JSON.stringify({ staffId }),
     },
   );
 
-  return (await readEnvelope<PaymentVoucherRecord>(response)).data as PaymentVoucherRecord;
+  return (await readEnvelope<PaymentVoucherRecord>(response))
+    .data as PaymentVoucherRecord;
 }
 
 export async function approvePaymentVoucher(
@@ -103,9 +105,9 @@ export async function approvePaymentVoucher(
   const response = await fetch(
     `/api/v1/payment-vouchers/${encodeURIComponent(id)}/approve`,
     {
-      method: 'POST',
+      method: "POST",
       headers: {
-        'Content-Type': 'application/json',
+        "Content-Type": "application/json",
       },
       body: JSON.stringify({
         directorId,
@@ -114,7 +116,8 @@ export async function approvePaymentVoucher(
     },
   );
 
-  return (await readEnvelope<PaymentVoucherRecord>(response)).data as PaymentVoucherRecord;
+  return (await readEnvelope<PaymentVoucherRecord>(response))
+    .data as PaymentVoucherRecord;
 }
 
 export async function rejectPaymentVoucher(
@@ -125,9 +128,9 @@ export async function rejectPaymentVoucher(
   const response = await fetch(
     `/api/v1/payment-vouchers/${encodeURIComponent(id)}/reject`,
     {
-      method: 'POST',
+      method: "POST",
       headers: {
-        'Content-Type': 'application/json',
+        "Content-Type": "application/json",
       },
       body: JSON.stringify({
         directorId,
@@ -136,7 +139,8 @@ export async function rejectPaymentVoucher(
     },
   );
 
-  return (await readEnvelope<PaymentVoucherRecord>(response)).data as PaymentVoucherRecord;
+  return (await readEnvelope<PaymentVoucherRecord>(response))
+    .data as PaymentVoucherRecord;
 }
 
 export async function markPaymentVoucherManagerViewed(
@@ -146,9 +150,9 @@ export async function markPaymentVoucherManagerViewed(
   const response = await fetch(
     `/api/v1/payment-vouchers/${encodeURIComponent(id)}/manager-preview`,
     {
-      method: 'POST',
+      method: "POST",
       headers: {
-        'Content-Type': 'application/json',
+        "Content-Type": "application/json",
       },
       body: JSON.stringify({
         managerId,
@@ -156,7 +160,8 @@ export async function markPaymentVoucherManagerViewed(
     },
   );
 
-  return (await readEnvelope<PaymentVoucherRecord>(response)).data as PaymentVoucherRecord;
+  return (await readEnvelope<PaymentVoucherRecord>(response))
+    .data as PaymentVoucherRecord;
 }
 
 export async function startPaymentVoucherFinanceProcessing(
@@ -166,21 +171,22 @@ export async function startPaymentVoucherFinanceProcessing(
   const response = await fetch(
     `/api/v1/payment-vouchers/${encodeURIComponent(id)}/finance/start-processing`,
     {
-      method: 'POST',
+      method: "POST",
       headers: {
-        'Content-Type': 'application/json',
+        "Content-Type": "application/json",
       },
       body: JSON.stringify({ financeId }),
     },
   );
 
-  return (await readEnvelope<PaymentVoucherRecord>(response)).data as PaymentVoucherRecord;
+  return (await readEnvelope<PaymentVoucherRecord>(response))
+    .data as PaymentVoucherRecord;
 }
 
 export type SaveFinancePaymentInformationInput = {
   financeId: string;
   paymentDate: string;
-  paymentReference?: string;
+  paymentReference: string;
   paymentRemarks?: string;
   paymentProofFileName?: string;
 };
@@ -198,15 +204,74 @@ export async function savePaymentVoucherFinanceInformation(
   const response = await fetch(
     `/api/v1/payment-vouchers/${encodeURIComponent(id)}/finance/payment-information`,
     {
-      method: 'POST',
+      method: "POST",
       headers: {
-        'Content-Type': 'application/json',
+        "Content-Type": "application/json",
       },
       body: JSON.stringify(input),
     },
   );
 
-  return (await readEnvelope<PaymentVoucherRecord>(response)).data as PaymentVoucherRecord;
+  return (await readEnvelope<PaymentVoucherRecord>(response))
+    .data as PaymentVoucherRecord;
+}
+
+export async function markPaymentVoucherPaymentProcessed(
+  id: string,
+  financeId: string,
+) {
+  const response = await fetch(
+    `/api/v1/payment-vouchers/${encodeURIComponent(id)}/finance/mark-payment-processed`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ financeId }),
+    },
+  );
+
+  return (await readEnvelope<PaymentVoucherRecord>(response))
+    .data as PaymentVoucherRecord;
+}
+
+export async function approvePaymentVoucherInBank(
+  id: string,
+  directorId: string,
+) {
+  const response = await fetch(
+    `/api/v1/payment-vouchers/${encodeURIComponent(id)}/finance/approve-in-bank`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ directorId }),
+    },
+  );
+
+  return (await readEnvelope<PaymentVoucherRecord>(response))
+    .data as PaymentVoucherRecord;
+}
+
+export async function returnPaymentVoucherToFinanceFromBank(
+  id: string,
+  directorId: string,
+  remarks: string,
+) {
+  const response = await fetch(
+    `/api/v1/payment-vouchers/${encodeURIComponent(id)}/finance/return-from-bank`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ directorId, remarks }),
+    },
+  );
+
+  return (await readEnvelope<PaymentVoucherRecord>(response))
+    .data as PaymentVoucherRecord;
 }
 
 export async function recordPaymentVoucherPdfGenerated(
@@ -216,15 +281,16 @@ export async function recordPaymentVoucherPdfGenerated(
   const response = await fetch(
     `/api/v1/payment-vouchers/${encodeURIComponent(id)}/pdf`,
     {
-      method: 'POST',
+      method: "POST",
       headers: {
-        'Content-Type': 'application/json',
+        "Content-Type": "application/json",
       },
       body: JSON.stringify({ financeId }),
     },
   );
 
-  return (await readEnvelope<PaymentVoucherRecord>(response)).data as PaymentVoucherRecord;
+  return (await readEnvelope<PaymentVoucherRecord>(response))
+    .data as PaymentVoucherRecord;
 }
 
 export async function issuePaymentVoucherRecipientLink(
@@ -234,24 +300,26 @@ export async function issuePaymentVoucherRecipientLink(
   const response = await fetch(
     `/api/v1/payment-vouchers/${encodeURIComponent(id)}/recipient-link`,
     {
-      method: 'POST',
+      method: "POST",
       headers: {
-        'Content-Type': 'application/json',
+        "Content-Type": "application/json",
       },
       body: JSON.stringify({ requesterId }),
     },
   );
 
-  return (await readEnvelope<IssuedRecipientLink>(response)).data as IssuedRecipientLink;
+  return (await readEnvelope<IssuedRecipientLink>(response))
+    .data as IssuedRecipientLink;
 }
 
 export async function fetchPaymentVoucherByRecipientToken(token: string) {
   const response = await fetch(
     `/api/v1/recipient/payment-vouchers/${encodeURIComponent(token)}`,
-    { cache: 'no-store' },
+    { cache: "no-store" },
   );
 
-  return (await readEnvelope<PaymentVoucherRecord>(response)).data as PaymentVoucherRecord;
+  return (await readEnvelope<PaymentVoucherRecord>(response))
+    .data as PaymentVoucherRecord;
 }
 
 export type SubmitRecipientSignatureInput = {
@@ -267,15 +335,16 @@ export async function submitPaymentVoucherRecipientSignature(
   const response = await fetch(
     `/api/v1/recipient/payment-vouchers/${encodeURIComponent(token)}/signature`,
     {
-      method: 'POST',
+      method: "POST",
       headers: {
-        'Content-Type': 'application/json',
+        "Content-Type": "application/json",
       },
       body: JSON.stringify(input),
     },
   );
 
-  return (await readEnvelope<PaymentVoucherRecord>(response)).data as PaymentVoucherRecord;
+  return (await readEnvelope<PaymentVoucherRecord>(response))
+    .data as PaymentVoucherRecord;
 }
 
 export type SubmitManualSignedPaymentVoucherInput = {
@@ -291,15 +360,16 @@ export async function submitManualSignedPaymentVoucherByRecipient(
   const response = await fetch(
     `/api/v1/recipient/payment-vouchers/${encodeURIComponent(token)}/manual-signature`,
     {
-      method: 'POST',
+      method: "POST",
       headers: {
-        'Content-Type': 'application/json',
+        "Content-Type": "application/json",
       },
       body: JSON.stringify(input),
     },
   );
 
-  return (await readEnvelope<PaymentVoucherRecord>(response)).data as PaymentVoucherRecord;
+  return (await readEnvelope<PaymentVoucherRecord>(response))
+    .data as PaymentVoucherRecord;
 }
 
 export async function uploadManualSignedPaymentVoucherByStaff(
@@ -310,15 +380,16 @@ export async function uploadManualSignedPaymentVoucherByStaff(
   const response = await fetch(
     `/api/v1/payment-vouchers/${encodeURIComponent(id)}/staff-manual-signature`,
     {
-      method: 'POST',
+      method: "POST",
       headers: {
-        'Content-Type': 'application/json',
+        "Content-Type": "application/json",
       },
       body: JSON.stringify({ requesterId, ...input }),
     },
   );
 
-  return (await readEnvelope<PaymentVoucherRecord>(response)).data as PaymentVoucherRecord;
+  return (await readEnvelope<PaymentVoucherRecord>(response))
+    .data as PaymentVoucherRecord;
 }
 
 export async function confirmRecipientSignedPaymentVoucher(
@@ -328,33 +399,32 @@ export async function confirmRecipientSignedPaymentVoucher(
   const response = await fetch(
     `/api/v1/payment-vouchers/${encodeURIComponent(id)}/staff-confirmation`,
     {
-      method: 'POST',
+      method: "POST",
       headers: {
-        'Content-Type': 'application/json',
+        "Content-Type": "application/json",
       },
       body: JSON.stringify({ requesterId }),
     },
   );
 
-  return (await readEnvelope<PaymentVoucherRecord>(response)).data as PaymentVoucherRecord;
+  return (await readEnvelope<PaymentVoucherRecord>(response))
+    .data as PaymentVoucherRecord;
 }
 
-export async function completePaymentVoucher(
-  id: string,
-  financeId: string,
-) {
+export async function completePaymentVoucher(id: string, financeId: string) {
   const response = await fetch(
     `/api/v1/payment-vouchers/${encodeURIComponent(id)}/finance/complete`,
     {
-      method: 'POST',
+      method: "POST",
       headers: {
-        'Content-Type': 'application/json',
+        "Content-Type": "application/json",
       },
       body: JSON.stringify({ financeId }),
     },
   );
 
-  return (await readEnvelope<PaymentVoucherRecord>(response)).data as PaymentVoucherRecord;
+  return (await readEnvelope<PaymentVoucherRecord>(response))
+    .data as PaymentVoucherRecord;
 }
 
 export async function markPaymentVoucherInactive(
@@ -365,15 +435,16 @@ export async function markPaymentVoucherInactive(
   const response = await fetch(
     `/api/v1/payment-vouchers/${encodeURIComponent(id)}/finance/inactive`,
     {
-      method: 'POST',
+      method: "POST",
       headers: {
-        'Content-Type': 'application/json',
+        "Content-Type": "application/json",
       },
       body: JSON.stringify({ financeId, remarks }),
     },
   );
 
-  return (await readEnvelope<PaymentVoucherRecord>(response)).data as PaymentVoucherRecord;
+  return (await readEnvelope<PaymentVoucherRecord>(response))
+    .data as PaymentVoucherRecord;
 }
 
 export async function returnPaymentVoucherForNewSignature(
@@ -384,13 +455,14 @@ export async function returnPaymentVoucherForNewSignature(
   const response = await fetch(
     `/api/v1/payment-vouchers/${encodeURIComponent(id)}/finance/return-signature`,
     {
-      method: 'POST',
+      method: "POST",
       headers: {
-        'Content-Type': 'application/json',
+        "Content-Type": "application/json",
       },
       body: JSON.stringify({ financeId, remarks }),
     },
   );
 
-  return (await readEnvelope<PaymentVoucherRecord>(response)).data as PaymentVoucherRecord;
+  return (await readEnvelope<PaymentVoucherRecord>(response))
+    .data as PaymentVoucherRecord;
 }
