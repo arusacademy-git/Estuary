@@ -26,8 +26,13 @@ const monoFont = FiraCode({
 });
 
 export const metadata: Metadata = {
-  title: 'Estuary',
-  description: 'Internal finance operations hub prototype for Arus.',
+  title: "Estuary",
+  description: "Internal finance operations hub prototype for Arus.",
+  icons: {
+    icon: "/assets/icons/estuary-icon-navy.png",
+    shortcut: "/assets/icons/estuary-icon-navy.png",
+    apple: "/assets/icons/estuary-icon-navy.png",
+  },
 };
 
 export default function RootLayout({
