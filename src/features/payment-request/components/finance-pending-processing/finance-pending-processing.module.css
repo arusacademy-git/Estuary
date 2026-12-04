@@ -1,13 +1,327 @@
+.masterHeaderCard {
+    padding: 24px 28px;
+    border: 1px solid #d8e3ef;
+    border-radius: 16px;
+    background: #fff;
+    box-shadow: 0 8px 24px rgb(15 42 76 / 5%);
+}
+
+.masterHero {
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+}
+
+.masterHero h1 {
+    font-size: 30px;
+}
+
+.masterHero>div:first-child>span {
+    font-size: 13px;
+}
+
+.summaryChips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 9px;
+    margin-top: 18px;
+}
+
+.summaryChips>span {
+    display: inline-flex;
+    min-height: 36px;
+    align-items: center;
+    gap: 8px;
+    padding: 0 14px;
+    border: 1px solid #d4dfec;
+    border-radius: 999px;
+    color: #405878;
+    background: #fff;
+    font-size: 12px;
+}
+
+.summaryChips i {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #2563eb;
+}
+
+.summaryChips [data-tone="director"] i {
+    background: #e1b500;
+}
+
+.summaryChips [data-tone="close"] i {
+    background: #15905a;
+}
+
+.summaryChips [data-tone="reconciliation"] i {
+    background: #7c3aed;
+}
+
+.masterQueue {
+    padding: 0 24px 18px;
+}
+
+.masterQueue>header {
+    padding-inline: 0;
+}
+
+.queueCardHeader {
+    display: block !important;
+    padding: 20px 0 12px !important;
+    background: #fff;
+}
+
+.queueCardHeader p {
+    display: block;
+    margin: 0 0 8px;
+    color: #2563eb;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+.queueCardHeader h2 {
+    display: block;
+    margin: 0;
+    color: #102a4c;
+    font-size: 22px;
+    line-height: 1.25;
+}
+
+.queueCardHeader small {
+    display: block;
+    max-width: 880px;
+    margin-top: 6px;
+    color: #71839a;
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+.masterFilters {
+    display: grid;
+    grid-template-columns:
+        minmax(220px, 1fr) minmax(230px, 1.35fr) minmax(140px, 0.7fr) minmax(170px, 0.9fr);
+    gap: 10px;
+    margin: 0 0 14px;
+}
+
+.masterFilters input,
+.masterFilters select {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 42px;
+    padding: 0 14px;
+    border: 1px solid #cbd8e7;
+    border-radius: 10px;
+    color: #173a64;
+    background: #fff;
+    font: inherit;
+    font-size: 12px;
+}
+
+.directorListBanner {
+    display: grid;
+    grid-template-columns: 40px minmax(0, 1fr) auto auto auto;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 14px;
+    padding: 12px 14px;
+    border: 1px solid #bdd3f2;
+    border-radius: 12px;
+    color: #173a64;
+    background: #f1f6ff;
+}
+
+.directorListBanner>i {
+    display: grid;
+    width: 36px;
+    height: 36px;
+    place-items: center;
+    border-radius: 9px;
+    color: #2563eb;
+    background: #e1ebff;
+    font-style: normal;
+}
+
+.directorListBanner>i::after {
+    width: 18px;
+    height: 18px;
+    background: currentcolor;
+    content: "";
+    mask: url("/assets/icons/requires-action-bell-white.png") center / contain no-repeat;
+}
+
+.directorListBanner strong,
+.directorListBanner small {
+    display: block;
+}
+
+.directorListBanner strong {
+    font-size: 13px;
+}
+
+.directorListBanner small {
+    margin-top: 3px;
+    color: #71839a;
+    font-size: 10px;
+}
+
+.directorListBanner>span {
+    padding: 7px 10px;
+    border-radius: 999px;
+    color: #60748f;
+    background: #e7edf6;
+    font-size: 10px;
+    white-space: nowrap;
+}
+
+.directorListBanner>span:first-of-type {
+    color: #fff;
+    background: #173a64;
+}
+
+.directorListBanner>button {
+    min-height: 36px;
+    padding: 0 14px;
+    border: 1px solid #c4d2e4;
+    border-radius: 8px;
+    color: #173a64;
+    background: #fff;
+    font: inherit;
+    font-size: 11px;
+    font-weight: 750;
+}
+
+.masterTable {
+    overflow: hidden;
+    border: 1px solid #dbe4ef;
+    border-radius: 12px;
+}
+
+.masterTable table {
+    min-width: 980px;
+}
+
+.masterTable th:first-child,
+.masterTable td:first-child {
+    width: 32px;
+    text-align: center;
+}
+
+.masterTable td:nth-child(2) strong,
+.masterTable td:nth-child(4) {
+    color: #173a64;
+    font-weight: 800;
+}
+
+.masterTable td:last-child {
+    text-align: right;
+}
+
+.masterStage {
+    display: inline-flex;
+    padding: 5px 8px;
+    border-radius: 7px;
+    color: #1d5fd1;
+    background: #e3edff;
+    font-size: 9px;
+    font-weight: 800;
+    white-space: nowrap;
+}
+
+.masterStage[data-stage="VERIFICATION"] {
+    color: #8a5a00;
+    background: #fff2cf;
+}
+
+.masterStage[data-stage="PROOF"] {
+    color: #087847;
+    background: #ddf5e8;
+}
+
+.masterStage[data-stage="RECONCILIATION"] {
+    color: #6331c5;
+    background: #eee5ff;
+}
+
+.masterStage[data-stage="PROOF_UPLOADED"] {
+    color: #087a4c;
+    background: #e2f6eb;
+}
+
+.stageNote {
+    color: #71839a !important;
+    font-size: 9px !important;
+}
+
+.masterTable td:last-child .rowAction {
+    display: inline-flex;     
+    align-items: center;      
+    justify-content: center;  
+    min-width: 76px;
+    min-height: 34px;
+    padding: 0 12px;
+    border: 1px solid #c1d0e2;
+    border-radius: 8px;
+    color: #173a64;
+    background: #fff;
+    font: inherit;
+    font-size: 11px;
+    font-weight: 750;
+    cursor: pointer;
+    transition:
+        color 160ms ease,
+        border-color 160ms ease,
+        background 160ms ease;
+}
+
+.masterTable td:last-child .rowAction:hover:not(:disabled),
+.masterTable td:last-child .rowAction:focus-visible:not(:disabled) {
+    border-color: #173a64;
+    color: #fff;
+    background: #173a64;
+}
+
+.masterTable td:last-child .rowAction:disabled {
+    border-color: #d5dfeb;
+    color: #71839a;
+    background: #fff;
+    cursor: not-allowed;
+}
+
+.queueFooter {
+    display: flex;
+    justify-content: space-between;
+    gap: 20px;
+    padding: 12px 0 0;
+    color: #71839a;
+    font-size: 10px;
+}
+
 .selectionBar {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 14px;
-    min-height: 68px;
-    padding: 0 24px;
+    padding: 16px 24px;
     border-top: 1px solid #dbe4ef;
     color: #173a64;
     background: #f8fafc;
+}
+
+.selectionBar>span {
+    color: #526987;
+    font-size: 12px;
+    font-weight: 750;
+}
+
+.selectionBar>span b {
+    margin-right: 9px;
+    color: #173a64;
 }
 
 .selectionBar>div {
@@ -23,18 +337,27 @@
     padding: 0 16px;
     color: #173a64;
     background: #fff;
+    font: inherit;
+    font-size: 11px;
     font-weight: 800;
-    font-size: 12px;
+    cursor: pointer;
+    transition:
+        color 160ms ease,
+        border-color 160ms ease,
+        background 160ms ease;
 }
 
-.selectionBar strong{
-    font-size: 13px;
-}
-
-.selectionBar button:last-child {
+.selectionBar button:not(:first-child) {
     border-color: #173a64;
     color: #fff;
     background: #173a64;
+}
+
+.selectionBar button:hover,
+.selectionBar button:focus-visible {
+    border-color: #102f55;
+    color: #fff;
+    background: #102f55;
 }
 
 .overlay {
@@ -96,6 +419,20 @@
     font-size: 21px;
 }
 
+.reviewHeader {
+    gap: 14px !important;
+    padding: 20px 24px !important;
+    background: #fff;
+}
+
+.reviewHeader p {
+    margin: 4px 0 0;
+    color: #6b809d;
+    font-size: 12px;
+    font-weight: 500;
+    text-transform: none;
+}
+
 .modal>footer {
     position: relative;
     z-index: 2;
@@ -113,8 +450,8 @@
     padding: 0 16px;
     background: #fff;
     color: #173a64;
-    font-weight: 800;
     font-size: 12px;
+    font-weight: 800;
 }
 
 .modal>footer button:disabled {
@@ -162,16 +499,385 @@
 .currentUpdate strong {
     display: block;
     color: #173a64;
-    font-size: 12px;
+    font-size: 16px;
     line-height: 1.35;
 }
 
 .currentUpdate p {
     margin: 6px 0 0;
     color: #536a85;
-    font-size: 12px;
+    font-size: 13px;
     line-height: 1.5;
     text-transform: none;
+}
+
+.financeWorkflow {
+    margin: 0 0 18px;
+    padding: 16px;
+    border: 1px solid #d9e4f0;
+    border-radius: 14px;
+    background: #fff;
+}
+
+.financeWorkflow header {
+    padding-bottom: 14px;
+    border-bottom: 1px solid #e4ebf3;
+}
+
+.financeWorkflow header>span {
+    display: block;
+    margin-bottom: 5px;
+    color: #2563eb;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+.financeWorkflow header>strong {
+    display: block;
+    color: #173a64;
+    font-size: 15px;
+    line-height: 1.35;
+}
+
+.financeWorkflow header p {
+    margin: 5px 0 0;
+    color: #617691;
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+.financeWorkflow ol {
+    margin: 0;
+    padding: 14px 0 0;
+    list-style: none;
+}
+
+.financeWorkflow li {
+    position: relative;
+    display: grid;
+    grid-template-columns: 22px minmax(0, 1fr);
+    gap: 10px;
+    padding: 0 0 16px;
+}
+
+.financeWorkflow li:last-child {
+    padding-bottom: 0;
+}
+
+.financeWorkflow li:not(:last-child)::after {
+    position: absolute;
+    top: 21px;
+    bottom: 0;
+    left: 10px;
+    width: 2px;
+    background: #dce6f1;
+    content: "";
+}
+
+.financeWorkflow li[data-state="complete"]:not(:last-child)::after {
+    background: #19a765;
+}
+
+.financeWorkflow li i {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    box-sizing: border-box;
+    width: 22px;
+    height: 22px;
+    place-items: center;
+    border: 2px solid #d8e3ef;
+    border-radius: 50%;
+    color: #fff;
+    background: #fff;
+    font-size: 11px;
+    font-style: normal;
+    font-weight: 800;
+}
+
+.financeWorkflow li[data-state="complete"] i {
+    border-color: #19a765;
+    background: #19a765;
+}
+
+.financeWorkflow li[data-state="active"] i {
+    border-color: #e47c00;
+    background: #fff7e8;
+    box-shadow: inset 0 0 0 5px #fff;
+}
+
+.financeWorkflow li div>strong,
+.financeWorkflow li div>span {
+    display: block;
+}
+
+.financeWorkflow li div>strong {
+    color: #19395f;
+    font-size: 12px;
+    line-height: 1.35;
+}
+
+.financeWorkflow li div>span {
+    margin-top: 2px;
+    color: #6a7f99;
+    font-size: 11px;
+    line-height: 1.45;
+}
+
+.financeWorkflow li[data-state="pending"] div>strong {
+    color: #7588a0;
+}
+
+.slackSuccess {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    margin: 0 0 14px;
+    padding: 11px 14px;
+    border: 1px solid #b9e4cc;
+    border-radius: 9px;
+    color: #087342;
+    background: #eaf8f0;
+    font-size: 12px;
+}
+
+.slackSuccess i {
+    display: grid;
+    width: 20px;
+    height: 20px;
+    flex: 0 0 20px;
+    place-items: center;
+    border-radius: 50%;
+    color: #fff;
+    background: #13a05c;
+    font-style: normal;
+    font-weight: 800;
+}
+
+.slackOverlay {
+    position: fixed;
+    z-index: 1000;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    padding: 24px;
+    background: rgb(15 31 61 / 48%);
+}
+
+.slackModal {
+    width: min(560px, 100%);
+    overflow: hidden;
+    border: 1px solid #d7e2ee;
+    border-radius: 16px;
+    background: #fff;
+    box-shadow: 0 28px 80px rgb(15 31 61 / 28%);
+}
+
+.slackModal>header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 20px;
+    padding: 22px 24px 16px;
+}
+
+.slackModal>header span {
+    color: #2563eb;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+.slackModal h2 {
+    margin: 4px 0 3px;
+    color: #153a66;
+    font-size: 20px;
+}
+
+.slackModal header p {
+    margin: 0;
+    color: #6c8099;
+    font-size: 12px;
+}
+
+.slackModal header button {
+    width: 30px;
+    height: 30px;
+    border: 0;
+    border-radius: 8px;
+    color: #173a64;
+    background: #f2f6fa;
+    cursor: pointer;
+}
+
+.slackRecipient {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 24px 13px;
+    color: #60758f;
+    font-size: 11px;
+}
+
+.slackRecipient strong {
+    padding: 4px 8px;
+    border-radius: 999px;
+    color: #173a64;
+    background: #eef4fb;
+}
+
+.slackPreview {
+    display: grid;
+    grid-template-columns: 38px minmax(0, 1fr);
+    gap: 12px;
+    margin: 0 24px;
+    padding: 16px;
+    border: 1px solid #dce6f1;
+    border-radius: 12px;
+    color: #314964;
+    background: #fbfcfe;
+    font-size: 12px;
+}
+
+.slackBrandIcon {
+    display: grid;
+    width: 36px;
+    height: 36px;
+    place-items: center;
+    border-radius: 9px;
+    color: #fff;
+    background: #173f70;
+}
+
+.slackBrandIcon::after {
+    width: 20px;
+    height: 20px;
+    background: currentcolor;
+    content: "";
+    mask: url("/assets/icons/requires-action-bell-white.png") center / contain no-repeat;
+}
+
+.slackPreviewBody>strong,
+.slackPreviewBody>p,
+.slackPreviewBody>div,
+.slackPreviewBody>div span {
+    display: block;
+}
+
+.slackPreviewBody>strong small {
+    color: #71839a;
+    font-size: 10px;
+    font-weight: 500;
+}
+
+.slackPreviewBody>p {
+    margin: 6px 0 13px;
+    color: #183b65;
+    font-weight: 700;
+}
+
+.slackPreviewBody>div:not(.slackPreviewActions) {
+    margin-top: 9px;
+}
+
+.slackPreviewBody>div b {
+    display: block;
+    margin-bottom: 3px;
+    color: #173a64;
+}
+
+.slackPreviewBody>div span {
+    padding: 2px 0 2px 10px;
+}
+
+.slackPdfChip {
+    display: inline-block;
+    margin-top: 13px;
+    padding: 5px 8px;
+    border: 1px solid #f3c7c7;
+    border-radius: 6px;
+    color: #a33b3b;
+    background: #fff5f5;
+}
+
+.slackPdfChip b {
+    margin-right: 6px;
+    color: #dc2626;
+}
+
+.slackPreviewActions {
+    display: flex !important;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 10px;
+}
+
+.slackPreviewActions button {
+    min-height: 30px;
+    padding: 0 9px;
+    border: 1px solid #cbd8e7;
+    border-radius: 6px;
+    color: #173a64;
+    background: #fff;
+    font: inherit;
+    font-size: 10px;
+    font-weight: 700;
+}
+
+.slackPreviewActions button:disabled {
+    cursor: default;
+    opacity: 1;
+}
+
+.slackPreviewActions button:first-child {
+    border-color: #07864d;
+    color: #fff;
+    background: #07864d;
+}
+
+.slackPreviewActions button:last-child {
+    border-color: #f3b7bd;
+    color: #c92235;
+}
+
+.slackModal>footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+    padding: 18px 24px 22px;
+}
+
+.slackModal>footer button {
+    min-height: 38px;
+    padding: 0 15px;
+    border: 1px solid #c9d6e5;
+    border-radius: 8px;
+    color: #173a64;
+    background: #fff;
+    font: inherit;
+    font-size: 12px;
+    font-weight: 750;
+    cursor: pointer;
+}
+
+.slackModal>footer button:last-child {
+    border-color: #173f70;
+    color: #fff;
+    background: #173f70;
+}
+
+.slackModal>footer button:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+}
+
+.slackSendError {
+    margin: -8px 24px 20px;
+    color: #c92235;
+    font-size: 12px;
 }
 
 .embeddedReview [class*="progressPanel"],
@@ -186,6 +892,20 @@
 }
 
 @media (max-width: 760px) {
+    .masterFilters {
+        grid-template-columns: 1fr;
+    }
+
+    .directorListBanner {
+        grid-template-columns: 40px minmax(0, 1fr);
+    }
+
+    .directorListBanner>span,
+    .directorListBanner>button {
+        grid-column: 2;
+        width: fit-content;
+    }
+
     .selectionBar {
         flex-wrap: wrap;
         padding-block: 14px;

@@ -16,7 +16,6 @@ import type {
   PaymentProgressSummary,
 } from "@/features/payment-records/components/shared/payment-progress-types";
 
-import styles from "./claim-workflow.module.css";
 import modalStyles from "@/features/payment-voucher/components/shared/payment-voucher-review-modal.module.css";
 
 export function claimDate(value?: string) {
@@ -43,94 +42,91 @@ export function claimStatusLabel(status: ClaimRecord["status"]) {
 export function ClaimReviewDetails({
   record,
   userId,
-  contextLabel = "Claim record",
 }: {
   record: ClaimRecord;
   userId: string;
   contextLabel?: string;
 }) {
+  const managerName = record.managerApproverId
+    ? (getBetaAccount(record.managerApproverId)?.name ??
+      record.managerApproverId)
+    : "—";
+  const directorName = record.directorApproverId
+    ? (getBetaAccount(record.directorApproverId)?.name ??
+      record.directorApproverId)
+    : "—";
+  const projects = [
+    ...new Set(record.lines.map((line) => line.division).filter(Boolean)),
+  ];
   const formHref = `/api/v1/payment-requests/claims/${encodeURIComponent(record.claimNumber)}?form=1`;
-  return (
-    <>
-      <header className={styles.hero}>
-        <div>
-          <p>{contextLabel}</p>
-          <h1>{record.claimNumber}</h1>
-          <span>
-            Submitted by {record.requesterName} · {claimDate(record.claimDate)}
-          </span>
-        </div>
-        <div>
-          <small>Request total</small>
-          <strong>{money(record.totalAmount)}</strong>
-          <span className={styles.status} data-status={record.status}>
-            {claimStatusLabel(record.status)}
-          </span>
-        </div>
-      </header>
 
-      <InfoSection title="Request Overview">
-        <dl className={styles.infoGrid}>
+  return (
+    <article
+      className={`${modalStyles.detailsCard} ${modalStyles.myRequestTypography}`}
+    >
+      <section className={modalStyles.section}>
+        <div className={modalStyles.sectionHeading}>
+          <h3>Request overview</h3>
+          <span>Reference {record.claimNumber}</span>
+        </div>
+        <dl className={modalStyles.detailGrid}>
           <Value label="Claim date" value={claimDate(record.claimDate)} />
           <Value label="Submitted by" value={record.requesterName} />
-          <Value
-            label="Requester role"
-            value={roleLabel(record.requesterRole)}
-          />
+          <Value label="Position" value={record.requesterPosition} />
           <Value
             label="Claim type"
             value={claimTypeDetails(record.claimType).label}
           />
-          <Value label="Position" value={record.requesterPosition} />
+          <Value label="Project" value={projects.join(", ") || "—"} />
           <Value label="Contact" value={record.requesterContact} />
+          <Value label="Manager" value={managerName} />
+          <Value label="Director (notified)" value={directorName} />
+          <Value
+            label="Next payment run"
+            value={claimDate(nextClaimPaymentRun(record.claimDate))}
+          />
         </dl>
-      </InfoSection>
-
-      <InfoSection title="Claim Form">
-        <div className={styles.formCard}>
-          <span className={styles.formIcon} aria-hidden="true">
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.75"
-            >
-              <path d="M14 2.75H6.75A1.75 1.75 0 0 0 5 4.5v15A1.75 1.75 0 0 0 6.75 21h10.5A1.75 1.75 0 0 0 19 19.5V7.75L14 2.75Z" />
-              <path d="M14 2.75v5h5M8.5 13h7M8.5 16.5h7" />
-            </svg>
-          </span>
-          <div className={styles.formCopy}>
+        <div
+          className={`${modalStyles.featureGrid} ${modalStyles.singleFeature}`}
+        >
+          <div>
+            <span>Purpose and justification</span>
             <strong>
-              {claimTypeDetails(record.claimType).label} Form (PDF)
+              {record.notes || "No additional notes were provided."}
             </strong>
-            <span>Generated automatically from the latest Claim details.</span>
-          </div>
-          <div className={styles.formActions}>
-            <a href={formHref} target="_blank" rel="noreferrer">
-              Preview Claim Form
-            </a>
-            <a href={`${formHref}&download=1`}>Download Claim Form (PDF)</a>
           </div>
         </div>
-      </InfoSection>
+      </section>
 
-      <InfoSection
-        title={
-          record.claimType === "MILEAGE" ? "Trip Details" : "Expense Details"
-        }
-      >
-        <div className={styles.tableWrapper}>
+      <section className={modalStyles.section}>
+        <div className={modalStyles.sectionHeading}>
+          <h3>
+            {record.claimType === "MILEAGE"
+              ? "Trip details"
+              : "Expense details"}
+          </h3>
+          <span>
+            {record.lines.length} expenses ·{" "}
+            {
+              record.lines.filter(
+                (line) => line.receiptDocumentId || line.receiptLink,
+              ).length
+            }{" "}
+            receipts
+          </span>
+        </div>
+        <div className={modalStyles.tableWrap}>
           <table>
             <thead>
               <tr>
                 <th>#</th>
                 <th>Date</th>
-                <th>Supplier / route</th>
+                <th>Supplier</th>
                 <th>Purpose</th>
                 <th>Account</th>
-                <th>Project Name</th>
-                <th>Receipt</th>
+                <th>Project</th>
                 <th>Amount</th>
+                <th>Receipt</th>
               </tr>
             </thead>
             <tbody>
@@ -139,13 +135,20 @@ export function ClaimReviewDetails({
                   <td>{index + 1}</td>
                   <td>{claimDate(line.expenseDate)}</td>
                   <td>
-                    {record.claimType === "MILEAGE"
-                      ? `${line.from} → ${line.to}`
-                      : line.supplier}
+                    <strong>
+                      {record.claimType === "MILEAGE"
+                        ? `${line.from} → ${line.to}`
+                        : line.supplier}
+                    </strong>
                   </td>
-                  <td>{line.details}</td>
+                  <td>{line.details || "—"}</td>
                   <td>{line.accountType || "—"}</td>
                   <td>{line.division || "—"}</td>
+                  <td>
+                    <strong>
+                      {money(claimLineAmount(record.claimType, line))}
+                    </strong>
+                  </td>
                   <td>
                     {line.receiptDocumentId ? (
                       <DocumentReferenceChip
@@ -161,27 +164,38 @@ export function ClaimReviewDetails({
                       "—"
                     )}
                   </td>
-                  <td>
-                    <strong>
-                      {money(claimLineAmount(record.claimType, line))}
-                    </strong>
-                  </td>
                 </tr>
               ))}
             </tbody>
+            <tfoot>
+              <tr>
+                <td colSpan={6}>Total to reimburse</td>
+                <td colSpan={2}>{money(record.totalAmount)}</td>
+              </tr>
+            </tfoot>
           </table>
         </div>
-      </InfoSection>
+      </section>
 
-      <InfoSection title="Purpose & Justification">
-        <p className={styles.longText}>
-          {record.notes || "No additional notes were provided."}
-        </p>
-      </InfoSection>
+      <section className={modalStyles.section}>
+        <div className={modalStyles.sectionHeading}>
+          <h3>Claim form</h3>
+          <span>Generated from the details above</span>
+        </div>
+        <div className={modalStyles.documentList}>
+          <a href={formHref} rel="noreferrer" target="_blank">
+            Preview {record.claimNumber} claim form
+          </a>
+          <a href={`${formHref}&download=1`}>Download claim form (PDF)</a>
+        </div>
+      </section>
 
       {record.financeProcessedAt && (
-        <InfoSection title="Finance Payment Record">
-          <dl className={styles.infoGrid}>
+        <section className={modalStyles.section}>
+          <div className={modalStyles.sectionHeading}>
+            <h3>Finance payment record</h3>
+          </div>
+          <dl className={modalStyles.detailGrid}>
             <Value label="Payment date" value={claimDate(record.paymentDate)} />
             <Value label="Reference" value={record.paymentReference || "—"} />
             <Value
@@ -190,9 +204,9 @@ export function ClaimReviewDetails({
             />
             <Value label="Notes" value={record.paymentNotes || "—"} />
           </dl>
-        </InfoSection>
+        </section>
       )}
-    </>
+    </article>
   );
 }
 
@@ -244,11 +258,11 @@ export function ClaimWorkflow({ record }: { record: ClaimRecord }) {
         returnedStage === "manager"
           ? "The Manager returned the Claim for correction."
           : record.managerApprovedAt
-            ? "The Manager reviewed the Claim."
-            : "Manager review is available while Finance verifies the Claim.",
+            ? "The Manager approved the Claim and sent it to Finance."
+            : "The Manager reviews and approves the Claim before Finance processing.",
       actorName: managerName,
       actorRole: "Manager",
-      informational: true,
+      informational: false,
       state:
         returnedStage === "manager"
           ? "returned"
@@ -620,8 +634,10 @@ export function ClaimReviewModal({
                       <tr>
                         <th>#</th>
                         <th>Date</th>
-                        <th>Supplier · purpose</th>
-                        <th>Account · project</th>
+                        <th>Supplier</th>
+                        <th>Purpose</th>
+                        <th>Account</th>
+                        <th>Project</th>
                         <th>Amount</th>
                         <th>Receipt</th>
                       </tr>
@@ -637,14 +653,10 @@ export function ClaimReviewModal({
                                 ? `${line.from} → ${line.to}`
                                 : line.supplier}
                             </strong>
-                            <br />
-                            {line.details}
                           </td>
-                          <td>
-                            {line.accountType || "—"}
-                            <br />
-                            {line.division || "—"}
-                          </td>
+                          <td>{line.details || "—"}</td>
+                          <td>{line.accountType || "—"}</td>
+                          <td>{line.division || "—"}</td>
                           <td>
                             <strong>
                               {money(claimLineAmount(record.claimType, line))}
@@ -676,7 +688,7 @@ export function ClaimReviewModal({
                     </tbody>
                     <tfoot>
                       <tr>
-                        <td colSpan={4}>Total to reimburse</td>
+                        <td colSpan={6}>Total to reimburse</td>
                         <td colSpan={2}>{money(record.totalAmount)}</td>
                       </tr>
                     </tfoot>
@@ -915,21 +927,6 @@ function roleLabel(role: ClaimRecord["requesterRole"]) {
       : role === "finance"
         ? "Finance"
         : "Staff";
-}
-
-function InfoSection({
-  title,
-  children,
-}: {
-  title: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <section className={styles.infoSection}>
-      <h2>{title}</h2>
-      {children}
-    </section>
-  );
 }
 
 function Value({ label, value }: { label: string; value: string }) {

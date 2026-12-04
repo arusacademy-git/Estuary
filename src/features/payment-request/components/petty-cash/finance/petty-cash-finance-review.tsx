@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, type ChangeEvent, type ReactNode } from "react";
+import { useEffect, useState, type ChangeEvent } from "react";
 
 import {
   fetchPettyCashRequest,
@@ -21,9 +21,9 @@ import {
 import type { PettyCashRecord } from "@/domain/payment-requests/petty-cash/types";
 import { readBetaSession, type BetaAccount } from "@/lib/auth/beta-accounts";
 
-import { PettyCashStatusBadge } from "../petty-cash-status-badge";
 import styles from "../petty-cash.module.css";
 import { FinanceCurrentNextProcess } from "../../finance-pending-processing/finance-current-next-process";
+import { PettyCashReviewDetails } from "../shared/petty-cash-review-details";
 
 const today = () =>
   new Date(Date.now() - new Date().getTimezoneOffset() * 60_000)
@@ -35,8 +35,6 @@ const money = (value: number) =>
   new Intl.NumberFormat("en-MY", { style: "currency", currency: "MYR" }).format(
     value,
   );
-const location = (record: PettyCashRecord) =>
-  record.location === "PENANG" ? "Penang" : "Kuala Lumpur";
 function date(value?: string) {
   if (!value) return "—";
   const parsed = new Date(value.length === 10 ? `${value}T12:00:00` : value);
@@ -137,7 +135,9 @@ export function PettyCashFinanceReview({
       return;
     }
     if (uploadingProof && !paymentProofLink.trim()) {
-      setError("Upload the Finance payment transaction proof before continuing.");
+      setError(
+        "Upload the Finance payment transaction proof before continuing.",
+      );
       return;
     }
     setSaving(true);
@@ -155,9 +155,11 @@ export function PettyCashFinanceReview({
       setRecord(updated);
       window.dispatchEvent(new Event("estuary:finance-queue-changed"));
       window.dispatchEvent(new Event("estuary:action-counts-changed"));
-      setSuccess(uploadingProof
-        ? "Transaction proof uploaded. The request remains in Finance until it is released for requester reconciliation."
-        : "Payment recorded. Upload the transaction proof now or return to it later from the Finance queue.");
+      setSuccess(
+        uploadingProof
+          ? "Transaction proof uploaded. The request remains in Finance until it is released for requester reconciliation."
+          : "Payment recorded. Upload the transaction proof now or return to it later from the Finance queue.",
+      );
     } catch (caught) {
       setError(
         caught instanceof Error
@@ -378,177 +380,7 @@ export function PettyCashFinanceReview({
         </div>
       )}
       <div className={styles.detailLayout}>
-        <div className={styles.detailMain}>
-          <header className={styles.detailHero}>
-            <div>
-              <div className={styles.managerReviewEyebrow}>
-                <p>Finance payment</p>
-                <PettyCashStatusBadge status={record.status} />
-              </div>
-              <h1>{record.requestNumber}</h1>
-              <span>
-                {record.requesterName} · {location(record)}
-              </span>
-            </div>
-            <div>
-              <small>Total requested</small>
-              <strong>{money(record.totalAmount)}</strong>
-            </div>
-          </header>
-          {record.status === "RETURNED_TO_STAFF" && record.returnRemarks && (
-            <div className={styles.detailReturnNotice}>
-              <strong>Returned for correction</strong>
-              <blockquote>{record.returnRemarks}</blockquote>
-              <p>{date(record.returnedAt)}</p>
-            </div>
-          )}
-          <DetailSection title="Request & approval overview">
-            <dl className={styles.managerReviewGrid}>
-              <Value label="Request date" value={date(record.requestDate)} />
-              <Value label="Staff" value={record.requesterName} />
-              <Value label="Position" value={record.requesterPosition} />
-              <Value label="Location" value={location(record)} />
-              <Value
-                label="Manager approved"
-                value={date(record.managerApprovedAt)}
-              />
-              <Value label="Contact" value={record.requesterContact} />
-            </dl>
-          </DetailSection>
-          <DetailSection title="Planned expense breakdown">
-            <div className={styles.managerReviewTable}>
-              <table>
-                <thead>
-                  <tr>
-                    <th>#</th>
-                    <th>Details / purpose</th>
-                    <th>Account category</th>
-                    <th>Division</th>
-                    <th>Estimated amount</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {record.lines.map((line, index) => (
-                    <tr key={line.id}>
-                      <td>{index + 1}</td>
-                      <td>{line.details}</td>
-                      <td>{line.accountType}</td>
-                      <td>{line.division}</td>
-                      <td>
-                        <strong>{money(line.amount)}</strong>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <div className={styles.managerReviewTotal}>
-              <span>Total requested</span>
-              <strong>{money(record.totalAmount)}</strong>
-            </div>
-          </DetailSection>
-          <DetailSection title="Notes / purpose justification">
-            <p className={styles.detailCopy}>
-              {record.notes?.trim() || "No additional notes were provided."}
-            </p>
-          </DetailSection>
-          {(record.paymentReference || record.paymentProofLink) && (
-            <DetailSection title="Payment information">
-              <dl className={styles.managerReviewGrid}>
-                <Value label="Payment date" value={date(record.paymentDate)} />
-                <Value
-                  label="Payment reference"
-                  value={record.paymentReference || "—"}
-                />
-                <div>
-                  <dt>Payment proof</dt>
-                  <dd>
-                    {record.paymentProofLink ? (
-                      <a
-                        href={record.paymentProofLink}
-                        rel="noreferrer"
-                        target="_blank"
-                      >
-                        Open payment proof ↗
-                      </a>
-                    ) : (
-                      "—"
-                    )}
-                  </dd>
-                </div>
-                <Value
-                  label="Verified"
-                  value={date(record.financeVerifiedAt)}
-                />
-              </dl>
-            </DetailSection>
-          )}
-          {record.reconciliation && (
-            <DetailSection title="Staff reconciliation">
-              <dl className={styles.managerReviewGrid}>
-                <Value
-                  label="Amount released"
-                  value={money(record.totalAmount)}
-                />
-                <Value
-                  label="Actual spent"
-                  value={money(record.reconciliation.actualSpent)}
-                />
-                <Value
-                  label="Returned balance"
-                  value={money(record.reconciliation.returnedBalance)}
-                />
-                <Value
-                  label="Submitted"
-                  value={date(record.reconciliation.submittedAt)}
-                />
-                <Value
-                  label="No balance declaration"
-                  value={
-                    record.reconciliation.noBalanceRemark || "Not applicable"
-                  }
-                />
-                <Value
-                  label="Return reference"
-                  value={
-                    record.reconciliation.balanceReturnReference ||
-                    "Not applicable"
-                  }
-                />
-              </dl>
-              <h4 className={styles.reconciliationFilesTitle}>
-                Purchase receipts ({record.reconciliation.receipts.length})
-              </h4>
-              <div className={styles.reconciliationFiles}>
-                {record.reconciliation.receipts.map((receipt) => (
-                  <a
-                    href={receipt.dataUrl}
-                    key={receipt.id}
-                    rel="noreferrer"
-                    target="_blank"
-                  >
-                    {receipt.fileName}
-                  </a>
-                ))}
-                {record.reconciliation.receipts.length === 0 && (
-                  <span>No purchase receipts were attached.</span>
-                )}
-              </div>
-              {record.reconciliation.balanceReturnProof && (
-                <p className={styles.balanceReturnProof}>
-                  <strong>Returned-balance transaction proof</strong>
-                  <a
-                    href={record.reconciliation.balanceReturnProof.dataUrl}
-                    rel="noreferrer"
-                    target="_blank"
-                  >
-                    Open balance return proof ↗
-                  </a>
-                </p>
-              )}
-            </DetailSection>
-          )}
-        </div>
+        <PettyCashReviewDetails record={record} />
 
         <div className={styles.detailRail}>
           <aside className={styles.managerDecisionPanel}>
@@ -557,7 +389,7 @@ export function PettyCashFinanceReview({
               {canPeerReview
                 ? "Independently review request"
                 : canVerify
-                  ? "Verify payment information"
+                  ? "Mark payment as processed"
                   : canComplete
                     ? "Release Petty Cash"
                     : canReconcile
@@ -606,35 +438,35 @@ export function PettyCashFinanceReview({
                   <label>
                     <span>Upload payment transaction proof</span>
                     <div className={styles.financeReceiptUpload}>
-                    <input
-                      accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
-                      type="file"
-                      onChange={selectReceipt}
-                    />
-                    <small>PDF, JPG or PNG · maximum 2.5 MB</small>
-                    {paymentProofLink && (
-                      <div>
-                        <strong>
-                          {paymentProofName || "Payment receipt attached"}
-                        </strong>
-                        <a
-                          href={paymentProofLink}
-                          rel="noreferrer"
-                          target="_blank"
-                        >
-                          Preview
-                        </a>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setPaymentProofLink("");
-                            setPaymentProofName("");
-                          }}
-                        >
-                          Remove
-                        </button>
-                      </div>
-                    )}
+                      <input
+                        accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
+                        type="file"
+                        onChange={selectReceipt}
+                      />
+                      <small>PDF, JPG or PNG · maximum 2.5 MB</small>
+                      {paymentProofLink && (
+                        <div>
+                          <strong>
+                            {paymentProofName || "Payment receipt attached"}
+                          </strong>
+                          <a
+                            href={paymentProofLink}
+                            rel="noreferrer"
+                            target="_blank"
+                          >
+                            Preview
+                          </a>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setPaymentProofLink("");
+                              setPaymentProofName("");
+                            }}
+                          >
+                            Remove
+                          </button>
+                        </div>
+                      )}
                     </div>
                   </label>
                 )}
@@ -669,7 +501,10 @@ export function PettyCashFinanceReview({
                   onClick={verify}
                   type="button"
                 >
-                  {canVerify ? "Record payment" : "Upload transaction proof"} <b aria-hidden="true">→</b>
+                  {canVerify
+                    ? "Mark as payment processed"
+                    : "Upload transaction proof"}{" "}
+                  <b aria-hidden="true">→</b>
                 </button>
               </>
             )}
@@ -801,6 +636,15 @@ export function PettyCashFinanceReview({
           </aside>
           {embedded ? (
             <FinanceCurrentNextProcess
+              reconciliation={
+                Boolean(record.reconciliation) ||
+                [
+                  "PENDING_RECONCILIATION",
+                  "PENDING_FINANCE_RECONCILIATION",
+                  "RECONCILED",
+                ].includes(record.status)
+              }
+              status={record.status}
               title={
                 canReconcile
                   ? "Verify requester reconciliation"
@@ -941,28 +785,6 @@ function WorkflowProgress({ record }: { record: PettyCashRecord }) {
   );
 }
 
-function DetailSection({
-  title,
-  children,
-}: {
-  title: string;
-  children: ReactNode;
-}) {
-  return (
-    <section className={styles.detailSection}>
-      <h2>{title}</h2>
-      {children}
-    </section>
-  );
-}
-function Value({ label, value }: { label: string; value: string }) {
-  return (
-    <div>
-      <dt>{label}</dt>
-      <dd>{value}</dd>
-    </div>
-  );
-}
 function StatePage({ title, copy }: { title: string; copy: string }) {
   return (
     <main className={styles.statePage}>

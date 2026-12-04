@@ -48,6 +48,10 @@ import {
   notifyCashAdvanceManagerApproved,
   notifyCashAdvanceReturned,
 } from "@/features/payment-request/notifications/cash-advance-notifications";
+import {
+  ApprovalResultBanner,
+  type ApprovalResult,
+} from "@/features/payment-request/components/shared/approval-result-banner";
 
 import styles from "./manager-pending-approvals.module.css";
 import filterStyles from "./manager-pending-approvals-filter.module.css";
@@ -98,10 +102,10 @@ function date(value: string) {
   return Number.isNaN(parsed.getTime())
     ? value
     : parsed.toLocaleDateString("en-MY", {
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
-      });
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+    });
 }
 
 function monthLabel(value: string) {
@@ -196,7 +200,7 @@ export function ManagerPendingApprovals() {
   const [cashRejectReason, setCashRejectReason] = useState("");
   const [showClaimReject, setShowClaimReject] = useState(false);
   const [claimRejectReason, setClaimRejectReason] = useState("");
-  const [message, setMessage] = useState("");
+  const [actionResult, setActionResult] = useState<ApprovalResult | null>(null);
   const [deepLinkHandled, setDeepLinkHandled] = useState(false);
   const {
     records: vouchers,
@@ -628,7 +632,11 @@ export function ManagerPendingApprovals() {
       try {
         await markPaymentVoucherManagerViewed(activeReview.id, account.id);
         await refreshVouchers();
-        setMessage(`${activeReview.reference} was marked as reviewed.`);
+        setActionResult({
+          tone: "success",
+          title: `${activeReview.reference} marked as reviewed`,
+          detail: "Your action has been recorded.",
+        });
         setStandaloneReview(null);
       } catch (caught) {
         setError(
@@ -653,7 +661,11 @@ export function ManagerPendingApprovals() {
               : row,
           ),
         );
-        setMessage(`${activeReview.reference} was marked as seen.`);
+        setActionResult({
+          tone: "success",
+          title: `${activeReview.reference} marked as seen`,
+          detail: "Your action has been recorded.",
+        });
         setStandaloneReview(null);
       } catch (caught) {
         setError(
@@ -733,11 +745,22 @@ export function ManagerPendingApprovals() {
     setShowConfirmation(false);
     setConfirmed(false);
     setSaving(false);
-    setMessage(
-      succeeded.length > 0
-        ? `${succeeded.length} of ${selected.length} selected requests were approved or marked as reviewed.`
-        : "",
-    );
+    setActionResult({
+      tone:
+        failures.length === 0
+          ? "success"
+          : succeeded.length > 0
+            ? "warning"
+            : "error",
+      title:
+        failures.length === 0
+          ? `${succeeded.length} ${succeeded.length === 1 ? "request" : "requests"} approved successfully`
+          : `${succeeded.length} approved; ${failures.length} could not be processed`,
+      detail:
+        failures.length === 0
+          ? "Completed requests were forwarded to their next workflow stage."
+          : "Successful actions were saved. The remaining requests are still selected so you can retry.",
+    });
     setError(failures.length > 0 ? failures.join(" ") : "");
   }
 
@@ -771,6 +794,14 @@ export function ManagerPendingApprovals() {
       setReviewIndex(null);
       setShowInvoiceReject(false);
       setInvoiceRejectReason("");
+      setActionResult({
+        tone: "success",
+        title: `${activeReview.reference} ${action === "approve" ? "approved" : "returned"} successfully`,
+        detail:
+          action === "approve"
+            ? "The request was sent to Finance and the Director was notified."
+            : "The requester can now review the correction remarks.",
+      });
     } catch (caught) {
       setError(
         caught instanceof Error
@@ -819,6 +850,14 @@ export function ManagerPendingApprovals() {
       setReviewIndex(null);
       setShowCashReject(false);
       setCashRejectReason("");
+      setActionResult({
+        tone: "success",
+        title: `${activeReview.reference} ${action === "approve" ? "approved" : "returned"} successfully`,
+        detail:
+          action === "approve"
+            ? "The request was forwarded to the Director."
+            : "The requester can now review the correction remarks.",
+      });
     } catch (caught) {
       setError(
         caught instanceof Error
@@ -843,10 +882,10 @@ export function ManagerPendingApprovals() {
         action === "approve"
           ? await approveClaimByManager(activeReview.id, account.id)
           : await returnClaimByManager(
-              activeReview.id,
-              account.id,
-              claimRejectReason.trim(),
-            );
+            activeReview.id,
+            account.id,
+            claimRejectReason.trim(),
+          );
       if (action === "approve") notifyClaimManagerApproved(updated, account);
       else notifyClaimReturned(updated, account, "Manager");
       const completedKey = activeReview.key;
@@ -858,6 +897,14 @@ export function ManagerPendingApprovals() {
       setReviewIndex(null);
       setShowClaimReject(false);
       setClaimRejectReason("");
+      setActionResult({
+        tone: "success",
+        title: `${activeReview.reference} ${action === "approve" ? "approved" : "returned"} successfully`,
+        detail:
+          action === "approve"
+            ? "The request was sent to Finance and the Director was notified."
+            : "The requester can now review the correction remarks.",
+      });
     } catch (caught) {
       setError(
         caught instanceof Error
@@ -1065,7 +1112,12 @@ export function ManagerPendingApprovals() {
           )}
         </div>
         {error && <div className={styles.error}>{error}</div>}
-        {message && <div className={styles.message}>{message}</div>}
+        {actionResult && (
+          <ApprovalResultBanner
+            result={actionResult}
+            onDismiss={() => setActionResult(null)}
+          />
+        )}
         <div className={styles.tableWrap}>
           <table>
             <thead>
@@ -1343,27 +1395,26 @@ export function ManagerPendingApprovals() {
           onNext={() =>
             standaloneReview
               ? setStandaloneReview(
-                  visible[Math.min(visible.length - 1, standaloneIndex + 1)] ??
-                    null,
-                )
+                visible[Math.min(visible.length - 1, standaloneIndex + 1)] ??
+                null,
+              )
               : setReviewIndex((current) =>
-                  current === null
-                    ? null
-                    : Math.min(selected.length - 1, current + 1),
-                )
+                current === null
+                  ? null
+                  : Math.min(selected.length - 1, current + 1),
+              )
           }
           onPrevious={() =>
             standaloneReview
               ? setStandaloneReview(
-                  visible[Math.max(0, standaloneIndex - 1)] ?? null,
-                )
+                visible[Math.max(0, standaloneIndex - 1)] ?? null,
+              )
               : setReviewIndex((current) =>
-                  current === null ? null : Math.max(0, current - 1),
-                )
+                current === null ? null : Math.max(0, current - 1),
+              )
           }
-          position={`${
-            standaloneReview ? standaloneIndex + 1 : (reviewIndex ?? 0) + 1
-          } of ${standaloneReview ? visible.length : selected.length}`}
+          position={`${standaloneReview ? standaloneIndex + 1 : (reviewIndex ?? 0) + 1
+            } of ${standaloneReview ? visible.length : selected.length}`}
           previousDisabled={
             standaloneReview ? standaloneIndex <= 0 : reviewIndex === 0
           }
@@ -1389,23 +1440,23 @@ export function ManagerPendingApprovals() {
           onNext={() =>
             standaloneReview
               ? setStandaloneReview(
-                  visible[Math.min(visible.length - 1, standaloneIndex + 1)] ??
-                    null,
-                )
+                visible[Math.min(visible.length - 1, standaloneIndex + 1)] ??
+                null,
+              )
               : setReviewIndex((current) =>
-                  current === null
-                    ? null
-                    : Math.min(selected.length - 1, current + 1),
-                )
+                current === null
+                  ? null
+                  : Math.min(selected.length - 1, current + 1),
+              )
           }
           onPrevious={() =>
             standaloneReview
               ? setStandaloneReview(
-                  visible[Math.max(0, standaloneIndex - 1)] ?? null,
-                )
+                visible[Math.max(0, standaloneIndex - 1)] ?? null,
+              )
               : setReviewIndex((current) =>
-                  current === null ? null : Math.max(0, current - 1),
-                )
+                current === null ? null : Math.max(0, current - 1),
+              )
           }
           position={`${standaloneReview ? standaloneIndex + 1 : (reviewIndex ?? 0) + 1} of ${standaloneReview ? visible.length : selected.length}`}
           previousDisabled={
@@ -1439,24 +1490,24 @@ export function ManagerPendingApprovals() {
           onNext={() =>
             standaloneReview
               ? setStandaloneReview(
-                  visible[Math.min(visible.length - 1, standaloneIndex + 1)] ??
-                    null,
-                )
+                visible[Math.min(visible.length - 1, standaloneIndex + 1)] ??
+                null,
+              )
               : setReviewIndex((current) =>
-                  current === null
-                    ? null
-                    : Math.min(selected.length - 1, current + 1),
-                )
+                current === null
+                  ? null
+                  : Math.min(selected.length - 1, current + 1),
+              )
           }
           onOpenReject={() => setShowInvoiceReject(true)}
           onPrevious={() =>
             standaloneReview
               ? setStandaloneReview(
-                  visible[Math.max(0, standaloneIndex - 1)] ?? null,
-                )
+                visible[Math.max(0, standaloneIndex - 1)] ?? null,
+              )
               : setReviewIndex((current) =>
-                  current === null ? null : Math.max(0, current - 1),
-                )
+                current === null ? null : Math.max(0, current - 1),
+              )
           }
           onReject={() => actOnInvoice("reject")}
           onRejectReasonChange={setInvoiceRejectReason}
@@ -1494,24 +1545,24 @@ export function ManagerPendingApprovals() {
           onNext={() =>
             standaloneReview
               ? setStandaloneReview(
-                  visible[Math.min(visible.length - 1, standaloneIndex + 1)] ??
-                    null,
-                )
+                visible[Math.min(visible.length - 1, standaloneIndex + 1)] ??
+                null,
+              )
               : setReviewIndex((current) =>
-                  current === null
-                    ? null
-                    : Math.min(selected.length - 1, current + 1),
-                )
+                current === null
+                  ? null
+                  : Math.min(selected.length - 1, current + 1),
+              )
           }
           onOpenReject={() => setShowCashReject(true)}
           onPrevious={() =>
             standaloneReview
               ? setStandaloneReview(
-                  visible[Math.max(0, standaloneIndex - 1)] ?? null,
-                )
+                visible[Math.max(0, standaloneIndex - 1)] ?? null,
+              )
               : setReviewIndex((current) =>
-                  current === null ? null : Math.max(0, current - 1),
-                )
+                current === null ? null : Math.max(0, current - 1),
+              )
           }
           onReject={() => actOnCashAdvance("reject")}
           onRejectReasonChange={setCashRejectReason}
@@ -1550,24 +1601,24 @@ export function ManagerPendingApprovals() {
           onNext={() =>
             standaloneReview
               ? setStandaloneReview(
-                  visible[Math.min(visible.length - 1, standaloneIndex + 1)] ??
-                    null,
-                )
+                visible[Math.min(visible.length - 1, standaloneIndex + 1)] ??
+                null,
+              )
               : setReviewIndex((current) =>
-                  current === null
-                    ? null
-                    : Math.min(selected.length - 1, current + 1),
-                )
+                current === null
+                  ? null
+                  : Math.min(selected.length - 1, current + 1),
+              )
           }
           onOpenReject={() => setShowClaimReject(true)}
           onPrevious={() =>
             standaloneReview
               ? setStandaloneReview(
-                  visible[Math.max(0, standaloneIndex - 1)] ?? null,
-                )
+                visible[Math.max(0, standaloneIndex - 1)] ?? null,
+              )
               : setReviewIndex((current) =>
-                  current === null ? null : Math.max(0, current - 1),
-                )
+                current === null ? null : Math.max(0, current - 1),
+              )
           }
           onReject={() => actOnClaim("reject")}
           onRejectReasonChange={setClaimRejectReason}
@@ -1591,11 +1642,10 @@ export function ManagerPendingApprovals() {
         !activeReview.claim && (
           <div className={styles.backdrop} role="presentation">
             <section
-              className={`${styles.detailModal} ${
-                activeReview.type === "CA"
+              className={`${styles.detailModal} ${activeReview.type === "CA"
                   ? filterStyles.cashAdvancePreviewModal
                   : ""
-              }`}
+                }`}
               role="dialog"
               aria-modal="true"
             >
@@ -1629,18 +1679,16 @@ export function ManagerPendingApprovals() {
                 </button>
               </header>
               <div
-                className={`${filterStyles.directorReviewLayout} ${
-                  activeReview.type === "CA"
+                className={`${filterStyles.directorReviewLayout} ${activeReview.type === "CA"
                     ? filterStyles.cashAdvancePreviewLayout
                     : ""
-                }`}
+                  }`}
               >
                 <div
-                  className={`${styles.detailBody} ${
-                    activeReview.type === "CA"
+                  className={`${styles.detailBody} ${activeReview.type === "CA"
                       ? filterStyles.cashAdvancePreviewBody
                       : ""
-                  }`}
+                    }`}
                 >
                   {activeReview.type === "CA" ? (
                     <section className={filterStyles.cashAdvanceUnifiedCard}>
@@ -1826,7 +1874,7 @@ export function ManagerPendingApprovals() {
                     <p>Manager action</p>
                     <h3>
                       {activeReview.type === "PC" &&
-                      activeReview.status === "PENDING_MANAGER_APPROVAL"
+                        activeReview.status === "PENDING_MANAGER_APPROVAL"
                         ? "Approve and forward"
                         : activeReview.type === "INV"
                           ? "Review and forward"
@@ -1836,7 +1884,7 @@ export function ManagerPendingApprovals() {
                     </h3>
                     <span>
                       {activeReview.type === "PC" &&
-                      activeReview.status === "PENDING_MANAGER_APPROVAL"
+                        activeReview.status === "PENDING_MANAGER_APPROVAL"
                         ? "This Staff Petty Cash request requires your approval before it can move to the Director."
                         : activeReview.type === "INV"
                           ? "Review the request details and supporting documents before forwarding it to the next stage."
@@ -1860,7 +1908,7 @@ export function ManagerPendingApprovals() {
                         : activeReview.reviewed || !activeReview.actionable
                           ? "Reviewed"
                           : activeReview.type === "PC" &&
-                              activeReview.status === "PENDING_MANAGER_APPROVAL"
+                            activeReview.status === "PENDING_MANAGER_APPROVAL"
                             ? "Approve and forward"
                             : activeReview.type === "INV"
                               ? "Review and continue"
@@ -1879,11 +1927,11 @@ export function ManagerPendingApprovals() {
                   onClick={() =>
                     standaloneReview
                       ? setStandaloneReview(
-                          visible[Math.max(0, standaloneIndex - 1)] ?? null,
-                        )
+                        visible[Math.max(0, standaloneIndex - 1)] ?? null,
+                      )
                       : setReviewIndex((current) =>
-                          current === null ? null : Math.max(0, current - 1),
-                        )
+                        current === null ? null : Math.max(0, current - 1),
+                      )
                   }
                   type="button"
                 >
@@ -1898,15 +1946,15 @@ export function ManagerPendingApprovals() {
                   onClick={() =>
                     standaloneReview
                       ? setStandaloneReview(
-                          visible[
-                            Math.min(visible.length - 1, standaloneIndex + 1)
-                          ] ?? null,
-                        )
+                        visible[
+                        Math.min(visible.length - 1, standaloneIndex + 1)
+                        ] ?? null,
+                      )
                       : setReviewIndex((current) =>
-                          current === null
-                            ? null
-                            : Math.min(selected.length - 1, current + 1),
-                        )
+                        current === null
+                          ? null
+                          : Math.min(selected.length - 1, current + 1),
+                      )
                   }
                   type="button"
                 >

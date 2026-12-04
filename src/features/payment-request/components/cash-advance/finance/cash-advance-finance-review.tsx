@@ -1,5 +1,4 @@
 "use client";
-import { createRuntimeId } from '@/lib/ids/runtime-id';
 import { useEffect, useState } from "react";
 import {
   completeCashAdvance,
@@ -8,7 +7,10 @@ import {
   returnCashAdvanceByFinance,
   returnCashAdvanceReconciliation,
 } from "@/data/payment-requests/cash-advance/cash-advance-api";
-import type { CashAdvanceDocument, CashAdvanceRecord } from "@/domain/payment-requests/cash-advance/types";
+import type {
+  CashAdvanceDocument,
+  CashAdvanceRecord,
+} from "@/domain/payment-requests/cash-advance/types";
 import {
   notifyCashAdvanceCompleted,
   notifyCashAdvancePaid,
@@ -26,8 +28,16 @@ const today = () =>
 function readProof(file: File) {
   return new Promise<CashAdvanceDocument>((resolve, reject) => {
     const reader = new FileReader();
-    reader.onload = () => resolve({ id: createRuntimeId(), fileName: file.name, mimeType: file.type, size: file.size, dataUrl: String(reader.result) });
-    reader.onerror = () => reject(new Error("The transaction proof could not be read."));
+    reader.onload = () =>
+      resolve({
+        id: crypto.randomUUID(),
+        fileName: file.name,
+        mimeType: file.type,
+        size: file.size,
+        dataUrl: String(reader.result),
+      });
+    reader.onerror = () =>
+      reject(new Error("The transaction proof could not be read."));
     reader.readAsDataURL(file);
   });
 }
@@ -91,11 +101,23 @@ export function CashAdvanceFinanceReview({
     const account = readBetaSession();
     if (!account || account.role !== "finance")
       return setError("Sign in using a Finance account.");
-    if (kind === "pay" && record?.status === "PENDING_FINANCE_PROCESSING" && (!date || !reference.trim() || !paymentProcessed)) {
-      return setError("Check the payment details and confirm that the payment has been processed.");
+    if (
+      kind === "pay" &&
+      record?.status === "PENDING_FINANCE_PROCESSING" &&
+      (!date || !reference.trim() || !paymentProcessed)
+    ) {
+      return setError(
+        "Check the payment details and confirm that the payment has been processed.",
+      );
     }
-    if (kind === "pay" && record?.status === "PAYMENT_PROCESSED" && !transactionProof) {
-      return setError("Upload the payment transaction proof before continuing.");
+    if (
+      kind === "pay" &&
+      record?.status === "PAYMENT_PROCESSED" &&
+      !transactionProof
+    ) {
+      return setError(
+        "Upload the payment transaction proof before continuing.",
+      );
     }
     if (kind === "return" && reason.trim().length < 3) {
       return setError("Enter return remarks before returning the request.");
@@ -108,7 +130,9 @@ export function CashAdvanceFinanceReview({
         if (transactionProof && transactionProof.size > 2.5 * 1024 * 1024) {
           throw new Error("The transaction proof must not exceed 2.5 MB.");
         }
-        const proof = transactionProof ? await readProof(transactionProof) : undefined;
+        const proof = transactionProof
+          ? await readProof(transactionProof)
+          : undefined;
         updated = await payCashAdvanceByFinance(
           id,
           account.id,
@@ -121,7 +145,8 @@ export function CashAdvanceFinanceReview({
       else if (kind === "return-reconciliation")
         updated = await returnCashAdvanceReconciliation(id, account.id, reason);
       else updated = await returnCashAdvanceByFinance(id, account.id, reason);
-      if (kind === "pay" && updated.status === "PENDING_RECONCILIATION") notifyCashAdvancePaid(updated, account);
+      if (kind === "pay" && updated.status === "PENDING_RECONCILIATION")
+        notifyCashAdvancePaid(updated, account);
       else if (kind === "complete")
         notifyCashAdvanceCompleted(updated, account);
       else
@@ -178,7 +203,7 @@ export function CashAdvanceFinanceReview({
           onClick={() => act("pay")}
           type="button"
         >
-          Confirm payment
+          Mark as payment processed
         </button>
         <div className={styles.field}>
           <label>Return remarks</label>
@@ -201,7 +226,10 @@ export function CashAdvanceFinanceReview({
     actions = (
       <section className={styles.sideCard}>
         <h3>Upload payment receipt</h3>
-        <p className={styles.muted}>The payment is recorded. Upload its transaction proof; the request will remain in the Finance queue for release.</p>
+        <p className={styles.muted}>
+          The payment is recorded. Upload its transaction proof; the request
+          will remain in the Finance queue for release.
+        </p>
         {error && <div className={styles.error}>{error}</div>}
         <div className={styles.uploadProofBox}>
           <label htmlFor={`cash-proof-${record.id}`}>Choose File</label>
@@ -209,12 +237,19 @@ export function CashAdvanceFinanceReview({
           <input
             accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
             id={`cash-proof-${record.id}`}
-            onChange={(event) => setTransactionProof(event.currentTarget.files?.[0] ?? null)}
+            onChange={(event) =>
+              setTransactionProof(event.currentTarget.files?.[0] ?? null)
+            }
             type="file"
           />
           <small>PDF, JPG or PNG · maximum 2.5 MB</small>
         </div>
-        <button className={styles.primary} disabled={saving || !transactionProof} onClick={() => act("pay")} type="button">
+        <button
+          className={styles.primary}
+          disabled={saving || !transactionProof}
+          onClick={() => act("pay")}
+          type="button"
+        >
           Upload transaction proof →
         </button>
       </section>
@@ -223,9 +258,17 @@ export function CashAdvanceFinanceReview({
     actions = (
       <section className={styles.sideCard}>
         <h3>Release for reconciliation</h3>
-        <p className={styles.muted}>The Finance transaction proof is stored. Release the request to the requester to report actual spending and any returned balance.</p>
+        <p className={styles.muted}>
+          The Finance transaction proof is stored. Release the request to the
+          requester to report actual spending and any returned balance.
+        </p>
         {error && <div className={styles.error}>{error}</div>}
-        <button className={styles.primary} disabled={saving} onClick={() => act("pay")} type="button">
+        <button
+          className={styles.primary}
+          disabled={saving}
+          onClick={() => act("pay")}
+          type="button"
+        >
           Release to requester reconciliation →
         </button>
       </section>
@@ -250,6 +293,8 @@ export function CashAdvanceFinanceReview({
       railFooter={
         embedded ? (
           <FinanceCurrentNextProcess
+            reconciliation
+            status={record.status}
             title={
               record.status === "PENDING_FINANCE_RECONCILIATION"
                 ? "Verify Cash Advance reconciliation"

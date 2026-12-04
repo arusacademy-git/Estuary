@@ -12,11 +12,9 @@ import {
   notifyTravelAllowanceDirectorApproved,
   notifyTravelAllowanceReturned,
 } from "@/features/payment-request/notifications/travel-allowance-notifications";
-import {
-  travelLineTotal,
-  type TravelAllowanceRecord,
-} from "@/domain/payment-requests/travel-allowance/types";
+import type { TravelAllowanceRecord } from "@/domain/payment-requests/travel-allowance/types";
 import { TravelAllowanceGroupedTable } from "../travel-allowance-grouped-table";
+import { TravelAllowanceReviewDetails } from "../shared/travel-allowance-review-details";
 import { standardPaymentStatusLabel } from "@/domain/payment-requests/standard-payment-status";
 import {
   betaAccounts,
@@ -321,32 +319,12 @@ export function TravelAllowanceReviewModal({
   onRejectReasonChange,
   onReject,
 }: ReviewModalProps) {
-  const [groupBy, setGroupBy] = useState<"project" | "date">("date");
   const dates = [
     ...new Set(record.lines.map((line) => line.travelDate)),
   ].sort();
   const projects = [
     ...new Set(record.lines.map((line) => line.projectName)),
   ].sort();
-  const employees = [...new Set(record.lines.map((line) => line.employeeId))];
-  const managerName =
-    accountName(record.managerApproverId) ||
-    (record.requesterRole === "manager" ? record.requesterName : "—");
-  const directorName = accountName(record.projectDirectorId);
-  const projectTotals = projects.map((project) => ({
-    project,
-    dates: [
-      ...new Set(
-        record.lines
-          .filter((line) => line.projectName === project)
-          .map((line) => line.travelDate),
-      ),
-    ].sort(),
-    total: record.lines
-      .filter((line) => line.projectName === project)
-      .reduce((sum, line) => sum + travelLineTotal(line), 0),
-  }));
-
   return (
     <div className={modalStyles.backdrop} role="presentation">
       <section aria-modal="true" className={modalStyles.modal} role="dialog">
@@ -399,131 +377,7 @@ export function TravelAllowanceReviewModal({
 
         <div className={modalStyles.content}>
           <div className={modalStyles.layout}>
-            <article
-              className={`${modalStyles.detailsCard} ${modalStyles.myRequestTypography}`}
-            >
-              <section className={modalStyles.section}>
-                <div className={modalStyles.sectionHeading}>
-                  <h3>Request overview</h3>
-                  <span>Reference {record.requestNumber}</span>
-                </div>
-                <dl className={modalStyles.detailGrid}>
-                  <div>
-                    <dt>Request date</dt>
-                    <dd>{reviewDate(record.requestDate)}</dd>
-                  </div>
-                  <div>
-                    <dt>Submitted by</dt>
-                    <dd>{record.requesterName}</dd>
-                  </div>
-                  <div>
-                    <dt>Position</dt>
-                    <dd>{record.requesterPosition}</dd>
-                  </div>
-                  <div>
-                    <dt>Travel dates</dt>
-                    <dd>{travelDateSummary(dates)}</dd>
-                  </div>
-                  <div>
-                    <dt>Project</dt>
-                    <dd>
-                      {projects.length === 1
-                        ? projects[0]
-                        : `${projects.length} projects (see below)`}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>Payment target</dt>
-                    <dd>{reviewDate(record.paymentDueDate)}</dd>
-                  </div>
-                  <div>
-                    <dt>Staff</dt>
-                    <dd>
-                      {employees.length}{" "}
-                      {employees.length === 1 ? "employee" : "employees"}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>Manager</dt>
-                    <dd>{managerName}</dd>
-                  </div>
-                  <div>
-                    <dt>Director</dt>
-                    <dd>{directorName}</dd>
-                  </div>
-                </dl>
-                {projects.length > 1 && (
-                  <div className={modalStyles.projectSummary}>
-                    <span>Charged to {projects.length} projects</span>
-                    {projectTotals.map((item) => (
-                      <div key={item.project}>
-                        <strong>{item.project}</strong>
-                        <small>{item.dates.map(shortDate).join(", ")}</small>
-                        <b>{money(item.total)}</b>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </section>
-
-              <section className={modalStyles.section}>
-                <div className={modalStyles.sectionHeading}>
-                  <div>
-                    <h3>Travel dates and staff</h3>
-                    <span>
-                      {dates.length} dates · {record.lines.length} entries ·{" "}
-                      {projects.length}{" "}
-                      {projects.length === 1 ? "project" : "projects"}
-                    </span>
-                  </div>
-                  {projects.length > 1 && (
-                    <div
-                      className={modalStyles.groupingToggle}
-                      aria-label="Group travel entries"
-                    >
-                      <button
-                        data-active={groupBy === "project" || undefined}
-                        onClick={() => setGroupBy("project")}
-                        type="button"
-                      >
-                        By project
-                      </button>
-                      <button
-                        data-active={groupBy === "date" || undefined}
-                        onClick={() => setGroupBy("date")}
-                        type="button"
-                      >
-                        By date
-                      </button>
-                    </div>
-                  )}
-                </div>
-                <TravelAllowanceGroupedTable
-                  groupBy={groupBy}
-                  lines={record.lines}
-                />
-              </section>
-
-              {record.supportingDocuments.length > 0 && (
-                <section className={modalStyles.section}>
-                  <div className={modalStyles.sectionHeading}>
-                    <h3>Supporting documents</h3>
-                    <span>Attached by the requester</span>
-                  </div>
-                  <div className={modalStyles.documentList}>
-                    {record.supportingDocuments.map((document) => (
-                      <a
-                        download={document.fileName}
-                        href={document.dataUrl}
-                        key={document.id}
-                      >
-                        {document.fileName}
-                      </a>
-                    ))}
-                  </div>
-                </section>
-              )}
-            </article>
+            <TravelAllowanceReviewDetails record={record} />
 
             <aside className={modalStyles.rail}>
               <section className={modalStyles.actionCard}>
@@ -737,48 +591,28 @@ function reviewDate(value: string) {
   return Number.isNaN(parsed.getTime())
     ? value
     : parsed.toLocaleDateString("en-MY", {
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
-    });
-}
-
-function shortDate(value: string) {
-  const parsed = new Date(`${value}T12:00:00`);
-  return Number.isNaN(parsed.getTime())
-    ? value
-    : parsed.toLocaleDateString("en-MY", { day: "2-digit", month: "short" });
-}
-
-function travelDateSummary(dates: string[]) {
-  if (dates.length === 0) return "—";
-  if (dates.length <= 2) return dates.map(reviewDate).join(", ");
-  return `${reviewDate(dates[0])} – ${reviewDate(dates.at(-1)!)} (${dates.length} dates)`;
-}
-
-function money(value: number) {
-  return new Intl.NumberFormat("en-MY", {
-    style: "currency",
-    currency: "MYR",
-  }).format(value);
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+      });
 }
 
 function Progress({ record }: { record: TravelAllowanceRecord }) {
   const steps =
     record.requesterRole === "manager"
       ? [
-        "Request Submitted by Manager",
-        "Director Review",
-        "Finance Verification",
-        "Completed",
-      ]
+          "Request Submitted by Manager",
+          "Director Review",
+          "Finance Verification",
+          "Completed",
+        ]
       : [
-        "Request Submitted",
-        "Manager Review",
-        "Director Review",
-        "Finance Verification",
-        "Completed",
-      ];
+          "Request Submitted",
+          "Manager Review",
+          "Director Review",
+          "Finance Verification",
+          "Completed",
+        ];
   const active =
     record.status === "PENDING_MANAGER_REVIEW"
       ? 2
@@ -806,7 +640,7 @@ function Progress({ record }: { record: TravelAllowanceRecord }) {
           const number = index + 1;
           const state =
             number < active ||
-              (record.status === "COMPLETED" && number === steps.length)
+            (record.status === "COMPLETED" && number === steps.length)
               ? "complete"
               : number === active
                 ? "active"

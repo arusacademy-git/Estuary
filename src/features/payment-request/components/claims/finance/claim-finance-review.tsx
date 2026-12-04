@@ -8,7 +8,6 @@ import {
   processClaimByFinance,
   returnClaimByFinance,
   uploadClaimPaymentProof,
-  verifyClaimByFinance,
 } from "@/data/payment-requests/claims/api";
 import {
   notifyClaimPaid,
@@ -105,29 +104,6 @@ export function ClaimFinanceReview({
       setSaving(false);
     }
   }
-  async function verifyAndForward() {
-    if (!account || !record) return;
-    setSaving(true);
-    setError("");
-    try {
-      const updated = await verifyClaimByFinance(record.id, account.id);
-      setRecord(updated);
-      window.dispatchEvent(new Event("estuary:finance-queue-changed"));
-      window.dispatchEvent(new Event("estuary:director-queue-changed"));
-      window.dispatchEvent(new Event("estuary:action-counts-changed"));
-      setSuccess(updated.status === "APPROVED_FOR_PAYMENT"
-        ? "Finance verification completed. The Claim is ready for payment processing."
-        : "Finance verification completed. The Claim is now awaiting the assigned Director's decision.");
-    } catch (caught) {
-      setError(
-        caught instanceof Error
-          ? caught.message
-          : "The Claim could not be verified.",
-      );
-    } finally {
-      setSaving(false);
-    }
-  }
   async function uploadProof() {
     if (!account || !record || !paymentProof) return;
     setSaving(true);
@@ -141,7 +117,9 @@ export function ClaimFinanceReview({
       setRecord(updated);
       window.dispatchEvent(new Event("estuary:finance-queue-changed"));
       window.dispatchEvent(new Event("estuary:action-counts-changed"));
-      setSuccess("Transaction proof uploaded. Confirm completion to move this Claim to Payment Records.");
+      setSuccess(
+        "Transaction proof uploaded. Confirm completion to move this Claim to Payment Records.",
+      );
       setPaymentProof(null);
     } catch (caught) {
       setError(
@@ -164,7 +142,11 @@ export function ClaimFinanceReview({
       window.dispatchEvent(new Event("estuary:finance-queue-changed"));
       window.dispatchEvent(new Event("estuary:action-counts-changed"));
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "The Claim could not be completed.");
+      setError(
+        caught instanceof Error
+          ? caught.message
+          : "The Claim could not be completed.",
+      );
     } finally {
       setSaving(false);
     }
@@ -213,11 +195,13 @@ export function ClaimFinanceReview({
         copy={error || "This Claim could not be found."}
       />
     );
-  const verifying = record.status === "PENDING_FINANCE_VERIFICATION";
-  const readyForPayment = record.status === "APPROVED_FOR_PAYMENT";
+  const readyForPayment = [
+    "PENDING_FINANCE_VERIFICATION",
+    "APPROVED_FOR_PAYMENT",
+  ].includes(record.status);
   const awaitingProof = record.status === "PAYMENT_PROCESSED";
   const proofUploaded = record.status === "TRANSACTION_PROOF_UPLOADED";
-  const actionable = verifying || readyForPayment;
+  const actionable = readyForPayment;
   return (
     <main className={styles.page}>
       {!embedded && (
@@ -250,53 +234,19 @@ export function ClaimFinanceReview({
             <p>Finance action</p>
             <h2>
               {actionable
-                ? verifying
-                  ? "Verify Claim"
-                  : "Process approved payment"
+                ? "Mark payment as processed"
                 : awaitingProof
                   ? "Upload transaction proof"
                   : proofUploaded
                     ? "Complete Claim"
-                  : "No Finance action"}
+                    : "No Finance action"}
             </h2>
-            {verifying ? (
+            {readyForPayment ? (
               <>
                 <span>
-                  Check the Claim form, receipts, policy and amount before
-                  {record.approvalRoute ? " payment processing." : " sending it to the assigned Director for a final decision."}
-                </span>
-                <button
-                  className={styles.primary}
-                  disabled={saving}
-                  onClick={verifyAndForward}
-                  type="button"
-                >
-                  {record.approvalRoute ? "Verify for payment →" : "Verify and send to Director →"}
-                </button>
-                <div className={styles.divider}>or return with notes</div>
-                <label>
-                  <span>Reason for returning</span>
-                  <textarea
-                    onChange={(event) => setRemarks(event.target.value)}
-                    placeholder="Explain what the claimant must correct"
-                    rows={4}
-                    value={remarks}
-                  />
-                </label>
-                <button
-                  className={styles.returnButton}
-                  disabled={saving || remarks.trim().length < 3}
-                  onClick={returnRequest}
-                  type="button"
-                >
-                  Return to claimant
-                </button>
-              </>
-            ) : readyForPayment ? (
-              <>
-                <span>
-                  The {record.approvalRoute === "MANAGER" ? "Manager" : "Director"} approved this Claim. Record the payment details
-                  before uploading its transaction proof.
+                  The Manager approved this Claim and the Director was notified
+                  for information. Check the Claim, receipts and payment
+                  details, then mark the payment as processed.
                 </span>
                 <div className={styles.financeFields}>
                   <label>
@@ -342,7 +292,25 @@ export function ClaimFinanceReview({
                   onClick={processPayment}
                   type="button"
                 >
-                  Confirm payment processed →
+                  Mark as payment processed →
+                </button>
+                <div className={styles.divider}>or return with notes</div>
+                <label>
+                  <span>Reason for returning</span>
+                  <textarea
+                    onChange={(event) => setRemarks(event.target.value)}
+                    placeholder="Explain what the claimant must correct"
+                    rows={4}
+                    value={remarks}
+                  />
+                </label>
+                <button
+                  className={styles.returnButton}
+                  disabled={saving || remarks.trim().length < 3}
+                  onClick={returnRequest}
+                  type="button"
+                >
+                  Return to claimant
                 </button>
               </>
             ) : awaitingProof ? (
@@ -372,8 +340,16 @@ export function ClaimFinanceReview({
               </>
             ) : proofUploaded ? (
               <>
-                <span>The payment transaction proof has been uploaded. Confirm completion to archive this Claim in Payment Records.</span>
-                <button className={styles.primary} disabled={saving} onClick={completeClaim} type="button">
+                <span>
+                  The payment transaction proof has been uploaded. Confirm
+                  completion to archive this Claim in Payment Records.
+                </span>
+                <button
+                  className={styles.primary}
+                  disabled={saving}
+                  onClick={completeClaim}
+                  type="button"
+                >
                   Complete and move to Payment Records →
                 </button>
               </>
@@ -393,16 +369,15 @@ export function ClaimFinanceReview({
           </section>
           {embedded ? (
             <FinanceCurrentNextProcess
+              status={record.status}
               title="Finance payment"
               copy={
-                verifying
-                  ? record.approvalRoute ? "Verify the approved Claim for payment." : "Verify the Claim and send it to the assigned Director."
-                  : readyForPayment
-                    ? "Record the approved payment, then upload its transaction proof."
-                    : awaitingProof
-                      ? "Upload the payment transaction proof to complete the Claim."
-                      : proofUploaded
-                        ? "Confirm completion and move this Claim to Payment Records."
+                readyForPayment
+                  ? "Record the approved payment, then upload its transaction proof."
+                  : awaitingProof
+                    ? "Upload the payment transaction proof to complete the Claim."
+                    : proofUploaded
+                      ? "Confirm completion and move this Claim to Payment Records."
                       : "No Finance action is currently required."
               }
             />

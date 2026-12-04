@@ -14,6 +14,8 @@ import type {
 const afterDirectorApproval = new Set<PaymentVoucherStatus>([
   "APPROVED_FOR_PAYMENT",
   "FINANCE_PROCESSING",
+  "PAYMENT_PROCESSED",
+  "APPROVED_IN_BANK",
   "AWAITING_RECIPIENT_SIGNATURE",
   "AWAITING_STAFF_CONFIRMATION",
   "PENDING_FINANCE_VERIFICATION",
@@ -25,6 +27,8 @@ const afterDirectorApproval = new Set<PaymentVoucherStatus>([
 ]);
 
 const afterFinanceProcessing = new Set<PaymentVoucherStatus>([
+  "PAYMENT_PROCESSED",
+  "APPROVED_IN_BANK",
   "AWAITING_RECIPIENT_SIGNATURE",
   "AWAITING_STAFF_CONFIRMATION",
   "PENDING_FINANCE_VERIFICATION",
@@ -32,6 +36,14 @@ const afterFinanceProcessing = new Set<PaymentVoucherStatus>([
   "AWAITING_SIGNED_PV_UPLOAD",
   "AWAITING_STAFF_VERIFICATION",
   "AWAITING_SIGNATURE",
+]);
+
+const afterBankApproval = new Set<PaymentVoucherStatus>([
+  "APPROVED_IN_BANK",
+  "AWAITING_RECIPIENT_SIGNATURE",
+  "AWAITING_STAFF_CONFIRMATION",
+  "PENDING_FINANCE_VERIFICATION",
+  "COMPLETED",
 ]);
 
 const afterRecipientSignature = new Set<PaymentVoucherStatus>([
@@ -109,6 +121,24 @@ function createStages(
         : financeFinished
           ? "complete"
           : "pending";
+  const bankApprovalState: PaymentProgressStage["state"] =
+    voucher.status === "PAYMENT_PROCESSED"
+      ? "current"
+      : afterBankApproval.has(voucher.status)
+        ? "complete"
+        : "pending";
+  const pvGenerationState: PaymentProgressStage["state"] =
+    voucher.status === "APPROVED_IN_BANK"
+      ? "current"
+      : voucher.pvPdfGeneratedAt ||
+        [
+          "AWAITING_RECIPIENT_SIGNATURE",
+          "AWAITING_STAFF_CONFIRMATION",
+          "PENDING_FINANCE_VERIFICATION",
+          "COMPLETED",
+        ].includes(voucher.status)
+        ? "complete"
+        : "pending";
   const recipientState: PaymentProgressStage["state"] = [
     "AWAITING_RECIPIENT_SIGNATURE",
     "AWAITING_SIGNED_PV_UPLOAD",
@@ -188,14 +218,14 @@ function createStages(
     {
       id: "finance-processing",
       kind: "processing",
-      title: "Finance payment processing",
+      title: "Finance verifies and processes payment",
       description:
         financeState === "rejected"
           ? "Finance marked this Payment Voucher as inactive."
           : financeState === "complete"
-            ? "Finance recorded the payment and generated the completed PV PDF."
+            ? "Finance verified the request and marked the payment as processed."
             : financeState === "current"
-              ? "Finance is recording payment information and generating the PV PDF."
+              ? "Finance verifies the payment information and marks the payment as processed."
               : "Finance processing begins after Director approval.",
       actorName: voucher.paymentMadeById
         ? betaAccounts.find((item) => item.id === voucher.paymentMadeById)?.name
@@ -205,7 +235,42 @@ function createStages(
       receivedAt: voucher.directorApprovedAt,
       actionStartedAt: voucher.financeReviewedAt,
       completedAt:
-        financeState === "rejected" ? voucher.inactiveAt : financeFinishedAt,
+        financeState === "rejected"
+          ? voucher.inactiveAt
+          : afterFinanceProcessing.has(voucher.status)
+            ? voucher.paymentDate
+            : null,
+    },
+    {
+      id: "director-bank-approval",
+      kind: "approval",
+      title: "Director approves payment in bank",
+      description:
+        bankApprovalState === "complete"
+          ? `${directorName} approved the processed payment in the bank.`
+          : bankApprovalState === "current"
+            ? `Waiting for ${directorName} to approve the payment in the bank.`
+            : "Bank approval begins after Finance marks the payment as processed.",
+      actorName: directorName,
+      actorRole: "Director",
+      state: bankApprovalState,
+      receivedAt: voucher.paymentDate,
+      completedAt: bankApprovalState === "complete" ? voucher.updatedAt : null,
+    },
+    {
+      id: "pv-generation",
+      kind: "processing",
+      title: "Finance generates Payment Voucher",
+      description:
+        pvGenerationState === "complete"
+          ? "Finance generated the PV for requester delivery and recipient signing."
+          : pvGenerationState === "current"
+            ? "The payment is approved in bank. Finance must now generate the PV."
+            : "PV generation becomes available after Director bank approval.",
+      actorRole: "Finance",
+      state: pvGenerationState,
+      receivedAt: bankApprovalState === "complete" ? voucher.updatedAt : null,
+      completedAt: voucher.pvPdfGeneratedAt,
     },
     {
       id: "recipient-signature",
@@ -289,6 +354,8 @@ function currentUpdate(voucher: PaymentVoucherRecord) {
     REJECTED: "Amendment required",
     APPROVED_FOR_PAYMENT: "Ready for Finance processing",
     FINANCE_PROCESSING: "Finance is processing payment",
+    PAYMENT_PROCESSED: "Waiting for Director bank approval",
+    APPROVED_IN_BANK: "Finance must generate the PV",
     AWAITING_RECIPIENT_SIGNATURE: "Waiting for recipient signature",
     AWAITING_STAFF_CONFIRMATION: "Staff confirmation required",
     PENDING_FINANCE_VERIFICATION: "Waiting for Finance verification",

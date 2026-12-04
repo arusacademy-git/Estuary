@@ -7,12 +7,7 @@ import { fetchTravelAllowances } from "@/data/payment-requests/travel-allowance/
 import { fetchCashAdvances } from "@/data/payment-requests/cash-advance/cash-advance-api";
 import { fetchPettyCashRequests } from "@/data/payment-requests/petty-cash/api";
 import { fetchClaimRequests } from "@/data/payment-requests/claims/api";
-import {
-  CLAIM_TYPES,
-  claimTypeDetails,
-} from "@/domain/payment-requests/claims/types";
 import { usePaymentVouchers } from "@/features/payment-voucher/hooks/use-payment-vouchers";
-import { savePaymentVoucherFinanceInformation } from "@/data/payment-vouchers/payment-voucher-api";
 import type { PaymentVoucherRecord } from "@/domain/payment-vouchers/types";
 import { FinanceProcessingPanel } from "@/features/payment-voucher/components/finance/finance-payment-panel";
 import type { InvoicePaymentRequestRecord } from "@/domain/payment-requests/invoice-payment/types";
@@ -23,10 +18,13 @@ import type { ClaimRecord } from "@/domain/payment-requests/claims/types";
 import { standardPaymentStatusLabel } from "@/domain/payment-requests/standard-payment-status";
 import { readBetaSession, type BetaAccount } from "@/lib/auth/beta-accounts";
 import { publishPendingQueueCount } from "@/app/beta/sidebar-action-counts";
+import { ListPagination } from "@/components/ui/list-pagination/list-pagination";
+import { useListPagination } from "@/components/ui/list-pagination/use-list-pagination";
+import { DIVISION_SELECT_OPTIONS } from "@/shared/constants/payment-options";
 
 import styles from "../manager-pending-approvals/manager-pending-approvals.module.css";
-import filterStyles from "../manager-pending-approvals/manager-pending-approvals-filter.module.css";
 import financeStyles from "./finance-pending-processing.module.css";
+import reviewStyles from "@/features/payment-voucher/components/shared/payment-voucher-review-modal.module.css";
 import { InvoicePaymentFinanceReview } from "../invoice-payment/finance/invoice-payment-finance-review";
 import { TravelAllowanceFinanceReview } from "../travel-allowance/finance/travel-allowance-finance-review";
 import { CashAdvanceFinanceReview } from "../cash-advance/finance/cash-advance-finance-review";
@@ -46,7 +44,8 @@ type Row = {
   type: PaymentType;
   reference: string;
   requester: string;
-  programme: string;
+  purpose: string;
+  projectName: string;
   amount: number;
   updatedAt: string;
   status: string;
@@ -64,17 +63,19 @@ type Row = {
     | ClaimRecord;
 };
 
-const tabs: Array<{ value: PaymentType; label: string; colour: string }> = [
-  { value: "PV", label: "Payment Voucher", colour: "#2563eb" },
-  { value: "PC", label: "Petty Cash", colour: "#ffffff" },
-  { value: "INV", label: "Invoice Payment", colour: "#10b981" },
-  { value: "TA", label: "Travel Allowance", colour: "#f59e0b" },
-  { value: "CA", label: "Cash Advance", colour: "#e11d48" },
-  { value: "CL", label: "Claims", colour: "#111827" },
+const paymentTypes: Array<{ value: PaymentType; label: string }> = [
+  { value: "PV", label: "Payment Voucher" },
+  { value: "PC", label: "Petty Cash" },
+  { value: "INV", label: "Invoice Payment" },
+  { value: "TA", label: "Travel Allowance" },
+  { value: "CA", label: "Cash Advance" },
+  { value: "CL", label: "Claims" },
 ];
 const financeVoucherStatuses = [
   "APPROVED_FOR_PAYMENT",
   "FINANCE_PROCESSING",
+  "PAYMENT_PROCESSED",
+  "APPROVED_IN_BANK",
   "PENDING_FINANCE_VERIFICATION",
 ];
 const financePettyStatuses = [
@@ -94,16 +95,63 @@ const money = (value: number) =>
   new Intl.NumberFormat("en-MY", { style: "currency", currency: "MYR" }).format(
     value,
   );
-const requestedPaymentType = (): PaymentType => {
-  if (typeof window === "undefined") return "PV";
+const date = (value: string) =>
+  new Intl.DateTimeFormat("en-MY", {
+    day: "2-digit",
+    month: "short",
+  }).format(new Date(value));
+const stageLabel = (row: Row) => {
+  if (row.type === "PV" && row.status === "APPROVED_IN_BANK")
+    return "Approved in bank";
+  if (row.type === "PV" && row.status === "PENDING_FINANCE_VERIFICATION")
+    return "Signed PV returned";
+  const value = stage(row);
+  if (value === "RECONCILIATION") return "Finance reconciliation";
+  if (value === "VERIFICATION") return "Finance payment is processed";
+  if (value === "PROOF") return "Approved in bank";
+  if (value === "PROOF_UPLOADED") return "Finance transaction uploaded";
+  return "Finance processing";
+};
+const stageNote = (row: Row) => {
+  if (row.type === "PV" && row.status === "APPROVED_IN_BANK")
+    return "Generate Payment Voucher";
+  if (row.type === "PV" && row.status === "PENDING_FINANCE_VERIFICATION")
+    return "Check signed PV and archive";
+  const value = stage(row);
+  if (value === "RECONCILIATION") return "Review reconciliation";
+  if (value === "VERIFICATION") return "Waiting for Director bank approval";
+  if (value === "PROOF") return "Upload transaction proof";
+  if (value === "PROOF_UPLOADED") return "Transaction proof uploaded";
+  return row.statusLabel;
+};
+const actionLabel = (row: Row) => {
+  if (row.type === "PV" && row.status === "APPROVED_IN_BANK")
+    return "Generate PV";
+  if (row.type === "PV" && row.status === "PENDING_FINANCE_VERIFICATION")
+    return "Review signed PV";
+  const value = stage(row);
+  if (value === "RECONCILIATION") return "Reconcile";
+  if (value === "VERIFICATION") return "Waiting";
+  if (value === "PROOF") return "Upload proof";
+  if (value === "PROOF_UPLOADED") return "View";
+  return "Process";
+};
+const requestedPaymentType = (): "ALL" | PaymentType => {
+  if (typeof window === "undefined") return "ALL";
   const requestedType = new URLSearchParams(window.location.search).get(
     "type",
   ) as PaymentType | null;
-  return requestedType && tabs.some((tab) => tab.value === requestedType)
+  return requestedType &&
+    paymentTypes.some((type) => type.value === requestedType)
     ? requestedType
-    : "PV";
+    : "ALL";
 };
 function stage(row: Row): Exclude<StageFilter, "ALL"> {
+  if (row.type === "PV" && row.status === "PAYMENT_PROCESSED")
+    return "VERIFICATION";
+  if (row.type === "PV" && row.status === "APPROVED_IN_BANK") return "PROOF";
+  if (row.type === "PV" && row.status === "PENDING_FINANCE_VERIFICATION")
+    return "PROOF";
   if (row.proofRecorded) return "PROOF_UPLOADED";
   if (
     ["PENDING_FINANCE_RECONCILIATION", "RECON_PENDING_CHILD_CLOSURE"].includes(
@@ -111,9 +159,8 @@ function stage(row: Row): Exclude<StageFilter, "ALL"> {
     )
   )
     return "RECONCILIATION";
-  if (row.paymentReference && !row.proofRecorded) return "PROOF";
-  if (["PENDING_FINANCE_VERIFICATION", "FINANCE_VERIFIED"].includes(row.status))
-    return "VERIFICATION";
+  if (row.status === "PAYMENT_PROCESSED") return "VERIFICATION";
+  if (row.status === "FINANCE_VERIFIED" || row.paymentReference) return "PROOF";
   return "PROCESSING";
 }
 export function FinancePendingProcessing() {
@@ -121,23 +168,20 @@ export function FinancePendingProcessing() {
   const [records, setRecords] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [activeType, setActiveType] =
-    useState<PaymentType>(requestedPaymentType);
+  const [typeFilter, setTypeFilter] = useState<"ALL" | PaymentType>(
+    requestedPaymentType,
+  );
+  const [projectFilter, setProjectFilter] = useState("ALL");
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<StageFilter>("ALL");
-  const [claimType, setClaimType] = useState("ALL");
-  const [month, setMonth] = useState("");
-  const [sort, setSort] = useState<"OLDEST" | "NEWEST" | "AMOUNT_DESC">(
-    "OLDEST",
-  );
   const [selected, setSelected] = useState<string[]>([]);
-  const [reviewRows, setReviewRows] = useState<Row[] | null>(null);
   const [openIndex, setOpenIndex] = useState<number | null>(null);
   const [deepLinkHandled, setDeepLinkHandled] = useState(false);
-  const [uploadingProofKey, setUploadingProofKey] = useState<string | null>(
-    null,
-  );
   const [refreshVersion, setRefreshVersion] = useState(0);
+  const [slackModalOpen, setSlackModalOpen] = useState(false);
+  const [slackSent, setSlackSent] = useState(false);
+  const [slackSending, setSlackSending] = useState(false);
+  const [slackError, setSlackError] = useState("");
   const {
     records: vouchers,
     isLoading: vouchersLoading,
@@ -147,7 +191,8 @@ export function FinancePendingProcessing() {
   useEffect(() => {
     const refresh = () => setRefreshVersion((current) => current + 1);
     window.addEventListener("estuary:finance-queue-changed", refresh);
-    return () => window.removeEventListener("estuary:finance-queue-changed", refresh);
+    return () =>
+      window.removeEventListener("estuary:finance-queue-changed", refresh);
   }, []);
 
   useEffect(() => {
@@ -176,14 +221,21 @@ export function FinancePendingProcessing() {
         if (cancelled) return;
         setRecords([
           ...invoices
-            .filter((item) => ["PENDING_FINANCE_REVIEW", "PAYMENT_PROCESSED", "TRANSACTION_PROOF_UPLOADED"].includes(item.status))
+            .filter((item) =>
+              [
+                "PENDING_FINANCE_REVIEW",
+                "PAYMENT_PROCESSED",
+                "TRANSACTION_PROOF_UPLOADED",
+              ].includes(item.status),
+            )
             .map(
               (item): Row => ({
                 key: `INV:${item.id}`,
                 type: "INV",
                 reference: item.requestNumber,
                 requester: item.staffName,
-                programme: item.projectName,
+                purpose: item.purpose,
+                projectName: item.projectName,
                 amount: item.totalAmount,
                 updatedAt: item.updatedAt,
                 status: item.status,
@@ -195,20 +247,35 @@ export function FinancePendingProcessing() {
               }),
             ),
           ...travel
-            .filter((item) => ["PENDING_FINANCE_VERIFICATION", "PAYMENT_PROCESSED", "TRANSACTION_PROOF_UPLOADED"].includes(item.status))
+            .filter((item) =>
+              [
+                "PENDING_FINANCE_VERIFICATION",
+                "PAYMENT_PROCESSED",
+                "TRANSACTION_PROOF_UPLOADED",
+              ].includes(item.status),
+            )
             .map(
               (item): Row => ({
                 key: `TA:${item.id}`,
                 type: "TA",
                 reference: item.requestNumber,
                 requester: item.requesterName,
-                programme: item.lines[0]?.projectName ?? "—",
+                purpose:
+                  [...new Set(item.lines.map((line) => line.reason))].join(
+                    ", ",
+                  ) || "Travel allowance",
+                projectName:
+                  [...new Set(item.lines.map((line) => line.projectName))].join(
+                    ", ",
+                  ) || "—",
                 amount: item.totalAmount,
                 updatedAt: item.updatedAt,
                 status: item.status,
                 statusLabel: standardPaymentStatusLabel(item.status),
                 paymentReference: item.financePaymentReference,
-                proofRecorded: item.status === "TRANSACTION_PROOF_UPLOADED" || Boolean(item.financeTransactionProof),
+                proofRecorded:
+                  item.status === "TRANSACTION_PROOF_UPLOADED" ||
+                  Boolean(item.financeTransactionProof),
                 href: `/beta/finance/payment-requests/travel-allowances/${item.id}`,
                 detail: item,
               }),
@@ -228,13 +295,16 @@ export function FinancePendingProcessing() {
                 type: "CA",
                 reference: item.requestNumber,
                 requester: item.requesterName,
-                programme: item.projectName,
+                purpose: item.purpose,
+                projectName: item.projectName,
                 amount: item.totalAmount,
                 updatedAt: item.updatedAt,
                 status: item.status,
                 statusLabel: label(item.status),
                 paymentReference: item.financePaymentReference,
-                proofRecorded: item.status === "TRANSACTION_PROOF_UPLOADED" || Boolean(item.financeTransactionProof),
+                proofRecorded:
+                  item.status === "TRANSACTION_PROOF_UPLOADED" ||
+                  Boolean(item.financeTransactionProof),
                 href: `/beta/finance/payment-requests/cash-advance/${item.id}`,
                 detail: item,
               }),
@@ -252,8 +322,16 @@ export function FinancePendingProcessing() {
                 type: "PC",
                 reference: item.requestNumber,
                 requester: item.requesterName,
-                programme:
-                  item.location === "PENANG" ? "Penang" : "Kuala Lumpur",
+                purpose:
+                  item.notes?.trim() ||
+                  [...new Set(item.lines.map((line) => line.details))].join(
+                    ", ",
+                  ) ||
+                  "Petty Cash request",
+                projectName:
+                  [...new Set(item.lines.map((line) => line.division))].join(
+                    ", ",
+                  ) || (item.location === "PENANG" ? "Penang" : "Kuala Lumpur"),
                 amount: item.totalAmount,
                 updatedAt: item.updatedAt,
                 status: item.status,
@@ -280,7 +358,16 @@ export function FinancePendingProcessing() {
                 type: "CL",
                 reference: item.claimNumber,
                 requester: item.requesterName,
-                programme: item.lines[0]?.division ?? "—",
+                purpose:
+                  item.notes?.trim() ||
+                  [...new Set(item.lines.map((line) => line.details))].join(
+                    ", ",
+                  ) ||
+                  "Claim request",
+                projectName:
+                  [...new Set(item.lines.map((line) => line.division))].join(
+                    ", ",
+                  ) || "—",
                 amount: item.totalAmount,
                 updatedAt: item.updatedAt,
                 status: item.status,
@@ -318,7 +405,8 @@ export function FinancePendingProcessing() {
           type: "PV",
           reference: item.voucherNumber,
           requester: item.recipientName,
-          programme: item.division,
+          purpose: item.purpose,
+          projectName: item.division,
           amount: item.amount,
           updatedAt: item.updatedAt,
           status: item.status,
@@ -336,36 +424,28 @@ export function FinancePendingProcessing() {
     () => [...voucherRows, ...records],
     [records, voucherRows],
   );
+  const queueRows = useMemo(() => {
+    if (status === "PROOF_UPLOADED") {
+      return allRows.filter((row) => stage(row) === "PROOF_UPLOADED");
+    }
+    return allRows.filter((row) => stage(row) !== "PROOF_UPLOADED");
+  }, [allRows, status]);
+  const projectOptions = useMemo(
+    () =>
+      [
+        ...new Set(
+          [
+            ...DIVISION_SELECT_OPTIONS.map((option) => option.value),
+            ...queueRows.map((row) => row.projectName.trim()),
+          ].filter(Boolean),
+        ),
+      ].sort((left, right) => left.localeCompare(right)),
+    [queueRows],
+  );
   useEffect(() => {
     if (loading || vouchersLoading) return;
-    publishPendingQueueCount("finance", allRows.length);
-  }, [allRows.length, loading, vouchersLoading]);
-
-  async function uploadVoucherProof(row: Row, file: File) {
-    if (!account || !row.voucher) return;
-    setUploadingProofKey(row.key);
-    setError("");
-    try {
-      await savePaymentVoucherFinanceInformation(row.voucher.id, {
-        financeId: account.id,
-        paymentDate:
-          row.voucher.paymentDate || new Date().toISOString().slice(0, 10),
-        paymentReference:
-          row.voucher.paymentReference || row.voucher.voucherNumber,
-        paymentRemarks: row.voucher.paymentRemarks,
-        paymentProofFileName: file.name,
-      });
-      await refreshVouchers();
-    } catch (caught) {
-      setError(
-        caught instanceof Error
-          ? caught.message
-          : "The transaction proof could not be uploaded.",
-      );
-    } finally {
-      setUploadingProofKey(null);
-    }
-  }
+    publishPendingQueueCount("finance", queueRows.length);
+  }, [loading, queueRows.length, vouchersLoading]);
 
   useEffect(() => {
     if (deepLinkHandled || allRows.length === 0) return;
@@ -384,67 +464,58 @@ export function FinancePendingProcessing() {
     );
     if (!row) return;
     const timeoutId = window.setTimeout(() => {
-      setActiveType(row.type);
+      setTypeFilter(row.type);
       setStatus("ALL");
-      setClaimType("ALL");
       setSelected([row.key]);
-      setReviewRows([row]);
       setOpenIndex(0);
       setDeepLinkHandled(true);
     }, 0);
     return () => window.clearTimeout(timeoutId);
   }, [allRows, deepLinkHandled]);
-  const counts = useMemo(
-    () =>
-      Object.fromEntries(
-        tabs.map((tab) => [
-          tab.value,
-          allRows.filter((row) => row.type === tab.value).length,
-        ]),
-      ),
-    [allRows],
-  );
   const visible = useMemo(() => {
     const query = search.trim().toLowerCase();
-    return allRows
+    return queueRows
       .filter(
         (row) =>
-          row.type === activeType &&
+          (typeFilter === "ALL" || row.type === typeFilter) &&
+          (projectFilter === "ALL" || row.projectName === projectFilter) &&
           (status === "ALL" || stage(row) === status) &&
-          (row.type !== "CL" ||
-            claimType === "ALL" ||
-            row.claimType === claimType) &&
-          (!month || row.updatedAt.startsWith(month)) &&
           (!query ||
             [
               row.reference,
               row.requester,
-              row.programme,
+              row.purpose,
+              row.projectName,
               row.paymentReference ?? "",
               row.statusLabel,
-              row.claimType
-                ? claimTypeDetails(
-                    row.claimType as Parameters<typeof claimTypeDetails>[0],
-                  ).label
-                : "",
             ].some((value) => value.toLowerCase().includes(query))),
       )
-      .sort((a, b) =>
-        sort === "AMOUNT_DESC"
-          ? b.amount - a.amount
-          : sort === "NEWEST"
-            ? b.updatedAt.localeCompare(a.updatedAt)
-            : a.updatedAt.localeCompare(b.updatedAt),
-      );
-  }, [activeType, allRows, claimType, month, search, sort, status]);
+      .sort((a, b) => {
+        const stageOrder: Record<Exclude<StageFilter, "ALL">, number> = {
+          PROCESSING: 0,
+          PROOF: 1,
+          RECONCILIATION: 2,
+          VERIFICATION: 3,
+          PROOF_UPLOADED: 4,
+        };
+        return (
+          stageOrder[stage(a)] - stageOrder[stage(b)] ||
+          a.updatedAt.localeCompare(b.updatedAt)
+        );
+      });
+  }, [projectFilter, queueRows, search, status, typeFilter]);
+  const pagination = useListPagination(visible, 10);
   const selectedRows = useMemo(
-    () => allRows.filter((row) => selected.includes(row.key)),
-    [allRows, selected],
+    () => queueRows.filter((row) => selected.includes(row.key)),
+    [queueRows, selected],
   );
-  const openRow = openIndex === null ? undefined : reviewRows?.[openIndex];
+  const waitingForDirectorRows = useMemo(
+    () => queueRows.filter((row) => stage(row) === "VERIFICATION"),
+    [queueRows],
+  );
+  const openRow = openIndex === null ? undefined : selectedRows[openIndex];
   const closeReview = () => {
     setOpenIndex(null);
-    setReviewRows(null);
     setSelected([]);
     setRefreshVersion((current) => current + 1);
     void refreshVouchers();
@@ -466,157 +537,186 @@ export function FinancePendingProcessing() {
     );
   return (
     <main className={styles.page}>
-      <header className={styles.hero}>
-        <div>
-          <p>Finance · Pending processing</p>
-          <h1>Pending processing</h1>
-          <span>
-            Finance processing, verification, reconciliation and transaction
-            proofs in one queue.
+      <section className={financeStyles.masterHeaderCard}>
+        <header className={`${styles.hero} ${financeStyles.masterHero}`}>
+          <div>
+            <p>Finance · Processing</p>
+            <h1>Pending processing</h1>
+            <span>
+              Everything waiting for Finance in one list: process the payment,
+              close it with the receipt, or reconcile a cash advance.
+            </span>
+          </div>
+        </header>
+        <div
+          className={financeStyles.summaryChips}
+          aria-label="Finance queue summary"
+        >
+          <span data-tone="processing">
+            <i />
+            {queueRows.filter((row) => stage(row) === "PROCESSING").length}{" "}
+            Finance processing
+          </span>
+          <span data-tone="director">
+            <i />
+            {
+              queueRows.filter((row) => stage(row) === "VERIFICATION").length
+            }{" "}
+            waiting for Director
+          </span>
+          <span data-tone="close">
+            <i />
+            {queueRows.filter((row) => stage(row) === "PROOF").length} approved
+            in bank · to close
+          </span>
+          <span data-tone="reconciliation">
+            <i />
+            {
+              queueRows.filter((row) => stage(row) === "RECONCILIATION").length
+            }{" "}
+            Finance reconciliation
           </span>
         </div>
-      </header>
-      <nav className={styles.tabs} aria-label="Payment type filters">
-        {tabs.map((tab) => (
-          <button
-            data-active={activeType === tab.value}
-            key={tab.value}
-            onClick={() => {
-              setActiveType(tab.value);
-              setStatus("ALL");
-              setClaimType("ALL");
-              setSelected([]);
-            }}
-            style={{
-              borderBottomColor:
-                activeType === tab.value ? tab.colour : "transparent",
-            }}
-            type="button"
-          >
-            <i style={{ background: tab.colour }} />
-            {tab.label}
-            <b>{counts[tab.value] ?? 0}</b>
-          </button>
-        ))}
-      </nav>
-      <section className={styles.queue}>
-        <header>
+      </section>
+      <section className={`${styles.queue} ${financeStyles.masterQueue}`}>
+        {slackSent && (
+          <div className={financeStyles.slackSuccess} role="status">
+            <i aria-hidden="true">✓</i>
+            <span>
+              <strong>Payment list sent to Maryam and Farid on Slack</strong> ·
+              they approve in Maybank2u Biz, then confirm Approved in bank.
+            </span>
+          </div>
+        )}
+        <header className={financeStyles.queueCardHeader}>
           <div>
             <p>Finance queue</p>
-            <h2>{tabs.find((tab) => tab.value === activeType)?.label}</h2>
+            <h2>Finance queue</h2>
+            <small>
+              Sorted by next step, then due time. Payments waiting for the
+              Director are at the bottom.
+            </small>
           </div>
-          <span>{visible.length} records</span>
         </header>
-        <div className={filterStyles.panel}>
-          <div className={filterStyles.heading}>
-            <div>
-              <h3>Find pending processing</h3>
-              <p>
-                Search and filter requests that still require Finance action.
-              </p>
-            </div>
-            <button
-              onClick={() => {
-                setSearch("");
-                setStatus("ALL");
-                setClaimType("ALL");
-                setMonth("");
-                setSort("OLDEST");
-              }}
-              type="button"
-            >
-              Clear filters
-            </button>
-          </div>
-          <div
-            className={`${filterStyles.fields} ${activeType === "CL" ? filterStyles.claimFields : ""}`}
+        <div className={financeStyles.masterFilters}>
+          <input
+            aria-label="Search Finance queue"
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Search reference or name"
+            type="search"
+            value={search}
+          />
+          <select
+            aria-label="Filter by Finance action"
+            onChange={(event) => setStatus(event.target.value as StageFilter)}
+            value={status}
           >
-            <label>
-              <span>Search</span>
-              <input
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder="Reference, requester or programme"
-                type="search"
-                value={search}
-              />
-            </label>
-            <label>
-              <span>Status</span>
-              <select
-                onChange={(event) =>
-                  setStatus(event.target.value as StageFilter)
-                }
-                value={status}
-              >
-                <option value="ALL">All Finance actions</option>
-                <option value="PROCESSING">Finance processing</option>
-                <option value="VERIFICATION">Finance verifying</option>
-                <option value="RECONCILIATION">Finance reconciliation</option>
-                <option value="PROOF">Finance payment is processed</option>
-                <option value="PROOF_UPLOADED">
-                  Finance payment transaction proof has been uploaded
-                </option>
-              </select>
-            </label>
-            {activeType === "CL" && (
-              <label>
-                <span>Claim type</span>
-                <select
-                  aria-label="Filter Claims by type"
-                  onChange={(event) => setClaimType(event.target.value)}
-                  value={claimType}
-                >
-                  <option value="ALL">All Claim types</option>
-                  {CLAIM_TYPES.map((item) => (
-                    <option key={item.value} value={item.value}>
-                      {item.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-            <label>
-              <span>Updated month</span>
-              <input
-                onChange={(event) => setMonth(event.target.value)}
-                type="month"
-                value={month}
-              />
-            </label>
-            <label>
-              <span>Sort by</span>
-              <select
-                onChange={(event) => setSort(event.target.value as typeof sort)}
-                value={sort}
-              >
-                <option value="OLDEST">Oldest first</option>
-                <option value="NEWEST">Newest first</option>
-                <option value="AMOUNT_DESC">Highest amount</option>
-              </select>
-            </label>
+            <option value="ALL">All Finance actions</option>
+            <option value="PROCESSING">Finance processing</option>
+            <option value="VERIFICATION">Waiting for Director</option>
+            <option value="PROOF">Approved in bank · upload proof</option>
+            <option value="PROOF_UPLOADED">Finance transaction uploaded</option>
+            <option value="RECONCILIATION">Finance reconciliation</option>
+          </select>
+          <select
+            aria-label="Filter by payment type"
+            onChange={(event) =>
+              setTypeFilter(event.target.value as "ALL" | PaymentType)
+            }
+            value={typeFilter}
+          >
+            <option value="ALL">All types</option>
+            {paymentTypes.map((type) => (
+              <option key={type.value} value={type.value}>
+                {type.label}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="Filter by project name"
+            onChange={(event) => setProjectFilter(event.target.value)}
+            value={projectFilter}
+          >
+            <option value="ALL">All projects</option>
+            {projectOptions.map((project) => (
+              <option key={project} value={project}>
+                {project}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className={financeStyles.directorListBanner}>
+          <i aria-hidden="true" />
+          <div>
+            <strong>
+              {slackSent
+                ? `Waiting for the Director · ${waitingForDirectorRows.length} payments · ${money(waitingForDirectorRows.reduce((sum, row) => sum + row.amount, 0))}`
+                : `${waitingForDirectorRows.length} payments processed · ${money(waitingForDirectorRows.reduce((sum, row) => sum + row.amount, 0))}`}
+            </strong>
+            <small>
+              {slackSent
+                ? "Sent to the Directors on Slack. Rows update automatically when they confirm Approved in bank."
+                : "Send the list to the Directors on Slack so they can approve it in Maybank2u Biz."}
+            </small>
           </div>
+          <span>12:00 next</span>
+          <span>16:00</span>
+          <button
+            disabled={waitingForDirectorRows.length === 0}
+            onClick={() => setSlackModalOpen(true)}
+            type="button"
+          >
+            {slackSent
+              ? "View sent list"
+              : `Send list to Slack (${waitingForDirectorRows.length})`}
+          </button>
         </div>
         {error && <div className={styles.error}>{error}</div>}
-        <div className={styles.tableWrap}>
+        <div className={`${styles.tableWrap} ${financeStyles.masterTable}`}>
           <table>
             <thead>
               <tr>
                 <th>
-                  <span className="sr-only">Select</span>
+                  <input
+                    aria-label="Select all visible requests"
+                    checked={
+                      pagination.pageRecords.length > 0 &&
+                      pagination.pageRecords.every((row) =>
+                        selected.includes(row.key),
+                      )
+                    }
+                    onChange={(event) =>
+                      setSelected((current) =>
+                        event.target.checked
+                          ? [
+                              ...new Set([
+                                ...current,
+                                ...pagination.pageRecords.map((row) => row.key),
+                              ]),
+                            ]
+                          : current.filter(
+                              (key) =>
+                                !pagination.pageRecords.some(
+                                  (row) => row.key === key,
+                                ),
+                            ),
+                      )
+                    }
+                    type="checkbox"
+                  />
                 </th>
-                <th>Type</th>
                 <th>Reference</th>
                 <th>Requester</th>
                 <th>Amount</th>
+                <th>Submitted</th>
+                <th>Purpose</th>
                 <th>Status</th>
-                <th>Payment reference</th>
-                <th>Transaction proof</th>
-                <th />
+                <th>Action</th>
               </tr>
             </thead>
             <tbody>
-              {visible.map((row) => (
-                <tr key={row.key}>
+              {pagination.pageRecords.map((row) => (
+                <tr data-selected={selected.includes(row.key)} key={row.key}>
                   <td>
                     <input
                       aria-label={`Select ${row.reference}`}
@@ -632,89 +732,40 @@ export function FinancePendingProcessing() {
                     />
                   </td>
                   <td>
-                    <span className={styles.typeBadge} data-type={row.type}>
-                      {row.type}
-                    </span>
-                  </td>
-                  <td>
                     <strong>{row.reference}</strong>
+                    <small>
+                      {
+                        paymentTypes.find((type) => type.value === row.type)
+                          ?.label
+                      }
+                    </small>
                   </td>
-                  <td>
-                    {row.requester}
-                    <small>{row.programme}</small>
-                  </td>
+                  <td>{row.requester}</td>
                   <td className={styles.amount}>{money(row.amount)}</td>
+                  <td>{date(row.updatedAt)}</td>
+                  <td>{row.purpose}</td>
                   <td>
-                    <span className={styles.stage}>{row.statusLabel}</span>
-                  </td>
-                  <td>
-                    {row.paymentReference || (
-                      <span className={filterStyles.mutedValue}>
-                        Not recorded
-                      </span>
-                    )}
-                  </td>
-                  <td>
-                    {!row.paymentReference ? (
-                      <span className={filterStyles.mutedValue}>
-                        Add reference first
-                      </span>
-                    ) : row.type === "PV" ? (
-                      <div className={filterStyles.proofControls}>
-                        {row.proofRecorded && (
-                          <span className={filterStyles.proofComplete}>
-                            {row.voucher?.paymentProofFileName ||
-                              row.voucher?.receiptFileName ||
-                              "Uploaded"}
-                          </span>
-                        )}
-                        <label className={filterStyles.proofAction}>
-                          {uploadingProofKey === row.key
-                            ? "Uploading…"
-                            : row.proofRecorded
-                              ? "Replace receipt"
-                              : "Upload receipt"}
-                          <input
-                            accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
-                            disabled={uploadingProofKey === row.key}
-                            onChange={(event) => {
-                              const file = event.currentTarget.files?.[0];
-                              if (file) void uploadVoucherProof(row, file);
-                              event.currentTarget.value = "";
-                            }}
-                            type="file"
-                          />
-                        </label>
-                      </div>
-                    ) : row.proofRecorded ? (
-                      <span className={filterStyles.proofComplete}>
-                        Uploaded
-                      </span>
-                    ) : (
-                      <button
-                        className={filterStyles.proofAction}
-                        onClick={() => {
-                          setSelected([row.key]);
-                          setReviewRows([row]);
-                          setOpenIndex(0);
-                        }}
-                        type="button"
-                      >
-                        Upload receipt
-                      </button>
-                    )}
+                    <span
+                      className={financeStyles.masterStage}
+                      data-stage={stage(row)}
+                    >
+                      {stageLabel(row)}
+                    </span>
+                    <small className={financeStyles.stageNote}>
+                      {stageNote(row)}
+                    </small>
                   </td>
                   <td>
                     <button
-                      className={filterStyles.rowAction}
+                      className={financeStyles.rowAction}
+                      disabled={stage(row) === "VERIFICATION"}
                       onClick={() => {
                         setSelected([row.key]);
-                        setReviewRows([row]);
                         setOpenIndex(0);
                       }}
                       type="button"
                     >
-                      Open
+                      {actionLabel(row)}
                     </button>
                   </td>
                 </tr>
@@ -727,20 +778,308 @@ export function FinancePendingProcessing() {
             No pending Finance records match these filters.
           </div>
         )}
+        <footer className={financeStyles.queueFooter}>
+          <span>
+            {visible.length} requests ·{" "}
+            {money(visible.reduce((sum, row) => sum + row.amount, 0))}
+          </span>
+          <span>
+            Select rows to process them together. Each step has its own bulk
+            button.
+          </span>
+        </footer>
+        <ListPagination
+          currentPage={pagination.currentPage}
+          firstRecord={pagination.firstRecord}
+          lastRecord={pagination.lastRecord}
+          onPageChange={pagination.setPage}
+          onPageSizeChange={pagination.setPageSize}
+          pageCount={pagination.pageCount}
+          pageSize={pagination.pageSize}
+          totalRecords={pagination.totalRecords}
+        />
         {selectedRows.length > 0 && openIndex === null && (
-          <div className={financeStyles.selectionBar}>
-            <strong>{selectedRows.length} selected</strong>
+          <footer className={financeStyles.selectionBar}>
+            <span>
+              <b>{selectedRows.length} selected</b>
+              {money(selectedRows.reduce((sum, row) => sum + row.amount, 0))}
+            </span>
             <div>
               <button onClick={() => setSelected([])} type="button">
                 Clear
               </button>
-              <button onClick={() => { setReviewRows(selectedRows); setOpenIndex(0); }} type="button">
-                Review selected ({selectedRows.length})
-              </button>
+              {selectedRows.some((row) => stage(row) === "PROCESSING") && (
+                <button
+                  onClick={() => {
+                    setSelected(
+                      selectedRows
+                        .filter((row) => stage(row) === "PROCESSING")
+                        .map((row) => row.key),
+                    );
+                    setOpenIndex(0);
+                  }}
+                  type="button"
+                >
+                  Process (
+                  {
+                    selectedRows.filter((row) => stage(row) === "PROCESSING")
+                      .length
+                  }
+                  )
+                </button>
+              )}
+              {selectedRows.some(
+                (row) => stage(row) === "PROOF" && row.type !== "PV",
+              ) && (
+                <button
+                  onClick={() => {
+                    setSelected(
+                      selectedRows
+                        .filter(
+                          (row) => stage(row) === "PROOF" && row.type !== "PV",
+                        )
+                        .map((row) => row.key),
+                    );
+                    setOpenIndex(0);
+                  }}
+                  type="button"
+                >
+                  Upload proof (
+                  {
+                    selectedRows.filter(
+                      (row) => stage(row) === "PROOF" && row.type !== "PV",
+                    ).length
+                  }
+                  )
+                </button>
+              )}
+              {selectedRows.some(
+                (row) => row.type === "PV" && row.status === "APPROVED_IN_BANK",
+              ) && (
+                <button
+                  onClick={() => {
+                    setSelected(
+                      selectedRows
+                        .filter(
+                          (row) =>
+                            row.type === "PV" &&
+                            row.status === "APPROVED_IN_BANK",
+                        )
+                        .map((row) => row.key),
+                    );
+                    setOpenIndex(0);
+                  }}
+                  type="button"
+                >
+                  Generate PV (
+                  {
+                    selectedRows.filter(
+                      (row) =>
+                        row.type === "PV" && row.status === "APPROVED_IN_BANK",
+                    ).length
+                  }
+                  )
+                </button>
+              )}
+              {selectedRows.some(
+                (row) =>
+                  row.type === "PV" &&
+                  row.status === "PENDING_FINANCE_VERIFICATION",
+              ) && (
+                <button
+                  onClick={() => {
+                    setSelected(
+                      selectedRows
+                        .filter(
+                          (row) =>
+                            row.type === "PV" &&
+                            row.status === "PENDING_FINANCE_VERIFICATION",
+                        )
+                        .map((row) => row.key),
+                    );
+                    setOpenIndex(0);
+                  }}
+                  type="button"
+                >
+                  Review signed PV (
+                  {
+                    selectedRows.filter(
+                      (row) =>
+                        row.type === "PV" &&
+                        row.status === "PENDING_FINANCE_VERIFICATION",
+                    ).length
+                  }
+                  )
+                </button>
+              )}
+              {selectedRows.some((row) => stage(row) === "RECONCILIATION") && (
+                <button
+                  onClick={() => {
+                    setSelected(
+                      selectedRows
+                        .filter((row) => stage(row) === "RECONCILIATION")
+                        .map((row) => row.key),
+                    );
+                    setOpenIndex(0);
+                  }}
+                  type="button"
+                >
+                  Reconcile (
+                  {
+                    selectedRows.filter(
+                      (row) => stage(row) === "RECONCILIATION",
+                    ).length
+                  }
+                  )
+                </button>
+              )}
             </div>
-          </div>
+          </footer>
         )}
       </section>
+      {slackModalOpen && (
+        <div className={financeStyles.slackOverlay} role="presentation">
+          <section
+            aria-labelledby="send-payment-list-title"
+            aria-modal="true"
+            className={financeStyles.slackModal}
+            role="dialog"
+          >
+            <header>
+              <div>
+                <span>Send to Director</span>
+                <h2 id="send-payment-list-title">Send payment list on Slack</h2>
+                <p>
+                  The payment list PDF will be attached when Slack integration
+                  is enabled.
+                </p>
+              </div>
+              <button
+                aria-label="Close"
+                onClick={() => setSlackModalOpen(false)}
+                type="button"
+              >
+                ×
+              </button>
+            </header>
+            <div className={financeStyles.slackRecipient}>
+              <span>To</span>
+              <strong># ArusSage</strong>
+              <small>Directors: Maryam and Farid Iskandar</small>
+            </div>
+            <div className={financeStyles.slackPreview}>
+              <span
+                aria-hidden="true"
+                className={financeStyles.slackBrandIcon}
+              />
+              <div className={financeStyles.slackPreviewBody}>
+                <strong>
+                  Estuary <small>Preview</small>
+                </strong>
+                <p>
+                  I have {waitingForDirectorRows.length} payment
+                  {waitingForDirectorRows.length === 1 ? "" : "s"} in M2U to
+                  approve ·{" "}
+                  {money(
+                    waitingForDirectorRows.reduce(
+                      (sum, row) => sum + row.amount,
+                      0,
+                    ),
+                  )}
+                </p>
+                {[
+                  ...new Set(waitingForDirectorRows.map((row) => row.type)),
+                ].map((type) => (
+                  <div key={type}>
+                    <b>{type}</b>
+                    {waitingForDirectorRows
+                      .filter((row) => row.type === type)
+                      .map((row) => (
+                        <span key={row.key}>
+                          • {row.reference} · {row.requester} ·{" "}
+                          {money(row.amount)}
+                        </span>
+                      ))}
+                  </div>
+                ))}
+                <small className={financeStyles.slackPdfChip}>
+                  <b>PDF</b> Payment-list-{date(new Date().toISOString())}.pdf
+                </small>
+                <div
+                  aria-label="Slack-only action preview"
+                  className={financeStyles.slackPreviewActions}
+                >
+                  <button disabled type="button">
+                    ✓ Approved in bank
+                  </button>
+                  <button disabled type="button">
+                    Return to Finance
+                  </button>
+                </div>
+              </div>
+            </div>
+            <footer>
+              <button onClick={() => setSlackModalOpen(false)} type="button">
+                Cancel
+              </button>
+              <button
+                disabled={waitingForDirectorRows.length === 0 || slackSending}
+                onClick={async () => {
+                  setSlackSending(true);
+                  setSlackError("");
+                  try {
+                    const response = await fetch(
+                      "/api/v1/finance/payment-lists/slack",
+                      {
+                        body: JSON.stringify({
+                          items: waitingForDirectorRows.map((row) => ({
+                            amount: row.amount,
+                            key: row.key,
+                            projectName: row.projectName,
+                            purpose: row.purpose,
+                            reference: row.reference,
+                            requester: row.requester,
+                            type: row.type,
+                          })),
+                          preparedBy: account?.name ?? "Finance",
+                        }),
+                        headers: { "Content-Type": "application/json" },
+                        method: "POST",
+                      },
+                    );
+                    const result = (await response.json()) as {
+                      message?: string;
+                    };
+                    if (!response.ok) {
+                      throw new Error(
+                        result.message || "The payment list could not be sent.",
+                      );
+                    }
+                    setSlackSent(true);
+                    setSlackModalOpen(false);
+                  } catch (sendError) {
+                    setSlackError(
+                      sendError instanceof Error
+                        ? sendError.message
+                        : "The payment list could not be sent.",
+                    );
+                  } finally {
+                    setSlackSending(false);
+                  }
+                }}
+                type="button"
+              >
+                {slackSending ? "Preparing PDF…" : "Send to Slack"}
+              </button>
+            </footer>
+            {slackError && (
+              <p className={financeStyles.slackSendError} role="alert">
+                {slackError}
+              </p>
+            )}
+          </section>
+        </div>
+      )}
       {openRow && (
         <div className={financeStyles.overlay} role="presentation">
           <section
@@ -748,18 +1087,44 @@ export function FinancePendingProcessing() {
             className={financeStyles.modal}
             role="dialog"
           >
-            <header>
-              <div>
-                <p>
-                  Finance processing · {openIndex! + 1} of {reviewRows?.length ?? 0}
-                </p>
-                <h2>{openRow.reference}</h2>
-              </div>
-              <button
-                aria-label="Close"
-                onClick={closeReview}
-                type="button"
+            <header className={financeStyles.reviewHeader}>
+              <span
+                className={`${reviewStyles.typeTile} ${
+                  openRow.type === "PC"
+                    ? reviewStyles.pettyCashTile
+                    : openRow.type === "INV"
+                      ? reviewStyles.invoiceTile
+                      : openRow.type === "CA"
+                        ? reviewStyles.cashAdvanceTile
+                        : openRow.type === "TA"
+                          ? reviewStyles.travelAllowanceTile
+                          : openRow.type === "CL"
+                            ? reviewStyles.claimTile
+                            : ""
+                }`}
               >
+                {openRow.type}
+              </span>
+              <div className={reviewStyles.titleBlock}>
+                <div>
+                  <h2>{openRow.reference}</h2>
+                  <span className={reviewStyles.statusBadge}>
+                    {stageLabel(openRow)}
+                  </span>
+                </div>
+                <p>
+                  {paymentTypes.find((item) => item.value === openRow.type)
+                    ?.label ?? openRow.type}
+                  {" · "}
+                  {openRow.purpose}
+                  {" · Submitted by "}
+                  {openRow.requester}, {date(openRow.updatedAt)}
+                </p>
+              </div>
+              <span className={reviewStyles.position}>
+                {openIndex! + 1} of {selectedRows.length}
+              </span>
+              <button aria-label="Close" onClick={closeReview} type="button">
                 ×
               </button>
             </header>
@@ -775,12 +1140,6 @@ export function FinancePendingProcessing() {
                 {openRow.type === "INV" && (
                   <InvoicePaymentFinanceReview
                     embedded
-                    key={openRow.key}
-                    onUpdated={(updated) => setReviewRows((rows) => rows?.map((row) =>
-                      row.key === openRow.key
-                        ? { ...row, status: updated.status, statusLabel: standardPaymentStatusLabel(updated.status), detail: updated }
-                        : row,
-                    ) ?? null)}
                     initialRecord={
                       openRow.detail as InvoicePaymentRequestRecord
                     }
@@ -790,7 +1149,6 @@ export function FinancePendingProcessing() {
                 {openRow.type === "TA" && (
                   <TravelAllowanceFinanceReview
                     embedded
-                    key={openRow.key}
                     initialRecord={openRow.detail as TravelAllowanceRecord}
                     requestId={openRow.key.slice(3)}
                   />
@@ -798,7 +1156,6 @@ export function FinancePendingProcessing() {
                 {openRow.type === "CA" && (
                   <CashAdvanceFinanceReview
                     embedded
-                    key={openRow.key}
                     id={openRow.key.slice(3)}
                     initialRecord={openRow.detail as CashAdvanceRecord}
                   />
@@ -806,7 +1163,6 @@ export function FinancePendingProcessing() {
                 {openRow.type === "PC" && (
                   <PettyCashFinanceReview
                     embedded
-                    key={openRow.key}
                     initialRecord={openRow.detail as PettyCashRecord}
                     requestId={openRow.key.slice(3)}
                   />
@@ -814,7 +1170,6 @@ export function FinancePendingProcessing() {
                 {openRow.type === "CL" && (
                   <ClaimFinanceReview
                     embedded
-                    key={openRow.key}
                     initialRecord={openRow.detail as ClaimRecord}
                     requestId={openRow.key.slice(3)}
                   />
@@ -832,10 +1187,10 @@ export function FinancePendingProcessing() {
                 Previous
               </button>
               <button
-                disabled={openIndex === (reviewRows?.length ?? 0) - 1}
+                disabled={openIndex === selectedRows.length - 1}
                 onClick={() =>
                   setOpenIndex((value) =>
-                    Math.min((reviewRows?.length ?? 1) - 1, (value ?? 0) + 1),
+                    Math.min(selectedRows.length - 1, (value ?? 0) + 1),
                   )
                 }
                 type="button"
