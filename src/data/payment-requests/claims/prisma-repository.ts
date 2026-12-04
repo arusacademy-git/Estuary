@@ -1108,9 +1108,13 @@ export async function processClaimByFinanceInDatabase(
     throw new Error("Payment date and payment reference are required.");
   return prisma.$transaction(async (tx) => {
     const record = await getStoredClaim(tx, id);
-    if (record.current_state_code !== "APPROVED_FOR_PAYMENT")
+    if (
+      !["PENDING_FINANCE_VERIFICATION", "APPROVED_FOR_PAYMENT"].includes(
+        record.current_state_code,
+      )
+    )
       throw new Error(
-        "Finance must verify this Claim before processing payment.",
+        "This Claim is not ready for Finance payment processing.",
       );
     await requireRole(
       tx,

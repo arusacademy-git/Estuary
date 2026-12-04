@@ -26,6 +26,8 @@ export type ManagerDashboardRecord = {
     updatedAt: string;
     projectCode?: string;
     projectName?: string;
+    notifiedToManager: boolean;
+    managerViewed: boolean;
     href: string;
 };
 
@@ -66,6 +68,10 @@ export function managerNeedsApproval(record: ManagerDashboardRecord) {
     return ["PENDING_MANAGER_APPROVAL", "PENDING_MANAGER_REVIEW"].includes(
         record.status,
     );
+}
+
+export function managerIsNotified(record: ManagerDashboardRecord) {
+    return record.notifiedToManager;
 }
 
 export function managerRequesterAction(record: ManagerDashboardRecord) {
@@ -126,6 +132,12 @@ export async function fetchManagerDashboard(account: BetaAccount) {
             updatedAt: record.updatedAt,
             projectCode: record.projectCode,
             projectName: record.projectName,
+            notifiedToManager: [
+                "PAYMENT_VOUCHER",
+                "PETTY_CASH",
+                "TRAVEL_ALLOWANCE",
+            ].includes(record.paymentType),
+            managerViewed: record.managerViewed,
             href: detailHref(record.paymentType, record.id),
         })),
         projects: DIVISION_SELECT_OPTIONS.map<ManagerProjectOption>((project) => ({
