@@ -44,6 +44,7 @@ export type PaymentRequestStatus =
   | 'PENDING_DIRECTOR_REVIEW'
   | 'PENDING_FINANCE_REVIEW'
   | 'PAYMENT_PROCESSED'
+  | 'APPROVED_IN_BANK'
   | 'TRANSACTION_PROOF_UPLOADED'
   | 'COMPLETED'
   | 'RETURNED_TO_STAFF';
@@ -86,7 +87,6 @@ export type InvoicePaymentRequestRecord =
     requestNumber: string;
     requestType: 'INVOICE_PAYMENT';
     status: PaymentRequestStatus;
-    directorApprovalRequired?: boolean;
     totalAmount: number;
     managerReviewedAt?: string;
     managerReviewedById?: string;
@@ -99,16 +99,18 @@ export type InvoicePaymentRequestRecord =
     directorReturnedById?: string;
     directorReturnRemarks?: string;
     financeVerifiedAt?: string;
-    financePaymentProcessedAt?: string;
+    submittedAt?: string;
+    paymentProofDueAt?: string;
+    paymentProofUploadedAt?: string;
+    bankApprovedAt?: string;
+    bankApprovedById?: string;
     financeVerifiedById?: string;
     financePaymentDate?: string;
     financePaymentReference?: string;
     financeTransactionProof?: PaymentRequestDocument;
-    financeProofUploadedAt?: string;
     financeReturnedAt?: string;
     financeReturnedById?: string;
     financeReturnRemarks?: string;
     createdAt: string;
-    submittedAt?: string;
     updatedAt: string;
   };

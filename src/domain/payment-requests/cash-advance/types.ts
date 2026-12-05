@@ -3,6 +3,7 @@ export type CashAdvanceStatus =
   | 'PENDING_DIRECTOR_APPROVAL'
   | 'PENDING_FINANCE_PROCESSING'
   | 'PAYMENT_PROCESSED'
+  | 'APPROVED_IN_BANK'
   | 'PENDING_RECONCILIATION'
   | 'PENDING_FINANCE_RECONCILIATION'
   | 'TRANSACTION_PROOF_UPLOADED'
@@ -104,6 +105,12 @@ export type CashAdvanceRecord = CreateCashAdvanceInput & {
   directorSignatureKey?: string;
   directorApprovedAt?: string;
   financePaidAt?: string;
+  submittedAt?: string;
+  paymentDueAt?: string;
+  paymentMadeAt?: string;
+  reconciliationDueAt?: string;
+  bankApprovedAt?: string;
+  bankApprovedById?: string;
   financeProofUploadedAt?: string;
   financePaidById?: string;
   financePaymentReference?: string;
