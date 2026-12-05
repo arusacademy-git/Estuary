@@ -197,6 +197,13 @@ export async function uploadClaimPaymentProof(
   );
 }
 
+export async function decideClaimInBank(id: string, directorId: string, decision: 'APPROVED_IN_BANK' | 'RETURN_TO_FINANCE', reason?: string) {
+  return read<ClaimRecord>(await fetch(`/api/v1/payment-requests/claims/${encodeURIComponent(id)}/bank-decision`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ directorId, decision, reason }),
+  }));
+}
+
 export async function completeClaimByFinance(id: string, financeId: string) {
   return read<ClaimRecord>(
     await fetch(`/api/v1/payment-requests/claims/${encodeURIComponent(id)}/finance-complete`, {

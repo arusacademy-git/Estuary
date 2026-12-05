@@ -8,9 +8,11 @@ import {
 } from "@prisma/client";
 
 import { prisma } from "@/lib/db/prisma";
+import { paymentVoucherProofDueAt } from "@/domain/payment-vouchers/payment-timing";
 import {
   PETTY_CASH_MONTHLY_ALLOCATION,
   pettyCashTotal,
+  pettyCashReconciliationDueAt,
   validatePettyCashInput,
 } from "@/domain/payment-requests/petty-cash/policy";
 import type {
@@ -139,7 +141,9 @@ function mapPettyCash(record: StoredPettyCash): PettyCashRecord {
   const directorApproval = latestTransition(record, "APPROVE_BY_DIRECTOR");
   const verification = readVerification(record);
   const requesterReview = readRequesterReview(record);
-  const paid = latestTransition(record, "MARK_PAID");
+  const paid = record.transitions.find((item) => item.action_code === "MARK_PAID");
+  const submittedAt = (record.transitions.find((item) => item.action_code === "CREATE")?.created_at ?? record.submitted_at ?? record.created_at).toISOString();
+  const firstProof = record.transitions.find((item) => item.to_state_code === "TRANSACTION_PROOF_UPLOADED" && isRecord(item.metadata_json) && typeof item.metadata_json.paymentProofLink === "string" && Boolean(item.metadata_json.paymentProofLink.trim()));
   const returned = [...record.transitions]
     .reverse()
     .find((item) =>
@@ -173,11 +177,17 @@ function mapPettyCash(record: StoredPettyCash): PettyCashRecord {
         ? (requesterReview?.by ?? directorApproval?.actor_user_id ?? undefined)
         : undefined,
     financeVerifiedAt: verification?.at,
+    submittedAt,
+    paymentProofDueAt: paymentVoucherProofDueAt(submittedAt),
+    paymentProofUploadedAt: firstProof?.created_at.toISOString(),
     financeVerifiedById: verification?.by,
     paymentDate: verification?.paymentDate,
     paymentReference: verification?.paymentReference,
     paymentProofLink: verification?.paymentProofLink,
     paidAt: paid?.created_at.toISOString(),
+    bankApprovedAt: latestTransition(record, 'APPROVED_IN_BANK')?.created_at.toISOString(),
+    bankApprovedById: latestTransition(record, 'APPROVED_IN_BANK')?.actor_user_id ?? undefined,
+    reconciliationDueAt: paid ? pettyCashReconciliationDueAt(paid.created_at.toISOString()) : undefined,
     paidById: paid?.actor_user_id ?? undefined,
     reconciliation: readReconciliation(record),
     returnRemarks: returned?.reason_text ?? undefined,
@@ -995,6 +1005,31 @@ export async function resubmitPettyCashInDatabase(
   });
 }
 
+export async function decidePettyCashInBankInDatabase(id: string, directorId: string, decision: 'APPROVED_IN_BANK' | 'RETURN_TO_FINANCE', reason?: string) {
+  return prisma.$transaction(async (tx) => {
+    const record = await getStored(tx, id);
+    if (record.current_state_code !== 'PAYMENT_PROCESSED') throw new Error('Only a processed Petty Cash payment waiting for bank approval can be decided.');
+    if (readSnapshot(record).directorApproverId !== directorId) throw new Error('Only the assigned Director can decide this bank payment.');
+    await requireRole(tx, record.organization_id, directorId, OrgRole.DIRECTOR);
+    if (decision === 'RETURN_TO_FINANCE' && (reason?.trim().length ?? 0) < 5) throw new Error('Enter a clear reason for returning payment to Finance.');
+    const nextState = decision === 'APPROVED_IN_BANK' ? 'APPROVED_IN_BANK' : 'PENDING_FINANCE_PAYMENT';
+    const financeId = readVerification(record)?.by;
+    await tx.submissionTransition.create({ data: {
+      submission_id: record.id, from_state_code: 'PAYMENT_PROCESSED', to_state_code: nextState,
+      action_code: decision, actor_type: ActorType.INTERNAL_USER, actor_user_id: directorId, reason_text: reason?.trim(),
+    } });
+    await tx.submission.update({ where: { id: record.id }, data: {
+      current_state_code: nextState, current_state_group: StateGroup.IN_REVIEW, current_assignee_id: financeId ?? null,
+    } });
+    await tx.auditEvent.create({ data: {
+      organization_id: record.organization_id, submission_id: record.id,
+      event_type: `petty_cash.${decision.toLowerCase()}`, actor_type: ActorType.INTERNAL_USER,
+      actor_user_id: directorId, payload_json: { reason: reason?.trim() ?? null },
+    } });
+    return mapPettyCash(await getStored(tx, record.id));
+  });
+}
+
 export async function verifyPettyCashByFinanceInDatabase(
   id: string,
   input: PettyCashFinanceInput,
@@ -1011,7 +1046,7 @@ export async function verifyPettyCashByFinanceInDatabase(
       OrgRole.FINANCE_ADMIN,
     );
     if (
-      !["PENDING_FINANCE_PAYMENT", "PAYMENT_PROCESSED"].includes(
+      !["PENDING_FINANCE_PAYMENT", "APPROVED_IN_BANK"].includes(
         record.current_state_code,
       )
     ) {
@@ -1020,7 +1055,7 @@ export async function verifyPettyCashByFinanceInDatabase(
       );
     }
     const previous = readVerification(record);
-    const uploadingProof = record.current_state_code === "PAYMENT_PROCESSED";
+    const uploadingProof = record.current_state_code === "APPROVED_IN_BANK";
     if (uploadingProof && !input.paymentProofLink?.trim()) {
       throw new Error(
         "Upload the Finance payment transaction proof before continuing.",

@@ -197,6 +197,12 @@ export type IssuedRecipientLink = {
   expiresAt: string;
 };
 
+export async function uploadPaymentVoucherProof(id: string, financeId: string, file: File) {
+  const form = new FormData(); form.set('financeId', financeId); form.set('proof', file, file.name);
+  const response = await fetch(`/api/v1/payment-vouchers/${encodeURIComponent(id)}/finance/payment-proof`, { method: 'POST', body: form });
+  return (await readEnvelope<PaymentVoucherRecord>(response)).data as PaymentVoucherRecord;
+}
+
 export async function savePaymentVoucherFinanceInformation(
   id: string,
   input: SaveFinancePaymentInformationInput,

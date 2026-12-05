@@ -79,6 +79,9 @@ export async function fetchDirectorDashboard(account: BetaAccount) {
     projectName: record.projectName,
     notifiedToManager: false,
     managerViewed: true,
+    notifiedToDirector: record.requesterId !== account.id &&
+      ['INVOICE_PAYMENT', 'EXPENSE_CLAIM'].includes(record.paymentType) &&
+      ['PENDING_FINANCE_REVIEW', 'PENDING_FINANCE_VERIFICATION', 'APPROVED_FOR_PAYMENT', 'PAYMENT_PROCESSED', 'APPROVED_IN_BANK', 'TRANSACTION_PROOF_UPLOADED', 'COMPLETED', 'PAID'].includes(record.status),
     href: directorRecordHref(record.paymentType, record.id),
   });
 

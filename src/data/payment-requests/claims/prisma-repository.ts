@@ -26,6 +26,7 @@ import type {
   CreateClaimInput,
 } from "@/domain/payment-requests/claims/types";
 import { prisma } from "@/lib/db/prisma";
+import { nextClaimPaymentRun, isClaimPaymentRunDate, claimCalendarCovered } from '@/domain/payment-requests/claims/payment-calendar';
 
 /*
  * Production containers commonly mount the application directory read-only.
@@ -35,9 +36,9 @@ import { prisma } from "@/lib/db/prisma";
  */
 const PRIVATE_ROOT = path.resolve(
   process.env.ESTUARY_PRIVATE_STORAGE_ROOT ??
-  (process.env.NODE_ENV === "production"
-    ? path.join(tmpdir(), "estuary-private")
-    : path.join(process.cwd(), "runtime", "private")),
+    (process.env.NODE_ENV === "production"
+      ? path.join(tmpdir(), "estuary-private")
+      : path.join(process.cwd(), "runtime", "private")),
 );
 const RECEIPT_MAX_SIZE = 10 * 1024 * 1024;
 const receiptExtensions: Record<ClaimReceiptUpload["mimeType"], string> = {
@@ -132,6 +133,12 @@ function mapClaim(record: StoredClaim): ClaimRecord {
       ),
     );
   const financeMetadata = financeProcessing?.metadata_json;
+  const runReference = financeProcessing && isRecord(financeMetadata) && typeof financeMetadata.paymentDate === 'string'
+    ? financeMetadata.paymentDate
+    : new Date(Math.max(Date.now(), managerApproval?.created_at.getTime() ?? record.created_at.getTime()));
+  const paymentRunAt = financeProcessing && isRecord(financeMetadata) && typeof financeMetadata.paymentDate === 'string'
+    ? `${financeMetadata.paymentDate}T17:00:00+08:00`
+    : nextClaimPaymentRun(runReference);
   return {
     ...snapshot,
     id: record.id,
@@ -144,15 +151,20 @@ function mapClaim(record: StoredClaim): ClaimRecord {
     directorReviewedAt: directorReview?.created_at.toISOString(),
     directorReviewedById: directorReview?.actor_user_id ?? undefined,
     financeProcessedAt: financeProcessing?.created_at.toISOString(),
+    paymentRunAt,
+    paymentRunCalendarWarning: claimCalendarCovered(paymentRunAt) ? undefined : 'Update the Kuala Lumpur public-holiday calendar for this payment year before processing.',
+    bankApprovedAt: [...record.transitions].reverse().find((item) => item.action_code === 'APPROVED_IN_BANK')?.created_at.toISOString(),
+    bankApprovedById: [...record.transitions].reverse().find((item) => item.action_code === 'APPROVED_IN_BANK')?.actor_user_id ?? undefined,
+    financeProofUploadedAt: [...record.transitions].reverse().find((item) => item.action_code === 'UPLOAD_TRANSACTION_PROOF')?.created_at.toISOString(),
     financeProcessedById: financeProcessing?.actor_user_id ?? undefined,
     paymentDate:
       isRecord(financeMetadata) &&
-        typeof financeMetadata.paymentDate === "string"
+      typeof financeMetadata.paymentDate === "string"
         ? financeMetadata.paymentDate
         : undefined,
     paymentReference:
       isRecord(financeMetadata) &&
-        typeof financeMetadata.paymentReference === "string"
+      typeof financeMetadata.paymentReference === "string"
         ? financeMetadata.paymentReference
         : undefined,
     paymentNotes:
@@ -472,7 +484,7 @@ export async function createClaimInDatabase(
               amount: new Prisma.Decimal(
                 (storedInput.claimType === "MILEAGE"
                   ? Number(line.kilometers) *
-                  (Number(line.kilometers) <= 500 ? 0.5 : 0.3)
+                    (Number(line.kilometers) <= 500 ? 0.5 : 0.3)
                   : Number(line.amount)
                 ).toFixed(2),
               ),
@@ -494,15 +506,15 @@ export async function createClaimInDatabase(
             mode === "draft"
               ? undefined
               : {
-                create: [
-                  {
-                    step_number: 1,
-                    required_role: OrgRole.MANAGER,
-                    assigned_user_id: managerId,
-                    status_code: "ACTIVE",
-                  },
-                ],
-              },
+                  create: [
+                    {
+                      step_number: 1,
+                      required_role: OrgRole.MANAGER,
+                      assigned_user_id: managerId,
+                      status_code: "ACTIVE",
+                    },
+                  ],
+                },
           evidence: {
             create: [...receiptDocuments.values()].map((documentId) => ({
               document_id: documentId,
@@ -625,12 +637,12 @@ export async function updateClaimDraftInDatabase(
           const upload = prepared.find((item) => item.lineId === line.id);
           return upload
             ? {
-              ...line,
-              receiptDocumentId: receiptDocuments.get(line.id),
-              receiptFileName: upload.fileName,
-              receiptMimeType: upload.mimeType,
-              receiptFileSize: upload.bytes.length,
-            }
+                ...line,
+                receiptDocumentId: receiptDocuments.get(line.id),
+                receiptFileName: upload.fileName,
+                receiptMimeType: upload.mimeType,
+                receiptFileSize: upload.bytes.length,
+              }
             : line;
         }),
       };
@@ -706,7 +718,7 @@ export async function updateClaimDraftInDatabase(
                 amount: new Prisma.Decimal(
                   (storedInput.claimType === "MILEAGE"
                     ? Number(line.kilometers) *
-                    (Number(line.kilometers) <= 500 ? 0.5 : 0.3)
+                      (Number(line.kilometers) <= 500 ? 0.5 : 0.3)
                     : Number(line.amount)
                   ).toFixed(2),
                 ),
@@ -716,15 +728,15 @@ export async function updateClaimDraftInDatabase(
               mode === "draft"
                 ? undefined
                 : {
-                  create: [
-                    {
-                      step_number: 1,
-                      required_role: OrgRole.MANAGER,
-                      assigned_user_id: managerId,
-                      status_code: "ACTIVE",
-                    },
-                  ],
-                },
+                    create: [
+                      {
+                        step_number: 1,
+                        required_role: OrgRole.MANAGER,
+                        assigned_user_id: managerId,
+                        status_code: "ACTIVE",
+                      },
+                    ],
+                  },
             transitions: {
               create: {
                 from_state_code: existing.current_state_code,
@@ -739,11 +751,11 @@ export async function updateClaimDraftInDatabase(
             },
             evidence: receiptDocuments.size
               ? {
-                create: [...receiptDocuments.values()].map((documentId) => ({
-                  document_id: documentId,
-                  evidence_type_code: "SUPPORTING_DOC",
-                })),
-              }
+                  create: [...receiptDocuments.values()].map((documentId) => ({
+                    document_id: documentId,
+                    evidence_type_code: "SUPPORTING_DOC",
+                  })),
+                }
               : undefined,
           },
           include,
@@ -767,50 +779,52 @@ export async function listClaimsFromDatabase(scope: {
       payment_type: { in: CLAIM_PAYMENT_TYPES },
       ...(scope.role === "manager"
         ? {
-          OR: [
-            { current_assignee_id: scope.userId },
-            { approval_steps: { some: { assigned_user_id: scope.userId } } },
-            { submitted_by_id: scope.userId },
-          ],
-        }
-        : scope.role === "director"
-          ? {
             OR: [
               { current_assignee_id: scope.userId },
-              {
-                approval_steps: { some: { assigned_user_id: scope.userId } },
-              },
+              { approval_steps: { some: { assigned_user_id: scope.userId } } },
               { submitted_by_id: scope.userId },
             ],
           }
-          : scope.role === "finance"
-            ? {
+        : scope.role === "director"
+          ? {
               OR: [
+                { transitions: { some: { metadata_json: { path: ['snapshot', 'directorApproverId'], equals: scope.userId } } } },
                 { current_assignee_id: scope.userId },
                 {
-                  current_state_code: {
-                    in: [
-                      "PENDING_MANAGER_APPROVAL",
-                      "PENDING_FINANCE_PROCESSING",
-                      "PENDING_FINANCE_VERIFICATION",
-                      "APPROVED_FOR_PAYMENT",
-                      "PAYMENT_PROCESSED",
-                    ],
-                  },
+                  approval_steps: { some: { assigned_user_id: scope.userId } },
                 },
                 { submitted_by_id: scope.userId },
-                {
-                  transitions: {
-                    some: {
-                      actor_user_id: scope.userId,
-                      action_code: {
-                        in: ["VERIFY_BY_FINANCE", "PROCESS_BY_FINANCE"],
+              ],
+            }
+          : scope.role === "finance"
+            ? {
+                OR: [
+                  { current_assignee_id: scope.userId },
+                  {
+                    current_state_code: {
+                      in: [
+                        "PENDING_MANAGER_APPROVAL",
+                        "PENDING_FINANCE_PROCESSING",
+                        "PENDING_FINANCE_VERIFICATION",
+                        "APPROVED_FOR_PAYMENT",
+                        "PAYMENT_PROCESSED",
+                        "APPROVED_IN_BANK",
+                      ],
+                    },
+                  },
+                  { submitted_by_id: scope.userId },
+                  {
+                    transitions: {
+                      some: {
+                        actor_user_id: scope.userId,
+                        action_code: {
+                          in: ["VERIFY_BY_FINANCE", "PROCESS_BY_FINANCE"],
+                        },
                       },
                     },
                   },
-                },
-              ],
-            }
+                ],
+              }
             : scope.role === "staff"
               ? { submitted_by_id: scope.userId }
               : {}),
@@ -1015,7 +1029,7 @@ export async function forwardClaimByDirectorInDatabase(
     });
     const financeId =
       snapshot.requesterRole === "finance" &&
-        snapshot.requesterId !== directorId
+      snapshot.requesterId !== directorId
         ? snapshot.requesterId
         : await activeFinanceUser(tx, record.organization_id);
     return mapClaim(
@@ -1106,6 +1120,8 @@ export async function processClaimByFinanceInDatabase(
 ) {
   if (!input.paymentDate || !input.paymentReference.trim())
     throw new Error("Payment date and payment reference are required.");
+  if (!claimCalendarCovered(input.paymentDate)) throw new Error('Update the Kuala Lumpur public-holiday calendar for this payment year before processing.');
+  if (!isClaimPaymentRunDate(input.paymentDate)) throw new Error('Claims must use a 15th/30th payment run, shifted to the next working day for weekends and Kuala Lumpur public holidays.');
   return prisma.$transaction(async (tx) => {
     const record = await getStoredClaim(tx, id);
     if (
@@ -1138,6 +1154,7 @@ export async function processClaimByFinanceInDatabase(
               actor_user_id: financeId,
               metadata_json: {
                 paymentDate: input.paymentDate,
+                paymentRunAt: `${input.paymentDate}T17:00:00+08:00`,
                 paymentReference: input.paymentReference.trim(),
                 notes: input.notes?.trim() || null,
               } as Prisma.InputJsonValue,
@@ -1147,6 +1164,34 @@ export async function processClaimByFinanceInDatabase(
         include,
       }),
     );
+  });
+}
+
+export async function decideClaimInBankInDatabase(id: string, directorId: string, decision: 'APPROVED_IN_BANK' | 'RETURN_TO_FINANCE', reason?: string) {
+  return prisma.$transaction(async (tx) => {
+    const record = await getStoredClaim(tx, id);
+    if (record.current_state_code !== 'PAYMENT_PROCESSED') throw new Error('Only a processed Claim waiting for bank approval can be decided.');
+    const assignedDirector = readSnapshot(record).directorApproverId;
+    if (!assignedDirector || assignedDirector !== directorId) throw new Error('Only the assigned Director can decide this bank payment.');
+    await requireRole(tx, record.organization_id, directorId, OrgRole.DIRECTOR);
+    if (decision === 'RETURN_TO_FINANCE' && (reason?.trim().length ?? 0) < 5) throw new Error('Enter a clear reason for returning the payment to Finance.');
+    const nextState = decision === 'APPROVED_IN_BANK' ? 'APPROVED_IN_BANK' : 'PENDING_FINANCE_VERIFICATION';
+    const financeActor = [...record.transitions].reverse().find((item) => item.action_code === 'PROCESS_BY_FINANCE')?.actor_user_id;
+    await tx.submissionTransition.create({ data: {
+      submission_id: record.id, from_state_code: 'PAYMENT_PROCESSED', to_state_code: nextState,
+      action_code: decision, actor_type: ActorType.INTERNAL_USER, actor_user_id: directorId,
+      reason_text: reason?.trim(),
+    } });
+    await tx.submission.update({ where: { id: record.id }, data: {
+      current_state_code: nextState, current_state_group: StateGroup.PENDING_VERIFICATION,
+      current_assignee_id: financeActor ?? null,
+    } });
+    await tx.auditEvent.create({ data: {
+      organization_id: record.organization_id, submission_id: record.id,
+      event_type: `claim.${decision.toLowerCase()}`, actor_type: ActorType.INTERNAL_USER,
+      actor_user_id: directorId, payload_json: { reason: reason?.trim() ?? null },
+    } });
+    return mapClaim(await getStoredClaim(tx, record.id));
   });
 }
 
@@ -1172,9 +1217,9 @@ export async function uploadClaimPaymentProofInDatabase(
   try {
     return await prisma.$transaction(async (tx) => {
       const record = await getStoredClaim(tx, id);
-      if (record.current_state_code !== "PAYMENT_PROCESSED")
+      if (record.current_state_code !== "APPROVED_IN_BANK")
         throw new Error(
-          "Process the Claim payment before uploading its transaction proof.",
+          "Director bank approval is required before uploading transaction proof.",
         );
       await requireRole(
         tx,

@@ -6,8 +6,7 @@ import {
 } from '@prisma/client';
 
 import { prisma } from '@/lib/db/prisma';
-import { paymentHolidays } from '@/features/payment-records/components/shared/payment-deadlines';
-import { programmeManagerIds, requireSameManagerIds } from '@/data/payment-requests/shared/programme-managers';
+import { travelAllowancePaymentTarget } from '@/domain/payment-requests/travel-allowance/payment-timing';
 import type {
   CreateTravelAllowanceInput,
   PaymentRequestDocument,
@@ -52,16 +51,6 @@ function readSnapshot(record: StoredTravelAllowance): TravelAllowanceSnapshot {
   return metadata.snapshot as unknown as TravelAllowanceSnapshot;
 }
 
-function previousBusinessDay(value: string) {
-  const date = new Date(`${value}T12:00:00Z`);
-  do date.setUTCDate(date.getUTCDate() - 1);
-  while (
-    date.getUTCDay() === 0 || date.getUTCDay() === 6 ||
-    paymentHolidays.includes(date.toISOString().slice(0, 10))
-  );
-  return date.toISOString().slice(0, 10);
-}
-
 function mapTravelAllowance(record: StoredTravelAllowance): TravelAllowanceRecord {
   const snapshot = readSnapshot(record);
   const managerDecision = record.approval_steps.find(
@@ -79,26 +68,13 @@ function mapTravelAllowance(record: StoredTravelAllowance): TravelAllowanceRecor
   const financeReturn = [...record.transitions].reverse().find(
     (transition) => transition.action_code === 'RETURN_BY_FINANCE',
   );
-  // Finance moves a request through three separate transitions:
-  // PAYMENT_PROCESSED (verified + payment recorded, holds remarks),
-  // UPLOAD_TRANSACTION_PROOF (holds the proof) and COMPLETE.
-  // Read each one so the tracker and Finance screens get the right data.
-  const latestTransition = (actionCode: string) =>
-    [...record.transitions]
-      .reverse()
-      .find((transition) => transition.action_code === actionCode);
-  const financePayment = latestTransition('PAYMENT_PROCESSED');
-  const financeProof = latestTransition('UPLOAD_TRANSACTION_PROOF');
-  const financeComplete = latestTransition('COMPLETE');
-  const paymentMetadata = isRecord(financePayment?.metadata_json)
-    ? financePayment.metadata_json
+  const financeComplete = [...record.transitions].reverse().find(
+    (transition) => transition.action_code === 'UPLOAD_TRANSACTION_PROOF',
+  );
+  const financeMetadata = isRecord(financeComplete?.metadata_json)
+    ? financeComplete.metadata_json
     : undefined;
-  const proofMetadata = isRecord(financeProof?.metadata_json)
-    ? financeProof.metadata_json
-    : undefined;
-  const earliestTravelDate = [...snapshot.lines]
-    .map((line) => line.travelDate)
-    .sort()[0];
+  const paymentTarget = travelAllowancePaymentTarget(snapshot.lines.map((line) => line.travelDate));
 
   return {
     ...snapshot,
@@ -107,9 +83,11 @@ function mapTravelAllowance(record: StoredTravelAllowance): TravelAllowanceRecor
     requestType: 'TRAVEL_ALLOWANCE',
     status: record.current_state_code as TravelAllowanceRecord['status'],
     totalAmount: Number(record.total_amount),
-    paymentDueDate: previousBusinessDay(earliestTravelDate),
+    paymentDueDate: paymentTarget.dueDate,
+    paymentDueAt: paymentTarget.dueAt,
+    paymentMadeAt: record.transitions.find((transition) => transition.action_code === 'APPROVED_IN_BANK')?.created_at.toISOString(),
+    paymentCalendarWarning: paymentTarget.calendarCovered ? undefined : 'Update the Kuala Lumpur public-holiday calendar for the travel/payment year before processing.',
     managerReviewedAt: managerDecision?.created_at.toISOString(),
-    managerReviewRequired: record.approval_steps.some((step) => step.required_role === 'MANAGER' && step.status_code !== 'BYPASSED'),
     managerReviewedById: managerDecision?.decided_by_user_id,
     managerReturnedAt: managerReturn?.created_at.toISOString(),
     managerReturnedById: managerReturn?.actor_user_id ?? undefined,
@@ -119,19 +97,19 @@ function mapTravelAllowance(record: StoredTravelAllowance): TravelAllowanceRecor
     directorReturnedAt: directorReturn?.created_at.toISOString(),
     directorReturnedById: directorReturn?.actor_user_id ?? undefined,
     directorReturnRemarks: directorReturn?.reason_text ?? undefined,
-    financeVerifiedAt: (financePayment ?? financeComplete)?.created_at.toISOString(),
-    financeVerifiedById: (financePayment ?? financeComplete)?.actor_user_id ?? undefined,
-    financeProofUploadedAt: financeProof?.created_at.toISOString(),
-    completedAt: financeComplete?.created_at.toISOString(),
+    financeVerifiedAt: financeComplete?.created_at.toISOString(),
+    bankApprovedAt: [...record.transitions].reverse().find((transition) => transition.action_code === 'APPROVED_IN_BANK')?.created_at.toISOString(),
+    bankApprovedById: [...record.transitions].reverse().find((transition) => transition.action_code === 'APPROVED_IN_BANK')?.actor_user_id ?? undefined,
+    financeVerifiedById: financeComplete?.actor_user_id ?? undefined,
     financeReturnedAt: financeReturn?.created_at.toISOString(),
     financeReturnedById: financeReturn?.actor_user_id ?? undefined,
     financeReturnRemarks: financeReturn?.reason_text ?? undefined,
     financePaymentDate: record.travel_detail?.paid_at?.toISOString().slice(0, 10),
     financePaymentReference: record.travel_detail?.paid_reference ?? undefined,
-    financeTransactionProof: isRecord(proofMetadata?.transactionProof) ? proofMetadata.transactionProof as unknown as PaymentRequestDocument : undefined,
+    financeTransactionProof: isRecord(financeMetadata?.transactionProof) ? financeMetadata.transactionProof as unknown as PaymentRequestDocument : undefined,
     financeRemarks:
-      typeof paymentMetadata?.financeRemarks === 'string'
-        ? paymentMetadata.financeRemarks
+      typeof financeMetadata?.financeRemarks === 'string'
+        ? financeMetadata.financeRemarks
         : undefined,
     createdAt: record.created_at.toISOString(),
     updatedAt: record.updated_at.toISOString(),
@@ -196,8 +174,7 @@ export async function listTravelAllowancesFromDatabase(scope?: {
       if (scope.includeAll) return true;
       const visibleToFinance =
         record.status === 'PENDING_FINANCE_VERIFICATION' ||
-        record.status === 'PAYMENT_PROCESSED' ||
-        record.status === 'TRANSACTION_PROOF_UPLOADED' ||
+        ['PAYMENT_PROCESSED', 'APPROVED_IN_BANK', 'TRANSACTION_PROOF_UPLOADED'].includes(record.status) ||
         record.status === 'COMPLETED' ||
         Boolean(record.financeReturnedAt);
       const matchesMonth = !scope.month || record.lines.some(
@@ -210,7 +187,7 @@ export async function listTravelAllowancesFromDatabase(scope?: {
   if (scope.role === 'manager') {
     return mapped.filter(
       (record) =>
-        (record.managerApproverIds ?? [record.managerApproverId]).includes(scope.userId) ||
+        record.managerApproverId === scope.userId ||
         record.requesterId === scope.userId,
     );
   }
@@ -276,10 +253,6 @@ export async function createTravelAllowanceInDatabase(
       throw new Error('The assigned Manager was not found in PostgreSQL.');
     }
     if (!director) throw new Error('The assigned Director was not found in PostgreSQL.');
-
-    const assignedManagers = await programmeManagerIds(transaction, input.organizationId, input.lines.map((line) => line.projectName));
-    requireSameManagerIds(assignedManagers, input.managerApproverIds?.length ? input.managerApproverIds : [input.managerApproverId ?? '']);
-    if (input.managerApproverId !== assignedManagers[0]) throw new Error('The primary programme Manager changed. Reload the form.');
 
     const projectCodes = [...new Set(input.lines.map((line) => line.projectName))];
     const projects = await transaction.project.findMany({
@@ -408,21 +381,16 @@ export async function resubmitTravelAllowanceInDatabase(
     const projectCodes = [...new Set(input.lines.map((line) => line.projectName))];
     const projects = await transaction.project.findMany({ where: { organization_id: current.organization_id, code: { in: projectCodes } }, select: { id: true, code: true } });
     const projectIdByCode = new Map(projects.map((project) => [project.code, project.id]));
+    const nextState = 'PENDING_DIRECTOR_APPROVAL';
+    const nextAssignee = input.projectDirectorId;
+
     const stepIds = current.approval_steps.map((step) => step.id);
     await transaction.approvalDecision.deleteMany({ where: { approval_step_id: { in: stepIds } } });
     const managerStep = current.approval_steps.find((step) => step.required_role === 'MANAGER');
     const directorStep = current.approval_steps.find((step) => step.required_role === 'DIRECTOR');
     if (!managerStep || !directorStep) throw new Error('Travel Allowance approval steps are incomplete.');
-    const managerReviewRequired = managerStep.status_code !== 'BYPASSED';
-    if (!managerReviewRequired) {
-      const assignedManagers = await programmeManagerIds(transaction, current.organization_id, input.lines.map((line) => line.projectName));
-      requireSameManagerIds(assignedManagers, input.managerApproverIds?.length ? input.managerApproverIds : [input.managerApproverId ?? '']);
-      if (input.managerApproverId !== assignedManagers[0]) throw new Error('The primary programme Manager changed. Reload the form.');
-    }
-    const nextState = managerReviewRequired ? 'PENDING_MANAGER_REVIEW' : 'PENDING_DIRECTOR_APPROVAL';
-    const nextAssignee = managerReviewRequired ? input.managerApproverId : input.projectDirectorId;
-    await transaction.approvalStep.update({ where: { id: managerStep.id }, data: { assigned_user_id: input.managerApproverId, status_code: managerReviewRequired ? 'ACTIVE' : 'BYPASSED' } });
-    await transaction.approvalStep.update({ where: { id: directorStep.id }, data: { assigned_user_id: input.projectDirectorId, status_code: managerReviewRequired ? 'PENDING' : 'ACTIVE' } });
+    await transaction.approvalStep.update({ where: { id: managerStep.id }, data: { assigned_user_id: input.managerApproverId, status_code: 'BYPASSED' } });
+    await transaction.approvalStep.update({ where: { id: directorStep.id }, data: { assigned_user_id: input.projectDirectorId, status_code: 'ACTIVE' } });
 
     await transaction.travelAllowanceDetail.update({ where: { submission_id: id }, data: { purpose_text: input.remarks, travel_start_date: new Date(`${startDate}T12:00:00Z`), travel_end_date: new Date(`${endDate}T12:00:00Z`), manager_user_id: input.managerApproverId, director_user_id: input.projectDirectorId, paid_at: null, paid_reference: null } });
     await transaction.submissionLine.deleteMany({ where: { submission_id: id } });
@@ -753,7 +721,11 @@ export async function completeTravelAllowanceByFinanceInDatabase(
       where: { id, payment_type: PaymentType.TRAVEL_ALLOWANCE },
     });
     if (!current) throw new Error('Travel Allowance could not be found.');
-    if (!['PENDING_FINANCE_VERIFICATION', 'PAYMENT_PROCESSED', 'TRANSACTION_PROOF_UPLOADED'].includes(current.current_state_code)) {
+    if (current.current_state_code === 'PENDING_FINANCE_VERIFICATION') {
+      const stored = await transaction.submission.findUniqueOrThrow({ where: { id: current.id }, include: travelAllowanceInclude });
+      if (!travelAllowancePaymentTarget(readSnapshot(stored).lines.map((line) => line.travelDate)).calendarCovered) throw new Error('Update the Kuala Lumpur public-holiday calendar for the travel/payment year before processing.');
+    }
+    if (!['PENDING_FINANCE_VERIFICATION', 'APPROVED_IN_BANK', 'TRANSACTION_PROOF_UPLOADED'].includes(current.current_state_code)) {
       throw new Error('This Travel Allowance is no longer awaiting Finance verification.');
     }
 
@@ -772,10 +744,10 @@ export async function completeTravelAllowanceByFinanceInDatabase(
       return mapTravelAllowance(updated);
     }
 
-    if (current.current_state_code === 'PAYMENT_PROCESSED') {
+    if (current.current_state_code === 'APPROVED_IN_BANK') {
       if (!transactionProof?.dataUrl) throw new Error('Upload the payment transaction proof before continuing.');
       await transaction.submissionTransition.create({ data:
-        { submission_id: current.id, from_state_code: 'PAYMENT_PROCESSED', action_code: 'UPLOAD_TRANSACTION_PROOF', to_state_code: 'TRANSACTION_PROOF_UPLOADED', actor_type: ActorType.INTERNAL_USER, actor_user_id: financeId, metadata_json: { transactionProof } as unknown as Prisma.InputJsonValue },
+        { submission_id: current.id, from_state_code: 'APPROVED_IN_BANK', action_code: 'UPLOAD_TRANSACTION_PROOF', to_state_code: 'TRANSACTION_PROOF_UPLOADED', actor_type: ActorType.INTERNAL_USER, actor_user_id: financeId, metadata_json: { transactionProof } as unknown as Prisma.InputJsonValue },
       });
       await transaction.submission.update({
         where: { id: current.id },
@@ -822,6 +794,49 @@ export async function completeTravelAllowanceByFinanceInDatabase(
       include: travelAllowanceInclude,
     });
     return mapTravelAllowance(updated);
+  });
+}
+
+export async function decideTravelAllowanceInBankInDatabase(
+  id: string,
+  directorId: string,
+  decision: 'APPROVED_IN_BANK' | 'RETURN_TO_FINANCE',
+  reason?: string,
+) {
+  return prisma.$transaction(async (transaction) => {
+    const current = await transaction.submission.findFirst({
+      where: { id, payment_type: PaymentType.TRAVEL_ALLOWANCE },
+      include: travelAllowanceInclude,
+    });
+    if (!current || current.current_state_code !== 'PAYMENT_PROCESSED') {
+      throw new Error('Only a payment waiting for bank approval can be decided.');
+    }
+    const snapshot = readSnapshot(current);
+    if (decision === 'APPROVED_IN_BANK' && !travelAllowancePaymentTarget(snapshot.lines.map((line) => line.travelDate)).calendarCovered) throw new Error('Update the Kuala Lumpur public-holiday calendar for the travel/payment year before bank approval.');
+    if (snapshot.projectDirectorId !== directorId) {
+      throw new Error('Only the assigned Director can decide this bank payment.');
+    }
+    if (decision === 'RETURN_TO_FINANCE' && (reason?.trim().length ?? 0) < 5) {
+      throw new Error('Enter a clear reason for returning the payment to Finance.');
+    }
+    const nextState = decision === 'APPROVED_IN_BANK' ? 'APPROVED_IN_BANK' : 'PENDING_FINANCE_VERIFICATION';
+    const financeActor = [...current.transitions].reverse().find((transition) => transition.action_code === 'PAYMENT_PROCESSED')?.actor_user_id;
+    await transaction.submissionTransition.create({ data: {
+      submission_id: id, from_state_code: 'PAYMENT_PROCESSED', action_code: decision,
+      to_state_code: nextState, actor_type: ActorType.INTERNAL_USER,
+      actor_user_id: directorId, reason_text: reason?.trim(),
+    } });
+    await transaction.submission.update({ where: { id }, data: {
+      current_state_code: nextState, current_state_group: StateGroup.IN_REVIEW,
+      current_assignee_id: financeActor ?? null,
+    } });
+    await transaction.auditEvent.create({ data: {
+      organization_id: current.organization_id, submission_id: id,
+      event_type: `travel_allowance.${decision.toLowerCase()}`,
+      actor_type: ActorType.INTERNAL_USER, actor_user_id: directorId,
+      payload_json: { reason: reason?.trim() ?? null },
+    } });
+    return mapTravelAllowance(await transaction.submission.findUniqueOrThrow({ where: { id }, include: travelAllowanceInclude }));
   });
 }
 

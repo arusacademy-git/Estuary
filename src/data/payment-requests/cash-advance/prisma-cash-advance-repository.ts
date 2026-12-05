@@ -7,10 +7,9 @@ import {
 } from '@prisma/client';
 
 import { prisma } from '@/lib/db/prisma';
-import { programmeManagerIds, requireSameManagerIds } from '@/data/payment-requests/shared/programme-managers';
+import { paymentVoucherProofDueAt } from '@/domain/payment-vouchers/payment-timing';
 import {
-  CASH_ADVANCE_RECONCILIATION_DAYS,
-  addCalendarDays,
+  cashAdvanceReconciliationDueAt,
   cashAdvanceBalance,
   cashAdvanceExpenseTotal,
   cashAdvanceOutcome,
@@ -100,21 +99,21 @@ function signatureFrom(record: StoredCashAdvance, action: string) {
 function mapCashAdvance(record: StoredCashAdvance): CashAdvanceRecord {
   if (!record.ca_detail) throw new Error(`Submission ${record.id} has no Cash Advance detail.`);
   const snapshot = readSnapshot(record);
-  const managerPreview = latestTransition(record, 'PREVIEW_BY_MANAGER');
-  const legacyManagerApproval = [...record.transitions].reverse().find((item) =>
-    item.action_code === 'PREVIEW_BY_MANAGER' && item.to_state_code === 'PENDING_DIRECTOR_APPROVAL',
-  );
-  const managerApproval = latestTransition(record, 'APPROVE_BY_MANAGER') ?? legacyManagerApproval;
+  const managerApproval = latestTransition(record, 'APPROVE_BY_MANAGER');
   const directorApproval = latestTransition(record, 'APPROVE_BY_DIRECTOR');
   const financePayment = latestTransition(record, 'PAYMENT_PROCESSED') ?? latestTransition(record, 'PAY_BY_FINANCE');
   const proofUpload = latestTransition(record, 'UPLOAD_TRANSACTION_PROOF');
-  const proofUploadMetadata = isRecord(proofUpload?.metadata_json) ? proofUpload.metadata_json : undefined;
+  const proofMetadata = proofUpload?.metadata_json;
+  const financePaymentMetadata = isRecord(financePayment?.metadata_json) ? financePayment.metadata_json : undefined;
   const completed = latestTransition(record, 'COMPLETE');
   const returned = [...record.transitions].reverse().find((item) =>
     ['RETURN_BY_MANAGER', 'RETURN_BY_DIRECTOR', 'RETURN_BY_FINANCE', 'RETURN_RECONCILIATION'].includes(item.action_code),
   );
   const returnedMetadata = returned?.metadata_json;
   const detail = record.ca_detail;
+  const submittedAt = (record.transitions.find((item) => item.action_code === 'CREATE')?.created_at ?? record.submitted_at ?? record.created_at).toISOString();
+  const paymentMadeAt = record.transitions.find((item) => item.action_code === 'APPROVED_IN_BANK')?.created_at.toISOString() ?? record.transitions.find((item) => item.action_code === 'PAY_BY_FINANCE')?.created_at.toISOString();
+  const reconciliationDueAt = paymentMadeAt ? cashAdvanceReconciliationDueAt(paymentMadeAt) : detail.reconciliation_due_at?.toISOString();
 
   return {
     ...snapshot,
@@ -126,15 +125,20 @@ function mapCashAdvance(record: StoredCashAdvance): CashAdvanceRecord {
     staffSignedAt: record.created_at.toISOString(),
     managerSignatureKey: signatureFrom(record, 'APPROVE_BY_MANAGER'),
     managerApprovedAt: managerApproval?.created_at.toISOString(),
-    managerPreviewedAt: managerPreview?.created_at.toISOString(),
     directorSignatureKey: signatureFrom(record, 'APPROVE_BY_DIRECTOR'),
     directorApprovedAt: directorApproval?.created_at.toISOString(),
     financePaidAt: detail.paid_at?.toISOString(),
+    submittedAt,
+    paymentDueAt: paymentVoucherProofDueAt(submittedAt),
+    paymentMadeAt,
+    reconciliationDueAt,
+    bankApprovedAt: latestTransition(record, 'APPROVED_IN_BANK')?.created_at.toISOString(),
+    bankApprovedById: latestTransition(record, 'APPROVED_IN_BANK')?.actor_user_id ?? undefined,
     financeProofUploadedAt: proofUpload?.created_at.toISOString(),
     financePaidById: financePayment?.actor_user_id ?? undefined,
     financePaymentReference: detail.paid_reference ?? undefined,
-    financeTransactionProof: isRecord(proofUploadMetadata?.transactionProof) ? proofUploadMetadata.transactionProof as unknown as CashAdvanceDocument : undefined,
-    reconciliationDueDate: detail.reconciliation_due_at?.toISOString().slice(0, 10),
+    financeTransactionProof: isRecord(proofMetadata) && isRecord(proofMetadata.transactionProof) ? proofMetadata.transactionProof as unknown as CashAdvanceDocument : isRecord(financePaymentMetadata?.transactionProof) ? financePaymentMetadata.transactionProof as unknown as CashAdvanceDocument : undefined,
+    reconciliationDueDate: reconciliationDueAt ? new Date(new Date(reconciliationDueAt).getTime() + 8 * 60 * 60 * 1000).toISOString().slice(0, 10) : undefined,
     reconciliation: readReconciliation(record),
     returnRemarks: returned?.reason_text ?? undefined,
     returnedById: returned?.actor_user_id ?? undefined,
@@ -287,28 +291,60 @@ export async function listCashAdvancesFromDatabase(scope?: ListScope) {
 export async function previewCashAdvanceByManagerInDatabase(id: string, managerId: string) {
   return prisma.$transaction(async (tx) => {
     const record = await getStored(tx, id);
-    if (!['PENDING_MANAGER_APPROVAL', 'PENDING_DIRECTOR_APPROVAL'].includes(record.current_state_code)) {
-      throw new Error('This Cash Advance is no longer available for Manager preview.');
+    if (record.current_state_code !== 'PENDING_MANAGER_APPROVAL') {
+      throw new Error('This Cash Advance is no longer awaiting Manager preview.');
     }
-    if (record.ca_detail?.manager_user_id !== managerId) {
+    if (record.current_assignee_id !== managerId) {
       throw new Error('This Cash Advance is assigned to another Manager.');
     }
-    const membership = record.approval_steps.some((step) => step.required_role === 'MANAGER')
-      ? await requireRole(tx, record.organization_id, managerId, 'MANAGER')
-      : await requireActiveMembership(tx, record.organization_id, managerId);
-    if (latestTransition(record, 'PREVIEW_BY_MANAGER')) return mapCashAdvance(record);
+    const membership = await requireRole(tx, record.organization_id, managerId, 'MANAGER');
+    const active = record.approval_steps.find(
+      (step) => step.required_role === 'MANAGER' && step.status_code === 'ACTIVE',
+    );
+    if (active) {
+      await tx.approvalDecision.create({
+        data: {
+          approval_step_id: active.id,
+          decision_code: 'APPROVED',
+          decided_by_user_id: managerId,
+        },
+      });
+      await tx.approvalStep.update({
+        where: { id: active.id },
+        data: { status_code: 'COMPLETE' },
+      });
+    }
+    const directorId = record.ca_detail?.director_user_id;
+    if (!directorId) throw new Error('The Director approval step is incomplete.');
+    const directorStep = record.approval_steps.find(
+      (step) => step.required_role === 'DIRECTOR' && step.status_code === 'PENDING',
+    );
+    if (directorStep) {
+      await tx.approvalStep.update({
+        where: { id: directorStep.id },
+        data: { status_code: 'ACTIVE', assigned_user_id: directorId },
+      });
+    }
     await tx.submissionTransition.create({
       data: {
         submission_id: record.id,
-        from_state_code: record.current_state_code,
+        from_state_code: 'PENDING_MANAGER_APPROVAL',
         action_code: 'PREVIEW_BY_MANAGER',
-        to_state_code: record.current_state_code,
+        to_state_code: 'PENDING_DIRECTOR_APPROVAL',
         actor_type: ActorType.INTERNAL_USER,
         actor_user_id: managerId,
         actor_membership_id: membership.id,
       },
     });
-    return mapCashAdvance(await getStored(tx, record.id));
+    return mapCashAdvance(await tx.submission.update({
+      where: { id: record.id },
+      data: {
+        current_state_code: 'PENDING_DIRECTOR_APPROVAL',
+        current_state_group: StateGroup.IN_REVIEW,
+        current_assignee_id: directorId,
+      },
+      include,
+    }));
   });
 }
 
@@ -327,11 +363,9 @@ export async function createCashAdvanceInDatabase(input: CreateCashAdvanceInput)
   const total = input.lines.reduce((sum, line) => sum + line.amount, 0);
 
   return prisma.$transaction(async (tx) => {
-    const assignedManagers = await programmeManagerIds(tx, input.organizationId, [input.projectName]);
-    requireSameManagerIds(assignedManagers, [input.managerApproverId]);
     const [staffMembership] = await Promise.all([
       requireActiveMembership(tx, input.organizationId, input.requesterId),
-      requireActiveMembership(tx, input.organizationId, input.managerApproverId),
+      requireRole(tx, input.organizationId, input.managerApproverId, 'MANAGER'),
       requireRole(tx, input.organizationId, input.directorApproverId, 'DIRECTOR'),
     ]);
     await requireActiveSignature(tx, input.organizationId, input.requesterId, input.staffSignatureKey, staffMembership.signature_url);
@@ -346,9 +380,9 @@ export async function createCashAdvanceInDatabase(input: CreateCashAdvanceInput)
       data: {
         organization_id: input.organizationId,
         payment_type: PaymentType.CASH_ADVANCE,
-        current_state_code: 'PENDING_DIRECTOR_APPROVAL',
+        current_state_code: 'PENDING_MANAGER_APPROVAL',
         current_state_group: StateGroup.IN_REVIEW,
-        current_assignee_id: input.directorApproverId,
+        current_assignee_id: input.managerApproverId,
         submission_number: requestNumber,
         submitted_by_id: input.requesterId,
         submitted_at: new Date(),
@@ -372,14 +406,15 @@ export async function createCashAdvanceInDatabase(input: CreateCashAdvanceInput)
         },
         approval_steps: {
           create: [
-            { step_number: 1, required_role: 'DIRECTOR', assigned_user_id: input.directorApproverId, status_code: 'ACTIVE' },
+            { step_number: 1, required_role: 'MANAGER', assigned_user_id: input.managerApproverId, status_code: 'ACTIVE' },
+            { step_number: 2, required_role: 'DIRECTOR', assigned_user_id: input.directorApproverId, status_code: 'PENDING' },
           ],
         },
         transitions: {
           create: {
             from_state_code: 'NONE',
             action_code: 'CREATE',
-            to_state_code: 'PENDING_DIRECTOR_APPROVAL',
+            to_state_code: 'PENDING_MANAGER_APPROVAL',
             actor_type: ActorType.INTERNAL_USER,
             actor_user_id: input.requesterId,
             metadata_json: { snapshot: input, signatureKey: input.staffSignatureKey } as Prisma.InputJsonValue,
@@ -517,6 +552,40 @@ export const returnCashAdvanceByDirectorInDatabase = (id: string, directorId: st
 export const returnCashAdvanceByFinanceInDatabase = (id: string, financeId: string, reason: string) =>
   returnRequest(id, financeId, reason, 'FINANCE_ADMIN');
 
+export async function decideCashAdvanceInBankInDatabase(id: string, directorId: string, decision: 'APPROVED_IN_BANK' | 'RETURN_TO_FINANCE', reason?: string) {
+  return prisma.$transaction(async (tx) => {
+    const record = await getStored(tx, id);
+    if (record.current_state_code !== 'PAYMENT_PROCESSED') throw new Error('Only a processed Cash Advance waiting for bank approval can be decided.');
+    if (readSnapshot(record).directorApproverId !== directorId) throw new Error('Only the assigned Director can decide this bank payment.');
+    const membership = await requireRole(tx, record.organization_id, directorId, 'DIRECTOR');
+    if (decision === 'RETURN_TO_FINANCE' && (reason?.trim().length ?? 0) < 5) throw new Error('Enter a clear reason for returning the payment to Finance.');
+    const nextState = decision === 'APPROVED_IN_BANK' ? 'APPROVED_IN_BANK' : 'PENDING_FINANCE_PROCESSING';
+    const financeActor = latestTransition(record, 'PAYMENT_PROCESSED')?.actor_user_id;
+    const paidDate = record.ca_detail?.paid_at?.toISOString().slice(0, 10);
+    if (decision === 'APPROVED_IN_BANK' && !paidDate) throw new Error('The payment date must be recorded before bank approval.');
+    const decidedAt = new Date();
+    await tx.cashAdvanceDetail.update({ where: { submission_id: record.id }, data: {
+      reconciliation_due_at: decision === 'APPROVED_IN_BANK' ? new Date(cashAdvanceReconciliationDueAt(decidedAt.toISOString())) : null,
+    } });
+    await tx.submissionTransition.create({ data: {
+      submission_id: record.id, from_state_code: 'PAYMENT_PROCESSED', to_state_code: nextState,
+      action_code: decision, actor_type: ActorType.INTERNAL_USER, actor_user_id: directorId,
+      actor_membership_id: membership.id, reason_text: reason?.trim(),
+      created_at: decidedAt,
+    } });
+    await tx.submission.update({ where: { id: record.id }, data: {
+      current_state_code: nextState, current_state_group: StateGroup.IN_REVIEW,
+      current_assignee_id: financeActor ?? null,
+    } });
+    await tx.auditEvent.create({ data: {
+      organization_id: record.organization_id, submission_id: record.id,
+      event_type: `cash_advance.${decision.toLowerCase()}`, actor_type: ActorType.INTERNAL_USER,
+      actor_user_id: directorId, payload_json: { reason: reason?.trim() ?? null },
+    } });
+    return mapCashAdvance(await getStored(tx, record.id));
+  });
+}
+
 export async function payCashAdvanceByFinanceInDatabase(
   id: string,
   financeId: string,
@@ -526,14 +595,13 @@ export async function payCashAdvanceByFinanceInDatabase(
 ) {
   return prisma.$transaction(async (tx) => {
     const record = await getStored(tx, id);
-    if (!['PENDING_FINANCE_PROCESSING', 'PAYMENT_PROCESSED', 'TRANSACTION_PROOF_UPLOADED'].includes(record.current_state_code)) throw new Error('This Cash Advance is not ready for payment.');
+    if (!['PENDING_FINANCE_PROCESSING', 'APPROVED_IN_BANK', 'TRANSACTION_PROOF_UPLOADED'].includes(record.current_state_code)) throw new Error('This Cash Advance is not ready for payment. Director bank approval is required before proof upload.');
     const membership = await requireRole(tx, record.organization_id, financeId, 'FINANCE_ADMIN');
     if (record.current_state_code === 'TRANSACTION_PROOF_UPLOADED') {
-      const paidDate = record.ca_detail?.paid_at
-        ? record.ca_detail.paid_at.toISOString().slice(0, 10)
-        : paymentDate;
-      const dueDate = addCalendarDays(paidDate, CASH_ADVANCE_RECONCILIATION_DAYS);
-      await tx.cashAdvanceDetail.update({ where: { submission_id: record.id }, data: { reconciliation_due_at: new Date(`${dueDate}T12:00:00Z`) } });
+      const mapped = mapCashAdvance(record);
+      if (!mapped.reconciliationDueAt) throw new Error('A confirmed payment timestamp is required before reconciliation release.');
+      const dueDate = mapped.reconciliationDueAt;
+      await tx.cashAdvanceDetail.update({ where: { submission_id: record.id }, data: { reconciliation_due_at: new Date(dueDate) } });
       await tx.submissionTransition.create({ data: {
         submission_id: record.id,
         from_state_code: 'TRANSACTION_PROOF_UPLOADED',
@@ -547,10 +615,10 @@ export async function payCashAdvanceByFinanceInDatabase(
       await tx.submission.update({ where: { id: record.id }, data: { current_state_code: 'PENDING_RECONCILIATION', current_state_group: StateGroup.IN_REVIEW, current_assignee_id: record.submitted_by_id } });
       return mapCashAdvance(await getStored(tx, record.id));
     }
-    if (record.current_state_code === 'PAYMENT_PROCESSED') {
+    if (record.current_state_code === 'APPROVED_IN_BANK') {
       if (!transactionProof?.dataUrl) throw new Error('Upload the payment transaction proof before continuing.');
       await tx.submissionTransition.create({ data:
-        { submission_id: record.id, from_state_code: 'PAYMENT_PROCESSED', action_code: 'UPLOAD_TRANSACTION_PROOF', to_state_code: 'TRANSACTION_PROOF_UPLOADED', actor_type: ActorType.INTERNAL_USER, actor_user_id: financeId, actor_membership_id: membership.id, metadata_json: { transactionProof } as unknown as Prisma.InputJsonValue },
+        { submission_id: record.id, from_state_code: 'APPROVED_IN_BANK', action_code: 'UPLOAD_TRANSACTION_PROOF', to_state_code: 'TRANSACTION_PROOF_UPLOADED', actor_type: ActorType.INTERNAL_USER, actor_user_id: financeId, actor_membership_id: membership.id, metadata_json: { transactionProof } as unknown as Prisma.InputJsonValue },
       });
       await tx.submission.update({ where: { id: record.id }, data: { current_state_code: 'TRANSACTION_PROOF_UPLOADED', current_state_group: StateGroup.IN_REVIEW, current_assignee_id: financeId } });
       const updated = await getStored(tx, record.id);
@@ -586,15 +654,9 @@ export async function resubmitCashAdvanceInDatabase(id: string, input: CreateCas
       throw new Error('Only a returned Cash Advance request can be amended.');
     }
     if (record.submitted_by_id !== input.requesterId) throw new Error('Only the original Staff requester can amend this Cash Advance.');
-    if (!record.approval_steps.some((step) => step.required_role === 'MANAGER')) {
-      const assignedManagers = await programmeManagerIds(tx, record.organization_id, [input.projectName]);
-      requireSameManagerIds(assignedManagers, [input.managerApproverId]);
-    }
     const [staffMembership] = await Promise.all([
       requireRole(tx, record.organization_id, input.requesterId, 'STAFF'),
-      record.approval_steps.some((step) => step.required_role === 'MANAGER')
-        ? requireRole(tx, record.organization_id, input.managerApproverId, 'MANAGER')
-        : requireActiveMembership(tx, record.organization_id, input.managerApproverId),
+      requireRole(tx, record.organization_id, input.managerApproverId, 'MANAGER'),
       requireRole(tx, record.organization_id, input.directorApproverId, 'DIRECTOR'),
     ]);
     await requireActiveSignature(tx, record.organization_id, input.requesterId, input.staffSignatureKey, staffMembership.signature_url);
@@ -612,25 +674,19 @@ export async function resubmitCashAdvanceInDatabase(id: string, input: CreateCas
       where: { submission_id: record.id },
       data: { purpose_text: input.purpose, manager_user_id: input.managerApproverId, director_user_id: input.directorApproverId },
     });
-    // Existing Manager-first requests retain that route after correction.
-    // Newly created requests have no Manager approval step.
-    const legacyManagerGate = record.approval_steps.some((step) => step.required_role === 'MANAGER');
     await tx.approvalStep.createMany({
-      data: legacyManagerGate
-        ? [
-          { submission_id: record.id, step_number: nextStep, required_role: 'MANAGER', assigned_user_id: input.managerApproverId, status_code: 'ACTIVE' },
-          { submission_id: record.id, step_number: nextStep + 1, required_role: 'DIRECTOR', assigned_user_id: input.directorApproverId, status_code: 'PENDING' },
-        ]
-        : [{ submission_id: record.id, step_number: nextStep, required_role: 'DIRECTOR', assigned_user_id: input.directorApproverId, status_code: 'ACTIVE' }],
+      data: [
+        { submission_id: record.id, step_number: nextStep, required_role: 'MANAGER', assigned_user_id: input.managerApproverId, status_code: 'ACTIVE' },
+        { submission_id: record.id, step_number: nextStep + 1, required_role: 'DIRECTOR', assigned_user_id: input.directorApproverId, status_code: 'PENDING' },
+      ],
     });
-    const nextState = legacyManagerGate ? 'PENDING_MANAGER_APPROVAL' : 'PENDING_DIRECTOR_APPROVAL';
     const total = input.lines.reduce((sum, line) => sum + line.amount, 0);
     await tx.submissionTransition.create({
       data: {
         submission_id: record.id,
         from_state_code: 'RETURNED_TO_STAFF',
         action_code: 'RESUBMIT',
-        to_state_code: nextState,
+        to_state_code: 'PENDING_MANAGER_APPROVAL',
         actor_type: ActorType.INTERNAL_USER,
         actor_user_id: input.requesterId,
         metadata_json: { snapshot: input, signatureKey: input.staffSignatureKey } as Prisma.InputJsonValue,
@@ -639,9 +695,9 @@ export async function resubmitCashAdvanceInDatabase(id: string, input: CreateCas
     const updated = await tx.submission.update({
       where: { id: record.id },
       data: {
-        current_state_code: nextState,
+        current_state_code: 'PENDING_MANAGER_APPROVAL',
         current_state_group: StateGroup.IN_REVIEW,
-        current_assignee_id: legacyManagerGate ? input.managerApproverId : input.directorApproverId,
+        current_assignee_id: input.managerApproverId,
         total_amount: new Prisma.Decimal(total.toFixed(2)),
         description: input.purpose,
       },
