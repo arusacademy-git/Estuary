@@ -411,8 +411,8 @@
     text-align: right;
 }
 
-.staffActionTable td:last-child button,
-.staffActionTable td:last-child a {
+.staffActionTable td:last-child>button,
+.staffActionTable td:last-child>a {
     min-width: 84px;
     min-height: 34px;
     padding: 0 12px;
@@ -425,10 +425,18 @@
     text-decoration: none;
 }
 
-.staffActionTable tr:not(:last-child) td:last-child button {
+.staffActionTable td:last-child>button:hover:not(:disabled),
+.staffActionTable td:last-child>a:hover {
     border-color: #1f3a5f;
     background: #1f3a5f;
     color: #fff;
+    text-decoration: none;
+}
+
+.staffActionTable td:last-child>button:focus-visible,
+.staffActionTable td:last-child>a:focus-visible {
+    outline: 2px solid #1f3a5f;
+    outline-offset: 3px;
 }
 
 .actionStatus {

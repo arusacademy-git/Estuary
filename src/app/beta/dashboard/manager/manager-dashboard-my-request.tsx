@@ -1,6 +1,6 @@
 "use client";
 
-import Image from "next/image";
+import { PersonalPaymentTracker } from "../shared/personal-payment-tracker";
 import Link from "next/link";
 import { useState } from "react";
 
@@ -72,15 +72,6 @@ export function ManagerDashboardMyRequest({
     );
   };
   const actions = records.filter(managerRequesterAction);
-  const completed = records.filter((record) =>
-    managerCompletedStatuses.has(record.status),
-  );
-  const progress = records.filter(
-    (record) =>
-      !managerCompletedStatuses.has(record.status) &&
-      !managerReturnedStatuses.has(record.status) &&
-      !managerRequesterAction(record),
-  );
   const visible = records
     .filter((record) => type === "ALL" || record.type === type)
     .filter(
@@ -116,47 +107,7 @@ export function ManagerDashboardMyRequest({
 
   return (
     <>
-      <section className={staffStyles.staffKpis}>
-        <article className={staffStyles.staffKpiCard} data-tone="action">
-          <span>Needs your action</span>
-          <strong>{actions.length}</strong>
-          <small>Returned or reconciliation due</small>
-          <i>
-            <Image
-              alt=""
-              height={22}
-              src="/assets/icons/requires-action-bell-white.png"
-              width={22}
-            />
-          </i>
-        </article>
-        <article className={staffStyles.staffKpiCard} data-tone="progress">
-          <span>In progress</span>
-          <strong>{progress.length}</strong>
-          <small>Awaiting approval or processing</small>
-          <i>
-            <Image
-              alt=""
-              height={22}
-              src="/assets/icons/in-progress-clock-white.png"
-              width={22}
-            />
-          </i>
-        </article>
-        <article className={staffStyles.staffKpiCard} data-tone="completed">
-          <span>Completed</span>
-          <strong>{completed.length}</strong>
-          <small>Paid or closed</small>
-          <i>
-            <Image
-              alt=""
-              height={22}
-              src="/assets/icons/completed-check-white.png"
-              width={22}
-            />
-          </i>
-        </article>
-      </section>
+<PersonalPaymentTracker accountId={account.id} records={records} />
       <section className={staffStyles.staffActionPanel}>
         <header className={staffStyles.staffActionHeader}>
           <div>

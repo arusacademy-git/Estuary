@@ -3,10 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
-import {
-  directorNeedsApproval,
-  fetchDirectorDashboard,
-} from "@/data/dashboard/director-dashboard-api";
+import { directorNeedsApproval, fetchDirectorDashboard } from "@/data/dashboard/director-dashboard-api";
 import {
   managerRequesterAction,
   type ManagerDashboardRecord,
@@ -201,12 +198,7 @@ export function DirectorDashboard({ account }: { account: BetaAccount }) {
         <DirectorDashboardOrgOverview now={now} records={organizationRecords} />
       )}
       {tab === "TEAM" && (
-        <ManagerDashboardTeamRecords
-          account={account}
-          needsApproval={directorNeedsApproval}
-          records={records}
-          role="director"
-        />
+        <ManagerDashboardTeamRecords account={account} records={records} />
       )}
       {tab === "MINE" && (
         <ManagerDashboardMyRequest account={account} records={mine} />
