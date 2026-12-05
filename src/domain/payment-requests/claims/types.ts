@@ -53,6 +53,7 @@ export type ClaimStatus =
   | "PAYMENT_REJECTED"
   | "APPROVED_FOR_PAYMENT"
   | "PAYMENT_PROCESSED"
+  | "APPROVED_IN_BANK"
   | "TRANSACTION_PROOF_UPLOADED"
   | "COMPLETED";
 
@@ -67,6 +68,11 @@ export type ClaimRecord = CreateClaimInput & {
   directorReviewedAt?: string;
   directorReviewedById?: string;
   financeProcessedAt?: string;
+  paymentRunAt?: string;
+  paymentRunCalendarWarning?: string;
+  bankApprovedAt?: string;
+  bankApprovedById?: string;
+  financeProofUploadedAt?: string;
   financeProcessedById?: string;
   paymentDate?: string;
   paymentReference?: string;

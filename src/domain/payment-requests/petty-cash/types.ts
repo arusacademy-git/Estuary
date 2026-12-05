@@ -6,6 +6,7 @@ export type PettyCashStatus =
   | 'PENDING_FINANCE_REVIEW'
   | 'PENDING_FINANCE_PAYMENT'
   | 'PAYMENT_PROCESSED'
+  | 'APPROVED_IN_BANK'
   | 'FINANCE_VERIFIED'
   | 'TRANSACTION_PROOF_UPLOADED'
   | 'PENDING_RECONCILIATION'
@@ -35,7 +36,6 @@ export type CreatePettyCashInput = {
   requestDate: string;
   location: PettyCashLocation;
   managerApproverId: string;
-  managerApproverIds?: string[];
   directorApproverId: string;
   financeReviewerId?: string;
   financeReviewerRole?: 'manager' | 'director' | 'finance';
@@ -44,7 +44,6 @@ export type CreatePettyCashInput = {
 };
 
 export type PettyCashRecord = CreatePettyCashInput & {
-  managerActionRequired?: boolean;
   id: string;
   requestNumber: string;
   requestType: 'PETTY_CASH_REQUEST';
@@ -55,12 +54,17 @@ export type PettyCashRecord = CreatePettyCashInput & {
   requesterReviewedAt?: string;
   requesterReviewedById?: string;
   financeVerifiedAt?: string;
+  submittedAt?: string;
+  paymentProofDueAt?: string;
+  paymentProofUploadedAt?: string;
   financeVerifiedById?: string;
   paymentDate?: string;
   paymentReference?: string;
   paymentProofLink?: string;
-  paymentProofUploadedAt?: string;
   paidAt?: string;
+  bankApprovedAt?: string;
+  bankApprovedById?: string;
+  reconciliationDueAt?: string;
   paidById?: string;
   reconciliation?: PettyCashReconciliation;
   returnRemarks?: string;
@@ -141,29 +145,35 @@ export const PETTY_CASH_LOCATIONS: ReadonlyArray<{
 ];
 
 export const DIVISION_TYPES = [
-  'O-L&D-ARUS',
-  'O-MAKERSPACE-ARUS',
-  'O-MANAGEMENT-ARUS',
-  'O-WELFARE-ARUS',
-  'P-BJCK-ARUS',
-  'P-MAKERPROG-ARUS',
-  'P-PWCDTT-UNICEF',
-  'V-BAITBAIK-DAP',
-  'V-BAITBAIK-SERI',
-  'V-BESMART-CIMB',
-  'V-FFL-FWDT',
-  'V-FFLU-FWDI',
-  'V-FS4A-GOOGLE',
-  'V-FS4A-MISC',
-  'V-FS4A-UNICEF',
-  'V-IDENTIFAKE-USEMB',
-  'V-KARISMA-YH',
-  'V-MAKMUR-JICA',
-  'V-ME4A-USEMB',
-  'V-PJCC-MBPJ',
-  'V-SEL-MISC',
-  'V-STEAM-MISC',
-  'V-VIA-TEF',
+ "N-AOC-UNDP",
+  "N-MARCOMMS-ARUS",
+  "O-BD-ARUS",
+  "O-BMOFFICE-ARUS",
+  "O-HR-ARUS",
+  "O-KLOFFICE-ARUS",
+  "O-L&D-ARUS",
+  "O-MAKERSPACE-ARUS",
+  "O-MANAGEMENT-ARUS",
+  "O-WELFARE-ARUS",
+  "P-BJCK-ARUS",
+  "P-MAKERPROG-ARUS",
+  "P-PWCDTT-UNICEF",
+  "V-BAITBAIK-DAP",
+  "V-BAITBAIK-SERI",
+  "V-BESMART-CIMB",
+  "V-FFL-FWDT",
+  "V-FFLU-FWDI",
+  "V-FS4A-GOOGLE",
+  "V-FS4A-MISC",
+  "V-FS4A-UNICEF",
+  "V-IDENTIFAKE-USEMB",
+  "V-KARISMA-YH",
+  "V-MAKMUR-JICA",
+  "V-ME4A-USEMB",
+  "V-PJCC-MBPJ",
+  "V-SEL-MISC",
+  "V-STEAM-MISC",
+  "V-VIA-TEF",
 ] as const;
 
 export const PETTY_CASH_ACCOUNT_TYPES = [
