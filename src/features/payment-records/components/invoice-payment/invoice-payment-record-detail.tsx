@@ -17,7 +17,6 @@ import {
 } from "@/lib/auth/beta-accounts";
 import { PaymentRecordActionCard } from "../shared/payment-record-action-card";
 import { PaymentProgressTimeline } from "../shared/payment-progress-timeline";
-import { calendarHoursAfter, nextBusinessDayEnd } from "../shared/payment-deadlines";
 import {
   businessMinutesBetween,
   formatBusinessDuration,
@@ -41,10 +40,10 @@ function date(value?: string) {
   return Number.isNaN(parsed.getTime())
     ? value
     : new Intl.DateTimeFormat("en-MY", {
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
-    }).format(parsed);
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+      }).format(parsed);
 }
 function download(document: PaymentRequestDocument) {
   const link = window.document.createElement("a");
@@ -283,15 +282,10 @@ function Progress({
 }) {
   const managerReturned =
     record.status === "RETURNED_TO_STAFF" && Boolean(record.managerReturnedAt);
-  const directorReturned =
-    record.status === "RETURNED_TO_STAFF" && Boolean(record.directorReturnedAt);
   const financeReturned =
     record.status === "RETURNED_TO_STAFF" && Boolean(record.financeReturnedAt);
   const managerComplete = Boolean(record.managerReviewedAt);
-  const directorComplete = Boolean(record.directorReviewedAt);
-  const financeComplete = Boolean(record.financePaymentProcessedAt);
-  const directorRequired = record.directorApprovalRequired !== false;
-  const submittedAt = record.submittedAt ?? record.createdAt;
+  const financeComplete = Boolean(record.financePaymentDate) && record.status !== "PENDING_FINANCE_REVIEW";
   const proofComplete = ["TRANSACTION_PROOF_UPLOADED", "COMPLETED"].includes(
     record.status,
   );
@@ -337,23 +331,14 @@ function Progress({
     {
       id: "director-review",
       kind: "approval",
-      title: "Director Review",
-      description: directorReturned
-        ? "The Director returned this request for correction."
-        : directorComplete
-          ? "The Director reviewed and approved this request."
-          : "Director review begins after Manager approval.",
+      title: "Director informed (for info)",
+      description: "The Director can refer to team activity. No request approval is required.",
+      informational: true,
       actorName: director,
       actorRole: "Director",
-      state: directorReturned
-        ? "returned"
-        : record.status === "PENDING_DIRECTOR_REVIEW"
-          ? "current"
-          : directorComplete
-            ? "complete"
-            : "pending",
+      state: managerComplete ? "complete" : "pending",
       receivedAt: record.managerReviewedAt,
-      completedAt: record.directorReturnedAt ?? record.directorReviewedAt,
+      completedAt: record.managerReviewedAt,
     },
     {
       id: "finance-verification",
@@ -373,8 +358,18 @@ function Progress({
           : financeComplete
             ? "complete"
             : "pending",
-      receivedAt: directorRequired ? record.directorReviewedAt : record.managerReviewedAt,
-      completedAt: record.financeReturnedAt ?? record.financePaymentProcessedAt,
+      receivedAt: record.managerReviewedAt,
+      completedAt: record.financeReturnedAt ?? record.financeVerifiedAt,
+    },
+    {
+      id: "bank-approval",
+      kind: "approval",
+      title: "Director bank approval",
+      description: "The Director confirms approval in the bank or returns the payment to Finance.",
+      actorName: director,
+      actorRole: "Director",
+      state: record.bankApprovedAt ? "complete" : record.status === "PAYMENT_PROCESSED" ? "current" : "pending",
+      completedAt: record.bankApprovedAt,
     },
     {
       id: "transaction-proof",
@@ -385,14 +380,13 @@ function Progress({
         : "Transaction proof is uploaded after Finance verification.",
       actorRole: "Finance",
       state:
-        record.status === "PAYMENT_PROCESSED"
+        record.status === "APPROVED_IN_BANK"
           ? "current"
           : proofComplete
             ? "complete"
             : "pending",
-      receivedAt: record.financePaymentProcessedAt,
-      completedAt:
-        record.financeProofUploadedAt,
+      receivedAt: record.bankApprovedAt,
+      completedAt: record.paymentProofUploadedAt ?? null,
     },
     {
       id: "completed",
@@ -403,15 +397,12 @@ function Progress({
         : "The request closes after transaction proof is recorded.",
       state: completed ? "complete" : "pending",
       receivedAt:
-        record.financeProofUploadedAt,
+        record.status === "TRANSACTION_PROOF_UPLOADED"
+          ? record.updatedAt
+          : null,
       completedAt: completed ? record.updatedAt : null,
     },
   ];
-
-  if (!directorRequired) {
-    const directorIndex = stages.findIndex((stage) => stage.id === "director-review");
-    stages.splice(directorIndex, 1);
-  }
 
   if (record.status === "RETURNED_TO_STAFF") {
     const returnedAt =
@@ -463,21 +454,7 @@ function Progress({
     });
   }
 
-  const deadlines = record.status === "DRAFT"
-    ? []
-    : [
-        {
-          label: "Payment and transaction proof · within 24 hours",
-          dueAt: calendarHoursAfter(submittedAt, 24)!,
-          achievedAt: record.financeProofUploadedAt,
-        },
-        {
-          label: "Invoice Payment completed · next business day",
-          dueAt: nextBusinessDayEnd(submittedAt),
-          achievedAt: record.financeVerifiedAt,
-        },
-      ];
-  return <PaymentProgressTimeline stages={stages} summaries={summaries} deadlines={deadlines} />;
+  return <PaymentProgressTimeline deadlines={record.paymentProofDueAt ? [{ label: 'Transaction proof due', dueAt: record.paymentProofDueAt, achievedAt: record.paymentProofUploadedAt ?? null, startedAt: record.submittedAt ?? record.createdAt, targetBusinessMinutes: 24 * 60 }] : []} stages={stages} summaries={summaries} />;
 }
 function Status({ status }: { status: PaymentRequestStatus }) {
   return (

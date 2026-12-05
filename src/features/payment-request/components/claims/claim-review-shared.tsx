@@ -1,4 +1,5 @@
 import { claimLineAmount } from "@/domain/payment-requests/claims/policy";
+import { nextClaimPaymentRun } from '@/domain/payment-requests/claims/payment-calendar';
 import {
   claimTypeDetails,
   type ClaimRecord,
@@ -83,7 +84,7 @@ export function ClaimReviewDetails({
           <Value label="Director (notified)" value={directorName} />
           <Value
             label="Next payment run"
-            value={claimDate(nextClaimPaymentRun(record.claimDate))}
+            value={claimDate(record.paymentRunAt ?? nextClaimPaymentRun(new Date()))}
           />
         </dl>
         <div
@@ -210,245 +211,7 @@ export function ClaimReviewDetails({
   );
 }
 
-export function ClaimWorkflow({ record }: { record: ClaimRecord }) {
-  const status = String(record.status);
-  const returned = record.status === "RETURNED_TO_CLAIMANT";
-  const rejected = record.status === "PAYMENT_REJECTED";
-  const completed = record.status === "COMPLETED";
-  const proofComplete = ["TRANSACTION_PROOF_UPLOADED", "COMPLETED"].includes(
-    status,
-  );
-  const managerName = record.managerApproverId
-    ? (getBetaAccount(record.managerApproverId)?.name ??
-      record.managerApproverId)
-    : "Manager";
-  const directorName =
-    getBetaAccount(
-      record.directorReviewedById ?? record.directorApproverId ?? null,
-    )?.name ?? "the assigned Director";
-  const financeName =
-    getBetaAccount(record.financeProcessedById ?? null)?.name ?? "Finance";
-  const returnedStage = returned
-    ? record.returnedFromStage === "DIRECTOR"
-      ? "director"
-      : record.returnedFromStage === "MANAGER"
-        ? "manager"
-        : "finance-review"
-    : null;
-  const stages: PaymentProgressStage[] = [
-    {
-      id: "submission",
-      kind: "submission",
-      title: `Claim submitted by ${roleLabel(record.requesterRole)}`,
-      description: "The claimant submitted the Claim and supporting receipts.",
-      actorName: record.requesterName,
-      actorRole: roleLabel(record.requesterRole),
-      state: record.status === "DRAFT" ? "current" : "complete",
-      receivedAt: record.createdAt,
-      completedAt: record.status === "DRAFT" ? null : record.createdAt,
-    },
-  ];
-
-  if (record.managerApproverId) {
-    stages.push({
-      id: "manager",
-      kind: "approval",
-      title: "Manager review",
-      description:
-        returnedStage === "manager"
-          ? "The Manager returned the Claim for correction."
-          : record.managerApprovedAt
-            ? "The Manager approved the Claim and sent it to Finance."
-            : "The Manager reviews and approves the Claim before Finance processing.",
-      actorName: managerName,
-      actorRole: "Manager",
-      informational: false,
-      state:
-        returnedStage === "manager"
-          ? "returned"
-          : record.managerApprovedAt
-            ? "complete"
-            : status === "PENDING_MANAGER_APPROVAL"
-              ? "current"
-              : "pending",
-      receivedAt: record.createdAt,
-      completedAt:
-        returnedStage === "manager"
-          ? record.returnedAt
-          : record.managerApprovedAt,
-    });
-  }
-
-  const afterFinanceReview = [
-    "PENDING_DIRECTOR_APPROVAL",
-    "APPROVED_FOR_PAYMENT",
-    "PAYMENT_PROCESSED",
-    "TRANSACTION_PROOF_UPLOADED",
-    "COMPLETED",
-    "PAYMENT_REJECTED",
-  ].includes(status);
-  stages.push(
-    {
-      id: "finance-review",
-      kind: "processing",
-      title: "Finance verification",
-      description:
-        returnedStage === "finance-review"
-          ? "Finance returned the Claim for correction."
-          : afterFinanceReview
-            ? "Finance verified the Claim and supporting receipts."
-            : "Finance verifies the Claim, receipts and policy eligibility.",
-      actorRole: "Finance",
-      state:
-        returnedStage === "finance-review"
-          ? "returned"
-          : afterFinanceReview
-            ? "complete"
-            : [
-              "CLAIM_SUBMITTED",
-              "PENDING_FINANCE_VERIFICATION",
-              "PENDING_MANAGER_APPROVAL",
-            ].includes(status)
-              ? "current"
-              : "pending",
-      receivedAt: record.createdAt,
-    },
-    {
-      id: "director",
-      kind: "approval",
-      title: "Director decision",
-      description:
-        returnedStage === "director"
-          ? "The Director returned the Claim for correction."
-          : rejected
-            ? "The Director rejected the Claim."
-            : record.directorReviewedAt
-              ? "The Director approved the Claim for payment."
-              : "The Director makes the final approval decision.",
-      actorName: directorName,
-      actorRole: "Director",
-      state: rejected
-        ? "rejected"
-        : returnedStage === "director"
-          ? "returned"
-          : record.directorReviewedAt
-            ? "complete"
-            : record.status === "PENDING_DIRECTOR_APPROVAL"
-              ? "current"
-              : "pending",
-      completedAt:
-        returnedStage === "director" || rejected
-          ? (record.returnedAt ?? record.updatedAt)
-          : record.directorReviewedAt,
-    },
-    {
-      id: "finance-payment",
-      kind: "payment",
-      title: "Finance payment",
-      description: record.financeProcessedAt
-        ? "Finance recorded and processed the Claim payment."
-        : "Finance records the payment after Director approval.",
-      actorName: financeName,
-      actorRole: "Finance",
-      state: record.financeProcessedAt
-        ? "complete"
-        : ["APPROVED_FOR_PAYMENT", "PAYMENT_PROCESSED"].includes(status)
-          ? "current"
-          : "pending",
-      receivedAt: record.directorReviewedAt,
-      completedAt: record.financeProcessedAt,
-    },
-    {
-      id: "transaction-proof",
-      kind: "payment",
-      title: "Payment transaction proof uploaded",
-      description: proofComplete
-        ? "Finance uploaded the payment transaction proof."
-        : "Finance uploads transaction proof after processing payment.",
-      actorName: financeName,
-      actorRole: "Finance",
-      state: proofComplete
-        ? "complete"
-        : record.status === "PAYMENT_PROCESSED"
-          ? "current"
-          : "pending",
-      receivedAt: record.financeProcessedAt,
-      completedAt:
-        record.status === "TRANSACTION_PROOF_UPLOADED"
-          ? record.updatedAt
-          : null,
-    },
-    {
-      id: "completed",
-      kind: "completion",
-      title: "Claim completed",
-      description: completed
-        ? record.paymentReference
-          ? `Payment completed under reference ${record.paymentReference}.`
-          : "Payment completed and the Claim was closed."
-        : rejected
-          ? "The rejected Claim is retained as a final non-payment record."
-          : "The Claim closes after transaction proof is recorded.",
-      state: completed ? "complete" : rejected ? "rejected" : "pending",
-      receivedAt:
-        record.status === "TRANSACTION_PROOF_UPLOADED"
-          ? record.updatedAt
-          : null,
-      completedAt: completed || rejected ? record.updatedAt : null,
-    },
-  );
-
-  if (returned) {
-    const returnedIndex = stages.findIndex(
-      (stage) => stage.state === "returned",
-    );
-    stages.splice(returnedIndex >= 0 ? returnedIndex + 1 : 1, 0, {
-      id: "claimant-correction",
-      kind: "correction",
-      title: "Correct and resubmit Claim",
-      description:
-        record.returnRemarks ||
-        "Review the return remarks, correct the Claim and resubmit it.",
-      actorName: record.requesterName,
-      actorRole: roleLabel(record.requesterRole),
-      state: "current",
-      receivedAt: record.returnedAt,
-    });
-  }
-
-  const summaries: PaymentProgressSummary[] = [
-    {
-      label: "Current update",
-      value: claimStatusLabel(record.status),
-      tone: completed
-        ? "success"
-        : returned
-          ? "warning"
-          : rejected
-            ? "danger"
-            : "active",
-    },
-    {
-      label: completed ? "Total processing time" : "Elapsed processing time",
-      value: formatBusinessDuration(
-        businessMinutesBetween(
-          record.createdAt,
-          completed || rejected ? record.updatedAt : new Date(),
-        ),
-      ),
-      tone: completed ? "success" : rejected ? "danger" : "neutral",
-    },
-  ];
-  if (record.paymentDate) {
-    summaries.push({
-      label: "Paid on",
-      value: claimDate(record.paymentDate),
-      tone: "success",
-    });
-  }
-
-  return <PaymentProgressTimeline stages={stages} summaries={summaries} />;
-}
+export function ClaimWorkflow({ record }: { record: ClaimRecord }) { return <ClaimApprovalTracker record={record} />; }
 
 type ClaimReviewModalProps = {
   record: ClaimRecord;
@@ -596,7 +359,7 @@ export function ClaimReviewModal({
                   </div>
                   <div>
                     <dt>Next payment run</dt>
-                    <dd>{claimDate(nextClaimPaymentRun(record.claimDate))}</dd>
+                    <dd>{claimDate(record.paymentRunAt ?? nextClaimPaymentRun(new Date()))}</dd>
                   </div>
                 </dl>
                 <div
@@ -802,7 +565,7 @@ function ClaimApprovalTracker({ record }: { record: ClaimRecord }) {
       record.directorApproverId)
     : "Director";
   const managerDone = Boolean(record.managerApprovedAt);
-  const financeDone = Boolean(record.financeProcessedAt);
+  const financeDone = Boolean(record.financeProcessedAt) && !["PENDING_FINANCE_VERIFICATION", "APPROVED_FOR_PAYMENT"].includes(record.status);
   const completed = record.status === "COMPLETED";
   const returned = record.status === "RETURNED_TO_CLAIMANT";
   const stages: PaymentProgressStage[] = [
@@ -859,6 +622,24 @@ function ClaimApprovalTracker({ record }: { record: ClaimRecord }) {
       completedAt: record.financeProcessedAt,
     },
     {
+      id: "bank-approval",
+      title: "Director bank approval",
+      description: "The Director confirms approval in the bank or returns the payment to Finance.",
+      actorName: directorName,
+      actorRole: "Director",
+      state: record.bankApprovedAt ? "complete" : record.status === "PAYMENT_PROCESSED" ? "current" : "pending",
+      completedAt: record.bankApprovedAt,
+    },
+    {
+      id: "proof",
+      title: "Finance proof upload / close",
+      description: "Finance uploads the receipt after bank approval and closes the Claim.",
+      actorRole: "Finance team",
+      state: record.financeProofUploadedAt ? "complete" : record.status === "APPROVED_IN_BANK" ? "current" : "pending",
+      receivedAt: record.bankApprovedAt,
+      completedAt: record.financeProofUploadedAt,
+    },
+    {
       id: "completed",
       title: "Claim completed",
       description: "Paid, archived and locked.",
@@ -867,9 +648,20 @@ function ClaimApprovalTracker({ record }: { record: ClaimRecord }) {
       completedAt: completed ? record.updatedAt : undefined,
     },
   ];
+  if (returned || record.status === "PAYMENT_REJECTED") {
+    stages.push({
+      id: "claimant-response",
+      title: returned ? "Correct and resubmit Claim" : "Claim rejected",
+      description: record.returnRemarks ?? "Review the decision recorded for this Claim.",
+      actorName: record.requesterName,
+      actorRole: roleLabel(record.requesterRole),
+      state: returned ? "current" : "returned",
+      receivedAt: record.returnedAt,
+    });
+  }
   const waitingSince = record.managerApprovedAt ?? record.createdAt;
   const summaries: PaymentProgressSummary[] = [
-    { label: "Waiting with", value: managerDone ? "Finance" : "Manager" },
+    { label: "Waiting with", value: record.status === "PAYMENT_PROCESSED" ? "Director (bank approval)" : managerDone ? "Finance" : "Manager" },
     {
       label: "Waiting for",
       value: formatBusinessDuration(
@@ -877,7 +669,7 @@ function ClaimApprovalTracker({ record }: { record: ClaimRecord }) {
       ),
     },
   ];
-  const run = nextClaimPaymentRun(record.claimDate);
+  const run = record.paymentRunAt ?? nextClaimPaymentRun(new Date());
   const targetMinutes = Math.max(
     1,
     businessMinutesBetween(record.createdAt, run),
@@ -891,7 +683,7 @@ function ClaimApprovalTracker({ record }: { record: ClaimRecord }) {
           achievedAt: record.financeProcessedAt ?? null,
           startedAt: record.createdAt,
           targetBusinessMinutes: targetMinutes,
-          note: "Claims are paid on the 15th and 30th. Weekend runs move to the next business day.",
+          note: record.paymentRunCalendarWarning ?? "Runs are on the 15th and 30th (February: month-end). Weekends and Kuala Lumpur/national public holidays move to the next working day.",
         },
       ]}
       stages={stages}
@@ -902,22 +694,6 @@ function ClaimApprovalTracker({ record }: { record: ClaimRecord }) {
   );
 }
 
-function nextClaimPaymentRun(value: string) {
-  const source = new Date(
-    value.length === 10 ? `${value}T12:00:00+08:00` : value,
-  );
-  const run = new Date(source);
-  run.setHours(17, 0, 0, 0);
-  if (source.getDate() <= 15) {
-    run.setDate(15);
-  } else if (source.getDate() <= 30) {
-    run.setDate(30);
-  } else {
-    run.setMonth(run.getMonth() + 1, 15);
-  }
-  while ([0, 6].includes(run.getDay())) run.setDate(run.getDate() + 1);
-  return run.toISOString();
-}
 
 function roleLabel(role: ClaimRecord["requesterRole"]) {
   return role === "manager"

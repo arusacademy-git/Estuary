@@ -14,7 +14,6 @@ import { PettyCashStatusBadge } from "../petty-cash-status-badge";
 import { PettyCashReconciliationForm } from "./petty-cash-reconciliation";
 import { PaymentRecordActionCard } from "@/features/payment-records/components/shared/payment-record-action-card";
 import { PaymentProgressTimeline } from "@/features/payment-records/components/shared/payment-progress-timeline";
-import { calendarHoursAfter, nextBusinessDayEnd } from "@/features/payment-records/components/shared/payment-deadlines";
 import {
   businessMinutesBetween,
   formatBusinessDuration,
@@ -459,7 +458,7 @@ function Progress({
           ? "finance-reconciliation"
           : "finance-processing";
   const proofComplete =
-    Boolean(record.paymentProofLink) ||
+    Boolean(record.paymentProofUploadedAt) ||
     [
       "TRANSACTION_PROOF_UPLOADED",
       "PENDING_RECONCILIATION",
@@ -480,23 +479,7 @@ function Progress({
     },
   ];
 
-  if (record.managerActionRequired === false) {
-    stages.push({
-      id: "director-review",
-      kind: "approval",
-      title: "Director approval",
-      description: returnedStage === "director-review"
-        ? "The Director returned the request for correction."
-        : record.directorApprovedAt ? "The Director approved the Petty Cash request." : "Waiting for Director approval; the project Manager was notified.",
-      actorName: director,
-      actorRole: "Director",
-      state: returnedStage === "director-review" ? "returned"
-        : record.directorApprovedAt ? "complete"
-          : record.status === "PENDING_DIRECTOR_APPROVAL" ? "current" : "pending",
-      receivedAt: record.createdAt,
-      completedAt: record.directorApprovedAt,
-    });
-  } else if (requesterRole === "staff") {
+  if (requesterRole === "staff") {
     stages.push(
       {
         id: "manager-review",
@@ -591,18 +574,18 @@ function Progress({
   }
 
   const approvalEnd =
-    requesterRole === "staff" || record.managerActionRequired === false ? record.directorApprovedAt : record.createdAt;
+    requesterRole === "staff" ? record.directorApprovedAt : record.createdAt;
   stages.push(
     {
       id: "finance-processing",
       kind: "payment",
-      title: "Petty Cash payment released",
+      title: "Finance verification and payment",
       description:
         returnedStage === "finance-processing"
           ? "Finance returned the request for correction."
           : record.paidAt
-            ? "Finance released the Petty Cash payment after uploading proof."
-            : "Finance releases payment after uploading transaction proof.",
+            ? "Finance verified and released the Petty Cash payment."
+            : "Finance verifies the request and releases payment.",
       actorName: finance,
       actorRole: "Finance",
       state:
@@ -610,16 +593,26 @@ function Progress({
           ? "returned"
           : record.paidAt
             ? "complete"
-            : ["TRANSACTION_PROOF_UPLOADED"].includes(
-              record.status,
-            )
+            : ["PENDING_FINANCE_REVIEW", "PENDING_FINANCE_PAYMENT"].includes(
+                  record.status,
+                )
               ? "current"
               : "pending",
-      receivedAt: record.paymentProofUploadedAt,
+      receivedAt: approvalEnd,
+      actionStartedAt: record.financeVerifiedAt,
       completedAt:
         returnedStage === "finance-processing"
           ? record.returnedAt
           : record.paidAt,
+    },
+    {
+      id: "bank-approval",
+      kind: "approval",
+      title: "Director bank approval",
+      description: "The Director confirms bank approval or returns payment to Finance.",
+      actorRole: "Director",
+      state: record.bankApprovedAt ? "complete" : record.status === "PAYMENT_PROCESSED" ? "current" : "pending",
+      completedAt: record.bankApprovedAt,
     },
     {
       id: "transaction-proof",
@@ -627,19 +620,20 @@ function Progress({
       title: "Payment transaction proof uploaded",
       description: proofComplete
         ? "Finance uploaded the payment transaction proof."
-        : "Finance records payment details and uploads transaction proof before releasing funds.",
+        : "Finance uploads transaction proof after bank approval, within 24 business hours of submission.",
       actorName: finance,
       actorRole: "Finance",
       state: proofComplete
         ? "complete"
         : [
-          "PENDING_FINANCE_REVIEW",
-          "PENDING_FINANCE_PAYMENT",
-          "PAYMENT_PROCESSED",
-        ].includes(record.status)
+              "FINANCE_VERIFIED",
+              "TRANSACTION_PROOF_UPLOADED",
+              "APPROVED_IN_BANK",
+              "PAID",
+            ].includes(record.status)
           ? "current"
           : "pending",
-      receivedAt: approvalEnd,
+      receivedAt: record.bankApprovedAt,
       completedAt: record.paymentProofUploadedAt,
     },
     {
@@ -648,7 +642,7 @@ function Progress({
       title: "Requester reconciliation",
       description: reconciliationSubmittedAt
         ? "The requester submitted receipts and balance information."
-        : "The requester must upload receipts and account for unused balance.",
+        : `Submit receipts and unused-balance details within 24 business hours of receiving cash${record.reconciliationDueAt ? `, by ${new Date(record.reconciliationDueAt).toLocaleString('en-MY', { timeZone: 'Asia/Kuala_Lumpur' })}` : ''}.`,
       actorName: record.requesterName,
       actorRole: requesterRole,
       state: reconciliationSubmittedAt
@@ -701,13 +695,6 @@ function Progress({
         : null,
     },
   );
-
-  const proofIndex = stages.findIndex((stage) => stage.id === "transaction-proof");
-  const releaseIndex = stages.findIndex((stage) => stage.id === "finance-processing");
-  if (proofIndex > releaseIndex && releaseIndex >= 0) {
-    const [proofStage] = stages.splice(proofIndex, 1);
-    stages.splice(releaseIndex, 0, proofStage);
-  }
 
   if (returned) {
     const returnedIndex = stages.findIndex(
@@ -762,23 +749,10 @@ function Progress({
       tone: reconciled ? "success" : returned ? "warning" : "neutral",
     });
 
-  const paymentAndProofAt = record.paidAt && record.paymentProofUploadedAt
-    ? new Date(Math.max(new Date(record.paidAt).getTime(), new Date(record.paymentProofUploadedAt).getTime())).toISOString()
-    : undefined;
-  const deadlines = [
-    {
-      label: "Transaction proof · within 24 hours",
-      dueAt: calendarHoursAfter(record.createdAt, 24)!,
-      achievedAt: record.paymentProofUploadedAt,
-    },
-    {
-      label: "Petty Cash payment and proof · next business day",
-      dueAt: nextBusinessDayEnd(record.createdAt),
-      achievedAt: paymentAndProofAt,
-    },
-  ];
-
-  return <PaymentProgressTimeline stages={stages} summaries={summaries} deadlines={deadlines} />;
+  return <PaymentProgressTimeline deadlines={[
+    ...(record.paymentProofDueAt ? [{ label: 'Transaction proof due', dueAt: record.paymentProofDueAt, achievedAt: record.paymentProofUploadedAt ?? null, startedAt: record.submittedAt ?? record.createdAt, targetBusinessMinutes: 24 * 60 }] : []),
+    ...(record.reconciliationDueAt ? [{ label: 'Requester reconciliation due', dueAt: record.reconciliationDueAt, achievedAt: record.reconciliation?.submittedAt ?? null, startedAt: record.paidAt, targetBusinessMinutes: 24 * 60 }] : []),
+  ]} stages={stages} summaries={summaries} />;
 }
 
 function DetailSection({

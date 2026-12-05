@@ -34,18 +34,55 @@ export function PettyCashConfirmation({
   const independentReviewer = request.financeReviewerId ? getBetaAccount(request.financeReviewerId) : undefined;
   const location = request.location === 'PENANG' ? 'Penang' : 'Kuala Lumpur';
   const requesterRole = request.requesterRole ?? 'staff';
-  const directorFirst = request.status === 'PENDING_DIRECTOR_APPROVAL' && request.managerActionRequired === false;
-  const nextReviewer = directorFirst ? director?.name ?? 'Director' : requesterRole === 'staff' ? manager?.name ?? 'Manager' : 'Finance';
-  const nextStage = directorFirst ? 'Pending Director Approval' : requesterRole === 'staff' ? 'Pending Manager Approval' : 'Finance processing';
-  const workflow = directorFirst
-    ? [['Director Approval', `Assigned to ${director?.name ?? 'Director'}`], ['Finance Processing', 'Available after Director approval'], ['Payment transaction proof uploaded', 'After Finance processes payment'], ['Reconciliation', 'Requester submits receipts and returned-balance information'], ['Completed', 'After Finance verifies reconciliation']]
-    : requesterRole === 'staff'
-    ? [['Manager Approval', `Mandatory review assigned to ${manager?.name ?? 'Manager'}`], ['Director Approval', `After Manager approval, assigned to ${director?.name ?? 'Director'}`], ['Finance Processing', 'Available after Director approval'], ['Payment transaction proof uploaded', 'After Finance processes payment'], ['Reconciliation', 'Requester submits receipts and returned-balance information'], ['Completed', 'After Finance verifies reconciliation']]
-    : requesterRole === 'manager'
-      ? [['Director Preview', `Informational preview assigned to ${director?.name ?? 'Director'}`], ['Finance Processing', 'Available immediately'], ['Payment transaction proof uploaded', 'After Finance processes payment'], ['Reconciliation', 'Requester submits receipts and returned-balance information'], ['Completed', 'After Finance verifies reconciliation']]
-      : requesterRole === 'director'
-        ? [['Finance Processing', 'Sent directly to Finance'], ['Payment transaction proof uploaded', 'After Finance processes payment'], ['Reconciliation', 'Requester submits receipts and returned-balance information'], ['Completed', 'After Finance verifies reconciliation']]
-        : [['Independent Preview', `Informational preview assigned to ${independentReviewer?.name ?? 'reviewer'}`], ['Finance Processing', 'Available immediately'], ['Payment transaction proof uploaded', 'After Finance processes payment'], ['Reconciliation', 'Requester submits receipts and returned-balance information'], ['Completed', 'After Finance verifies reconciliation']];
+  const nextReviewer = requesterRole === 'staff' || requesterRole === 'manager'
+    ? director?.name ?? 'Director'
+    : requesterRole === 'finance'
+      ? independentReviewer?.name ?? 'Independent reviewer'
+      : 'Finance';
+  const nextStage = requesterRole === 'staff' || requesterRole === 'manager'
+    ? 'Pending Director Approval'
+    : requesterRole === 'finance'
+      ? 'Pending Independent Review'
+      : 'Finance processing';
+  const workflow: Array<{
+    title: string;
+    copy: string;
+    state: 'complete' | 'active' | 'pending';
+  }> = requesterRole === 'staff'
+      ? [
+        { title: 'Manager notified', copy: `${manager?.name ?? 'Manager'} · for information only`, state: 'complete' },
+        { title: 'Director approval', copy: `Assigned to ${director?.name ?? 'Director'}`, state: 'active' },
+        { title: 'Finance processing', copy: 'Finance checks the request and processes payment', state: 'pending' },
+        { title: 'Director bank approval', copy: 'Waiting for approval in the bank', state: 'pending' },
+        { title: 'Finance closes payment', copy: 'Finance uploads the transaction proof', state: 'pending' },
+        { title: 'Reconciliation', copy: 'Requester submits receipts and returned-balance information', state: 'pending' },
+        { title: 'Completed', copy: 'Finance verifies the reconciliation and closes the request', state: 'pending' },
+      ]
+      : requesterRole === 'manager'
+        ? [
+          { title: 'Director approval', copy: `Assigned to ${director?.name ?? 'Director'}`, state: 'active' },
+          { title: 'Finance processing', copy: 'Finance checks the request and processes payment', state: 'pending' },
+          { title: 'Director bank approval', copy: 'Waiting for approval in the bank', state: 'pending' },
+          { title: 'Finance closes payment', copy: 'Finance uploads the transaction proof', state: 'pending' },
+          { title: 'Reconciliation', copy: 'Requester submits receipts and returned-balance information', state: 'pending' },
+          { title: 'Completed', copy: 'Finance verifies the reconciliation and closes the request', state: 'pending' },
+        ]
+        : requesterRole === 'director'
+          ? [
+            { title: 'Finance processing', copy: 'Sent directly to Finance', state: 'active' },
+            { title: 'Director bank approval', copy: 'Waiting for approval in the bank', state: 'pending' },
+            { title: 'Finance closes payment', copy: 'Finance uploads the transaction proof', state: 'pending' },
+            { title: 'Reconciliation', copy: 'Requester submits receipts and returned-balance information', state: 'pending' },
+            { title: 'Completed', copy: 'Finance verifies the reconciliation and closes the request', state: 'pending' },
+          ]
+          : [
+            { title: 'Independent review', copy: `Assigned to ${independentReviewer?.name ?? 'reviewer'}`, state: 'active' },
+            { title: 'Finance processing', copy: 'Available after independent review', state: 'pending' },
+            { title: 'Director bank approval', copy: 'Waiting for approval in the bank', state: 'pending' },
+            { title: 'Finance closes payment', copy: 'Finance uploads the transaction proof', state: 'pending' },
+            { title: 'Reconciliation', copy: 'Requester submits receipts and returned-balance information', state: 'pending' },
+            { title: 'Completed', copy: 'Finance verifies the reconciliation and closes the request', state: 'pending' },
+          ];
 
   async function copyReference() {
     try {
@@ -77,11 +114,11 @@ export function PettyCashConfirmation({
             </span>
             <span className={styles.confirmationStatus}><i />{nextStage}</span>
           </div>
-          <p>{directorFirst
-            ? 'Your request was sent to the assigned Director for approval. The project Manager was notified for information.'
-            : requesterRole === 'staff'
-            ? 'Your request was sent to the assigned Manager for mandatory approval. After Manager approval, it moves to the Director and then Finance.'
-            : 'Your request is available to Finance now. Assigned previews remain informational and do not delay payment processing.'}</p>
+          <p>{requesterRole === 'staff'
+            ? `The Manager was notified for information. Your request was sent to ${director?.name ?? 'the assigned Director'} for approval before Finance processing.`
+            : requesterRole === 'manager'
+              ? `Your request was sent to ${director?.name ?? 'the assigned Director'} for approval before Finance processing.`
+              : 'Your request has entered its role-appropriate review and Finance workflow.'}</p>
         </header>
 
         <section className={styles.confirmationSection}>
@@ -98,7 +135,7 @@ export function PettyCashConfirmation({
           <h2>Workflow progress</h2>
           <ol className={styles.confirmationWorkflow} style={{ '--stage-count': workflow.length + 1 } as CSSProperties}>
             <ConfirmationStep state="complete" number="✓" title="Request Submitted" copy={request.requesterName} />
-            {workflow.map(([title, copy], index) => <ConfirmationStep key={title} state={directorFirst || requesterRole === 'staff' ? (index === 0 ? 'active' : 'pending') : title === 'Finance Processing' ? 'active' : 'pending'} number={String(index + 2)} title={title} copy={copy} />)}
+            {workflow.map((stage, index) => <ConfirmationStep key={stage.title} state={stage.state} number={String(index + 2)} title={stage.title} copy={stage.copy} />)}
           </ol>
         </section>
 
@@ -113,7 +150,9 @@ export function PettyCashConfirmation({
       </section>
 
       <p className={styles.confirmationNote}>
-        {directorFirst ? 'Need a correction? Contact the assigned Director before approval.' : requesterRole === 'staff' ? 'Need a correction? Contact the assigned Manager before the request is approved.' : 'Need a correction? Contact Finance while the request is being processed.'}
+        {requesterRole === 'staff' || requesterRole === 'manager'
+          ? 'Need a correction? Contact the assigned Director before the request is approved.'
+          : 'Need a correction? Contact Finance while the request is being processed.'}
       </p>
     </main>
   );

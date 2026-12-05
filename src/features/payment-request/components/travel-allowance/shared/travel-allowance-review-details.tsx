@@ -112,6 +112,7 @@ export function TravelAllowanceReviewDetails({
           <div>
             <dt>Payment target</dt>
             <dd>{date(record.paymentDueDate)}</dd>
+            <small>One working day before earliest travel; excludes weekends and Kuala Lumpur/national holidays.</small>
           </div>
           <div>
             <dt>Staff</dt>

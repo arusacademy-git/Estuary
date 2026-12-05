@@ -4,10 +4,11 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import {
   fetchClaimRequest,
+  decideClaimInBank,
   forwardClaimByDirector,
   returnClaimByDirector,
 } from "@/data/payment-requests/claims/api";
-import { notifyClaimDirectorForwarded, notifyClaimReturned } from "@/features/payment-request/notifications/claim-notifications";
+import { notifyClaimDirectorForwarded } from "@/features/payment-request/notifications/claim-notifications";
 import type { ClaimRecord } from "@/domain/payment-requests/claims/types";
 import { readBetaSession, type BetaAccount } from "@/lib/auth/beta-accounts";
 import { ClaimReviewDetails, ClaimWorkflow } from "../claim-review-shared";
@@ -34,6 +35,19 @@ export function ClaimDirectorReview({ requestId }: { requestId: string }) {
       )
       .finally(() => setChecked(true));
   }, [requestId]);
+  async function bankDecision(decision: 'APPROVED_IN_BANK' | 'RETURN_TO_FINANCE') {
+    if (!account || !record) return;
+    setSaving(true); setError(''); setSuccess('');
+    try {
+      const updated = await decideClaimInBank(record.id, account.id, decision, remarks);
+      setRecord(updated);
+      setSuccess(decision === 'APPROVED_IN_BANK' ? 'Bank approval recorded. Finance can upload proof.' : 'Payment returned to Finance for correction.');
+      window.dispatchEvent(new Event('estuary:finance-queue-changed'));
+      window.dispatchEvent(new Event('estuary:action-counts-changed'));
+    } catch (caught) { setError(caught instanceof Error ? caught.message : 'Bank decision failed.'); }
+    finally { setSaving(false); }
+  }
+
   async function forward() {
     if (!account || !record) return;
     setSaving(true);
@@ -66,9 +80,8 @@ export function ClaimDirectorReview({ requestId }: { requestId: string }) {
         account.id,
         remarks.trim(),
       );
-      notifyClaimReturned(updated, account, "Director");
       setRecord(updated);
-      setSuccess("Claim returned to the claimant for correction and resubmission.");
+      setSuccess("Claim rejected. The claimant can see the rejection reason.");
     } catch (caught) {
       setError(
         caught instanceof Error
@@ -130,21 +143,31 @@ export function ClaimDirectorReview({ requestId }: { requestId: string }) {
       <div className={styles.detailLayout}>
         <section className={styles.detailMain}>
           <ClaimReviewDetails
-            contextLabel={record.approvalRoute === "MANAGER" ? "Director information copy" : "Director approval"}
+            contextLabel="Director final decision"
             record={record}
             userId={account.id}
           />
         </section>
         <aside className={styles.rail}>
+          {record.status === 'PAYMENT_PROCESSED' && record.directorApproverId === account.id && (
+            <section className={styles.actionCard}>
+              <p>Director bank action</p><h2>Confirm bank decision</h2>
+              <span>Confirm only after checking the payment in the bank.</span>
+              <button className={styles.primary} disabled={saving} onClick={() => bankDecision('APPROVED_IN_BANK')} type="button">Approved in bank</button>
+              <label><span>Reason for returning to Finance</span><textarea value={remarks} onChange={(event) => setRemarks(event.target.value)} /></label>
+              <button className={styles.returnButton} disabled={saving || remarks.trim().length < 5} onClick={() => bankDecision('RETURN_TO_FINANCE')} type="button">Return to Finance</button>
+            </section>
+          )}
           <section className={styles.actionCard}>
             <p>Director action</p>
             <h2>
-              {actionable ? "Approve or reject Claim" : record.approvalRoute === "MANAGER" ? "For your information" : "Decision recorded"}
+              {actionable ? "Approve or reject Claim" : "Decision recorded"}
             </h2>
             {actionable ? (
               <>
                 <span>
-                  {record.approvalRoute === "DIRECTOR" ? "This Manager's Claim requires your approval before Finance verification." : "Finance has verified this Claim. Approve it for payment or reject it with a reason."}
+                  Finance has verified this Claim. Approve it for payment or
+                  reject it with a reason.
                 </span>
                 <button
                   className={styles.primary}

@@ -19,11 +19,7 @@ import { readBetaSession, type BetaAccount } from "@/lib/auth/beta-accounts";
 import { ClaimReviewDetails, ClaimWorkflow } from "../claim-review-shared";
 import styles from "../claim-workflow.module.css";
 import { FinanceCurrentNextProcess } from "../../finance-pending-processing/finance-current-next-process";
-
-const today = () =>
-  new Date(Date.now() - new Date().getTimezoneOffset() * 60_000)
-    .toISOString()
-    .slice(0, 10);
+import { nextClaimPaymentRun, isClaimPaymentRunDate } from '@/domain/payment-requests/claims/payment-calendar';
 
 export function ClaimFinanceReview({
   requestId,
@@ -39,7 +35,7 @@ export function ClaimFinanceReview({
     initialRecord ?? null,
   );
   const [checked, setChecked] = useState(Boolean(initialRecord));
-  const [paymentDate, setPaymentDate] = useState(today());
+  const [paymentDate, setPaymentDate] = useState(() => initialRecord?.paymentRunAt?.slice(0, 10) ?? nextClaimPaymentRun(new Date()).slice(0, 10));
   const [reference, setReference] = useState(
     initialRecord?.paymentReference?.trim() || initialRecord?.claimNumber || "",
   );
@@ -54,6 +50,7 @@ export function ClaimFinanceReview({
     setAccount(readBetaSession());
     if (initialRecord) {
       setRecord(initialRecord);
+      setPaymentDate(initialRecord.paymentRunAt?.slice(0, 10) ?? nextClaimPaymentRun(new Date()).slice(0, 10));
       setReference(
         initialRecord.paymentReference?.trim() || initialRecord.claimNumber,
       );
@@ -64,6 +61,7 @@ export function ClaimFinanceReview({
     fetchClaimRequest(requestId)
       .then((item) => {
         setRecord(item);
+        setPaymentDate(item.paymentRunAt?.slice(0, 10) ?? nextClaimPaymentRun(new Date()).slice(0, 10));
         setReference(item.paymentReference?.trim() || item.claimNumber);
         setPaymentProcessed(false);
       })
@@ -78,6 +76,7 @@ export function ClaimFinanceReview({
   }, [initialRecord, requestId]);
   async function processPayment() {
     if (!account || !record) return;
+    if (!isClaimPaymentRunDate(paymentDate)) return setError('Choose a 15th/30th run shifted past weekends and Kuala Lumpur public holidays.');
     if (!paymentDate || !reference.trim() || !paymentProcessed)
       return setError("Confirm that the payment has been processed.");
     setSaving(true);
@@ -93,7 +92,7 @@ export function ClaimFinanceReview({
       setRecord(updated);
       window.dispatchEvent(new Event("estuary:finance-queue-changed"));
       window.dispatchEvent(new Event("estuary:action-counts-changed"));
-      setSuccess("Finance processing completed. The Claim is now marked Paid.");
+      setSuccess("Payment processed. Waiting for Director bank approval before proof can be uploaded.");
     } catch (caught) {
       setError(
         caught instanceof Error
@@ -199,7 +198,7 @@ export function ClaimFinanceReview({
     "PENDING_FINANCE_VERIFICATION",
     "APPROVED_FOR_PAYMENT",
   ].includes(record.status);
-  const awaitingProof = record.status === "PAYMENT_PROCESSED";
+  const awaitingProof = record.status === "APPROVED_IN_BANK";
   const proofUploaded = record.status === "TRANSACTION_PROOF_UPLOADED";
   const actionable = readyForPayment;
   return (
@@ -232,6 +231,8 @@ export function ClaimFinanceReview({
         <aside className={styles.rail}>
           <section className={styles.actionCard}>
             <p>Finance action</p>
+            <p>Payment runs: 15th and 30th; February uses month-end. Weekends and Kuala Lumpur/national public holidays move to the next working day. Next eligible run: {record.paymentRunAt?.slice(0, 10) ?? nextClaimPaymentRun(new Date()).slice(0, 10)}.</p>
+            {record.paymentRunCalendarWarning && <p role="alert">{record.paymentRunCalendarWarning}</p>}
             <h2>
               {actionable
                 ? "Mark payment as processed"
@@ -239,7 +240,7 @@ export function ClaimFinanceReview({
                   ? "Upload transaction proof"
                   : proofUploaded
                     ? "Complete Claim"
-                    : "No Finance action"}
+                    : record.status === "PAYMENT_PROCESSED" ? "Waiting for Director bank approval" : "No Finance action"}
             </h2>
             {readyForPayment ? (
               <>
@@ -335,7 +336,7 @@ export function ClaimFinanceReview({
                   onClick={uploadProof}
                   type="button"
                 >
-                  Upload proof and complete →
+                  Upload transaction proof →
                 </button>
               </>
             ) : proofUploaded ? (

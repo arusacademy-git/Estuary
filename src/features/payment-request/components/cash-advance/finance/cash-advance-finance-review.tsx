@@ -112,7 +112,7 @@ export function CashAdvanceFinanceReview({
     }
     if (
       kind === "pay" &&
-      record?.status === "PAYMENT_PROCESSED" &&
+      record?.status === "APPROVED_IN_BANK" &&
       !transactionProof
     ) {
       return setError(
@@ -149,7 +149,7 @@ export function CashAdvanceFinanceReview({
         notifyCashAdvancePaid(updated, account);
       else if (kind === "complete")
         notifyCashAdvanceCompleted(updated, account);
-      else
+      else if (kind === "return" || kind === "return-reconciliation")
         notifyCashAdvanceReturned(
           updated,
           account,
@@ -172,6 +172,7 @@ export function CashAdvanceFinanceReview({
   if (!record)
     return <div className={styles.notice}>Loading Cash Advance…</div>;
   let actions: React.ReactNode;
+  if (record.status === "PAYMENT_PROCESSED") actions = <section className={styles.sideCard}><h3>Waiting for Director bank approval</h3><p>The payment is processed. Finance can upload proof after the assigned Director confirms approval in the bank.</p><button className={styles.primary} disabled type="button">Waiting</button></section>;
   if (record.status === "PENDING_FINANCE_PROCESSING")
     actions = (
       <section className={styles.sideCard}>
@@ -222,7 +223,7 @@ export function CashAdvanceFinanceReview({
         </button>
       </section>
     );
-  if (record.status === "PAYMENT_PROCESSED")
+  if (record.status === "APPROVED_IN_BANK")
     actions = (
       <section className={styles.sideCard}>
         <h3>Upload payment receipt</h3>

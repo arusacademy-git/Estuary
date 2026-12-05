@@ -17,7 +17,6 @@ const date = (value: string) => {
 
 export function CashAdvanceConfirmation({ record }: { record: CashAdvanceRecord }) {
   const [copied, setCopied] = useState(false);
-  const managerFirst = record.status === 'PENDING_MANAGER_APPROVAL';
   async function copyReference() {
     try {
       await navigator.clipboard.writeText(record.requestNumber);
@@ -40,9 +39,9 @@ export function CashAdvanceConfirmation({ record }: { record: CashAdvanceRecord 
               <small>REF ID</small><strong>{record.requestNumber}</strong>
               <button type="button" onClick={copyReference}>{copied ? 'Copied' : 'Copy'}</button>
             </span>
-            <span className={styles.confirmationStatus}><i />{managerFirst ? 'Pending Manager Approval' : 'Pending Director Approval'}</span>
+            <span className={styles.confirmationStatus}><i />Pending Manager Approval</span>
           </div>
-          <p>Your signed request was routed to {accountName(managerFirst ? record.managerApproverId : record.directorApproverId)} for approval. {managerFirst ? '' : 'The assigned Manager was notified for information.'}</p>
+          <p>Your signed request was routed to {accountName(record.managerApproverId)} for review.</p>
         </header>
 
         <section className={styles.confirmationSection}>
@@ -51,27 +50,26 @@ export function CashAdvanceConfirmation({ record }: { record: CashAdvanceRecord 
             <div><dt>Amount requested</dt><dd className={styles.confirmationAmount}>{money(record.totalAmount)}</dd><small>{record.lines.length} expense {record.lines.length === 1 ? 'entry' : 'entries'}</small></div>
             <div><dt>Project</dt><dd>{record.projectName}</dd><small>Submitted by {record.requesterName}</small></div>
             <div><dt>Request date</dt><dd>{date(record.requestDate)}</dd><small>Cash Advance request</small></div>
-            <div><dt>Next reviewer</dt><dd>{accountName(managerFirst ? record.managerApproverId : record.directorApproverId)}</dd><small>{managerFirst ? 'Manager reviewer' : 'Director approver'}</small></div>
+            <div><dt>Next reviewer</dt><dd>{accountName(record.managerApproverId)}</dd><small>Manager reviewer</small></div>
           </dl>
         </section>
 
         <section className={styles.confirmationSection}>
           <h2>Workflow progress</h2>
           <ol className={styles.confirmationWorkflow}>
-            <ConfirmationStep state="complete" title="Request Submitted" copy={record.requesterName} />
-            {managerFirst && <ConfirmationStep state="active" title="Manager Review" copy={`Assigned to ${accountName(record.managerApproverId)}`} />}
-            <ConfirmationStep state={managerFirst ? undefined : 'active'} title="Director Review" copy={managerFirst ? 'Awaiting Manager review' : `Assigned to ${accountName(record.directorApproverId)}`} />
-            <ConfirmationStep title="Finance Payment" copy="Awaiting Director approval" />
-            <ConfirmationStep title="Payment transaction proof uploaded" copy="Awaiting Finance payment proof" />
-            <ConfirmationStep title="Reconciliation" copy="After payment" />
-            <ConfirmationStep title="Completed" copy="Awaiting reconciliation" />
+            <ConfirmationStep state="complete" number="1" title="Request Submitted" copy={record.requesterName} />
+            <ConfirmationStep state="active" number="2" title="Manager Review" copy={`Assigned to ${accountName(record.managerApproverId)}`} />
+            <ConfirmationStep number="3" title="Director Review" copy="Awaiting Manager review" />
+            <ConfirmationStep number="4" title="Finance Payment" copy="Awaiting Director approval" />
+            <ConfirmationStep number="5" title="Payment transaction proof uploaded" copy="Awaiting Finance payment proof" />
+            <ConfirmationStep number="6" title="Reconciliation" copy="After payment" />
+            <ConfirmationStep number="7" title="Completed" copy="Awaiting reconciliation" />
           </ol>
         </section>
 
         <footer className={styles.confirmationActions}>
           <Link className={styles.secondary} href="/beta/payment-records">View Payment Records</Link>
           <Link className={styles.primary} href={`/beta/payment-requests/cash-advance/${encodeURIComponent(record.requestNumber)}`}>Track request</Link>
-          <Link className={styles.secondary} href="/beta/payment-requests/cash-advance/new">Create another Cash Advance</Link>
         </footer>
       </section>
       <p className={styles.confirmationNote}>Need a correction? Contact the current reviewer before the request moves to the next stage.</p>
@@ -79,8 +77,8 @@ export function CashAdvanceConfirmation({ record }: { record: CashAdvanceRecord 
   );
 }
 
-function ConfirmationStep({ state = 'pending', title, copy }: {
-  state?: 'complete' | 'active' | 'pending'; title: string; copy: string;
+function ConfirmationStep({ state = 'pending', number, title, copy }: {
+  state?: 'complete' | 'active' | 'pending'; number: string; title: string; copy: string;
 }) {
-  return <li className={styles.confirmationStep} data-state={state}><span>{state === 'complete' ? '✓' : ''}</span><strong>{title}</strong><small>{copy}</small></li>;
+  return <li className={styles.confirmationStep} data-state={state}><span>{state === 'complete' ? '✓' : number}</span><strong>{title}</strong><small>{copy}</small></li>;
 }

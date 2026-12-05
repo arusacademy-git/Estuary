@@ -1,5 +1,4 @@
 'use client';
-import { createRuntimeId } from '@/lib/ids/runtime-id';
 
 import { useMemo, useState } from 'react';
 import type { ChangeEvent } from 'react';
@@ -22,7 +21,7 @@ function documentFromFile(file: File): Promise<PettyCashReconciliationReceipt> {
     const reader = new FileReader();
     reader.onerror = () => reject(new Error(`Could not read ${file.name}.`));
     reader.onload = () => resolve({
-      id: createRuntimeId(),
+      id: crypto.randomUUID(),
       fileName: file.name,
       mimeType: file.type as PettyCashReconciliationReceipt['mimeType'],
       size: file.size,
@@ -133,6 +132,7 @@ export function PettyCashReconciliationForm({ record, requesterId, onSubmitted }
       <header className={styles.reconciliationFormHeader}>
         <p>Submit reconciliation</p>
         <h2>Reconcile this Petty Cash</h2>
+        <p>Submit receipts and balance details within 24 business hours of receiving the cash{record.reconciliationDueAt ? ` — due ${new Date(record.reconciliationDueAt).toLocaleString('en-MY', { timeZone: 'Asia/Kuala_Lumpur' })}` : ''}. Corrections keep the same deadline.</p>
         <span>Upload purchase receipts and account for the full amount released by Finance.</span>
       </header>
 

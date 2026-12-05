@@ -24,6 +24,7 @@ import {
 import styles from "./invoice-payment-finance.module.css";
 import { FinanceCurrentNextProcess } from "../../finance-pending-processing/finance-current-next-process";
 import { InvoicePaymentReviewDetails } from "../shared/invoice-payment-review-details";
+import { InvoicePaymentTracker } from "../invoice-payment-tracker";
 import {
   notifyStaffInvoicePaymentCompleted,
   notifyStaffInvoicePaymentReturned,
@@ -133,7 +134,7 @@ export function InvoicePaymentFinanceReview({
       );
       setRecord(updated);
       setSuccess(
-        "Payment information verified. Upload the transaction proof next.",
+        "Payment processed. Waiting for Director bank approval before proof can be uploaded.",
       );
       announceUpdate();
     } catch (actionError) {
@@ -247,7 +248,7 @@ export function InvoicePaymentFinanceReview({
     );
 
   const canProcess = record.status === "PENDING_FINANCE_REVIEW";
-  const canUploadProof = record.status === "PAYMENT_PROCESSED";
+  const canUploadProof = record.status === "APPROVED_IN_BANK";
   const canComplete = record.status === "TRANSACTION_PROOF_UPLOADED";
   const canAct = canProcess || canUploadProof || canComplete;
   const managerName =
@@ -279,6 +280,7 @@ export function InvoicePaymentFinanceReview({
         <div className={styles.rightRail}>
           <aside className={styles.actionPanel}>
             <p>Finance action</p>
+            {record.paymentProofDueAt && <p>Transaction proof due: {new Date(record.paymentProofDueAt).toLocaleString('en-MY', { timeZone: 'Asia/Kuala_Lumpur' })} · 24 business hours from submission{record.paymentProofUploadedAt ? ` · uploaded ${new Date(record.paymentProofUploadedAt).toLocaleString('en-MY', { timeZone: 'Asia/Kuala_Lumpur' })}` : ''}</p>}
             <h2>
               {canProcess
                 ? "Mark payment as processed"
@@ -288,7 +290,7 @@ export function InvoicePaymentFinanceReview({
                     ? "Complete payment record"
                     : record.status === "COMPLETED"
                       ? "Payment completed"
-                      : "Verification recorded"}
+                      : record.status === "PAYMENT_PROCESSED" ? "Waiting for Director bank approval" : "Verification recorded"}
             </h2>
             {canAct ? (
               <>
@@ -463,63 +465,7 @@ export function InvoicePaymentFinanceReview({
   );
 }
 
-function Progress({
-  record,
-  managerName,
-  directorName,
-}: {
-  record: InvoicePaymentRequestRecord;
-  managerName: string;
-  directorName: string;
-}) {
-  const active = record.status === "COMPLETED" ? 5 : 4;
-  const steps = [
-    { title: "Request Submitted", copy: `Submitted by ${record.staffName}` },
-    { title: "Manager Review", copy: `Approved by ${managerName}` },
-    { title: "Director Review", copy: `Approved by ${directorName}` },
-    {
-      title: "Finance Verification",
-      copy: "Finance verification and completion",
-    },
-    { title: "Completed", copy: "Request verified and closed" },
-  ];
-  return (
-    <aside className={styles.progressPanel}>
-      <header>
-        <p>Payment progress</p>
-        <span>Step {active} of 5</span>
-      </header>
-      <ol>
-        {steps.map((step, index) => {
-          const number = index + 1;
-          const state =
-            number < active || (record.status === "COMPLETED" && number === 5)
-              ? "complete"
-              : number === active
-                ? "active"
-                : "pending";
-          return (
-            <li
-              className={styles.progressStep}
-              data-state={state}
-              key={step.title}
-            >
-              <i aria-hidden="true">{state === "complete" ? "✓" : ""}</i>
-              <div>
-                <strong>{step.title}</strong>
-                <small>
-                  {state === "active"
-                    ? `Current stage: ${step.copy}`
-                    : step.copy}
-                </small>
-              </div>
-            </li>
-          );
-        })}
-      </ol>
-    </aside>
-  );
-}
+function Progress({ record }: { record: InvoicePaymentRequestRecord; managerName: string; directorName: string }) { return <InvoicePaymentTracker record={record} />; }
 function StatePage({ title, copy }: { title: string; copy: string }) {
   return (
     <main className={styles.statePage}>

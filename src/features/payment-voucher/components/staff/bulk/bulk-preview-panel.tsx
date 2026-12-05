@@ -11,6 +11,10 @@ import {
   validateBulkPaymentVoucherRows,
 } from '@/domain/payment-vouchers/bulk-upload';
 
+import {
+  betaAccounts,
+} from '@/lib/auth/beta-accounts';
+
 import type {
   BulkPaymentVoucherRow,
 } from '@/domain/payment-vouchers/bulk-upload';
@@ -50,7 +54,6 @@ function formatCurrency(
 
 export function BulkPreviewPanel({
   rows,
-  source,
   onBack,
   onConfirm,
   onSaveDraft,
@@ -267,339 +270,151 @@ export function BulkPreviewPanel({
   }
 
   return (
-    <section className={styles.panel}>
-      <div
-        className={styles.pageHeading}
-      >
+    <section className={styles.bulkReviewPage}>
+      <header className={styles.bulkReviewPageHeader}>
         <div>
-          <p className={styles.status}>
-            Bulk preview
+          <p className={styles.bulkBreadcrumb}>
+            Payment Request › Payment Voucher › Multiple vouchers
           </p>
-
-          <h1>
-            Review Payment Vouchers
-          </h1>
-
-          <p className={styles.copy}>
-            Review the{' '}
-            {source ===
-            'spreadsheet'
-              ? 'Google Sheet rows'
-              : 'manually entered vouchers'}{' '}
-            before creating separate draft
-            Payment Vouchers.
+          <h1>Review {rows.length} Payment Vouchers</h1>
+          <p>
+            Check each voucher, then submit. Each selected voucher becomes its
+            own PV and goes to the Director for approval.
           </p>
         </div>
-      </div>
 
-      {errorMessage && (
-        <div
-          className={styles.notice}
-          role="alert"
-        >
-          {errorMessage}
-        </div>
-      )}
+        <ol className={styles.bulkReviewSteps} aria-label="Submission progress">
+          <li data-state="complete"><span>✓</span>Enter</li>
+          <li data-state="active"><span>2</span>Review</li>
+          <li><span>3</span>Submit</li>
+        </ol>
+      </header>
 
-      <section
-        className={styles.bulkReviewSummary}
-      >
-        <div
-          className={
-            styles.summaryStats
-          }
-        >
-          <div
-            className={
-              styles.summaryStat
-            }
-          >
-            <span>Total rows</span>
-            <strong>{rows.length}</strong>
+      {errorMessage && <div className={styles.notice} role="alert">{errorMessage}</div>}
+
+      <section className={styles.bulkReviewCard}>
+        <div className={styles.compactReviewToolbar}>
+          <div className={styles.reviewCounts}>
+            <strong>{rows.length} {rows.length === 1 ? 'voucher' : 'vouchers'}</strong>
+            <span data-tone="ready">{validRows.length} ready</span>
+            {invalidRows.length > 0 && (
+              <span data-tone="warning">{invalidRows.length} needs fixing</span>
+            )}
           </div>
 
-          <div
-            className={
-              styles.summaryStat
-            }
-          >
-            <span>Valid</span>
-            <strong>
-              {validRows.length}
-            </strong>
-          </div>
-
-          <div
-            className={
-              styles.summaryStat
-            }
-          >
-            <span>Invalid</span>
-            <strong>
-              {invalidRows.length}
-            </strong>
-          </div>
-
-          <div
-            className={
-              styles.summaryStat
-            }
-          >
-            <span>Selected</span>
-            <strong>
-              {selectedRows.length}
-            </strong>
-          </div>
-
-          <div
-            className={
-              styles.summaryStat
-            }
-          >
-            <span>Selected amount</span>
-
-            <strong>
-              {formatCurrency(
-                selectedAmount,
-              )}
-            </strong>
+          <div className={styles.compactReviewToolbarActions}>
+            <button className={styles.secondaryButton} onClick={onBack} type="button">
+              + Add voucher
+            </button>
+            <button className={styles.changeBulkMethodButton} onClick={onBack} type="button">
+              Change method
+            </button>
           </div>
         </div>
-      </section>
 
-      <section
-        className={
-          styles.bulkReviewCard
-        }
-      >
-        <div
-          className={
-            styles.bulkReviewHeader
-          }
-        >
-          <div>
-            <h2>
-              Voucher preview
-            </h2>
-
-            <p className={styles.copy}>
-              Invalid rows cannot be
-              selected.
-            </p>
-          </div>
-
-          <button
-            className={
-              styles.secondaryButton
-            }
-            disabled={
-              validRows.length === 0
-            }
-            onClick={
-              toggleAllValidRows
-            }
-            type="button"
-          >
-            {allValidSelected
-              ? 'Clear selection'
-              : 'Select all valid'}
-          </button>
-        </div>
-
-        <div
-          className={
-            styles.previewTableWrapper
-          }
-        >
-          <table
-            className={
-              styles.previewTable
-            }
-          >
+        <div className={styles.previewTableWrapper}>
+          <table className={`${styles.previewTable} ${styles.compactReviewTable}`}>
             <thead>
               <tr>
-                <th>Select</th>
-                <th>Row</th>
+                <th>
+                  <input
+                    aria-label="Select all valid vouchers"
+                    checked={allValidSelected}
+                    disabled={validRows.length === 0 || isSubmitting}
+                    onChange={toggleAllValidRows}
+                    type="checkbox"
+                  />
+                </th>
                 <th>Recipient</th>
                 <th>PV date</th>
                 <th>Division</th>
                 <th>Director</th>
                 <th>Purpose</th>
                 <th>Amount</th>
-                <th>Validation</th>
+                <th>Status</th>
+                <th aria-label="Edit" />
               </tr>
             </thead>
 
             <tbody>
-              {rows.map(
-                (row, index) => {
-                  const validation =
-                    validationByRowId.get(
-                      row.rowId,
-                    );
+              {rows.map((row, index) => {
+                const validation = validationByRowId.get(row.rowId);
+                const isValid = validation?.isValid === true;
+                const isSelected = selectedRowIds.has(row.rowId);
+                const director = betaAccounts.find(
+                  (account) => account.email.toLowerCase() === row.directorEmail.trim().toLowerCase(),
+                );
 
-                  const isValid =
-                    validation?.isValid ===
-                    true;
-
-                  const isSelected =
-                    selectedRowIds.has(
-                      row.rowId,
-                    );
-
-                  return (
-                    <tr key={row.rowId}>
-                      <td>
-                        <input
-                          aria-label={`Select voucher row ${
-                            index + 1
-                          }`}
-                          checked={
-                            isSelected
-                          }
-                          disabled={
-                            !isValid ||
-                            isSubmitting
-                          }
-                          onChange={() =>
-                            toggleRow(
-                              row.rowId,
-                            )
-                          }
-                          type="checkbox"
-                        />
-                      </td>
-
-                      <td>
-                        {index + 1}
-                      </td>
-
-                      <td>
-                        <strong>
-                          {row.recipientName ||
-                            'Missing recipient'}
-                        </strong>
-
-                        <br />
-
-                        <small>
-                          {row.recipientEmail ||
-                            'No email'}
+                return (
+                  <tr data-valid={isValid} key={row.rowId}>
+                    <td>
+                      <input
+                        aria-label={`Select voucher row ${index + 1}`}
+                        checked={isSelected}
+                        disabled={!isValid || isSubmitting}
+                        onChange={() => toggleRow(row.rowId)}
+                        type="checkbox"
+                      />
+                    </td>
+                    <td>
+                      <strong>{row.recipientName || 'Missing recipient'}</strong>
+                      <small>{row.recipientEmail || 'No email'}</small>
+                    </td>
+                    <td>{row.pvDate || '—'}</td>
+                    <td>{row.division || '—'}</td>
+                    <td>
+                      <strong>{director?.name ?? 'Director not found'}</strong>
+                      <small>{row.directorEmail || 'No email'}</small>
+                    </td>
+                    <td title={row.purpose}>{row.purpose || '—'}</td>
+                    <td><strong>{formatCurrency(calculateBulkPaymentVoucherAmount(row))}</strong></td>
+                    <td>
+                      <span className={styles.reviewStatusBadge} data-tone={isValid ? 'ready' : 'warning'}>
+                        {isValid ? 'Ready' : 'Needs fixing'}
+                      </span>
+                      {!isValid && (
+                        <small className={styles.reviewErrorText}>
+                          {validation?.errors[0]?.message ?? 'Complete the missing information'}
                         </small>
-                      </td>
-
-                      <td>
-                        {row.pvDate ||
-                          'Not provided'}
-                      </td>
-
-                      <td>
-                        {row.division ||
-                          'Not provided'}
-                      </td>
-
-                      <td>
-                        {row.directorEmail ||
-                          'Not provided'}
-                      </td>
-
-                      <td>
-                        {row.purpose ||
-                          'Not provided'}
-                      </td>
-
-                      <td>
-                        <strong>
-                          {formatCurrency(
-                            calculateBulkPaymentVoucherAmount(
-                              row,
-                            ),
-                          )}
-                        </strong>
-                      </td>
-
-                      <td>
-                        {isValid ? (
-                          <strong>
-                            Valid
-                          </strong>
-                        ) : (
-                          <div>
-                            <strong>
-                              Needs attention
-                            </strong>
-
-                            <ul>
-                              {validation?.errors.map(
-                                (
-                                  error,
-                                  errorIndex,
-                                ) => (
-                                  <li
-                                    key={`${error.field}-${errorIndex}`}
-                                  >
-                                    {
-                                      error.message
-                                    }
-                                  </li>
-                                ),
-                              )}
-                            </ul>
-                          </div>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                },
-              )}
+                      )}
+                    </td>
+                    <td>
+                      <button
+                        aria-label={`Edit ${row.recipientName || `voucher ${index + 1}`}`}
+                        className={styles.editVoucherButton}
+                        onClick={onBack}
+                        type="button"
+                      >
+                        ✎
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
       </section>
 
-      <footer
-        className={styles.formActions}
-      >
-        <button
-          className={
-            styles.secondaryButton
-          }
-          disabled={isSubmitting}
-          onClick={onBack}
-          type="button"
-        >
-          Back
-        </button>
+      <footer className={styles.bulkReviewActionBar}>
+        <div>
+          <strong>{selectedRows.length} selected · {formatCurrency(selectedAmount)}</strong>
+          <p>
+            {invalidRows.length > 0
+              ? `${invalidRows.length} voucher ${invalidRows.length === 1 ? 'needs' : 'need'} fixing and will not be submitted.`
+              : 'All selected vouchers are ready to submit.'}
+          </p>
+        </div>
 
-        <button
-          className={styles.secondaryButton}
-          disabled={selectedRows.length === 0 || isSubmitting}
-          onClick={handleSaveDraft}
-          type="button"
-        >
-          {isSubmitting ? 'Saving…' : 'Save as draft'}
-        </button>
-
-        <button
-          className={styles.primary}
-          disabled={
-            selectedRows.length === 0 ||
-            isSubmitting
-          }
-          onClick={handleConfirm}
-          type="button"
-        >
-          {isSubmitting
-            ? 'Submitting…'
-            : `Submit ${
-                selectedRows.length
-              } ${
-                selectedRows.length ===
-                1
-                  ? 'voucher'
-                  : 'vouchers'
-              }`}
-        </button>
+        <div className={styles.bulkReviewActionButtons}>
+          <button className={styles.textButton} disabled={isSubmitting} onClick={onBack} type="button">Back</button>
+          <button className={styles.secondaryButton} disabled={selectedRows.length === 0 || isSubmitting} onClick={handleSaveDraft} type="button">
+            {isSubmitting ? 'Saving…' : 'Save as draft'}
+          </button>
+          <button className={styles.primaryButton} disabled={selectedRows.length === 0 || isSubmitting} onClick={handleConfirm} type="button">
+            {isSubmitting ? 'Submitting…' : `Submit ${selectedRows.length} ${selectedRows.length === 1 ? 'voucher' : 'vouchers'}`}
+          </button>
+        </div>
       </footer>
     </section>
   );
