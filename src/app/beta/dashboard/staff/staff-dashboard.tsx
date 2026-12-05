@@ -1,6 +1,6 @@
 "use client";
 
-import Image from "next/image";
+import { PersonalPaymentTracker } from "../shared/personal-payment-tracker";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 
@@ -162,14 +162,6 @@ export function StaffDashboard({ account }: { account: BetaAccount }) {
       !isReconciliation(record) &&
       (staffReturnedStatuses.has(record.status) || record.status === "DRAFT"),
   ).length;
-  const completed = records.filter((record) =>
-    staffCompletedStatuses.has(record.status),
-  ).length;
-  const inProgress = records.filter(
-    (record) =>
-      !staffCompletedStatuses.has(record.status) &&
-      !staffReturnedStatuses.has(record.status),
-  ).length;
   const filtered = useMemo(
     () =>
       records
@@ -316,45 +308,7 @@ export function StaffDashboard({ account }: { account: BetaAccount }) {
 
       {warning && <div className={styles.warning}>{warning}</div>}
 
-      <section className={styles.staffKpis} aria-label="My request summary">
-        {(
-          [
-            [
-              "Needs your action",
-              actionRecords.length,
-              `${fixCount} to fix · ${reconcileCount} to reconcile · ${rejectedCount} rejected`,
-              "action",
-              "ACTION",
-              "/assets/icons/requires-action-bell-white.png",
-            ],
-            [
-              "In progress",
-              inProgress,
-              "Awaiting approval or processing",
-              "progress",
-              "PROGRESS",
-              "/assets/icons/in-progress-clock-white.png",
-            ],
-            [
-              "Completed",
-              completed,
-              "Paid or fully closed",
-              "completed",
-              "COMPLETED",
-              "/assets/icons/completed-check-white.png",
-            ],
-          ] as const
-        ).map(([label, value, note, tone, , icon]) => (
-          <article className={styles.staffKpiCard} data-tone={tone} key={label}>
-            <span>{label}</span>
-            <strong>{value}</strong>
-            <small>{note}</small>
-            <i aria-hidden="true">
-              <Image alt="" height={22} src={icon} width={22} />
-            </i>
-          </article>
-        ))}
-      </section>
+<PersonalPaymentTracker accountId={account.id} records={records} />
 
       <section
         className={styles.staffActionPanel}
@@ -560,8 +514,8 @@ export function StaffDashboard({ account }: { account: BetaAccount }) {
                           : staffReturnedStatuses.has(record.status)
                             ? "red"
                             : record.status.startsWith("PENDING_") ||
-                              record.status.startsWith("AWAITING_") ||
-                              staffNeedsAction(record)
+                                record.status.startsWith("AWAITING_") ||
+                                staffNeedsAction(record)
                               ? "amber"
                               : "blue"
                       }

@@ -40,23 +40,25 @@ function requestRecord(record: ManagerDashboardRecord): MyRequestActionRecord {
 export function ManagerDashboardTeamRecords({
   account,
   records,
-  role = "manager",
-  needsApproval = managerNeedsApproval,
 }: {
   account: BetaAccount;
   records: ManagerDashboardRecord[];
-  role?: "manager" | "director";
-  needsApproval?: (record: ManagerDashboardRecord) => boolean;
 }) {
   const [filter, setFilter] = useState<ActivityFilter>("ALL");
   const [seenKeys, setSeenKeys] = useState<string[]>(() =>
     records
-      .filter((record) => record.managerViewed)
+      .filter((record) => account.role !== 'director' && record.managerViewed)
       .map((record) => `${record.type}:${record.id}`),
   );
-  const isDirector = role === "director";
-  const pending = records.filter(needsApproval);
-  const notified = records.filter(managerIsNotified);
+  const isDirector = "role" in account && account.role === "director";
+  const pending = records.filter((record) =>
+    isDirector
+      ? ["PENDING_DIRECTOR_APPROVAL", "PENDING_DIRECTOR_REVIEW"].includes(
+          record.status,
+        )
+      : managerNeedsApproval(record),
+  );
+  const notified = records.filter((record) => isDirector ? record.notifiedToDirector === true : managerIsNotified(record));
   const completed = records.filter((record) =>
     managerCompletedStatuses.has(record.status),
   );
@@ -66,13 +68,7 @@ export function ManagerDashboardTeamRecords({
   const unseenNotified = notified.filter(
     (record) => !seenKeys.includes(`${record.type}:${record.id}`),
   );
-  const activityFilters = isDirector
-    ? ([
-        ["ALL", "All"],
-        ["PROGRESS", "In progress"],
-        ["COMPLETED", "Completed"],
-      ] as const)
-    : ([
+  const activityFilters = ([
         ["ALL", "All"],
         ["NOTIFIED", "Notified to you"],
         ["PROGRESS", "In progress"],
@@ -82,7 +78,7 @@ export function ManagerDashboardTeamRecords({
     () =>
       records
         .filter((record) => {
-          if (filter === "NOTIFIED") return managerIsNotified(record);
+          if (filter === "NOTIFIED") return isDirector ? record.notifiedToDirector === true : managerIsNotified(record);
           if (filter === "PROGRESS")
             return !managerCompletedStatuses.has(record.status);
           if (filter === "COMPLETED")
@@ -91,7 +87,7 @@ export function ManagerDashboardTeamRecords({
         })
         .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt))
         .slice(0, 10),
-    [filter, records],
+    [filter, records, isDirector],
   );
 
   const markSeen = (record: ManagerDashboardRecord) => {
@@ -297,7 +293,7 @@ export function ManagerDashboardTeamRecords({
               {visible.map((record) => {
                 const key = `${record.type}:${record.id}`;
                 const isNew =
-                  managerIsNotified(record) && !seenKeys.includes(key);
+                  (isDirector ? record.notifiedToDirector === true : managerIsNotified(record)) && !seenKeys.includes(key);
                 return (
                   <tr key={key}>
                     <td>
