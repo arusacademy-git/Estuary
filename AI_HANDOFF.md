@@ -6114,3 +6114,403 @@ obligations` and `Field disbursement`; each card now ends only with its
 - Follow-up: replaced two legacy fallback comparisons against the narrowed
   `account.role` with `effectiveRole`, resolving the `TS2367` Director
   comparison errors without changing the role-specific dashboard routing.
+
+# Session update — 04 Dec 2026 (PV bulk submission confirmation)
+
+- Updated the shared Multiple Payment Voucher success screen used by both
+  manual multiple entry and Google Sheets import.
+- Submitted batches now show the corrected PV workflow: Director approval and
+  signature, Manager notification, Finance payment processing, Director bank
+  approval, Finance PV generation, external-recipient signature, requester
+  return and Finance archive verification.
+- The workflow summary only appears when the batch contains submitted vouchers;
+  draft-only batches retain their existing review-and-submit controls.
+- Updated submitted-row actions to say **View request** while unfinished rows
+  continue to say **View draft**.
+- Redesigned the shared Multiple-PV review page to match the approved compact
+  prototype: Enter/Review/Submit progress, readiness counts, condensed voucher
+  table, inline validation state and one combined selection/action footer.
+- Redesigned the completed batch screen with a clean submitted-voucher table,
+  **Create more vouchers** / **View in My Requests** actions and a four-step
+  summary of the full PV workflow. The optional full-workflow link is omitted.
+- Focused `tsconfig.pv-database.json` verification reached two existing errors
+  in the separate live project: its status-badge map lacks `PAYMENT_PROCESSED`
+  and `APPROVED_IN_BANK`, and its staff signed-PV panel imports a missing
+  `downloadDataUrlFile` export. No diagnostic pointed to the redesigned bulk
+  review or confirmation files.
+- Refined the successful bulk-PV state: the creation-method header is hidden,
+  both follow-up actions now sit inside the Submitted vouchers card beneath the
+  table, and the four-step connector runs between markers without crossing the
+  workflow labels.
+- Hid the same redundant creation-method header on the bulk review screen; its
+  own breadcrumb, title, progress indicator and Change method action remain.
+- Added a dedicated clipped, rounded wrapper to the submitted-voucher table so
+  the header and final row visibly respect the table radius.
+
+# Session update — 04 Dec 2026 (Invoice submission confirmation)
+
+- Updated the Invoice Payment post-submission confirmation to remove the old
+  Director-review dependency.
+- The confirmation now shows Manager approval → Director notified for
+  information → Finance processing → Director bank approval → Finance proof
+  upload/close → completed.
+- Updated the confirmation explanation and footer note so they state that the
+  approved Invoice goes directly from the Manager to Finance.
+- The focused Invoice TypeScript check reported no diagnostic in the changed
+  confirmation files. It remains blocked by existing Travel Allowance record
+  type mismatches plus the previously documented PV status-badge omissions in
+  the separate live project.
+
+# Session update — 04 Dec 2026 (Cash Advance confirmation numbering)
+
+- Preserved the existing seven-stage Cash Advance confirmation workflow.
+- Added explicit sequential numbers to the Manager, Director, Finance,
+  transaction-proof, reconciliation and completed stages; the completed
+  submission stage continues to display a checkmark.
+- Restored visible text color for pending-stage markers, which previously
+  rendered their content transparently.
+- The focused Cash Advance TypeScript check reported no diagnostic in the
+  changed confirmation files. The scaffold remains blocked by its unavailable
+  `vitest` types and the existing live-project PV status-badge omissions.
+
+# Session update — 04 Dec 2026 (Petty Cash submission confirmation)
+
+- Updated the Petty Cash post-submission confirmation so Staff requests show
+  Manager notification for information followed by Director approval, rather
+  than mandatory Manager approval.
+- Added the current Finance workflow stages: Finance processing, Director bank
+  approval and Finance proof upload/close before reconciliation and completion.
+- Kept the confirmation role-aware for Manager, Director and Finance requesters,
+  with sequential numbering generated from each role's applicable stages.
+- The focused Petty Cash check reported no diagnostic in the changed
+  confirmation component. It remains blocked by unavailable `vitest` types, a
+  pre-existing missing `isProjectManagerAccount` export and the existing PV
+  status-badge omissions.
+
+# Session update — 04 Dec 2026 (Claims submission confirmation)
+
+- Preserved the approved Claim routing of Manager approval followed by Director
+  notification for information and direct Finance processing.
+- Split the old combined Finance/payment-proof stages into Finance processing,
+  Director bank approval and Finance proof upload/close before completion.
+- Updated the confirmation's current-stage mapping, next-reviewer copy and
+  status-specific header messages for processed and proof-uploaded Claims.
+- The focused Claims check reported no diagnostic in the changed confirmation
+  component. It remains blocked by a pre-existing obsolete `directorId` field
+  in the Claims validation test and the existing PV status-badge omissions.
+
+# Session update — 04 Dec 2026 (Travel Allowance submission confirmation)
+
+- Updated Staff Travel Allowance confirmation so the Manager is shown as
+  notified for information and the Director is the active approver.
+- Added Finance processing, Director bank approval and Finance proof
+  upload/close before completion; Manager-created requests skip only the
+  redundant Manager-notification stage.
+- Updated the status badge, next-reviewer summary, stage counts and footer copy
+  to match the revised flow.
+- The focused Travel Allowance check reported no diagnostic in the changed
+  confirmation files. The scaffold remains blocked by unavailable `exceljs`
+  and `vitest` dependencies plus the derived Google Sheet implicit-any errors.
+# Session update — 05 Dec 2026 (Travel Allowance routing)
+
+- Follow-up: added persisted APPROVED_IN_BANK and a bank-decision API for the
+  assigned Director to approve or return processed TA payments to Finance.
+- Finance cannot upload proof while PAYMENT_PROCESSED; proof requires bank
+  approval. The Finance queue changes Waiting to Upload proof accordingly.
+- Corrected proof mapping to read UPLOAD_TRANSACTION_PROOF metadata. Updated
+  Director and requester histories and the Finance progress stages.
+- Updated canonical source and legacy top-level TA copy files. Use canonical
+  generated/src paths for manual copying. Slack callback wiring remains the
+  existing deferred integration, not a live Slack implementation.
+- Focused TA TypeScript check: only existing exceljs/vitest dependency and
+  Google Sheet implicit-any errors; no changed TA-file diagnostics reported.
+- Earlier pending-Manager TA records retain their legacy workflow until
+  resubmission; no database migration has been executed in this scaffold.
+
+- New and resubmitted Travel Allowances now route directly to the assigned
+  Director for both Staff and Manager requesters. The Manager step is retained
+  as BYPASSED history, rather than an active approval requirement.
+- Existing pending Manager records are not migrated by this source change.
+- The follow-up above completes bank approval, return-to-Finance actions,
+  Finance queue/proof guards and the Director/requester/Finance trackers.
+- Verification: checked that the removed isManagerRequest variable has no
+  remaining references in the repository. Runtime/lint verification unavailable
+  in this copy-ready scaffold.
+
+# Session update — 05 Dec 2026 (Invoice bank approval workflow)
+
+- Preserved Manager approval → direct Finance routing, with Director information
+  retained as workflow history. Added persisted APPROVED_IN_BANK state and
+  bank-decision API for assigned-Director approval/return to Finance.
+- Proof upload now requires APPROVED_IN_BANK. Processed requests remain Waiting;
+  bank-approved requests become Upload proof in the Finance master queue.
+- Added Director bank controls and updated Invoice/shared/requester/Finance
+  progress histories to include bank approval and proof upload/closure.
+- The new endpoint accepts directorId, decision (APPROVED_IN_BANK or
+  RETURN_TO_FINANCE), and a required return reason. Slack callback connection
+  remains deferred to Afiq, as with TA. No live database migration was run.
+- Canonical files are under generated/src; invoice-payment-types.ts is synced
+  for the existing focused TypeScript configuration.
+- Focused TypeScript verification includes the new bank endpoint and canonical
+  tracker. Initial check reported only unrelated live TA field mismatches and
+  PV status-badge omissions; no Invoice diagnostics. No runtime/bank execution
+  or Slack delivery was performed.
+
+# Session update — 05 Dec 2026 (Claims bank approval workflow)
+
+- Added APPROVED_IN_BANK and assigned-Director bank approval/return actions.
+  Bank decisions require active Director membership. Returns restart Finance
+  processing; proof upload is now guarded by APPROVED_IN_BANK.
+- Finance master queue includes bank-approved Claims and shows Upload proof;
+  processed Claims remain Waiting. Updated Finance success copy and Director
+  controls; shared Claim history now follows Manager → Director information →
+  Finance processing → bank approval → proof/close → completed.
+- Corrected Director list visibility for assignments stored in CREATE/RESUBMIT
+  snapshot metadata, without adding an extra request approval stage.
+- Slack callback integration remains deferred. New bank-decision endpoint is
+  ready for the later integration. No live data migration was executed.
+- First focused TypeScript check reported only the existing validation.test.ts
+  obsolete directorId field and live PV status-badge omissions; no changed
+  Claims diagnostics. Final check also covers the Director visibility query.
+
+# Session update — 05 Dec 2026 (Cash Advance bank approval and reconciliation)
+
+- Preserved Manager signature → Director signature → Finance processing. Added
+  APPROVED_IN_BANK, assigned-Director bank-decision endpoint/API and Director
+  controls; active Director membership is required. Bank returns restart Finance.
+- Proof upload requires bank approval; processed advances remain Waiting in
+  Finance. After proof, Finance releases to PENDING_RECONCILIATION; only the
+  requester submits reconciliation, then Finance reviews/completes or returns it.
+- Corrected CASH_ADVANCE_RECONCILIATION_DAYS from 14 to 30 calendar days.
+  Deadline is payment date + 30; bank approval records it and release retains
+  the same date basis. Reconciliation corrections do not restart the deadline.
+- Added due-date copy to requester edit/review and both approval/lifecycle
+  histories, including Director bank approval and Finance proof/review stages.
+- Fixed proof mapping to read UPLOAD_TRANSACTION_PROOF and Finance actor mapping
+  to read PAYMENT_PROCESSED. Fixed false returned notifications during payment.
+- Source is copy-ready only. Slack callback wiring and live data migration are
+  not executed. Previously released records with a persisted 14-day deadline
+  require a separate data update; new releases use the 30-day policy.
+
+# Session update — 05 Dec 2026 (Petty Cash bank approval and reconciliation)
+
+- Added APPROVED_IN_BANK, bank-decision API/repository action and assigned
+  Director controls. Active Director membership is required; bank returns
+  restart PENDING_FINANCE_PAYMENT. Finance proof upload requires bank approval.
+- Finance master queue includes approved-in-bank Petty Cash. Processed requests
+  remain Waiting, then Upload proof. Existing cash release/ledger accounting,
+  requester reconciliation and Finance verification/return/completion remain.
+- Added reconciliationDueAt from original MARK_PAID release timestamp plus
+  24 business hours. Policy uses Malaysia time, Mon-Fri 09:00-17:00; weekends
+  excluded. Holiday dates are supported by the helper but no holiday source
+  is wired. Reconciliation corrections do not reset the release timestamp.
+- Updated requester reconciliation form and both lifecycle/approval histories
+  with due date, bank approval and Finance proof/reconciliation review stages.
+- Deadline helper passed three explicit weekday/Friday/weekend cases via
+  transpiled TypeScript. Slack callback integration remains deferred. No live
+  bank action or data migration was executed.
+
+# Session update — 05 Dec 2026 (Payment timing audit)
+
+- Read-only source audit: workflow transitions are updated, but process timing
+  remains partially implemented. No payment source changes in this audit.
+- PV/INV/PC/CA approval tracker due helpers add 24 elapsed hours and shift weekend
+  dates, while progress uses 24*60 business minutes. They are inconsistent.
+- PV/INV/PC timers stop at payment-date/paid fields rather than proof-upload or
+  completion timestamps. CA payment timing starts at Director approval, not
+  requester submission, contrary to the latest timing requirement.
+- CA stores payment-date +30 calendar-day reconciliation deadline, but does not
+  track Finance final verification against that same deadline end-to-end.
+- Claims 15th/30th run is UI-derived from claimDate; backend payment is manual.
+  February 30 rolls into March and old Claims keep past target runs.
+- TA backend derives the weekday before earliest travel date, skipping weekends
+  only; no holiday source or backend scheduling/enforcement was found.
+- PC reconciliation calculates 24 working hours from original cash release,
+  Mon-Fri 09:00-17:00 MYT, without configured holidays. Corrections preserve it.
+- Latest requirement's completed milestone for PV/PC needs clarification against
+  external-signature/reconciliation stages; payment-proof SLA should be tracked
+  separately from final archive/reconciliation completion.
+# Session update — 05 Dec 2026 (PV submission-to-proof timing)
+
+- PV deadline now uses 24 working hours from persisted submitted_at, Mon-Fri
+  09:00-17:00 Malaysia time; after-hours/weekend submissions roll to work time.
+- Tracker's achieved milestone is first stored PAYMENT_PROOF evidence timestamp,
+  not paymentDate. Later replacements/archive do not restart or overwrite that
+  first-upload SLA timestamp. Timer is visible beyond approval view.
+- Added multipart proof upload after bank approval and before PV generation,
+  private file storage + document/evidence + workflow event. Filename selection
+  alone no longer satisfies generation/archive proof requirements.
+- Finance can retrieve stored proof through the private finance endpoint.
+  Signed-PV/archive stages retain the already-uploaded proof; legacy final-stage
+  records can upload there. Existing filesystem private-storage configuration
+  follows Claims convention. No live database or storage writes were performed.
+- Focused deadline checks passed weekday, Friday, weekend and after-hours cases.
+  Initial TypeScript check had existing live PV status-badge and downloadDataUrlFile
+  export errors; expanded check includes the new route and canonical UI files.
+- Holiday array supported by timing helper; no holiday source wired. Late proof
+  uploads remain allowed and can be reported as overdue instead of being blocked.
+
+# Session update — 05 Dec 2026 (Invoice submission-to-proof timing)
+
+- Invoice now exposes submittedAt, paymentProofDueAt and paymentProofUploadedAt.
+  The start is the first CREATE transition (original submission), falling back
+  to submitted_at/created_at for legacy records. Resubmission does not restart it.
+- Uses the same pure payment-timing helper as PV: 24 working hours, Mon-Fri
+  09:00-17:00 MYT. Existing first UPLOAD_TRANSACTION_PROOF event stops the timer;
+  payment date, bank approval and later closure do not satisfy the milestone.
+- Updated shared approval tracker, Finance embedded deadline copy and full-page
+  progress, plus payment-record deadline/proof timestamp. The first proof event
+  remains the SLA endpoint even if later events update the record.
+- Synced legacy invoice-payment-types.ts for focused checks. Four shared-helper
+  deadline cases passed. Focused TypeScript check reports only unrelated live
+  TA fields and PV status-badge errors, with no Invoice diagnostics.
+- Existing proof upload/storage remains in use. Public-holiday source and live
+  runtime verification remain unavailable. No database migration was executed.
+
+# Session update — 05 Dec 2026 (Petty Cash payment timing)
+
+- Added original submittedAt, paymentProofDueAt and first paymentProofUploadedAt
+  derived from workflow history. Payment deadline uses PV shared helper:
+  24 working hours from original CREATE/submission, Mon-Fri 09:00-17:00 MYT.
+- Only transition into TRANSACTION_PROOF_UPLOADED with nonempty saved proof link
+  satisfies payment SLA; initial payment-date/reference/link entry does not.
+- Preserved separate reconciliation deadline: original MARK_PAID cash release
+  +24 business hours. Corrections/resubmission do not restart either clock.
+- Updated approval/requester timelines and embedded Finance deadline copy; proof
+  timestamps no longer use payment-date or record-update times.
+- Eight weekday/Friday/weekend/after-hours calculations passed across payment
+  and reconciliation helpers; independent submission/release clocks also passed.
+- Initial focused TypeScript check had only existing vitest, administration
+  isProjectManagerAccount export, and live PV status-badge errors. No changed
+  PC implementation diagnostics. Holiday source remains unconfigured.
+
+# Session update — 05 Dec 2026 (Cash Advance timing)
+
+- Payment SLA now starts at original CREATE/submission and ends at actual
+  APPROVED_IN_BANK server timestamp. Finance processed/pending bank approval
+  does not count as payment made. Uses shared 24-working-hour MYT helper.
+- Added submittedAt/paymentDueAt/paymentMadeAt/reconciliationDueAt fields.
+  Reconciliation deadline is payment-made timestamp +30 calendar days, including
+  requester work AND final Finance verification. Only COMPLETED/completedAt
+  satisfies it; requester submission alone does not stop the clock.
+- Bank approval saves the precise 30-day due timestamp; release, corrections and
+  resubmission preserve this basis. Legacy PAY_BY_FINANCE timestamp is supported;
+  records without reliable payment timestamp retain available stored due data.
+- Updated both trackers, common details, requester edit/review guidance and
+  Finance reconciliation review with the shared final deadline and time of day.
+- Three business-hour cases and three calendar-day year/month/leap boundaries
+  passed. Adjusted focused tsconfig alias to resolve shared timing helper.
+- No live bank actions/migrations executed. Late actions remain allowed and
+  overdue is reported by timelines; holidays remain unconfigured.
+
+# Session update — 05 Dec 2026 (Claims semi-monthly timing)
+
+- User selected Kuala Lumpur + national public holidays. Added pure payment
+  calendar for 15th/30th, using February month-end instead of overflowing into
+  March. Runs shift repeatedly past weekends and configured holidays, including
+  observed replacements and cross-month shifts, in Malaysia timezone.
+- Seeded 2026/2027 KL/national dates; sources BKPP holiday schedules, official
+  government calendars, UPNM 2026/27 calendar and government 2027 holiday tables.
+  Calendar must be maintained for special announcements/future years. Backend
+  blocks processing years without coverage and surfaces a calendar warning.
+- Repository exposes paymentRunAt and warning; pending requests use upcoming
+  eligible run rather than old claimDate. Processed records retain the recorded
+  payment date. Finance defaults to that run and API validates valid run dates.
+- Shared details/tracker and confirmation use the same backend/calendar dates.
+  No automatic bank transfer or recurring job is introduced; Finance still
+  processes payments through existing manual bank workflow.
+- Ten run-date scenarios plus invalid-date, consecutive-holiday and calendar
+  coverage checks passed. TypeScript has only existing obsolete directorId test
+  and live PV badge omissions, with no changed Claims diagnostics.
+
+# Session update — 05 Dec 2026 (TA holiday-aware payment timing)
+
+- Added pure travelAllowancePaymentTarget helper: earliest travel date across
+  all entries minus one working day, repeatedly skipping weekends and the shared
+  Kuala Lumpur/national holiday calendar from Claims. Cutoff is 17:00 MYT.
+- Repository now exposes paymentDueAt/paymentMadeAt/paymentCalendarWarning.
+  Payment-made timestamp comes from first APPROVED_IN_BANK event, not the
+  Finance-entered payment date. Updated Director/requester deadlines accordingly.
+- Finance, supporting request details and confirmation explain the holiday-aware
+  target. Unconfigured travel/payment calendar years warn in views and block
+  initial Finance processing/bank approval until the calendar is maintained;
+  returning payment to Finance remains allowed.
+- Existing calendar covers 2026/2027; no duplicated holiday list. Travel dates
+  before that coverage or future years need verified calendar additions.
+- Nine weekday/weekend/holiday-chain/year-boundary/multiple-date cases passed,
+  including MYT cutoff, invalid inputs and unsupported-year checks. Focused
+  TypeScript reported only existing exceljs/vitest and Google Sheet typing errors.
+- No live bank actions or database migration performed. Late payment remains
+  recordable and timelines show overdue rather than blocking reconciliation.
+
+# Session update — 05 Dec 2026 (Cross-payment workflow/timing audit)
+
+- Source audit only; no payment implementation changes. Six representative
+  cross-payment helper regression checks passed.
+- Confirmed core bank-approval/proof/reconciliation stages and new deadline
+  fields are present. Cannot mark the complete system fully aligned:
+  1. PV resubmission overwrites submitted_at; mapper uses that value, restarting
+     the supposed original-submission SLA.
+  2. Finance dashboard/status predicates in data/dashboard/finance-dashboard-api.ts,
+     app/beta/dashboard/page.tsx and sidebar-action-counts.ts omit APPROVED_IN_BANK.
+  3. Finance dashboard still calculates CA reconciliation as updatedAt +14 days.
+  4. CA manager-preview API/repository path advances approval without a signature.
+  5. PC Manager-created requests route directly to Finance; Director is preview
+     only on this role path, unlike the general Director-approval workflow.
+  6. TA Manager detail page retains old mandatory Manager-review progress copy.
+- Known deferred limitations: Slack callback returns integrationPending; Claims
+  validates the recorded run date but does not schedule/execute bank payments;
+  24-hour PV/INV/PC/CA helpers are not connected to KL holiday list; Claims/TA
+  holiday coverage is 2026/2027. Source audit does not verify manually copied live
+  code, database migrations or browser/end-to-end execution.
+
+# Session update - 05 Dec 2026 (Director Notified to you)
+
+- Added Notified to you filter in shared Director Team approvals activity,
+  reusing existing Manager filter/New badge CSS and overlay View behavior.
+- Director informational records are other requesters' Manager-approved Invoices
+  and Claims in Finance or later states. Manager notification rules unchanged.
+- New count and row badges use Director eligibility, not managerViewed. Viewing
+  a request clears its New badge within the mounted activity view, matching the
+  existing Manager local-state behavior. No cross-browser seen persistence added.
+- Updated only copy-ready generated files; live VS Code project left untouched.
+- Fixed existing missing directorNeedsApproval import in Director overview.
+  Dashboard TypeScript check otherwise reports existing admin export, Finance
+  mapping, validation-test dependencies/fields and PV status-badge errors. No
+  diagnostics reported in the new filter/mapping implementation files.
+
+# Session update - 05 Dec 2026 (Personal payment tracker)
+
+- Replaced personal stats with shared payment tracker in Staff/Finance personal
+  overview and Manager/Director My requests. Kept Needs your action and existing
+  detail overlays. Only copy-ready files changed; live copying remains manual.
+- Tracker reads existing request deadline APIs, uses arrow/dot navigation,
+  empty/loading/error states, role-independent shared styling, and excludes
+  paid/reconciliation/signature work. No unsupported reminder messages shown.
+- Dashboard TypeScript reported only existing admin export, Finance record
+  mapping, test dependency/field, and live PV badge issues; no diagnostics in
+  the tracker or the two updated personal overview components.
+
+
+# Session update - 06 Dec 2026 (Payment tracker loading)
+
+- Kept the shared calendar migration/activation pending for Afiq. This session
+  changes only tracker UI/loading, with no calendar/workflow dependencies added.
+- Tracker reuses successfully loaded timing within its mounted view and preloads
+  only the next two cards. Account, record updatedAt and action revision remain
+  part of cache identity so payment actions trigger fresh requests.
+- First loads still wait for the server. Replaced plain loading text with a
+  compact skeleton matching deadline-card geometry; added screen-reader status,
+  aria-busy and reduced-motion support. Prefetch failures retry on selection.
+- Copy only personal-payment-tracker.tsx and its module CSS for this update.
+  Live project copying remains manual.
+
+# Session update - 06 Dec 2026 (Needs your action button colours)
+
+- Removed the row-position CSS rule that made every action button except the
+  last row navy. Action buttons now use white/dark-blue by default and navy/white
+  on hover across Staff, Finance personal view and Manager/Director My requests.
+- Scoped selectors to direct table-cell children so nested overlay controls do
+  not inherit the table action styles. Preserved dimensions and rounded corners;
+  added keyboard focus outlines. Only staff-dashboard.module.css needs copying.
+- Calendar activation/migration remains pending for Afiq; no workflow changes.
