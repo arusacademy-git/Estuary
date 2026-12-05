@@ -134,6 +134,14 @@ export async function returnTravelAllowanceByFinance(
   return read<TravelAllowanceRecord>(response);
 }
 
+export async function decideTravelAllowanceInBank(id: string, directorId: string, decision: 'APPROVED_IN_BANK' | 'RETURN_TO_FINANCE', reason?: string) {
+  const response = await fetch(`/api/v1/payment-requests/travel-allowance/${encodeURIComponent(id)}/bank-decision`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ directorId, decision, reason }),
+  });
+  return read<TravelAllowanceRecord>(response);
+}
+
 export async function fetchTravelAllowance(id: string) {
   const response = await fetch(
     `/api/v1/payment-requests/travel-allowance/${encodeURIComponent(id)}`,
