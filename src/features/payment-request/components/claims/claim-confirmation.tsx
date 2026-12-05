@@ -16,8 +16,9 @@ type WorkflowStage =
   | "submitted"
   | "managerApproval"
   | "directorNotified"
-  | "financeReview"
-  | "transactionProof"
+  | "financeProcessing"
+  | "directorBankApproval"
+  | "financeClose"
   | "completed";
 type WorkflowState =
   | "complete"
@@ -31,10 +32,10 @@ function formatDate(value: string) {
   return Number.isNaN(parsed.getTime())
     ? value
     : new Intl.DateTimeFormat("en-MY", {
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
-    }).format(parsed);
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+      }).format(parsed);
 }
 
 function formatCurrency(value: number) {
@@ -50,21 +51,26 @@ function workflowStages(): WorkflowStage[] {
     "submitted",
     "managerApproval",
     "directorNotified",
-    "financeReview",
-    "transactionProof",
+    "financeProcessing",
+    "directorBankApproval",
+    "financeClose",
     "completed",
   ];
 }
 
 function currentStage(record: ClaimRecord): WorkflowStage {
   if (record.status === "PENDING_MANAGER_APPROVAL") return "managerApproval";
-  if (record.status === "PENDING_FINANCE_VERIFICATION") return "financeReview";
-  if (["APPROVED_FOR_PAYMENT", "PAYMENT_PROCESSED"].includes(record.status))
-    return "financeReview";
-  if (record.status === "TRANSACTION_PROOF_UPLOADED") return "transactionProof";
+  if (
+    ["PENDING_FINANCE_VERIFICATION", "APPROVED_FOR_PAYMENT"].includes(
+      record.status,
+    )
+  )
+    return "financeProcessing";
+  if (record.status === "PAYMENT_PROCESSED") return "directorBankApproval";
+  if (record.status === "TRANSACTION_PROOF_UPLOADED") return "financeClose";
   if (record.status === "COMPLETED") return "completed";
   if (record.status === "RETURNED_TO_CLAIMANT") {
-    if (record.returnedFromStage === "FINANCE") return "financeReview";
+    if (record.returnedFromStage === "FINANCE") return "financeProcessing";
     return "managerApproval";
   }
   return "submitted";
@@ -115,10 +121,14 @@ export function ClaimConfirmation({
       ? (manager?.name ?? "Assigned Manager")
       : record.status === "PENDING_FINANCE_VERIFICATION"
         ? "Finance team"
-        : ["APPROVED_FOR_PAYMENT", "PAYMENT_PROCESSED"].includes(record.status)
+        : record.status === "PAYMENT_PROCESSED"
+          ? (director?.name ?? "Assigned Director")
+          : record.status === "APPROVED_FOR_PAYMENT"
           ? "Finance team"
-          : ["TRANSACTION_PROOF_UPLOADED", "COMPLETED"].includes(record.status)
-            ? "Completed by Finance"
+          : record.status === "TRANSACTION_PROOF_UPLOADED"
+            ? "Finance team"
+            : record.status === "COMPLETED"
+              ? "Completed by Finance"
             : isDraft
               ? "Not submitted"
               : "Claim workflow";
@@ -130,6 +140,10 @@ export function ClaimConfirmation({
         ? "Your Manager approved the claim. Finance is now verifying and processing it; the Director was notified for information."
         : record.status === "APPROVED_FOR_PAYMENT"
           ? "Finance verified your approved claim and is preparing its payment."
+          : record.status === "PAYMENT_PROCESSED"
+            ? `Finance processed the payment. It is waiting for ${director?.name ?? "the Director"} to confirm approval in the bank.`
+            : record.status === "TRANSACTION_PROOF_UPLOADED"
+              ? "The payment proof has been uploaded and Finance is closing the claim."
           : "Your claim has been saved in the Claims workflow.";
 
   async function copyReference() {
@@ -180,6 +194,7 @@ export function ClaimConfirmation({
             </span>
           </div>
           <p>{headerMessage} You can follow it from Claims Payment Records.</p>
+          {!isDraft && <p>Payment runs are on the 15th and 30th (February: month-end). Weekends and Kuala Lumpur/national public holidays move to the next working day{record.paymentRunAt ? ` — next eligible run ${new Date(record.paymentRunAt).toLocaleDateString('en-MY', { timeZone: 'Asia/Kuala_Lumpur' })}` : ''}.</p>}
         </header>
 
         <section className={styles.summarySection}>
@@ -259,7 +274,7 @@ export function ClaimConfirmation({
       <p className={styles.note}>
         {isDraft
           ? "This Draft is private to your role and can be edited before submission."
-          : "The assigned Manager approves the Claim, the Director is notified for information, and Finance verifies and pays the approved Claim."}
+          : "The Manager approves the Claim, the Director is notified for information, Finance processes payment, and the Director confirms it in the bank before Finance closes the Claim."}
       </p>
     </main>
   );
@@ -269,8 +284,9 @@ function stageTitle(stage: WorkflowStage, isDraft: boolean) {
   if (stage === "submitted") return isDraft ? "Draft Saved" : "Claim Submitted";
   if (stage === "managerApproval") return "Manager Approval";
   if (stage === "directorNotified") return "Director Notified";
-  if (stage === "financeReview") return "Finance Verification & Payment";
-  if (stage === "transactionProof") return "Payment transaction proof uploaded";
+  if (stage === "financeProcessing") return "Finance Processing";
+  if (stage === "directorBankApproval") return "Director Bank Approval";
+  if (stage === "financeClose") return "Finance Closes Payment";
   return "Completed";
 }
 
@@ -286,10 +302,12 @@ function stageCopy(
     return `Approval or return by ${managerName ?? "the assigned Manager"}`;
   if (stage === "directorNotified")
     return `${directorName ?? "The Director"} is informed after Manager approval; no action is required`;
-  if (stage === "financeReview")
+  if (stage === "financeProcessing")
     return "Finance verifies the form, receipts and policy, then processes payment";
-  if (stage === "transactionProof")
-    return "Finance uploaded the payment transaction proof";
+  if (stage === "directorBankApproval")
+    return `${directorName ?? "The Director"} confirms the payment in the bank`;
+  if (stage === "financeClose")
+    return "Finance uploads the transaction proof and closes the payment";
   return "Claim paid and closed";
 }
 

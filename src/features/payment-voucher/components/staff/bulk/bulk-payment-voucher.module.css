@@ -1853,6 +1853,177 @@
   line-height: 1.55;
 }
 
+.bulkSuccessHeading {
+  padding: 2px 0 0;
+}
+
+.workspace:has(.bulkSuccessHeading)>.activeWorkspace,
+.workspace:has(.bulkReviewPage)>.activeWorkspace {
+  display: none;
+}
+
+.bulkSuccessHeading h1 {
+  margin: 0;
+  color: var(--bulk-heading);
+  font-size: 28px;
+  letter-spacing: -0.025em;
+}
+
+.submittedVoucherTable td:first-child,
+.submittedVoucherTable th:first-child {
+  width: auto;
+  text-align: left;
+}
+
+.submittedVoucherTableWrapper {
+  overflow: hidden;
+  margin: 0 20px;
+  border: 1px solid var(--bulk-border);
+  border-radius: 10px;
+}
+
+.submittedVoucherTableWrapper .submittedVoucherTable tr:last-child td:first-child {
+  border-bottom-left-radius: 9px;
+}
+
+.submittedVoucherTableWrapper .submittedVoucherTable tr:last-child td:last-child {
+  border-bottom-right-radius: 9px;
+}
+
+.submittedCardActions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 16px 20px;
+  border-top: 1px solid #e5eaf0;
+}
+
+.submittedCardActions .secondaryButton,
+.submittedCardActions .primaryButton {
+  min-height: 40px;
+}
+
+.submissionWorkflowCard {
+  padding: 22px;
+  border: 1px solid var(--bulk-border);
+  border-radius: 12px;
+  background: #ffffff;
+}
+
+.submissionWorkflowHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 24px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid #e5eaf0;
+}
+
+.submissionWorkflowHeader h2 {
+  margin: 4px 0 6px;
+  color: var(--bulk-heading);
+  font-size: 18px;
+}
+
+.submissionWorkflowHeader p:last-child {
+  margin: 0;
+  color: var(--bulk-muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.currentStageBadge {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  min-height: 30px;
+  padding: 0 12px;
+  border-radius: 8px;
+  color: #9a5b00;
+  background: #fff3d6;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.submissionWorkflowList {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0;
+  margin: 0;
+  padding: 18px 0 0;
+  list-style: none;
+}
+
+.submissionWorkflowList li {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 96px;
+  padding: 0 16px 18px;
+  text-align: center;
+}
+
+.submissionWorkflowList li::after {
+  position: absolute;
+  top: 14px;
+  right: calc(-50% + 18px);
+  left: calc(50% + 18px);
+  height: 1px;
+  background: #dce5ef;
+  content: "";
+}
+
+.submissionWorkflowList li:nth-child(4n)::after,
+.submissionWorkflowList li:last-child::after {
+  display: none;
+}
+
+.workflowMarker {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 2px solid #d7e1ed;
+  border-radius: 50%;
+  color: #7b8da5;
+  background: #ffffff;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.submissionWorkflowList li[data-state="complete"] .workflowMarker {
+  border-color: #16a05d;
+  color: #ffffff;
+  background: #16a05d;
+}
+
+.submissionWorkflowList li[data-state="active"] .workflowMarker {
+  border-color: #e78300;
+  color: #a65d00;
+  background: #fff7e8;
+}
+
+.submissionWorkflowList strong {
+  display: block;
+  margin: 2px 0 4px;
+  color: var(--bulk-heading);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.submissionWorkflowList p {
+  margin: 0;
+  color: var(--bulk-muted);
+  font-size: 10px;
+  line-height: 1.45;
+}
+
 /*
  * Responsive layout
  */
@@ -1883,6 +2054,51 @@
 
   .choiceCard {
     min-height: 285px;
+  }
+
+  .submissionWorkflowHeader {
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .submissionWorkflowList {
+    grid-template-columns: 1fr;
+  }
+
+  .submissionWorkflowList li:nth-child(4n)::after {
+    display: block;
+  }
+
+  .submissionWorkflowList li::after {
+    top: 28px;
+    right: auto;
+    bottom: 0;
+    left: 13px;
+    width: 1px;
+    height: auto;
+  }
+
+  .submissionWorkflowList li:last-child::after {
+    display: none;
+  }
+
+  .submissionWorkflowList li {
+    display: grid;
+    grid-template-columns: 30px minmax(0, 1fr);
+    gap: 10px;
+    min-height: 88px;
+    padding: 0 0 18px;
+    text-align: left;
+  }
+
+  .submittedCardActions {
+    align-items: stretch;
+    flex-direction: column-reverse;
+  }
+
+  .submittedCardActions .secondaryButton,
+  .submittedCardActions .primaryButton {
+    width: 100%;
   }
 }
 
@@ -1920,6 +2136,250 @@
 /*
  * Bulk Payment Voucher review
  */
+
+.bulkReviewPage {
+  display: grid;
+  gap: 18px;
+  width: 100%;
+}
+
+.bulkReviewPageHeader {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 32px;
+}
+
+.bulkBreadcrumb {
+  margin: 0 0 12px;
+  color: #75879e;
+  font-size: 10px;
+}
+
+.bulkReviewPageHeader h1 {
+  margin: 0;
+  color: var(--bulk-heading);
+  font-size: 28px;
+  letter-spacing: -0.025em;
+}
+
+.bulkReviewPageHeader>div>p:last-child {
+  margin: 7px 0 0;
+  color: var(--bulk-muted);
+  font-size: 12px;
+}
+
+.bulkReviewSteps {
+  display: flex;
+  align-items: center;
+  gap: 26px;
+  margin: 0;
+  padding: 0 0 4px;
+  list-style: none;
+}
+
+.bulkReviewSteps li {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: #8b99aa;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.bulkReviewSteps li:not(:last-child)::after {
+  position: absolute;
+  top: 50%;
+  left: calc(100% + 8px);
+  width: 10px;
+  height: 1px;
+  background: #cfdae7;
+  content: "";
+}
+
+.bulkReviewSteps span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 21px;
+  height: 21px;
+  border-radius: 50%;
+  color: #8b99aa;
+  background: #eef2f6;
+  font-size: 9px;
+}
+
+.bulkReviewSteps li[data-state="complete"] {
+  color: #13894f;
+}
+
+.bulkReviewSteps li[data-state="complete"] span {
+  color: #ffffff;
+  background: #16a05d;
+}
+
+.bulkReviewSteps li[data-state="active"] {
+  color: var(--bulk-heading);
+}
+
+.bulkReviewSteps li[data-state="active"] span {
+  color: #ffffff;
+  background: var(--bulk-navy);
+}
+
+.compactReviewToolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 18px 22px;
+}
+
+.reviewCounts {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--bulk-heading);
+  font-size: 11px;
+}
+
+.compactReviewToolbarActions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.reviewCounts>span,
+.reviewStatusBadge {
+  display: inline-flex;
+  align-items: center;
+  min-height: 23px;
+  padding: 0 9px;
+  border-radius: 999px;
+  font-size: 9px;
+  font-weight: 800;
+}
+
+.reviewCounts>span[data-tone="ready"],
+.reviewStatusBadge[data-tone="ready"] {
+  color: #087443;
+  background: #e4f7eb;
+}
+
+.reviewCounts>span[data-tone="warning"],
+.reviewStatusBadge[data-tone="warning"] {
+  color: #986000;
+  background: #fff2cf;
+}
+
+.changeBulkMethodButton,
+.textButton {
+  border: 0;
+  color: #1557d6;
+  background: transparent;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.changeBulkMethodButton:hover,
+.textButton:hover:not(:disabled) {
+  color: var(--bulk-navy);
+  text-decoration: underline;
+}
+
+.compactReviewTable {
+  min-width: 1040px;
+}
+
+.compactReviewTable th,
+.compactReviewTable td {
+  padding: 13px 12px;
+}
+
+.compactReviewTable td:nth-child(2),
+.compactReviewTable td:nth-child(5) {
+  min-width: 155px;
+}
+
+.compactReviewTable td:nth-child(6) {
+  max-width: 170px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.compactReviewTable td small {
+  display: block;
+  margin-top: 2px;
+  color: #73859e;
+  font-size: 9px;
+}
+
+.compactReviewTable tr[data-valid="false"] {
+  background: #fffdf8;
+}
+
+.reviewErrorText {
+  max-width: 150px;
+  color: #a86b00 !important;
+  line-height: 1.35;
+}
+
+.editVoucherButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid #d4dfeb;
+  border-radius: 8px;
+  color: #47617e;
+  background: #ffffff;
+  font: inherit;
+  cursor: pointer;
+}
+
+.editVoucherButton:hover {
+  color: #ffffff;
+  border-color: var(--bulk-navy);
+  background: var(--bulk-navy);
+}
+
+.bulkReviewActionBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 17px 20px;
+  border: 1px solid var(--bulk-border);
+  border-radius: 12px;
+  background: #ffffff;
+}
+
+.bulkReviewActionBar strong {
+  color: var(--bulk-heading);
+  font-size: 12px;
+}
+
+.bulkReviewActionBar p {
+  margin: 4px 0 0;
+  color: var(--bulk-muted);
+  font-size: 10px;
+}
+
+.bulkReviewActionButtons {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.bulkReviewActionButtons .primaryButton,
+.bulkReviewActionButtons .secondaryButton {
+  min-height: 42px;
+}
 
 .bulkReviewSummary {
   box-sizing: border-box;
@@ -1986,12 +2446,38 @@
 }
 
 @media (max-width: 1050px) {
+  .bulkReviewPageHeader {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 16px;
+  }
+
   .bulkReviewSummary .summaryStats {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
 @media (max-width: 700px) {
+
+  .compactReviewToolbar,
+  .bulkReviewActionBar {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .reviewCounts {
+    flex-wrap: wrap;
+  }
+
+  .bulkReviewActionButtons {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .bulkReviewActionButtons .primaryButton {
+    grid-column: 1 / -1;
+  }
+
   .bulkReviewSummary .summaryStats {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

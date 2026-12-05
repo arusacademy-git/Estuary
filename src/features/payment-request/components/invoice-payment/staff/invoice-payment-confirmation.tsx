@@ -48,6 +48,7 @@ export function InvoicePaymentConfirmation({
 }: InvoicePaymentConfirmationProps) {
   const [copied, setCopied] = useState(false);
   const manager = getBetaAccount(request.managerApproverId);
+  const director = getBetaAccount(request.directorApproverId);
   const portionLabel =
     request.paymentPortion === 'OTHER' && request.paymentPortionOther
       ? request.paymentPortionOther
@@ -94,9 +95,9 @@ export function InvoicePaymentConfirmation({
             </span>
           </div>
           <p>
-            Your request has been saved and routed to the assigned Manager.
-            {request.directorApprovalRequired === false ? ' The Director was notified for information.' : ''}
-            You can follow its progress from Payment Records.
+            Your request was sent to {manager?.name ?? 'the assigned Manager'} for approval.
+            After approval it goes directly to Finance, while {director?.name ?? 'the Director'}
+            {' '}is notified for information.
           </p>
         </header>
 
@@ -129,12 +130,13 @@ export function InvoicePaymentConfirmation({
         <section className={styles.workflowSection}>
           <h2>Workflow progress</h2>
           <ol className={styles.workflow}>
-            <WorkflowStep state="complete" number="✓" title="Request Submitted" copy={request.staffName} />
-            <WorkflowStep state="active" number="2" title="Manager Approval" copy={`Assigned to ${manager?.name ?? 'Manager'}`} />
-            {request.directorApprovalRequired !== false && <WorkflowStep number="3" title="Director Review" copy="Awaiting Manager approval" />}
-            <WorkflowStep number={request.directorApprovalRequired === false ? '3' : '4'} title="Finance Verification" copy={request.directorApprovalRequired === false ? 'Awaiting Manager approval' : 'Awaiting Director approval'} />
-            <WorkflowStep number={request.directorApprovalRequired === false ? '4' : '5'} title="Payment transaction proof uploaded" copy="Awaiting Finance payment proof" />
-            <WorkflowStep number={request.directorApprovalRequired === false ? '5' : '6'} title="Completed" copy="Closes after transaction proof is uploaded" />
+            <WorkflowStep state="complete" number="✓" title="Invoice submitted" copy={request.staffName} />
+            <WorkflowStep state="active" number="2" title="Manager approval" copy={`Assigned to ${manager?.name ?? 'Manager'}`} />
+            <WorkflowStep number="3" title="Director notified" copy={`${director?.name ?? 'Director'} · for information only`} />
+            <WorkflowStep number="4" title="Finance processing" copy="Finance checks the invoice and processes payment" />
+            <WorkflowStep number="5" title="Director bank approval" copy="Waiting for approval in the bank" />
+            <WorkflowStep number="6" title="Finance closes payment" copy="Finance uploads the transaction proof" />
+            <WorkflowStep number="7" title="Completed" copy="Receipt sent, archived and locked" />
           </ol>
         </section>
 
@@ -151,7 +153,7 @@ export function InvoicePaymentConfirmation({
       </section>
 
       <p className={styles.note}>
-        Need to make a correction? Contact the assigned Manager before the review is completed.
+        The Manager approves this request, the Director is kept informed, and Finance processes and closes the payment after bank approval.
       </p>
     </main>
   );

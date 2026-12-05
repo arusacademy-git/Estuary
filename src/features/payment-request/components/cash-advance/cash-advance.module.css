@@ -2941,7 +2941,7 @@
 
 .confirmationStep[data-state="pending"]>span {
   border-color: #dce6f1;
-  color: transparent;
+  color: #8ea0b4;
   background: #fff;
 }
 

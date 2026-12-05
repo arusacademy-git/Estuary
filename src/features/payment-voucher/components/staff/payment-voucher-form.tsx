@@ -834,10 +834,10 @@ export function PaymentVoucherForm({
             </div>
 
             <div className={styles.lineLabels}>
-              <span>Account *</span>
-              <span>Description *</span>
-              <span>Quantity *</span>
-              <span>Unit price *</span>
+              <span>Account <em className={styles.requiredMarker}>*</em></span>
+              <span>Description <em className={styles.requiredMarker}>*</em></span>
+              <span>Quantity <em className={styles.requiredMarker}>*</em></span>
+              <span>Unit price <em className={styles.requiredMarker}>*</em></span>
               <span>Total</span>
             </div>
 

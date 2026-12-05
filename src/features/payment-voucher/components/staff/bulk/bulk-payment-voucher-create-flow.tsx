@@ -6,7 +6,6 @@ import {
 } from 'react';
 
 import Link from 'next/link';
-import { projectManagerFor } from '@/features/administration/admin-settings';
 
 import {
   useRouter,
@@ -241,18 +240,18 @@ export function BulkPaymentVoucherCreateFlow() {
         'Select at least one valid Payment Voucher.',
       );
     }
-    const unassigned = selectedRows.find((row) => !projectManagerFor(row.division));
-    if (unassigned) throw new Error(`Assign a Manager to programme ${unassigned.division} in Settings before submitting this batch.`);
 
     /*
      * Validate and convert all selected rows
      * before saving anything.
      */
     const voucherInputs =
-      selectedRows.map((row) => ({
-        ...convertBulkRowToCreatePaymentVoucherInput(row, account.id),
-        projectManagerId: projectManagerFor(row.division),
-      }));
+      selectedRows.map((row) =>
+        convertBulkRowToCreatePaymentVoucherInput(
+          row,
+          account.id,
+        ),
+      );
 
     const newVouchers:
       PaymentVoucherRecord[] = [];
@@ -287,19 +286,6 @@ export function BulkPaymentVoucherCreateFlow() {
           message: `${createdVoucher.voucherNumber} was submitted by ${account.name} and requires your approval.`,
           href: `/beta/payment-vouchers/${createdVoucher.id}`,
         });
-        if (createdVoucher.projectManagerId && createdVoucher.projectManagerId !== account.id) {
-          createLocalNotification({
-            recipientId: createdVoucher.projectManagerId,
-            actorId: account.id,
-            type: 'PAYMENT_VOUCHER_SUBMITTED',
-            entityType: 'PAYMENT_VOUCHER',
-            entityId: createdVoucher.id,
-            referenceNumber: createdVoucher.voucherNumber,
-            title: 'Payment Voucher submitted for your information',
-            message: `${createdVoucher.voucherNumber} was submitted by ${account.name}. Director approval is required; no Manager action is needed.`,
-            href: `/beta/payment-vouchers/${createdVoucher.id}`,
-          });
-        }
       } catch (notificationError) {
         console.error(
           'The Payment Voucher was submitted, but the Director notification could not be created.',
@@ -639,33 +625,44 @@ export function BulkPaymentVoucherCreateFlow() {
           ),
       );
 
+    const submittedVouchers =
+      createdVouchers.filter(
+        (voucher) =>
+          voucher.status !==
+          'DRAFT',
+      );
+
+    const workflowStages = [
+      {
+        title: 'Director approves and signs',
+        copy: 'The assigned Director reviews each voucher. The Manager is informed.',
+        state: 'active',
+      },
+      {
+        title: 'Finance processes payment',
+        copy: 'Finance processes payment, the Director confirms it in bank, then Finance generates the PV.',
+        state: 'pending',
+      },
+      {
+        title: 'Recipient signs the PV',
+        copy: 'The requester sends the generated Payment Voucher to the external recipient.',
+        state: 'pending',
+      },
+      {
+        title: 'Return signed PV',
+        copy: 'The requester returns the signed PV; Finance verifies and archives it.',
+        state: 'pending',
+      },
+    ] as const;
+
     return (
       <div className={styles.bulkFlow}>
-        <section
-          className={
-            styles.bulkHeader
-          }
-        >
-          <p
-            className={styles.eyebrow}
-          >
-            {remainingDrafts.length === 0 && createdVouchers.length > 0
-              ? 'Bulk submission completed'
-              : 'Bulk creation completed'}
+        <header className={styles.bulkSuccessHeading}>
+          <p className={styles.bulkBreadcrumb}>
+            Payment Request › Payment Voucher › Multiple vouchers
           </p>
-
-          <h1>
-            {remainingDrafts.length === 0 && createdVouchers.length > 0
-              ? `${createdVouchers.length} ${createdVouchers.length === 1 ? 'voucher was' : 'vouchers were'} submitted to ${createdVouchers.length === 1 ? 'Director' : 'Directors'}`
-              : `${createdVouchers.length} ${createdVouchers.length === 1 ? 'voucher was created' : 'vouchers were created'}`}
-          </h1>
-
-          <p>
-            {remainingDrafts.length === 0 && createdVouchers.length > 0
-              ? 'All created Payment Vouchers have entered Director approval successfully.'
-              : 'Review the created drafts below. When everything is correct, select the drafts and submit them to their assigned Directors.'}
-          </p>
-        </section>
+          <h1>Payment Vouchers</h1>
+        </header>
 
         {submissionMessage && (
           <div
@@ -709,11 +706,11 @@ export function BulkPaymentVoucherCreateFlow() {
                   styles.summaryLabel
                 }
               >
-                Created vouchers
+                {remainingDrafts.length === 0 ? 'Created vouchers' : 'Batch vouchers'}
               </p>
 
               <h2>
-                Review and submit
+                {remainingDrafts.length === 0 ? 'Submitted vouchers' : 'Review and submit'}
               </h2>
 
               <span
@@ -721,29 +718,21 @@ export function BulkPaymentVoucherCreateFlow() {
                   styles.summaryDescription
                 }
               >
-                Open an individual draft
-                if it needs checking or
-                editing.
+                {remainingDrafts.length === 0
+                  ? 'Open a voucher to check its details or progress.'
+                  : 'Open an individual draft if it needs checking or editing.'}
               </span>
             </div>
 
-            <span
-              className={
-                styles.summaryBadge
-              }
-            >
-              {remainingDrafts.length}{' '}
-              {remainingDrafts.length === 1
-                ? 'draft remaining'
-                : 'drafts remaining'}
-            </span>
+            {remainingDrafts.length > 0 && (
+              <span className={styles.summaryBadge}>
+                {remainingDrafts.length}{' '}
+                {remainingDrafts.length === 1 ? 'draft remaining' : 'drafts remaining'}
+              </span>
+            )}
           </div>
 
-          <div
-            className={
-              styles.draftSelectionBar
-            }
-          >
+          {remainingDrafts.length > 0 && <div className={styles.draftSelectionBar}>
             <label
               className={
                 styles.selectAllControl
@@ -772,23 +761,23 @@ export function BulkPaymentVoucherCreateFlow() {
               {selectedDraftIds.length}{' '}
               selected
             </span>
-          </div>
+          </div>}
 
           <div
-            className={
-              styles.previewTableWrapper
-            }
+            className={`${styles.previewTableWrapper} ${
+              remainingDrafts.length === 0
+                ? styles.submittedVoucherTableWrapper
+                : ''
+            }`}
           >
             <table
-              className={
-                styles.previewTable
-              }
+              className={`${styles.previewTable} ${
+                remainingDrafts.length === 0 ? styles.submittedVoucherTable : ''
+              }`}
             >
               <thead>
                 <tr>
-                  <th
-                    aria-label="Select"
-                  />
+                  {remainingDrafts.length > 0 && <th aria-label="Select" />}
 
                   <th>PV number</th>
                   <th>Recipient</th>
@@ -820,7 +809,7 @@ export function BulkPaymentVoucherCreateFlow() {
                           voucher.id
                         }
                       >
-                        <td>
+                        {remainingDrafts.length > 0 && <td>
                           <input
                             aria-label={`Select ${voucher.voucherNumber}`}
                             checked={
@@ -840,7 +829,7 @@ export function BulkPaymentVoucherCreateFlow() {
                             }
                             type="checkbox"
                           />
-                        </td>
+                        </td>}
 
                         <td>
                           <strong>
@@ -894,7 +883,9 @@ export function BulkPaymentVoucherCreateFlow() {
                             }
                             href={`/beta/payment-vouchers/${voucher.id}`}
                           >
-                            View draft
+                            {isDraft
+                              ? 'View draft'
+                              : 'View request'}
                           </Link>
                         </td>
                       </tr>
@@ -904,22 +895,52 @@ export function BulkPaymentVoucherCreateFlow() {
               </tbody>
             </table>
           </div>
+
+          {remainingDrafts.length === 0 && (
+            <div className={styles.submittedCardActions}>
+              <button className={styles.secondaryButton} onClick={resetBulkFlow} type="button">
+                Create more vouchers
+              </button>
+              <button
+                className={styles.primaryButton}
+                onClick={() => router.push('/beta/payment-vouchers')}
+                type="button"
+              >
+                View in My Requests
+              </button>
+            </div>
+          )}
         </section>
 
-        <footer
+        {submittedVouchers.length > 0 && (
+          <section className={styles.submissionWorkflowCard}>
+            <header className={styles.submissionWorkflowHeader}>
+              <div>
+                <h2>What happens next</h2>
+                <p>This applies to every submitted voucher in this batch.</p>
+              </div>
+            </header>
+
+            <ol className={styles.submissionWorkflowList}>
+              {workflowStages.map((stage, index) => (
+                <li data-state={stage.state} key={stage.title}>
+                  <span className={styles.workflowMarker}>{index + 1}</span>
+                  <div>
+                    <strong>{stage.title}</strong>
+                    <p>{stage.copy}</p>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </section>
+        )}
+
+        {remainingDrafts.length > 0 && <footer
           className={
             styles.pageActions
           }
         >
-          <button
-            className={
-              styles.secondaryButton
-            }
-            onClick={
-              resetBulkFlow
-            }
-            type="button"
-          >
+          <button className={styles.secondaryButton} onClick={resetBulkFlow} type="button">
             Create more vouchers
           </button>
 
@@ -930,7 +951,9 @@ export function BulkPaymentVoucherCreateFlow() {
           >
             <button
               className={
-                styles.secondaryButton
+                remainingDrafts.length === 0
+                  ? styles.primaryButton
+                  : styles.secondaryButton
               }
               onClick={() =>
                 router.push(
@@ -939,7 +962,7 @@ export function BulkPaymentVoucherCreateFlow() {
               }
               type="button"
             >
-              View payment records
+              View in My Requests
             </button>
 
             <button
@@ -964,7 +987,7 @@ export function BulkPaymentVoucherCreateFlow() {
                   : `Submit selected (${selectedDraftIds.length})`}
             </button>
           </div>
-        </footer>
+        </footer>}
       </div>
     );
   }

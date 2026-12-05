@@ -129,7 +129,7 @@ export function PettyCashFinanceReview({
 
   async function verify() {
     if (!account || !record) return;
-    const uploadingProof = record.status === "PAYMENT_PROCESSED";
+    const uploadingProof = record.status === "APPROVED_IN_BANK";
     if (!paymentDate || !paymentReference.trim() || !paymentProcessed) {
       setError("Confirm the payment date and reference before continuing.");
       return;
@@ -158,7 +158,7 @@ export function PettyCashFinanceReview({
       setSuccess(
         uploadingProof
           ? "Transaction proof uploaded. The request remains in Finance until it is released for requester reconciliation."
-          : "Payment recorded. Upload the transaction proof now or return to it later from the Finance queue.",
+          : "Payment processed. Waiting for Director bank approval before proof can be uploaded.",
       );
     } catch (caught) {
       setError(
@@ -349,7 +349,7 @@ export function PettyCashFinanceReview({
     );
 
   const canVerify = record.status === "PENDING_FINANCE_PAYMENT";
-  const canUploadProof = record.status === "PAYMENT_PROCESSED";
+  const canUploadProof = record.status === "APPROVED_IN_BANK";
   const canComplete = record.status === "TRANSACTION_PROOF_UPLOADED";
   const canReconcile = record.status === "PENDING_FINANCE_RECONCILIATION";
   const canPeerReview =
@@ -385,6 +385,8 @@ export function PettyCashFinanceReview({
         <div className={styles.detailRail}>
           <aside className={styles.managerDecisionPanel}>
             <p>Finance action</p>
+            {record.paymentProofDueAt && <p>Transaction proof due: {new Date(record.paymentProofDueAt).toLocaleString('en-MY', { timeZone: 'Asia/Kuala_Lumpur' })} · 24 business hours from submission{record.paymentProofUploadedAt ? ` · uploaded ${new Date(record.paymentProofUploadedAt).toLocaleString('en-MY', { timeZone: 'Asia/Kuala_Lumpur' })}` : ''}</p>}
+            {record.reconciliationDueAt && <p>Requester reconciliation due: {new Date(record.reconciliationDueAt).toLocaleString('en-MY', { timeZone: 'Asia/Kuala_Lumpur' })} · 24 business hours from cash release.</p>}
             <h2>
               {canPeerReview
                 ? "Independently review request"
@@ -396,8 +398,9 @@ export function PettyCashFinanceReview({
                       ? "Verify reconciliation"
                       : record.status === "RECONCILED"
                         ? "Reconciliation completed"
-                        : "Processing recorded"}
+                        : record.status === "PAYMENT_PROCESSED" ? "Waiting for Director bank approval" : "Processing recorded"}
             </h2>
+            {record.status === "PAYMENT_PROCESSED" && <p>The payment is processed. Proof upload becomes available after the assigned Director confirms bank approval.</p>}
             {canPeerReview && (
               <>
                 <span>

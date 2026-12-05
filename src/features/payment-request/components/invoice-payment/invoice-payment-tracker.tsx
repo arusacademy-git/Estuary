@@ -1,4 +1,5 @@
 import type { InvoicePaymentRequestRecord } from "@/domain/payment-requests/invoice-payment/types";
+import { paymentVoucherProofDueAt } from "@/domain/payment-vouchers/payment-timing";
 import { betaAccounts } from "@/lib/auth/beta-accounts";
 import { PaymentProgressTimeline } from "@/features/payment-records/components/shared/payment-progress-timeline";
 import {
@@ -15,10 +16,7 @@ function personName(id?: string) {
 }
 
 function paymentDueAt(submittedAt: string) {
-  const due = new Date(submittedAt);
-  due.setHours(due.getHours() + 24);
-  while ([0, 6].includes(due.getDay())) due.setDate(due.getDate() + 1);
-  return due.toISOString();
+  return paymentVoucherProofDueAt(submittedAt);
 }
 
 export function InvoicePaymentTracker({
@@ -26,11 +24,11 @@ export function InvoicePaymentTracker({
 }: {
   record: InvoicePaymentRequestRecord;
 }) {
-  const submittedAt = record.createdAt;
+  const submittedAt = record.submittedAt ?? record.createdAt;
   const managerName = personName(record.managerApproverId);
   const directorName = personName(record.directorApproverId);
   const managerDone = Boolean(record.managerReviewedAt);
-  const financeDone = Boolean(record.financePaymentDate);
+  const financeDone = Boolean(record.financePaymentDate) && record.status !== "PENDING_FINANCE_REVIEW";
   const completed = record.status === "COMPLETED";
   const returned = record.status === "RETURNED_TO_STAFF";
   const stages: PaymentProgressStage[] = [
@@ -73,18 +71,14 @@ export function InvoicePaymentTracker({
       actorName: directorName,
       actorRole: "Director",
       informational: true,
-      state: record.directorReviewedAt
-        ? "complete"
-        : managerDone
-          ? "current"
-          : "pending",
+      state: managerDone ? "complete" : "pending",
       receivedAt: record.managerReviewedAt,
-      completedAt: record.directorReviewedAt,
+      completedAt: record.managerReviewedAt,
     },
     {
       id: "finance-payment",
-      title: "Finance pays the vendor",
-      description: "Paid within 24 business hours of submission.",
+      title: "Finance processes payment",
+      description: "Process payment and upload transaction proof within 24 business hours of submission.",
       actorRole: "Finance team",
       state: financeDone
         ? "complete"
@@ -95,6 +89,24 @@ export function InvoicePaymentTracker({
       completedAt: record.financePaymentDate,
     },
     {
+      id: "bank-approval",
+      title: "Director bank approval",
+      description: "The Director confirms approval in the bank or returns payment to Finance.",
+      actorName: directorName,
+      actorRole: "Director",
+      state: record.bankApprovedAt ? "complete" : record.status === "PAYMENT_PROCESSED" ? "current" : "pending",
+      completedAt: record.bankApprovedAt,
+    },
+    {
+      id: "proof",
+      title: "Finance proof upload / close",
+      description: "Finance uploads the receipt after bank approval and closes the request.",
+      actorRole: "Finance",
+      state: record.financeTransactionProof ? "complete" : record.status === "APPROVED_IN_BANK" ? "current" : "pending",
+      receivedAt: record.bankApprovedAt,
+      completedAt: record.paymentProofUploadedAt,
+    },
+    {
       id: "completed",
       title: "Invoice Payment completed",
       description: "Receipt uploaded, archived and locked.",
@@ -103,22 +115,22 @@ export function InvoicePaymentTracker({
       completedAt: completed ? record.updatedAt : null,
     },
   ];
-  const waitingMinutes = businessMinutesBetween(submittedAt, new Date());
+  const waitingMinutes = businessMinutesBetween(submittedAt, record.paymentProofUploadedAt ?? new Date());
   const summaries: PaymentProgressSummary[] = [
     {
       label: "Waiting with",
-      value: managerDone ? "Finance" : "Manager",
+      value: record.status === "PAYMENT_PROCESSED" ? "Director (bank approval)" : managerDone ? "Finance" : "Manager",
     },
-    { label: "Waiting for", value: formatBusinessDuration(waitingMinutes) },
+    { label: record.paymentProofUploadedAt ? "Submission to proof" : "Elapsed since submission", value: formatBusinessDuration(waitingMinutes) },
   ];
 
   return (
     <PaymentProgressTimeline
       deadlines={[
         {
-          label: "Payment due",
-          dueAt: paymentDueAt(submittedAt),
-          achievedAt: record.financePaymentDate ?? null,
+          label: "Transaction proof due",
+          dueAt: record.paymentProofDueAt ?? paymentDueAt(submittedAt),
+          achievedAt: record.paymentProofUploadedAt ?? null,
           startedAt: submittedAt,
           startedBy: record.staffName.split(" ")[0],
           targetBusinessMinutes: 24 * 60,

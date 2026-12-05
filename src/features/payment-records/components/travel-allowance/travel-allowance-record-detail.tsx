@@ -20,7 +20,6 @@ import {
 } from "@/lib/auth/beta-accounts";
 import { PaymentRecordActionCard } from "../shared/payment-record-action-card";
 import { PaymentProgressTimeline } from "../shared/payment-progress-timeline";
-import { dateEndInMalaysia } from "../shared/payment-deadlines";
 import {
   businessMinutesBetween,
   formatBusinessDuration,
@@ -355,9 +354,7 @@ function Progress({
   manager: string;
   director: string;
 }) {
-  const managerPath = record.managerReviewRequired ?? record.requesterRole === "staff";
-  const managerReturned =
-    record.status === "RETURNED_TO_STAFF" && Boolean(record.managerReturnedAt);
+  const managerPath = record.requesterRole === "staff";
   const directorReturned =
     record.status === "RETURNED_TO_STAFF" && Boolean(record.directorReturnedAt);
   const financeReturned =
@@ -374,12 +371,12 @@ function Progress({
     {
       id: "submission",
       kind: "submission",
-      title: record.requesterRole === "staff" ? "Request submitted" : "Manager request submitted",
+      title: managerPath ? "Request submitted" : "Manager request submitted",
       description: managerPath
-        ? "The Travel Allowance was submitted for Manager review."
-        : "The Travel Allowance was submitted directly for Director review; Managers were informed.",
+        ? "Staff submitted the Travel Allowance directly for Director approval."
+        : "The Manager submitted the Travel Allowance directly for Director review.",
       actorName: record.requesterName,
-      actorRole: record.requesterRole === "staff" ? "Staff" : "Manager",
+      actorRole: managerPath ? "Staff" : "Manager",
       state: "complete",
       receivedAt: record.createdAt,
       completedAt: record.createdAt,
@@ -390,21 +387,12 @@ function Progress({
     stages.push({
       id: "manager-review",
       kind: "approval",
-      title: "Manager review",
-      description: managerReturned
-        ? "The Manager returned this allowance for correction."
-        : record.managerReviewedAt
-          ? "The Manager reviewed and approved the allowance."
-          : "Waiting for Manager review and approval.",
+      title: "Manager recorded (for info)",
+      description: "The Manager can refer to team activity. No approval is required.",
+      informational: true,
       actorName: manager,
       actorRole: "Manager",
-      state: managerReturned
-        ? "returned"
-        : record.status === "PENDING_MANAGER_REVIEW"
-          ? "current"
-          : record.managerReviewedAt
-            ? "complete"
-            : "pending",
+      state: "complete",
       receivedAt: record.createdAt,
       completedAt: record.managerReturnedAt ?? record.managerReviewedAt,
     });
@@ -419,7 +407,7 @@ function Progress({
         ? "The Director returned this allowance for correction."
         : record.directorReviewedAt
           ? "The Director reviewed and approved the allowance."
-          : "Director review begins after submission or Manager approval.",
+          : "The request goes directly to the Director after submission.",
       actorName: director,
       actorRole: "Director",
       state: directorReturned
@@ -429,7 +417,7 @@ function Progress({
           : record.directorReviewedAt
             ? "complete"
             : "pending",
-      receivedAt: managerPath ? record.managerReviewedAt : record.createdAt,
+      receivedAt: record.createdAt,
       completedAt: record.directorReturnedAt ?? record.directorReviewedAt,
     },
     {
@@ -447,11 +435,21 @@ function Progress({
         ? "returned"
         : record.status === "PENDING_FINANCE_VERIFICATION"
           ? "current"
-          : record.financeVerifiedAt
+          : record.financePaymentDate
             ? "complete"
             : "pending",
       receivedAt: record.directorReviewedAt,
       completedAt: record.financeReturnedAt ?? record.financeVerifiedAt,
+    },
+    {
+      id: "bank-approval",
+      kind: "approval",
+      title: "Director bank approval",
+      description: "The Director confirms bank approval or returns the payment to Finance.",
+      actorName: director,
+      actorRole: "Director",
+      state: record.bankApprovedAt ? "complete" : record.status === "PAYMENT_PROCESSED" ? "current" : "pending",
+      completedAt: record.bankApprovedAt,
     },
     {
       id: "transaction-proof",
@@ -464,12 +462,14 @@ function Progress({
       actorRole: "Finance",
       state: proofUploaded
         ? "complete"
-        : record.status === "PAYMENT_PROCESSED"
+        : record.status === "APPROVED_IN_BANK"
           ? "current"
           : "pending",
       receivedAt: record.financeVerifiedAt,
       completedAt:
-        record.financeProofUploadedAt,
+        record.status === "TRANSACTION_PROOF_UPLOADED"
+          ? record.updatedAt
+          : null,
     },
     {
       id: "completed",
@@ -482,8 +482,10 @@ function Progress({
         : "The request closes after Finance records transaction proof.",
       state: completed ? "complete" : "pending",
       receivedAt:
-        record.financeProofUploadedAt,
-      completedAt: completed ? record.completedAt ?? record.updatedAt : null,
+        record.status === "TRANSACTION_PROOF_UPLOADED"
+          ? record.updatedAt
+          : null,
+      completedAt: completed ? record.updatedAt : null,
     },
   );
 
@@ -505,7 +507,7 @@ function Progress({
         record.managerReturnRemarks ??
         "Review the return remarks, correct the allowance and resubmit it.",
       actorName: record.requesterName,
-      actorRole: record.requesterRole === "staff" ? "Staff" : "Manager",
+      actorRole: managerPath ? "Staff" : "Manager",
       state: "current",
       receivedAt: returnedAt,
     });
@@ -541,13 +543,7 @@ function Progress({
     });
   }
 
-  const paymentDue = dateEndInMalaysia(record.paymentDueDate);
-  const deadlines = paymentDue ? [{
-    label: "Travel Allowance payment and proof · one business day before travel",
-    dueAt: paymentDue,
-    achievedAt: record.financeProofUploadedAt,
-  }] : [];
-  return <PaymentProgressTimeline stages={stages} summaries={summaries} deadlines={deadlines} />;
+  return <PaymentProgressTimeline deadlines={record.paymentDueAt ? [{ label: 'Payment made due', dueAt: record.paymentDueAt, achievedAt: record.paymentMadeAt ?? null, startedAt: record.createdAt, note: record.paymentCalendarWarning ?? 'One working day before earliest travel; weekends and Kuala Lumpur/national holidays excluded.' }] : []} stages={stages} summaries={summaries} />;
 }
 function Status({ status }: { status: TravelAllowanceStatus }) {
   return (

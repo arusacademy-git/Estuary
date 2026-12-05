@@ -118,7 +118,7 @@ export function TravelAllowanceFinanceReview({
 
   async function complete() {
     if (!record || !account) return;
-    const isProofStage = record.status === "PAYMENT_PROCESSED";
+    const isProofStage = record.status === "APPROVED_IN_BANK";
     const isCompletionStage = record.status === "TRANSACTION_PROOF_UPLOADED";
     if (
       !paymentDate ||
@@ -162,7 +162,7 @@ export function TravelAllowanceFinanceReview({
           ? "The Travel Allowance is completed and available in Payment Records."
           : updated.status === "TRANSACTION_PROOF_UPLOADED"
             ? "The transaction proof was uploaded. Confirm completion to move this record to Payment Records."
-            : "The payment was recorded. You may close this window and upload its transaction proof later.",
+            : "The payment was recorded and is waiting for Director bank approval before proof can be uploaded.",
       );
     } catch (caught) {
       setError(
@@ -226,6 +226,7 @@ export function TravelAllowanceFinanceReview({
     ![
       "PENDING_FINANCE_VERIFICATION",
       "PAYMENT_PROCESSED",
+      "APPROVED_IN_BANK",
       "TRANSACTION_PROOF_UPLOADED",
       "COMPLETED",
     ].includes(record.status) &&
@@ -240,10 +241,10 @@ export function TravelAllowanceFinanceReview({
 
   const canAct = [
     "PENDING_FINANCE_VERIFICATION",
-    "PAYMENT_PROCESSED",
+    "APPROVED_IN_BANK",
     "TRANSACTION_PROOF_UPLOADED",
   ].includes(record.status);
-  const isProofStage = record.status === "PAYMENT_PROCESSED";
+  const isProofStage = record.status === "APPROVED_IN_BANK";
   const isCompletionStage = record.status === "TRANSACTION_PROOF_UPLOADED";
   return (
     <main className={styles.page}>
@@ -267,6 +268,8 @@ export function TravelAllowanceFinanceReview({
         <aside className={styles.rail}>
           <section className={styles.actionCard}>
             <p>Finance action</p>
+            {record.paymentDueAt && <p>Payment made due: {new Date(record.paymentDueAt).toLocaleString('en-MY', { timeZone: 'Asia/Kuala_Lumpur' })} · one working day before the earliest travel date. Weekends and Kuala Lumpur/national public holidays are excluded{record.paymentMadeAt ? ' · bank approval recorded' : ''}.</p>}
+            {record.paymentCalendarWarning && <p role="alert">{record.paymentCalendarWarning}</p>}
             <h2>
               {isProofStage
                 ? "Upload transaction proof"
@@ -274,7 +277,7 @@ export function TravelAllowanceFinanceReview({
                   ? "Complete payment record"
                   : canAct
                     ? "Mark payment as processed"
-                    : "Payment completed"}
+                    : record.status === "PAYMENT_PROCESSED" ? "Waiting for Director bank approval" : "Payment completed"}
             </h2>
             {canAct ? (
               <>
@@ -415,29 +418,11 @@ export function TravelAllowanceFinanceReview({
 }
 
 function Progress({ record }: { record: TravelAllowanceRecord }) {
-  const steps =
-    record.requesterRole === "manager"
-      ? [
-          "Request Submitted by Manager",
-          "Director Review",
-          "Finance Verification",
-          "Completed",
-        ]
-      : [
-          "Request Submitted",
-          "Manager Review",
-          "Director Review",
-          "Finance Verification",
-          "Completed",
-        ];
-  const active =
-    record.status === "PENDING_FINANCE_VERIFICATION"
-      ? record.requesterRole === "manager"
-        ? 3
-        : 4
-      : record.status === "COMPLETED"
-        ? steps.length
-        : Math.min(2, steps.length);
+  const steps = ["Request submitted", "Manager recorded (for info)", "Director approval", "Finance processing", "Director bank approval", "Finance proof upload / close", "Completed"];
+  const active = record.status === "COMPLETED" ? 7
+    : ["APPROVED_IN_BANK", "TRANSACTION_PROOF_UPLOADED"].includes(record.status) ? 6
+    : record.status === "PAYMENT_PROCESSED" ? 5
+    : record.status === "PENDING_FINANCE_VERIFICATION" ? 4 : 3;
   return (
     <section className={styles.progress}>
       <header>

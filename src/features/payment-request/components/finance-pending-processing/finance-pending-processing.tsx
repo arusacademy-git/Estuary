@@ -79,6 +79,7 @@ const financeVoucherStatuses = [
   "PENDING_FINANCE_VERIFICATION",
 ];
 const financePettyStatuses = [
+  "APPROVED_IN_BANK",
   "PENDING_FINANCE_REVIEW",
   "PENDING_FINANCE_PAYMENT",
   "PAYMENT_PROCESSED",
@@ -160,6 +161,7 @@ function stage(row: Row): Exclude<StageFilter, "ALL"> {
   )
     return "RECONCILIATION";
   if (row.status === "PAYMENT_PROCESSED") return "VERIFICATION";
+  if (row.status === "APPROVED_IN_BANK") return "PROOF";
   if (row.status === "FINANCE_VERIFIED" || row.paymentReference) return "PROOF";
   return "PROCESSING";
 }
@@ -225,6 +227,7 @@ export function FinancePendingProcessing() {
               [
                 "PENDING_FINANCE_REVIEW",
                 "PAYMENT_PROCESSED",
+                "APPROVED_IN_BANK",
                 "TRANSACTION_PROOF_UPLOADED",
               ].includes(item.status),
             )
@@ -251,6 +254,7 @@ export function FinancePendingProcessing() {
               [
                 "PENDING_FINANCE_VERIFICATION",
                 "PAYMENT_PROCESSED",
+                "APPROVED_IN_BANK",
                 "TRANSACTION_PROOF_UPLOADED",
               ].includes(item.status),
             )
@@ -285,6 +289,7 @@ export function FinancePendingProcessing() {
               [
                 "PENDING_FINANCE_PROCESSING",
                 "PAYMENT_PROCESSED",
+                "APPROVED_IN_BANK",
                 "PENDING_FINANCE_RECONCILIATION",
                 "TRANSACTION_PROOF_UPLOADED",
               ].includes(item.status),
@@ -349,6 +354,7 @@ export function FinancePendingProcessing() {
                 "PENDING_FINANCE_PROCESSING",
                 "APPROVED_FOR_PAYMENT",
                 "PAYMENT_PROCESSED",
+                "APPROVED_IN_BANK",
                 "TRANSACTION_PROOF_UPLOADED",
               ].includes(item.status),
             )
