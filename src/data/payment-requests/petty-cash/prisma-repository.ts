@@ -25,6 +25,7 @@ import type {
   PettyCashReconciliationInput,
   PettyCashRecord,
   PettyCashRole,
+  PettyCashTopupInput,
 } from "@/domain/payment-requests/petty-cash/types";
 
 const include = {
@@ -141,9 +142,22 @@ function mapPettyCash(record: StoredPettyCash): PettyCashRecord {
   const directorApproval = latestTransition(record, "APPROVE_BY_DIRECTOR");
   const verification = readVerification(record);
   const requesterReview = readRequesterReview(record);
-  const paid = record.transitions.find((item) => item.action_code === "MARK_PAID");
-  const submittedAt = (record.transitions.find((item) => item.action_code === "CREATE")?.created_at ?? record.submitted_at ?? record.created_at).toISOString();
-  const firstProof = record.transitions.find((item) => item.to_state_code === "TRANSACTION_PROOF_UPLOADED" && isRecord(item.metadata_json) && typeof item.metadata_json.paymentProofLink === "string" && Boolean(item.metadata_json.paymentProofLink.trim()));
+  const paid = record.transitions.find(
+    (item) => item.action_code === "MARK_PAID",
+  );
+  const submittedAt = (
+    record.transitions.find((item) => item.action_code === "CREATE")
+      ?.created_at ??
+    record.submitted_at ??
+    record.created_at
+  ).toISOString();
+  const firstProof = record.transitions.find(
+    (item) =>
+      item.to_state_code === "TRANSACTION_PROOF_UPLOADED" &&
+      isRecord(item.metadata_json) &&
+      typeof item.metadata_json.paymentProofLink === "string" &&
+      Boolean(item.metadata_json.paymentProofLink.trim()),
+  );
   const returned = [...record.transitions]
     .reverse()
     .find((item) =>
@@ -185,9 +199,15 @@ function mapPettyCash(record: StoredPettyCash): PettyCashRecord {
     paymentReference: verification?.paymentReference,
     paymentProofLink: verification?.paymentProofLink,
     paidAt: paid?.created_at.toISOString(),
-    bankApprovedAt: latestTransition(record, 'APPROVED_IN_BANK')?.created_at.toISOString(),
-    bankApprovedById: latestTransition(record, 'APPROVED_IN_BANK')?.actor_user_id ?? undefined,
-    reconciliationDueAt: paid ? pettyCashReconciliationDueAt(paid.created_at.toISOString()) : undefined,
+    bankApprovedAt: latestTransition(
+      record,
+      "APPROVED_IN_BANK",
+    )?.created_at.toISOString(),
+    bankApprovedById:
+      latestTransition(record, "APPROVED_IN_BANK")?.actor_user_id ?? undefined,
+    reconciliationDueAt: paid
+      ? pettyCashReconciliationDueAt(paid.created_at.toISOString())
+      : undefined,
     paidById: paid?.actor_user_id ?? undefined,
     reconciliation: readReconciliation(record),
     returnRemarks: returned?.reason_text ?? undefined,
@@ -1005,27 +1025,59 @@ export async function resubmitPettyCashInDatabase(
   });
 }
 
-export async function decidePettyCashInBankInDatabase(id: string, directorId: string, decision: 'APPROVED_IN_BANK' | 'RETURN_TO_FINANCE', reason?: string) {
+export async function decidePettyCashInBankInDatabase(
+  id: string,
+  directorId: string,
+  decision: "APPROVED_IN_BANK" | "RETURN_TO_FINANCE",
+  reason?: string,
+) {
   return prisma.$transaction(async (tx) => {
     const record = await getStored(tx, id);
-    if (record.current_state_code !== 'PAYMENT_PROCESSED') throw new Error('Only a processed Petty Cash payment waiting for bank approval can be decided.');
-    if (readSnapshot(record).directorApproverId !== directorId) throw new Error('Only the assigned Director can decide this bank payment.');
+    if (record.current_state_code !== "PAYMENT_PROCESSED")
+      throw new Error(
+        "Only a processed Petty Cash payment waiting for bank approval can be decided.",
+      );
+    if (readSnapshot(record).directorApproverId !== directorId)
+      throw new Error(
+        "Only the assigned Director can decide this bank payment.",
+      );
     await requireRole(tx, record.organization_id, directorId, OrgRole.DIRECTOR);
-    if (decision === 'RETURN_TO_FINANCE' && (reason?.trim().length ?? 0) < 5) throw new Error('Enter a clear reason for returning payment to Finance.');
-    const nextState = decision === 'APPROVED_IN_BANK' ? 'APPROVED_IN_BANK' : 'PENDING_FINANCE_PAYMENT';
+    if (decision === "RETURN_TO_FINANCE" && (reason?.trim().length ?? 0) < 5)
+      throw new Error("Enter a clear reason for returning payment to Finance.");
+    const nextState =
+      decision === "APPROVED_IN_BANK"
+        ? "APPROVED_IN_BANK"
+        : "PENDING_FINANCE_PAYMENT";
     const financeId = readVerification(record)?.by;
-    await tx.submissionTransition.create({ data: {
-      submission_id: record.id, from_state_code: 'PAYMENT_PROCESSED', to_state_code: nextState,
-      action_code: decision, actor_type: ActorType.INTERNAL_USER, actor_user_id: directorId, reason_text: reason?.trim(),
-    } });
-    await tx.submission.update({ where: { id: record.id }, data: {
-      current_state_code: nextState, current_state_group: StateGroup.IN_REVIEW, current_assignee_id: financeId ?? null,
-    } });
-    await tx.auditEvent.create({ data: {
-      organization_id: record.organization_id, submission_id: record.id,
-      event_type: `petty_cash.${decision.toLowerCase()}`, actor_type: ActorType.INTERNAL_USER,
-      actor_user_id: directorId, payload_json: { reason: reason?.trim() ?? null },
-    } });
+    await tx.submissionTransition.create({
+      data: {
+        submission_id: record.id,
+        from_state_code: "PAYMENT_PROCESSED",
+        to_state_code: nextState,
+        action_code: decision,
+        actor_type: ActorType.INTERNAL_USER,
+        actor_user_id: directorId,
+        reason_text: reason?.trim(),
+      },
+    });
+    await tx.submission.update({
+      where: { id: record.id },
+      data: {
+        current_state_code: nextState,
+        current_state_group: StateGroup.IN_REVIEW,
+        current_assignee_id: financeId ?? null,
+      },
+    });
+    await tx.auditEvent.create({
+      data: {
+        organization_id: record.organization_id,
+        submission_id: record.id,
+        event_type: `petty_cash.${decision.toLowerCase()}`,
+        actor_type: ActorType.INTERNAL_USER,
+        actor_user_id: directorId,
+        payload_json: { reason: reason?.trim() ?? null },
+      },
+    });
     return mapPettyCash(await getStored(tx, record.id));
   });
 }
@@ -1477,11 +1529,12 @@ export async function returnPettyCashReconciliationInDatabase(
 
 export async function listPettyCashLedgerFromDatabase(input: {
   organizationId: string;
-  month: string;
+  month?: string;
   location?: PettyCashLocation;
 }): Promise<PettyCashLedgerSummary[]> {
-  const range = monthRange(input.month);
-  if (!range) throw new Error("Select a valid ledger month.");
+  const allMonths = !input.month || input.month === "ALL";
+  const range = allMonths ? undefined : monthRange(input.month);
+  if (!allMonths && !range) throw new Error("Select a valid ledger month.");
   const locations = input.location
     ? [input.location]
     : (["PENANG", "KUALA_LUMPUR"] as const);
@@ -1497,23 +1550,28 @@ export async function listPettyCashLedgerFromDatabase(input: {
       });
       const entries = float
         ? await prisma.pettyCashEntry.findMany({
-            where: { float_id: float.id, created_at: range },
+            where: {
+              float_id: float.id,
+              ...(range ? { created_at: range } : {}),
+            },
+            include: { project: { select: { code: true } } },
             orderBy: [{ created_at: "asc" }, { id: "asc" }],
           })
         : [];
-      const previousEntries = float
-        ? await prisma.pettyCashEntry.findMany({
-            where: { float_id: float.id, created_at: { lt: range.gte } },
-            select: { entry_type: true, amount: true },
-          })
-        : [];
+      const previousEntries =
+        float && range
+          ? await prisma.pettyCashEntry.findMany({
+              where: { float_id: float.id, created_at: { lt: range.gte } },
+              select: { entry_type: true, amount: true },
+            })
+          : [];
       const sourceIds = entries.flatMap((entry) =>
         entry.topup_submission_id ? [entry.topup_submission_id] : [],
       );
       const submissions = sourceIds.length
         ? await prisma.submission.findMany({
             where: { id: { in: sourceIds } },
-            include: { submitted_by: true },
+            include,
           })
         : [];
       const submissionById = new Map(
@@ -1537,6 +1595,8 @@ export async function listPettyCashLedgerFromDatabase(input: {
           moneyOut: Math.max(-openingBalance, 0),
           balance,
           notes: `Closing balance carried forward from the previous month`,
+          status: "Completed",
+          kind: "OPENING",
         });
       }
       const hasOpening = entries.some(
@@ -1544,7 +1604,9 @@ export async function listPettyCashLedgerFromDatabase(input: {
           entry.entry_type === PettyCashEntryType.TOPUP &&
           entry.description.startsWith("Monthly allocation"),
       );
-      if (!hasOpening) {
+      // The all-history view contains recorded movements only. Never invent a
+      // current-month allocation or repeat brought-forward rows in this view.
+      if (!allMonths && !hasOpening) {
         balance += PETTY_CASH_MONTHLY_ALLOCATION;
         transactions.push({
           id: `opening-${location}-${input.month}`,
@@ -1555,6 +1617,8 @@ export async function listPettyCashLedgerFromDatabase(input: {
           moneyOut: 0,
           balance,
           notes: `${location === "PENANG" ? "Penang" : "Kuala Lumpur"} monthly Petty Cash allocation`,
+          status: "Completed",
+          kind: "TOPUP",
         });
       }
       for (const entry of entries) {
@@ -1567,9 +1631,22 @@ export async function listPettyCashLedgerFromDatabase(input: {
         const source = entry.topup_submission_id
           ? submissionById.get(entry.topup_submission_id)
           : undefined;
+        let sourceProjects: string[] = [];
+        if (source) {
+          try {
+            sourceProjects = readSnapshot(source).lines.map(
+              (line) => line.division,
+            );
+          } catch {
+            /* Legacy entries without a snapshot retain their stored project. */
+          }
+        }
         transactions.push({
           id: entry.id,
-          date: entry.created_at.toISOString().slice(0, 10),
+          date: new Date(entry.created_at.getTime() + 8 * 3600000)
+            .toISOString()
+            .slice(0, 10),
+          occurredAt: entry.created_at.toISOString(),
           name:
             source?.submitted_by.name ??
             (moneyIn ? "Monthly allocation" : "Finance"),
@@ -1581,23 +1658,177 @@ export async function listPettyCashLedgerFromDatabase(input: {
           notes: entry.description,
           requestId: source?.id,
           requestNumber: source?.submission_number ?? undefined,
+          projectNames: [
+            ...new Set(
+              [entry.project?.code, ...sourceProjects]
+                .map((value) => value?.trim())
+                .filter((value): value is string => Boolean(value)),
+            ),
+          ],
+          kind: moneyIn ? "TOPUP" : "PAYMENT",
+          status:
+            moneyIn || source?.current_state_code === "RECONCILED"
+              ? "Completed"
+              : source?.current_state_code === "PENDING_FINANCE_RECONCILIATION"
+                ? "Pending review"
+                : "Recorded",
         });
       }
-      const moneyIn = transactions.reduce((sum, item) => sum + item.moneyIn, 0);
+      const moneyIn = transactions
+        .filter((item) => item.kind !== "OPENING")
+        .reduce((sum, item) => sum + item.moneyIn, 0);
       const moneyOut = transactions.reduce(
         (sum, item) => sum + item.moneyOut,
         0,
       );
+      const pending = float
+        ? await prisma.submission.aggregate({
+            where: {
+              organization_id: input.organizationId,
+              ...(range ? { created_at: range } : {}),
+              payment_type: PaymentType.PETTY_CASH_TOPUP,
+              current_state_code: {
+                in: [
+                  "PENDING_FINANCE_REVIEW",
+                  "PENDING_FINANCE_RECONCILIATION",
+                ],
+              },
+              petty_cash_detail: { petty_cash_float_id: float.id },
+            },
+            _sum: { total_amount: true },
+          })
+        : null;
       return {
         location,
-        month: input.month,
+        month: input.month ?? "ALL",
         allocation: PETTY_CASH_MONTHLY_ALLOCATION,
         openingBalance,
         moneyIn,
         moneyOut,
         balance,
         transactions,
+        pendingVerification: Number(pending?._sum.total_amount ?? 0),
       };
     }),
   );
+}
+
+export async function addPettyCashTopupInDatabase(input: PettyCashTopupInput) {
+  if (
+    !Number.isFinite(input.amount) ||
+    input.amount <= 0 ||
+    input.amount > 9_999_999.99 ||
+    Math.abs(input.amount * 100 - Math.round(input.amount * 100)) > 0.000001
+  )
+    throw new Error("Enter a positive amount with at most two decimal places.");
+  if (!["PENANG", "KUALA_LUMPUR"].includes(input.location))
+    throw new Error("Select a valid office.");
+  const date = new Date(`${input.date}T12:00:00+08:00`);
+  if (
+    !/^\d{4}-\d{2}-\d{2}$/.test(input.date) ||
+    Number.isNaN(date.getTime()) ||
+    date.toISOString().slice(0, 10) !== input.date ||
+    input.date > new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10)
+  )
+    throw new Error("Choose a valid top-up date, today or earlier.");
+  if (!/^[a-zA-Z0-9-]{16,80}$/.test(input.idempotencyKey))
+    throw new Error("A valid top-up request key is required.");
+  if (input.attachment) {
+    const match =
+      /^data:(application\/pdf|image\/png|image\/jpeg);base64,([A-Za-z0-9+/]+={0,2})$/.exec(
+        input.attachment.dataUrl,
+      );
+    if (!match || input.attachment.dataUrl.length > 4_200_000)
+      throw new Error("Attach a PDF, PNG or JPG up to 3 MB.");
+    const bytes = Buffer.from(match[2], "base64");
+    const valid =
+      match[1] === "application/pdf"
+        ? bytes.subarray(0, 5).toString() === "%PDF-"
+        : match[1] === "image/png"
+          ? bytes
+              .subarray(0, 8)
+              .equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
+          : bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255;
+    if (!valid || bytes.length > 3 * 1024 * 1024)
+      throw new Error(
+        "The attachment content does not match its file type or size limit.",
+      );
+  }
+  return prisma.$transaction(async (tx) => {
+    await requireRole(
+      tx,
+      input.organizationId,
+      input.financeId,
+      OrgRole.FINANCE_ADMIN,
+    );
+    // Serialize first-time float creation as well as writes to existing floats.
+    await tx.$executeRaw(
+      Prisma.sql`SELECT pg_advisory_xact_lock(hashtext(${`${input.organizationId}:${input.location}`}))`,
+    );
+    const float = await getOrCreateFloat(
+      tx,
+      input.organizationId,
+      input.location,
+    );
+    await tx.$queryRaw(
+      Prisma.sql`SELECT id FROM petty_cash_floats WHERE id = ${float.id} FOR UPDATE`,
+    );
+    const id = `pc-topup-${input.idempotencyKey}`;
+    const existing = await tx.pettyCashEntry.findUnique({ where: { id } });
+    if (existing) {
+      if (
+        existing.float_id !== float.id ||
+        Number(existing.amount) !== input.amount ||
+        existing.recorded_by_id !== input.financeId ||
+        existing.created_at.toISOString().slice(0, 10) !== input.date ||
+        (existing.receipt_url ?? undefined) !== input.attachment?.dataUrl
+      )
+        throw new Error(
+          "This request key was already used for another top-up.",
+        );
+      return { id };
+    }
+    await ensureMonthlyAllocation(
+      tx,
+      float.id,
+      input.financeId,
+      input.date.slice(0, 7),
+    );
+    await tx.pettyCashEntry.create({
+      data: {
+        id,
+        float_id: float.id,
+        entry_type: PettyCashEntryType.TOPUP,
+        amount: new Prisma.Decimal(input.amount.toFixed(2)),
+        description: "Petty cash top-up",
+        recorded_by_id: input.financeId,
+        receipt_url: input.attachment?.dataUrl,
+        created_at: date,
+      },
+    });
+    await tx.pettyCashFloat.update({
+      where: { id: float.id },
+      data: {
+        current_balance: {
+          increment: new Prisma.Decimal(input.amount.toFixed(2)),
+        },
+      },
+    });
+    await tx.auditEvent.create({
+      data: {
+        organization_id: input.organizationId,
+        event_type: "petty_cash.topup",
+        actor_type: ActorType.INTERNAL_USER,
+        actor_user_id: input.financeId,
+        payload_json: {
+          entryId: id,
+          location: input.location,
+          amount: input.amount,
+          date: input.date,
+          attachmentName: input.attachment?.name ?? null,
+        },
+      },
+    });
+    return { id };
+  });
 }
