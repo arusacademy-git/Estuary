@@ -157,7 +157,7 @@ export function InvoicePaymentManagerReview({ requestId }: { requestId: string }
 }
 
 function WorkflowProgress({ record, directorName }: { record: InvoicePaymentRequestRecord; directorName: string }) {
-    const directorGate = record.directorApprovalRequired !== false;
+    const directorGate = Boolean(record.directorApproverId);
     const activeStep = record.status === 'PENDING_MANAGER_REVIEW' || record.status === 'RETURNED_TO_STAFF'
         ? 2
         : record.status === 'PENDING_DIRECTOR_REVIEW' ? 3

@@ -42,6 +42,8 @@
     "out",
     "build",
     "playwright-report",
-    "test-results"
+    "test-results",
+    "**/*.test.ts",
+    "**/*.test.tsx"
   ]
 }
