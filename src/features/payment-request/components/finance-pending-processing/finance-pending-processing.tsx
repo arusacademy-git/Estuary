@@ -21,6 +21,7 @@ import { publishPendingQueueCount } from "@/app/beta/sidebar-action-counts";
 import { ListPagination } from "@/components/ui/list-pagination/list-pagination";
 import { useListPagination } from "@/components/ui/list-pagination/use-list-pagination";
 import { DIVISION_SELECT_OPTIONS } from "@/shared/constants/payment-options";
+import { paymentVoucherProofDueAt } from "@/domain/payment-vouchers/payment-timing";
 
 import styles from "../manager-pending-approvals/manager-pending-approvals.module.css";
 import financeStyles from "./finance-pending-processing.module.css";
@@ -165,7 +166,81 @@ function stage(row: Row): Exclude<StageFilter, "ALL"> {
   if (row.status === "FINANCE_VERIFIED" || row.paymentReference) return "PROOF";
   return "PROCESSING";
 }
-export function FinancePendingProcessing() {
+export function openFinanceProcessingReview(key: string) {
+  window.dispatchEvent(
+    new CustomEvent("estuary:finance-review-request", { detail: { key } }),
+  );
+}
+
+function detailString(row: Row, name: string) {
+  const source = (row.voucher ?? row.detail) as unknown as
+    | Record<string, unknown>
+    | undefined;
+  return typeof source?.[name] === "string"
+    ? (source[name] as string)
+    : undefined;
+}
+function submittedDate(row: Row) {
+  return (
+    detailString(row, "submittedAt") ??
+    detailString(row, "createdAt") ??
+    row.updatedAt
+  );
+}
+function rawOverviewDue(row: Row) {
+  if (stage(row) === "RECONCILIATION")
+    return detailString(row, "reconciliationDueAt");
+  if (row.type === "CL") return detailString(row, "paymentRunAt");
+  if (row.type === "TA" || row.type === "CA")
+    return detailString(row, "paymentDueAt");
+  const stored = detailString(row, "paymentProofDueAt");
+  if (stored) return stored;
+  try {
+    return paymentVoucherProofDueAt(submittedDate(row));
+  } catch {
+    return undefined;
+  }
+}
+function overviewDue(row: Row) {
+  const value = rawOverviewDue(row);
+  return value && Number.isFinite(Date.parse(value)) ? value : undefined;
+}
+export function financeOverviewUrgency(row: Row, now: number) {
+  if (stage(row) !== "PROCESSING")
+    return { label: stageNote(row), overdue: false };
+  const due = overviewDue(row);
+  if (!due) return { label: "Payment target unavailable", overdue: false };
+  const minutes = Math.ceil(Math.abs(Date.parse(due) - now) / 60_000);
+  const span =
+    minutes < 60
+      ? `${Math.max(1, minutes)} min`
+      : minutes < 1440
+        ? `${Math.ceil(minutes / 60)} h`
+        : `${Math.ceil(minutes / 1440)} days`;
+  const overdue = Date.parse(due) < now;
+  return { label: overdue ? `Overdue ${span}` : `Due in ${span}`, overdue };
+}
+export function financeOverviewActionRows(rows: Row[]) {
+  return rows
+    .filter((row) =>
+      ["PROCESSING", "PROOF", "RECONCILIATION"].includes(stage(row)),
+    )
+    .sort((a, b) => {
+      const aDue = Date.parse(overviewDue(a) ?? ""),
+        bDue = Date.parse(overviewDue(b) ?? "");
+      return (
+        (Number.isNaN(aDue) ? Infinity : aDue) -
+          (Number.isNaN(bDue) ? Infinity : bDue) ||
+        submittedDate(a).localeCompare(submittedDate(b)) ||
+        a.key.localeCompare(b.key)
+      );
+    });
+}
+
+export function FinancePendingProcessing({
+  overview = false,
+}: { overview?: boolean } = {}) {
+  const [overviewNow, setOverviewNow] = useState(() => Date.now());
   const [account] = useState<BetaAccount | null>(() => readBetaSession());
   const [records, setRecords] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
@@ -178,6 +253,7 @@ export function FinancePendingProcessing() {
   const [status, setStatus] = useState<StageFilter>("ALL");
   const [selected, setSelected] = useState<string[]>([]);
   const [openIndex, setOpenIndex] = useState<number | null>(null);
+  const [directReviewKey, setDirectReviewKey] = useState<string | null>(null);
   const [deepLinkHandled, setDeepLinkHandled] = useState(false);
   const [refreshVersion, setRefreshVersion] = useState(0);
   const [slackModalOpen, setSlackModalOpen] = useState(false);
@@ -189,6 +265,24 @@ export function FinancePendingProcessing() {
     isLoading: vouchersLoading,
     refresh: refreshVouchers,
   } = usePaymentVouchers();
+  useEffect(() => {
+    if (!overview) return;
+    const timer = window.setInterval(() => setOverviewNow(Date.now()), 60_000);
+    return () => window.clearInterval(timer);
+  }, [overview]);
+
+  useEffect(() => {
+    if (account?.role !== "finance") return;
+    const open = (event: Event) => {
+      const key = (event as CustomEvent<{ key?: string }>).detail?.key;
+      if (!key || !/^(PV|INV|TA|CA|PC|CL):.+/.test(key)) return;
+      setDirectReviewKey(key);
+      setRefreshVersion((value) => value + 1);
+    };
+    window.addEventListener("estuary:finance-review-request", open);
+    return () =>
+      window.removeEventListener("estuary:finance-review-request", open);
+  }, [account?.id, account?.role]);
 
   useEffect(() => {
     const refresh = () => setRefreshVersion((current) => current + 1);
@@ -519,11 +613,17 @@ export function FinancePendingProcessing() {
     () => queueRows.filter((row) => stage(row) === "VERIFICATION"),
     [queueRows],
   );
-  const openRow = openIndex === null ? undefined : selectedRows[openIndex];
+  const reviewRows = directReviewKey
+    ? queueRows.filter((row) => row.key === directReviewKey)
+    : selectedRows;
+  const reviewIndex = directReviewKey ? 0 : openIndex;
+  const openRow = reviewIndex === null ? undefined : reviewRows[reviewIndex];
+  const nextUp = financeOverviewActionRows(queueRows);
   const closeReview = () => {
+    setDirectReviewKey(null);
     setOpenIndex(null);
     setSelected([]);
-    setRefreshVersion((current) => current + 1);
+    window.dispatchEvent(new Event("estuary:finance-queue-changed"));
     void refreshVouchers();
   };
 
@@ -536,413 +636,557 @@ export function FinancePendingProcessing() {
     );
   if (loading || vouchersLoading)
     return (
-      <main className={styles.state}>
-        <h1>Loading pending processing</h1>
-        <p>Combining Finance requests…</p>
-      </main>
-    );
-  return (
-    <main className={styles.page}>
-      <section className={financeStyles.masterHeaderCard}>
-        <header className={`${styles.hero} ${financeStyles.masterHero}`}>
-          <div>
-            <p>Finance · Processing</p>
-            <h1>Pending processing</h1>
-            <span>
-              Everything waiting for Finance in one list: process the payment,
-              close it with the receipt, or reconcile a cash advance.
-            </span>
-          </div>
-        </header>
-        <div
-          className={financeStyles.summaryChips}
-          aria-label="Finance queue summary"
-        >
-          <span data-tone="processing">
-            <i />
-            {queueRows.filter((row) => stage(row) === "PROCESSING").length}{" "}
-            Finance processing
-          </span>
-          <span data-tone="director">
-            <i />
-            {
-              queueRows.filter((row) => stage(row) === "VERIFICATION").length
-            }{" "}
-            waiting for Director
-          </span>
-          <span data-tone="close">
-            <i />
-            {queueRows.filter((row) => stage(row) === "PROOF").length} approved
-            in bank · to close
-          </span>
-          <span data-tone="reconciliation">
-            <i />
-            {
-              queueRows.filter((row) => stage(row) === "RECONCILIATION").length
-            }{" "}
-            Finance reconciliation
-          </span>
-        </div>
+      <section
+        className={overview ? financeStyles.overviewCard : styles.state}
+        aria-busy="true"
+      >
+        {overview ? <h2>Next up</h2> : <h1>Loading pending processing</h1>}
+        <p>Loading Finance actions…</p>
       </section>
-      <section className={`${styles.queue} ${financeStyles.masterQueue}`}>
-        {slackSent && (
-          <div className={financeStyles.slackSuccess} role="status">
-            <i aria-hidden="true">✓</i>
-            <span>
-              <strong>Payment list sent to Maryam and Farid on Slack</strong> ·
-              they approve in Maybank2u Biz, then confirm Approved in bank.
-            </span>
-          </div>
-        )}
-        <header className={financeStyles.queueCardHeader}>
-          <div>
-            <p>Finance queue</p>
-            <h2>Finance queue</h2>
-            <small>
-              Sorted by next step, then due time. Payments waiting for the
-              Director are at the bottom.
-            </small>
-          </div>
-        </header>
-        <div className={financeStyles.masterFilters}>
-          <input
-            aria-label="Search Finance queue"
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search reference or name"
-            type="search"
-            value={search}
-          />
-          <select
-            aria-label="Filter by Finance action"
-            onChange={(event) => setStatus(event.target.value as StageFilter)}
-            value={status}
-          >
-            <option value="ALL">All Finance actions</option>
-            <option value="PROCESSING">Finance processing</option>
-            <option value="VERIFICATION">Waiting for Director</option>
-            <option value="PROOF">Approved in bank · upload proof</option>
-            <option value="PROOF_UPLOADED">Finance transaction uploaded</option>
-            <option value="RECONCILIATION">Finance reconciliation</option>
-          </select>
-          <select
-            aria-label="Filter by payment type"
-            onChange={(event) =>
-              setTypeFilter(event.target.value as "ALL" | PaymentType)
-            }
-            value={typeFilter}
-          >
-            <option value="ALL">All types</option>
-            {paymentTypes.map((type) => (
-              <option key={type.value} value={type.value}>
-                {type.label}
-              </option>
-            ))}
-          </select>
-          <select
-            aria-label="Filter by project name"
-            onChange={(event) => setProjectFilter(event.target.value)}
-            value={projectFilter}
-          >
-            <option value="ALL">All projects</option>
-            {projectOptions.map((project) => (
-              <option key={project} value={project}>
-                {project}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className={financeStyles.directorListBanner}>
-          <i aria-hidden="true" />
-          <div>
-            <strong>
-              {slackSent
-                ? `Waiting for the Director · ${waitingForDirectorRows.length} payments · ${money(waitingForDirectorRows.reduce((sum, row) => sum + row.amount, 0))}`
-                : `${waitingForDirectorRows.length} payments processed · ${money(waitingForDirectorRows.reduce((sum, row) => sum + row.amount, 0))}`}
-            </strong>
-            <small>
-              {slackSent
-                ? "Sent to the Directors on Slack. Rows update automatically when they confirm Approved in bank."
-                : "Send the list to the Directors on Slack so they can approve it in Maybank2u Biz."}
-            </small>
-          </div>
-          <span>12:00 next</span>
-          <span>16:00</span>
-          <button
-            disabled={waitingForDirectorRows.length === 0}
-            onClick={() => setSlackModalOpen(true)}
-            type="button"
-          >
-            {slackSent
-              ? "View sent list"
-              : `Send list to Slack (${waitingForDirectorRows.length})`}
-          </button>
-        </div>
-        {error && <div className={styles.error}>{error}</div>}
-        <div className={`${styles.tableWrap} ${financeStyles.masterTable}`}>
-          <table>
-            <thead>
-              <tr>
-                <th>
-                  <input
-                    aria-label="Select all visible requests"
-                    checked={
-                      pagination.pageRecords.length > 0 &&
-                      pagination.pageRecords.every((row) =>
-                        selected.includes(row.key),
-                      )
-                    }
-                    onChange={(event) =>
-                      setSelected((current) =>
-                        event.target.checked
-                          ? [
-                              ...new Set([
-                                ...current,
-                                ...pagination.pageRecords.map((row) => row.key),
-                              ]),
-                            ]
-                          : current.filter(
-                              (key) =>
-                                !pagination.pageRecords.some(
-                                  (row) => row.key === key,
-                                ),
-                            ),
-                      )
-                    }
-                    type="checkbox"
-                  />
-                </th>
-                <th>Reference</th>
-                <th>Requester</th>
-                <th>Amount</th>
-                <th>Submitted</th>
-                <th>Purpose</th>
-                <th>Status</th>
-                <th>Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              {pagination.pageRecords.map((row) => (
-                <tr data-selected={selected.includes(row.key)} key={row.key}>
-                  <td>
-                    <input
-                      aria-label={`Select ${row.reference}`}
-                      checked={selected.includes(row.key)}
-                      onChange={(event) =>
-                        setSelected((current) =>
-                          event.target.checked
-                            ? [...current, row.key]
-                            : current.filter((key) => key !== row.key),
-                        )
-                      }
-                      type="checkbox"
-                    />
-                  </td>
-                  <td>
-                    <strong>{row.reference}</strong>
-                    <small>
-                      {
-                        paymentTypes.find((type) => type.value === row.type)
-                          ?.label
-                      }
-                    </small>
-                  </td>
-                  <td>{row.requester}</td>
-                  <td className={styles.amount}>{money(row.amount)}</td>
-                  <td>{date(row.updatedAt)}</td>
-                  <td>{row.purpose}</td>
-                  <td>
-                    <span
-                      className={financeStyles.masterStage}
-                      data-stage={stage(row)}
+    );
+  const Container = overview ? "section" : "main";
+  return (
+    <Container className={overview ? financeStyles.overviewPanel : styles.page}>
+      {overview && (
+        <section
+          className={financeStyles.overviewCard}
+          aria-label="Next up Finance actions"
+        >
+          <header>
+            <div>
+              <h2>
+                Next up <span>{nextUp.length} need your action</span>
+              </h2>
+              <p>
+                The most urgent payments that need a Finance action. Act here,
+                or open Pending Processing for the full list, filters and bulk
+                actions.
+              </p>
+            </div>
+          </header>
+          {error && <p role="alert">{error}</p>}
+          {directReviewKey && !openRow && (
+            <p role="status">
+              This request no longer needs a Finance action.{" "}
+              <button type="button" onClick={() => setDirectReviewKey(null)}>
+                Dismiss
+              </button>
+            </p>
+          )}
+          <div className={financeStyles.overviewTable}>
+            <table>
+              <thead>
+                <tr>
+                  <th>Reference</th>
+                  <th>Requester</th>
+                  <th>Amount</th>
+                  <th>Submitted</th>
+                  <th>Purpose</th>
+                  <th>Status</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {nextUp.slice(0, 5).map((row) => (
+                  <tr key={row.key}>
+                    <td>
+                      <strong>{row.reference}</strong>
+                      <small>
+                        {
+                          paymentTypes.find((type) => type.value === row.type)
+                            ?.label
+                        }
+                      </small>
+                    </td>
+                    <td>{row.requester}</td>
+                    <td>
+                      <strong>{money(row.amount)}</strong>
+                    </td>
+                    <td>{date(submittedDate(row))}</td>
+                    <td
+                      className={financeStyles.overviewPurpose}
+                      title={row.purpose}
                     >
-                      {stageLabel(row)}
-                    </span>
-                    <small className={financeStyles.stageNote}>
-                      {stageNote(row)}
-                    </small>
-                  </td>
-                  <td>
+                      {row.purpose}
+                    </td>
+                    <td>
+                      <span
+                        className={financeStyles.masterStage}
+                        data-stage={stage(row)}
+                      >
+                        {stageLabel(row)}
+                      </span>
+                      <small
+                        className={financeStyles.overviewDue}
+                        data-overdue={
+                          financeOverviewUrgency(row, overviewNow).overdue
+                        }
+                      >
+                        {financeOverviewUrgency(row, overviewNow).label}
+                      </small>
+                    </td>
+                    <td>
+                      <button
+                        type="button"
+                        className={financeStyles.rowAction}
+                        onClick={() => {
+                          setDirectReviewKey(null);
+                          setSelected([row.key]);
+                          setOpenIndex(0);
+                        }}
+                      >
+                        {actionLabel(row)}
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+                {!nextUp.length && (
+                  <tr>
+                    <td colSpan={7}>
+                      No payments need an immediate Finance action.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+          <a
+            className={financeStyles.overviewAll}
+            href="/beta/finance/pending-processing"
+          >
+            View all {queueRows.length} in Pending Processing →
+          </a>
+        </section>
+      )}
+      {!overview && (
+        <>
+          <section className={financeStyles.masterHeaderCard}>
+            <header className={`${styles.hero} ${financeStyles.masterHero}`}>
+              <div>
+                <p>Finance · Processing</p>
+                <h1>Pending processing</h1>
+                <span>
+                  Everything waiting for Finance in one list: process the
+                  payment, close it with the receipt, or reconcile a cash
+                  advance.
+                </span>
+              </div>
+            </header>
+            <div
+              className={financeStyles.summaryChips}
+              aria-label="Finance queue summary"
+            >
+              <span data-tone="processing">
+                <i />
+                {
+                  queueRows.filter((row) => stage(row) === "PROCESSING").length
+                }{" "}
+                Finance processing
+              </span>
+              <span data-tone="director">
+                <i />
+                {
+                  queueRows.filter((row) => stage(row) === "VERIFICATION")
+                    .length
+                }{" "}
+                waiting for Director
+              </span>
+              <span data-tone="close">
+                <i />
+                {queueRows.filter((row) => stage(row) === "PROOF").length}{" "}
+                approved in bank · to close
+              </span>
+              <span data-tone="reconciliation">
+                <i />
+                {
+                  queueRows.filter((row) => stage(row) === "RECONCILIATION")
+                    .length
+                }{" "}
+                Finance reconciliation
+              </span>
+            </div>
+          </section>
+          <section className={`${styles.queue} ${financeStyles.masterQueue}`}>
+            {slackSent && (
+              <div className={financeStyles.slackSuccess} role="status">
+                <i aria-hidden="true">✓</i>
+                <span>
+                  <strong>
+                    Payment list sent to Maryam and Farid on Slack
+                  </strong>{" "}
+                  · they approve in Maybank2u Biz, then confirm Approved in
+                  bank.
+                </span>
+              </div>
+            )}
+            <header className={financeStyles.queueCardHeader}>
+              <div>
+                <p>Finance queue</p>
+                <h2>Finance queue</h2>
+                <small>
+                  Sorted by next step, then due time. Payments waiting for the
+                  Director are at the bottom.
+                </small>
+              </div>
+            </header>
+            <div className={financeStyles.masterFilters}>
+              <input
+                aria-label="Search Finance queue"
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder="Search reference or name"
+                type="search"
+                value={search}
+              />
+              <select
+                aria-label="Filter by Finance action"
+                onChange={(event) =>
+                  setStatus(event.target.value as StageFilter)
+                }
+                value={status}
+              >
+                <option value="ALL">All Finance actions</option>
+                <option value="PROCESSING">Finance processing</option>
+                <option value="VERIFICATION">Waiting for Director</option>
+                <option value="PROOF">Approved in bank · upload proof</option>
+                <option value="PROOF_UPLOADED">
+                  Finance transaction uploaded
+                </option>
+                <option value="RECONCILIATION">Finance reconciliation</option>
+              </select>
+              <select
+                aria-label="Filter by payment type"
+                onChange={(event) =>
+                  setTypeFilter(event.target.value as "ALL" | PaymentType)
+                }
+                value={typeFilter}
+              >
+                <option value="ALL">All types</option>
+                {paymentTypes.map((type) => (
+                  <option key={type.value} value={type.value}>
+                    {type.label}
+                  </option>
+                ))}
+              </select>
+              <select
+                aria-label="Filter by project name"
+                onChange={(event) => setProjectFilter(event.target.value)}
+                value={projectFilter}
+              >
+                <option value="ALL">All projects</option>
+                {projectOptions.map((project) => (
+                  <option key={project} value={project}>
+                    {project}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className={financeStyles.directorListBanner}>
+              <i aria-hidden="true" />
+              <div>
+                <strong>
+                  {slackSent
+                    ? `Waiting for the Director · ${waitingForDirectorRows.length} payments · ${money(waitingForDirectorRows.reduce((sum, row) => sum + row.amount, 0))}`
+                    : `${waitingForDirectorRows.length} payments processed · ${money(waitingForDirectorRows.reduce((sum, row) => sum + row.amount, 0))}`}
+                </strong>
+                <small>
+                  {slackSent
+                    ? "Sent to the Directors on Slack. Rows update automatically when they confirm Approved in bank."
+                    : "Send the list to the Directors on Slack so they can approve it in Maybank2u Biz."}
+                </small>
+              </div>
+              <span>12:00 next</span>
+              <span>16:00</span>
+              <button
+                disabled={waitingForDirectorRows.length === 0}
+                onClick={() => setSlackModalOpen(true)}
+                type="button"
+              >
+                {slackSent
+                  ? "View sent list"
+                  : `Send list to Slack (${waitingForDirectorRows.length})`}
+              </button>
+            </div>
+            {error && <div className={styles.error}>{error}</div>}
+            <div className={`${styles.tableWrap} ${financeStyles.masterTable}`}>
+              <table>
+                <thead>
+                  <tr>
+                    <th>
+                      <input
+                        aria-label="Select all visible requests"
+                        checked={
+                          pagination.pageRecords.length > 0 &&
+                          pagination.pageRecords.every((row) =>
+                            selected.includes(row.key),
+                          )
+                        }
+                        onChange={(event) =>
+                          setSelected((current) =>
+                            event.target.checked
+                              ? [
+                                  ...new Set([
+                                    ...current,
+                                    ...pagination.pageRecords.map(
+                                      (row) => row.key,
+                                    ),
+                                  ]),
+                                ]
+                              : current.filter(
+                                  (key) =>
+                                    !pagination.pageRecords.some(
+                                      (row) => row.key === key,
+                                    ),
+                                ),
+                          )
+                        }
+                        type="checkbox"
+                      />
+                    </th>
+                    <th>Reference</th>
+                    <th>Requester</th>
+                    <th>Amount</th>
+                    <th>Submitted</th>
+                    <th>Purpose</th>
+                    <th>Status</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {pagination.pageRecords.map((row) => (
+                    <tr
+                      data-selected={selected.includes(row.key)}
+                      key={row.key}
+                    >
+                      <td>
+                        <input
+                          aria-label={`Select ${row.reference}`}
+                          checked={selected.includes(row.key)}
+                          onChange={(event) =>
+                            setSelected((current) =>
+                              event.target.checked
+                                ? [...current, row.key]
+                                : current.filter((key) => key !== row.key),
+                            )
+                          }
+                          type="checkbox"
+                        />
+                      </td>
+                      <td>
+                        <strong>{row.reference}</strong>
+                        <small>
+                          {
+                            paymentTypes.find((type) => type.value === row.type)
+                              ?.label
+                          }
+                        </small>
+                      </td>
+                      <td>{row.requester}</td>
+                      <td className={styles.amount}>{money(row.amount)}</td>
+                      <td>{date(row.updatedAt)}</td>
+                      <td>{row.purpose}</td>
+                      <td>
+                        <span
+                          className={financeStyles.masterStage}
+                          data-stage={stage(row)}
+                        >
+                          {stageLabel(row)}
+                        </span>
+                        <small className={financeStyles.stageNote}>
+                          {stageNote(row)}
+                        </small>
+                      </td>
+                      <td>
+                        <button
+                          className={financeStyles.rowAction}
+                          disabled={stage(row) === "VERIFICATION"}
+                          onClick={() => {
+                            setSelected([row.key]);
+                            setOpenIndex(0);
+                          }}
+                          type="button"
+                        >
+                          {actionLabel(row)}
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {visible.length === 0 && (
+              <div className={styles.empty}>
+                No pending Finance records match these filters.
+              </div>
+            )}
+            <footer className={financeStyles.queueFooter}>
+              <span>
+                {visible.length} requests ·{" "}
+                {money(visible.reduce((sum, row) => sum + row.amount, 0))}
+              </span>
+              <span>
+                Select rows to process them together. Each step has its own bulk
+                button.
+              </span>
+            </footer>
+            <ListPagination
+              currentPage={pagination.currentPage}
+              firstRecord={pagination.firstRecord}
+              lastRecord={pagination.lastRecord}
+              onPageChange={pagination.setPage}
+              onPageSizeChange={pagination.setPageSize}
+              pageCount={pagination.pageCount}
+              pageSize={pagination.pageSize}
+              totalRecords={pagination.totalRecords}
+            />
+            {selectedRows.length > 0 && openIndex === null && (
+              <footer className={financeStyles.selectionBar}>
+                <span>
+                  <b>{selectedRows.length} selected</b>
+                  {money(
+                    selectedRows.reduce((sum, row) => sum + row.amount, 0),
+                  )}
+                </span>
+                <div>
+                  <button onClick={() => setSelected([])} type="button">
+                    Clear
+                  </button>
+                  {selectedRows.some((row) => stage(row) === "PROCESSING") && (
                     <button
-                      className={financeStyles.rowAction}
-                      disabled={stage(row) === "VERIFICATION"}
                       onClick={() => {
-                        setSelected([row.key]);
+                        setSelected(
+                          selectedRows
+                            .filter((row) => stage(row) === "PROCESSING")
+                            .map((row) => row.key),
+                        );
                         setOpenIndex(0);
                       }}
                       type="button"
                     >
-                      {actionLabel(row)}
+                      Process (
+                      {
+                        selectedRows.filter(
+                          (row) => stage(row) === "PROCESSING",
+                        ).length
+                      }
+                      )
                     </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        {visible.length === 0 && (
-          <div className={styles.empty}>
-            No pending Finance records match these filters.
-          </div>
-        )}
-        <footer className={financeStyles.queueFooter}>
-          <span>
-            {visible.length} requests ·{" "}
-            {money(visible.reduce((sum, row) => sum + row.amount, 0))}
-          </span>
-          <span>
-            Select rows to process them together. Each step has its own bulk
-            button.
-          </span>
-        </footer>
-        <ListPagination
-          currentPage={pagination.currentPage}
-          firstRecord={pagination.firstRecord}
-          lastRecord={pagination.lastRecord}
-          onPageChange={pagination.setPage}
-          onPageSizeChange={pagination.setPageSize}
-          pageCount={pagination.pageCount}
-          pageSize={pagination.pageSize}
-          totalRecords={pagination.totalRecords}
-        />
-        {selectedRows.length > 0 && openIndex === null && (
-          <footer className={financeStyles.selectionBar}>
-            <span>
-              <b>{selectedRows.length} selected</b>
-              {money(selectedRows.reduce((sum, row) => sum + row.amount, 0))}
-            </span>
-            <div>
-              <button onClick={() => setSelected([])} type="button">
-                Clear
-              </button>
-              {selectedRows.some((row) => stage(row) === "PROCESSING") && (
-                <button
-                  onClick={() => {
-                    setSelected(
-                      selectedRows
-                        .filter((row) => stage(row) === "PROCESSING")
-                        .map((row) => row.key),
-                    );
-                    setOpenIndex(0);
-                  }}
-                  type="button"
-                >
-                  Process (
-                  {
-                    selectedRows.filter((row) => stage(row) === "PROCESSING")
-                      .length
-                  }
-                  )
-                </button>
-              )}
-              {selectedRows.some(
-                (row) => stage(row) === "PROOF" && row.type !== "PV",
-              ) && (
-                <button
-                  onClick={() => {
-                    setSelected(
-                      selectedRows
-                        .filter(
+                  )}
+                  {selectedRows.some(
+                    (row) => stage(row) === "PROOF" && row.type !== "PV",
+                  ) && (
+                    <button
+                      onClick={() => {
+                        setSelected(
+                          selectedRows
+                            .filter(
+                              (row) =>
+                                stage(row) === "PROOF" && row.type !== "PV",
+                            )
+                            .map((row) => row.key),
+                        );
+                        setOpenIndex(0);
+                      }}
+                      type="button"
+                    >
+                      Upload proof (
+                      {
+                        selectedRows.filter(
                           (row) => stage(row) === "PROOF" && row.type !== "PV",
-                        )
-                        .map((row) => row.key),
-                    );
-                    setOpenIndex(0);
-                  }}
-                  type="button"
-                >
-                  Upload proof (
-                  {
-                    selectedRows.filter(
-                      (row) => stage(row) === "PROOF" && row.type !== "PV",
-                    ).length
-                  }
-                  )
-                </button>
-              )}
-              {selectedRows.some(
-                (row) => row.type === "PV" && row.status === "APPROVED_IN_BANK",
-              ) && (
-                <button
-                  onClick={() => {
-                    setSelected(
-                      selectedRows
-                        .filter(
+                        ).length
+                      }
+                      )
+                    </button>
+                  )}
+                  {selectedRows.some(
+                    (row) =>
+                      row.type === "PV" && row.status === "APPROVED_IN_BANK",
+                  ) && (
+                    <button
+                      onClick={() => {
+                        setSelected(
+                          selectedRows
+                            .filter(
+                              (row) =>
+                                row.type === "PV" &&
+                                row.status === "APPROVED_IN_BANK",
+                            )
+                            .map((row) => row.key),
+                        );
+                        setOpenIndex(0);
+                      }}
+                      type="button"
+                    >
+                      Generate PV (
+                      {
+                        selectedRows.filter(
                           (row) =>
                             row.type === "PV" &&
                             row.status === "APPROVED_IN_BANK",
-                        )
-                        .map((row) => row.key),
-                    );
-                    setOpenIndex(0);
-                  }}
-                  type="button"
-                >
-                  Generate PV (
-                  {
-                    selectedRows.filter(
-                      (row) =>
-                        row.type === "PV" && row.status === "APPROVED_IN_BANK",
-                    ).length
-                  }
-                  )
-                </button>
-              )}
-              {selectedRows.some(
-                (row) =>
-                  row.type === "PV" &&
-                  row.status === "PENDING_FINANCE_VERIFICATION",
-              ) && (
-                <button
-                  onClick={() => {
-                    setSelected(
-                      selectedRows
-                        .filter(
+                        ).length
+                      }
+                      )
+                    </button>
+                  )}
+                  {selectedRows.some(
+                    (row) =>
+                      row.type === "PV" &&
+                      row.status === "PENDING_FINANCE_VERIFICATION",
+                  ) && (
+                    <button
+                      onClick={() => {
+                        setSelected(
+                          selectedRows
+                            .filter(
+                              (row) =>
+                                row.type === "PV" &&
+                                row.status === "PENDING_FINANCE_VERIFICATION",
+                            )
+                            .map((row) => row.key),
+                        );
+                        setOpenIndex(0);
+                      }}
+                      type="button"
+                    >
+                      Review signed PV (
+                      {
+                        selectedRows.filter(
                           (row) =>
                             row.type === "PV" &&
                             row.status === "PENDING_FINANCE_VERIFICATION",
-                        )
-                        .map((row) => row.key),
-                    );
-                    setOpenIndex(0);
-                  }}
-                  type="button"
-                >
-                  Review signed PV (
-                  {
-                    selectedRows.filter(
-                      (row) =>
-                        row.type === "PV" &&
-                        row.status === "PENDING_FINANCE_VERIFICATION",
-                    ).length
-                  }
-                  )
-                </button>
-              )}
-              {selectedRows.some((row) => stage(row) === "RECONCILIATION") && (
-                <button
-                  onClick={() => {
-                    setSelected(
-                      selectedRows
-                        .filter((row) => stage(row) === "RECONCILIATION")
-                        .map((row) => row.key),
-                    );
-                    setOpenIndex(0);
-                  }}
-                  type="button"
-                >
-                  Reconcile (
-                  {
-                    selectedRows.filter(
-                      (row) => stage(row) === "RECONCILIATION",
-                    ).length
-                  }
-                  )
-                </button>
-              )}
-            </div>
-          </footer>
-        )}
-      </section>
+                        ).length
+                      }
+                      )
+                    </button>
+                  )}
+                  {selectedRows.some(
+                    (row) => stage(row) === "RECONCILIATION",
+                  ) && (
+                    <button
+                      onClick={() => {
+                        setSelected(
+                          selectedRows
+                            .filter((row) => stage(row) === "RECONCILIATION")
+                            .map((row) => row.key),
+                        );
+                        setOpenIndex(0);
+                      }}
+                      type="button"
+                    >
+                      Reconcile (
+                      {
+                        selectedRows.filter(
+                          (row) => stage(row) === "RECONCILIATION",
+                        ).length
+                      }
+                      )
+                    </button>
+                  )}
+                </div>
+              </footer>
+            )}
+          </section>
+        </>
+      )}
       {slackModalOpen && (
         <div className={financeStyles.slackOverlay} role="presentation">
           <section
@@ -1128,7 +1372,7 @@ export function FinancePendingProcessing() {
                 </p>
               </div>
               <span className={reviewStyles.position}>
-                {openIndex! + 1} of {selectedRows.length}
+                {(reviewIndex ?? 0) + 1} of {reviewRows.length}
               </span>
               <button aria-label="Close" onClick={closeReview} type="button">
                 ×
@@ -1138,7 +1382,12 @@ export function FinancePendingProcessing() {
               <FinanceProcessingPanel
                 finance={account}
                 key={`${openRow.voucher.id}-${openRow.voucher.updatedAt}`}
-                onUpdated={refreshVouchers}
+                onUpdated={() => {
+                  void refreshVouchers();
+                  window.dispatchEvent(
+                    new Event("estuary:finance-queue-changed"),
+                  );
+                }}
                 voucher={openRow.voucher}
               />
             ) : (
@@ -1184,7 +1433,7 @@ export function FinancePendingProcessing() {
             )}
             <footer>
               <button
-                disabled={openIndex === 0}
+                disabled={reviewIndex === 0}
                 onClick={() =>
                   setOpenIndex((value) => Math.max(0, (value ?? 0) - 1))
                 }
@@ -1193,7 +1442,7 @@ export function FinancePendingProcessing() {
                 Previous
               </button>
               <button
-                disabled={openIndex === selectedRows.length - 1}
+                disabled={reviewIndex === reviewRows.length - 1}
                 onClick={() =>
                   setOpenIndex((value) =>
                     Math.min(selectedRows.length - 1, (value ?? 0) + 1),
@@ -1210,6 +1459,6 @@ export function FinancePendingProcessing() {
           </section>
         </div>
       )}
-    </main>
+    </Container>
   );
 }
