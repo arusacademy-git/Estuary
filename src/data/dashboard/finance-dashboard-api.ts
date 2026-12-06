@@ -37,27 +37,32 @@ export const financeCompletedStatuses = new Set([
 export function financeNeedsProcessing(record: ManagerDashboardRecord) {
   const statuses: Record<ManagerDashboardRecord["type"], string[]> = {
     PAYMENT_VOUCHER: [
+      "APPROVED_IN_BANK",
       "APPROVED_FOR_PAYMENT",
       "FINANCE_PROCESSING",
       "PENDING_FINANCE_VERIFICATION",
     ],
     INVOICE_PAYMENT: [
+      "APPROVED_IN_BANK",
       "PENDING_FINANCE_REVIEW",
       "PAYMENT_PROCESSED",
       "TRANSACTION_PROOF_UPLOADED",
     ],
     TRAVEL_ALLOWANCE: [
+      "APPROVED_IN_BANK",
       "PENDING_FINANCE_VERIFICATION",
       "PAYMENT_PROCESSED",
       "TRANSACTION_PROOF_UPLOADED",
     ],
     CASH_ADVANCE: [
+      "APPROVED_IN_BANK",
       "PENDING_FINANCE_PROCESSING",
       "PAYMENT_PROCESSED",
       "PENDING_FINANCE_RECONCILIATION",
       "TRANSACTION_PROOF_UPLOADED",
     ],
     PETTY_CASH: [
+      "APPROVED_IN_BANK",
       "PENDING_FINANCE_REVIEW",
       "PENDING_FINANCE_PAYMENT",
       "FINANCE_VERIFIED",
@@ -65,6 +70,7 @@ export function financeNeedsProcessing(record: ManagerDashboardRecord) {
       "TRANSACTION_PROOF_UPLOADED",
     ],
     EXPENSE_CLAIM: [
+      "APPROVED_IN_BANK",
       "PENDING_FINANCE_VERIFICATION",
       "PENDING_FINANCE_PROCESSING",
       "APPROVED_FOR_PAYMENT",
@@ -84,6 +90,8 @@ export async function fetchFinanceDashboard(account: BetaAccount) {
 
   return records.map<ManagerDashboardRecord>((record) => ({
     id: record.id,
+    notifiedToManager: false,
+    managerViewed: record.managerViewed,
     reference: record.reference,
     type: record.paymentType,
     typeLabel: managerTypeLabels[record.paymentType],
@@ -94,8 +102,8 @@ export async function fetchFinanceDashboard(account: BetaAccount) {
     statusLabel:
       record.paymentType === "PAYMENT_VOUCHER"
         ? getPaymentVoucherStatusLabel(
-          record.status as PaymentVoucherRecord["status"],
-        )
+            record.status as PaymentVoucherRecord["status"],
+          )
         : titleCase(record.status),
     amount: record.amount,
     updatedAt: record.updatedAt,
