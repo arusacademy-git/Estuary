@@ -2,7 +2,16 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { fetchCashAdvances } from "@/data/payment-requests/cash-advance/cash-advance-api";
+import type { CashAdvanceRecord } from "@/domain/payment-requests/cash-advance/types";
+import { cashAdvanceReconciliationDueAt } from "@/domain/payment-requests/cash-advance/policy";
+import {
+  FinancePendingProcessing,
+  openFinanceProcessingReview,
+} from "@/features/payment-request/components/finance-pending-processing/finance-pending-processing";
+import { MyRequestAction } from "@/features/payment-records/components/shared/my-request-action";
 
 import {
   fetchFinanceDashboard,
@@ -10,11 +19,7 @@ import {
   financeNeedsProcessing,
 } from "@/data/dashboard/finance-dashboard-api";
 import { createLocalNotification } from "@/data/notifications/local-notification-store";
-import {
-  managerTypeCodes,
-  type ManagerDashboardRecord,
-  type ManagerDashboardType,
-} from "@/data/dashboard/manager-dashboard-api";
+import { type ManagerDashboardRecord } from "@/data/dashboard/manager-dashboard-api";
 import type { BetaAccount } from "@/lib/auth/beta-accounts";
 
 import { DirectorDashboardOrgOverview } from "../director/director-dashboard-org-overview";
@@ -22,14 +27,6 @@ import styles from "./finance-dashboard.module.css";
 import { FinanceProgrammeBudgets } from "./finance-programme-budgets";
 
 type FinanceTab = "QUEUE" | "ORG";
-const managerTypeOrder: ManagerDashboardType[] = [
-  "PAYMENT_VOUCHER",
-  "INVOICE_PAYMENT",
-  "TRAVEL_ALLOWANCE",
-  "CASH_ADVANCE",
-  "PETTY_CASH",
-  "EXPENSE_CLAIM",
-];
 const money = (value: number) =>
   new Intl.NumberFormat("en-MY", {
     style: "currency",
@@ -38,11 +35,19 @@ const money = (value: number) =>
   }).format(value);
 const axisMoney = (value: number) =>
   value >= 1000 ? `RM ${Math.round(value / 1000)}k` : `RM ${Math.round(value)}`;
-const ageInDays = (value: string, now: Date) =>
-  Math.max(
-    0,
-    Math.floor((now.getTime() - new Date(value).getTime()) / 86_400_000),
-  );
+export function financeReconciliationDeadline(record: CashAdvanceRecord) {
+  const paidAt =
+    record.paymentMadeAt ?? record.bankApprovedAt ?? record.financePaidAt;
+  try {
+    const value =
+      record.reconciliationDueAt ??
+      (paidAt ? cashAdvanceReconciliationDueAt(paidAt) : undefined);
+    const due = value ? new Date(value) : null;
+    return due && Number.isFinite(due.getTime()) ? due : null;
+  } catch {
+    return null;
+  }
+}
 
 export function FinanceDashboard({ account }: { account: BetaAccount }) {
   const [tab, setTab] = useState<FinanceTab>("QUEUE");
@@ -50,6 +55,11 @@ export function FinanceDashboard({ account }: { account: BetaAccount }) {
   const [loading, setLoading] = useState(true);
   const [now, setNow] = useState(() => new Date());
   const [reconciliationOpen, setReconciliationOpen] = useState(false);
+  const [cashAdvances, setCashAdvances] = useState<CashAdvanceRecord[]>([]);
+  const [refreshVersion, setRefreshVersion] = useState(0);
+  const [loadError, setLoadError] = useState("");
+  const [reminderError, setReminderError] = useState("");
+  const reconciliationDialog = useRef<HTMLElement>(null);
   const [reminded, setReminded] = useState<Set<string>>(() => new Set());
 
   useEffect(() => {
@@ -59,9 +69,28 @@ export function FinanceDashboard({ account }: { account: BetaAccount }) {
 
   useEffect(() => {
     let active = true;
-    fetchFinanceDashboard(account)
-      .then((items) => {
-        if (active) setRecords(items);
+    Promise.all([
+      fetchFinanceDashboard(account),
+      fetchCashAdvances({
+        role: "finance",
+        userId: account.id,
+        includeAll: true,
+      }),
+    ])
+      .then(([items, advances]) => {
+        if (active) {
+          setRecords(items);
+          setCashAdvances(advances);
+          setLoadError("");
+        }
+      })
+      .catch((error: unknown) => {
+        if (active)
+          setLoadError(
+            error instanceof Error
+              ? error.message
+              : "Finance overview could not be loaded.",
+          );
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -69,7 +98,55 @@ export function FinanceDashboard({ account }: { account: BetaAccount }) {
     return () => {
       active = false;
     };
-  }, [account]);
+  }, [account, refreshVersion]);
+
+  useEffect(() => {
+    const refresh = () => setRefreshVersion((value) => value + 1);
+    window.addEventListener("estuary:finance-queue-changed", refresh);
+    window.addEventListener("estuary:action-counts-changed", refresh);
+    return () => {
+      window.removeEventListener("estuary:finance-queue-changed", refresh);
+      window.removeEventListener("estuary:action-counts-changed", refresh);
+    };
+  }, []);
+  useEffect(() => {
+    if (!reconciliationOpen) return;
+    const previous = document.body.style.overflow;
+    const trigger = document.activeElement as HTMLElement | null;
+    document.body.style.overflow = "hidden";
+    reconciliationDialog.current
+      ?.querySelector<HTMLButtonElement>("button")
+      ?.focus();
+    const keyboard = (event: KeyboardEvent) => {
+      if (
+        event.target instanceof Element &&
+        event.target.closest('[role="dialog"]') !== reconciliationDialog.current
+      )
+        return;
+      if (event.key === "Escape") setReconciliationOpen(false);
+      if (event.key !== "Tab") return;
+      const nodes = Array.from(
+        reconciliationDialog.current?.querySelectorAll<HTMLElement>(
+          'button:not(:disabled),a[href],[tabindex="0"]',
+        ) ?? [],
+      );
+      const first = nodes[0],
+        last = nodes[nodes.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last?.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first?.focus();
+      }
+    };
+    document.addEventListener("keydown", keyboard);
+    return () => {
+      document.body.style.overflow = previous;
+      document.removeEventListener("keydown", keyboard);
+      trigger?.focus();
+    };
+  }, [reconciliationOpen]);
 
   const queue = records.filter(financeNeedsProcessing);
   const completed = records.filter((record) =>
@@ -84,32 +161,40 @@ export function FinanceDashboard({ account }: { account: BetaAccount }) {
         "TRANSACTION_PROOF_UPLOADED",
       ].includes(record.status),
   );
-  const unreconciled = records.filter(
+  const unreconciled = cashAdvances.filter(
     (record) =>
-      record.type === "CASH_ADVANCE" &&
-      record.status.includes("RECONCILIATION"),
+      record.status.includes("RECONCILIATION") ||
+      (record.status === "RETURNED_TO_STAFF" &&
+        record.returnedStage === "RECONCILIATION"),
   );
-  const reconciliationRows = unreconciled.map((record) => {
-    const due = new Date(record.updatedAt);
-    due.setDate(due.getDate() + 14);
-    const days = Math.ceil((due.getTime() - now.getTime()) / 86_400_000);
-    return { ...record, due, days };
+  const reconciliationRows = unreconciled.map((cash) => {
+    const due = financeReconciliationDeadline(cash);
+    const days = due
+      ? due.getTime() < now.getTime()
+        ? -Math.max(1, Math.ceil((now.getTime() - due.getTime()) / 86_400_000))
+        : Math.ceil((due.getTime() - now.getTime()) / 86_400_000)
+      : null;
+    return {
+      id: cash.id,
+      reference: cash.requestNumber,
+      requesterId: cash.requesterId,
+      requesterName: cash.requesterName,
+      amount: cash.totalAmount,
+      status: cash.status,
+      href: `/beta/payment-records/cash-advance/${cash.id}`,
+      cash,
+      due,
+      days,
+    };
   });
-  const overdueRows = reconciliationRows.filter((record) => record.days < 0);
-  const groupedQueue = managerTypeOrder
-    .map((type) => {
-      const items = queue.filter((record) => record.type === type);
-      return {
-        type,
-        count: items.length,
-        amount: items.reduce((sum, record) => sum + record.amount, 0),
-        oldest: Math.max(
-          0,
-          ...items.map((item) => ageInDays(item.updatedAt, now)),
-        ),
-      };
-    })
-    .filter((group) => group.count > 0);
+  const overdueRows = reconciliationRows.filter(
+    (record) => record.days !== null && record.days < 0,
+  );
+  const reminderRows = overdueRows.filter(
+    (record) =>
+      record.status !== "PENDING_FINANCE_RECONCILIATION" &&
+      !reminded.has(record.id),
+  );
   const releasedByMonth = Array.from({ length: 6 }, (_, offset) => {
     const date = new Date(now.getFullYear(), now.getMonth() - 5 + offset, 1);
     const total = released
@@ -142,19 +227,30 @@ export function FinanceDashboard({ account }: { account: BetaAccount }) {
       : now.getHours() < 18
         ? "Good afternoon"
         : "Good evening";
-  const remindRequester = async (record: ManagerDashboardRecord) => {
-    await createLocalNotification({
-      actorId: account.id,
-      entityId: record.id,
-      entityType: "CASH_ADVANCE",
-      href: record.href,
-      message: `${account.name} sent a reminder for ${record.reference}. Upload the outstanding receipts to complete reconciliation.`,
-      recipientId: record.requesterId,
-      referenceNumber: record.reference,
-      title: `Reconciliation reminder from ${account.name}`,
-      type: "GENERAL",
-    });
-    setReminded((current) => new Set(current).add(record.id));
+  const remindRequester = async (
+    record: Pick<
+      ManagerDashboardRecord,
+      "id" | "reference" | "href" | "requesterId"
+    >,
+  ) => {
+    try {
+      await createLocalNotification({
+        actorId: account.id,
+        entityId: record.id,
+        entityType: "CASH_ADVANCE",
+        href: record.href,
+        message: `${account.name} sent a reminder for ${record.reference}. Upload the outstanding receipts to complete reconciliation.`,
+        recipientId: record.requesterId,
+        referenceNumber: record.reference,
+        title: `Reconciliation reminder from ${account.name}`,
+        type: "GENERAL",
+      });
+      setReminded((current) => new Set(current).add(record.id));
+    } catch (error) {
+      setReminderError(
+        error instanceof Error ? error.message : "Reminder could not be sent.",
+      );
+    }
   };
 
   if (loading)
@@ -181,6 +277,17 @@ export function FinanceDashboard({ account }: { account: BetaAccount }) {
         </div>
       </section>
 
+      {loadError && (
+        <div className={styles.overviewError} role="alert">
+          {loadError}{" "}
+          <button
+            type="button"
+            onClick={() => setRefreshVersion((value) => value + 1)}
+          >
+            Retry
+          </button>
+        </div>
+      )}
       <nav className={styles.tabs} aria-label="Finance dashboard view">
         <button
           aria-pressed={tab === "QUEUE"}
@@ -226,7 +333,7 @@ export function FinanceDashboard({ account }: { account: BetaAccount }) {
               [
                 "Unreconciled advances",
                 unreconciled.length,
-                "Cash advances without receipts",
+                "Staff receipts or Finance verification due",
                 "reconciliation",
                 "/assets/icons/unreconciled-advances-tile.png",
               ],
@@ -258,49 +365,7 @@ export function FinanceDashboard({ account }: { account: BetaAccount }) {
             ))}
           </section>
 
-          <section className={styles.queueCard}>
-            <header>
-              <div>
-                <h2>Priority processing queue</h2>
-                <p>
-                  Requests waiting for the next Finance action, by payment type.
-                </p>
-              </div>
-              <span>{queue.length} pending</span>
-            </header>
-            <div className={styles.queueTable}>
-              <div>
-                <b>Type</b>
-                <b>Pending</b>
-                <b>Total amount</b>
-                <b>Oldest waiting</b>
-                <b>Action</b>
-              </div>
-              {groupedQueue.map((group) => (
-                <div key={group.type}>
-                  <i data-type={group.type}>{managerTypeCodes[group.type]}</i>
-                  <strong>{group.count}</strong>
-                  <strong>{money(group.amount)}</strong>
-                  <em
-                    data-age={
-                      group.oldest >= 6
-                        ? "late"
-                        : group.oldest >= 4
-                          ? "warning"
-                          : "okay"
-                    }
-                  >
-                    {group.oldest} day{group.oldest === 1 ? "" : "s"}
-                  </em>
-                  <Link
-                    href={`/beta/finance/pending-processing?type=${group.type}`}
-                  >
-                    Process
-                  </Link>
-                </div>
-              ))}
-            </div>
-          </section>
+          <FinancePendingProcessing overview />
 
           <section className={styles.chartCard}>
             <header>
@@ -386,135 +451,185 @@ export function FinanceDashboard({ account }: { account: BetaAccount }) {
           <FinanceProgrammeBudgets accountId={account.id} />
         </div>
       )}
-      {reconciliationOpen && (
-        <div
-          className={styles.modalBackdrop}
-          onMouseDown={(event) => {
-            if (event.currentTarget === event.target)
-              setReconciliationOpen(false);
-          }}
-          role="presentation"
-        >
-          <section
-            aria-labelledby="reconciliation-title"
-            aria-modal="true"
-            className={styles.reconciliationModal}
-            role="dialog"
+      {reconciliationOpen &&
+        createPortal(
+          <div
+            className={styles.modalBackdrop}
+            onMouseDown={(event) => {
+              if (event.currentTarget === event.target)
+                setReconciliationOpen(false);
+            }}
+            role="presentation"
           >
-            <header>
-              <Image
-                alt=""
-                height={42}
-                src="/assets/icons/unreconciled-advances-tile.png"
-                width={42}
-              />
-              <div>
-                <h2 id="reconciliation-title">Unreconciled advances</h2>
-                <p>
-                  Cash advances that were paid out but do not have all their
-                  receipts yet. Receipts are due 14 days after payment.
-                </p>
-              </div>
-              <button
-                aria-label="Close"
-                onClick={() => setReconciliationOpen(false)}
-                type="button"
-              >
-                ×
-              </button>
-            </header>
-            <div className={styles.reconciliationSummary}>
-              <article data-tone="danger">
-                <span>Outstanding</span>
-                <strong>
-                  {money(
-                    reconciliationRows.reduce(
-                      (sum, record) => sum + record.amount,
-                      0,
-                    ),
-                  )}
-                </strong>
-              </article>
-              <article>
-                <span>Overdue</span>
-                <strong>
-                  {overdueRows.length} advance
-                  {overdueRows.length === 1 ? "" : "s"}
-                </strong>
-              </article>
-              <article>
-                <span>Receipts status</span>
-                <strong>
-                  {reconciliationRows.length
-                    ? `${reconciliationRows.length} awaiting receipts`
-                    : "All reconciled"}
-                </strong>
-              </article>
-            </div>
-            <div className={styles.reconciliationTable}>
-              <div>
-                <b>Reference</b>
-                <b>Requester</b>
-                <b>Advanced</b>
-                <b>Receipts</b>
-                <b>Due</b>
-                <b>Action</b>
-              </div>
-              {reconciliationRows.map((record) => (
-                <div key={record.id}>
-                  <strong>{record.reference}</strong>
-                  <span>{record.requesterName}</span>
-                  <strong>{money(record.amount)}</strong>
-                  <span className={styles.receiptProgress}>
-                    <small>Awaiting receipts</small>
-                    <i />
-                  </span>
-                  <em data-overdue={record.days < 0}>
-                    {record.days < 0
-                      ? `${Math.abs(record.days)} days overdue`
-                      : `Due in ${record.days} days`}
-                  </em>
-                  {record.days < 0 ? (
-                    <button
-                      disabled={reminded.has(record.id)}
-                      onClick={() => void remindRequester(record)}
-                      type="button"
-                    >
-                      {reminded.has(record.id) ? "Reminded" : "Remind"}
-                    </button>
-                  ) : (
-                    <Link href={record.href}>Reconcile</Link>
-                  )}
+            <section
+              ref={reconciliationDialog}
+              aria-labelledby="reconciliation-title"
+              aria-modal="true"
+              className={styles.reconciliationModal}
+              role="dialog"
+            >
+              <header>
+                <Image
+                  alt=""
+                  height={42}
+                  src="/assets/icons/unreconciled-advances-tile.png"
+                  width={42}
+                />
+                <div>
+                  <h2 id="reconciliation-title">Unreconciled advances</h2>
+                  <p>
+                    Cash advances that were paid out but do not have all their
+                    receipts verified yet. Staff reconciliation and Finance
+                    verification are due within 30 days of payment.
+                  </p>
                 </div>
-              ))}
-              {!reconciliationRows.length && (
-                <p>There are no unreconciled advances right now.</p>
+                <button
+                  aria-label="Close"
+                  onClick={() => setReconciliationOpen(false)}
+                  type="button"
+                >
+                  ×
+                </button>
+              </header>
+              {(loadError || reminderError) && (
+                <p className={styles.overviewError} role="alert">
+                  {loadError || reminderError}
+                </p>
               )}
-            </div>
-            <footer>
-              <small>
-                Reminders go to the requester through the Estuary notification
-                bell.
-              </small>
-              <button
-                onClick={() => setReconciliationOpen(false)}
-                type="button"
-              >
-                Close
-              </button>
-              <button
-                disabled={!overdueRows.length}
-                onClick={() =>
-                  void Promise.all(overdueRows.map(remindRequester))
-                }
-                type="button"
-              >
-                Remind all overdue ({overdueRows.length})
-              </button>
-            </footer>
-          </section>
-        </div>
-      )}
+              <div className={styles.reconciliationSummary}>
+                <article data-tone="danger">
+                  <span>Outstanding</span>
+                  <strong>
+                    {money(
+                      reconciliationRows.reduce(
+                        (sum, record) => sum + record.amount,
+                        0,
+                      ),
+                    )}
+                  </strong>
+                </article>
+                <article>
+                  <span>Overdue</span>
+                  <strong>
+                    {overdueRows.length} advance
+                    {overdueRows.length === 1 ? "" : "s"}
+                  </strong>
+                </article>
+                <article>
+                  <span>Receipts status</span>
+                  <strong>
+                    {reconciliationRows.length
+                      ? `${reconciliationRows.length} awaiting completion`
+                      : loadError
+                        ? "Unavailable"
+                        : "All reconciled"}
+                  </strong>
+                </article>
+              </div>
+              <div className={styles.reconciliationTable}>
+                <div>
+                  <b>Reference</b>
+                  <b>Requester</b>
+                  <b>Advanced</b>
+                  <b>Receipts</b>
+                  <b>Due</b>
+                  <b>Action</b>
+                </div>
+                {reconciliationRows.map((record) => (
+                  <div key={record.id}>
+                    <strong>{record.reference}</strong>
+                    <span>{record.requesterName}</span>
+                    <strong>{money(record.amount)}</strong>
+                    <span className={styles.receiptProgress}>
+                      <small>
+                        {record.status === "PENDING_FINANCE_RECONCILIATION"
+                          ? "Submitted · Finance review"
+                          : "Awaiting receipts"}
+                      </small>
+                      <i />
+                    </span>
+                    <em data-overdue={record.days !== null && record.days < 0}>
+                      {record.days === null
+                        ? "Deadline unavailable"
+                        : record.days < 0
+                          ? `${Math.abs(record.days)} day${Math.abs(record.days) === 1 ? "" : "s"} overdue`
+                          : `Due in ${record.days} day${record.days === 1 ? "" : "s"}`}
+                    </em>
+                    <div className={styles.reconciliationActions}>
+                      {record.status === "PENDING_FINANCE_RECONCILIATION" ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setReconciliationOpen(false);
+                            openFinanceProcessingReview(`CA:${record.id}`);
+                          }}
+                        >
+                          Reconcile
+                        </button>
+                      ) : (
+                        <>
+                          <MyRequestAction
+                            label="View"
+                            record={{
+                              id: record.id,
+                              type: "CASH_ADVANCE",
+                              reference: record.reference,
+                              purpose: record.cash.purpose,
+                              amount: record.amount,
+                              href: record.href,
+                              draft: false,
+                            }}
+                            organizationId="beta-arus-org"
+                            requesterId={account.id}
+                            onDraftDeleted={() => undefined}
+                          />
+                          {record.days !== null && record.days < 0 && (
+                            <button
+                              type="button"
+                              disabled={reminded.has(record.id)}
+                              onClick={() => void remindRequester(record)}
+                            >
+                              {reminded.has(record.id) ? "Reminded" : "Remind"}
+                            </button>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  </div>
+                ))}
+                {!reconciliationRows.length && (
+                  <p>
+                    {loadError
+                      ? "Advance information is unavailable. Please retry."
+                      : "There are no unreconciled advances right now."}
+                  </p>
+                )}
+              </div>
+              <footer>
+                <small>
+                  Reminders go to the requester through the Estuary notification
+                  bell.
+                </small>
+                <button
+                  onClick={() => setReconciliationOpen(false)}
+                  type="button"
+                >
+                  Close
+                </button>
+                <button
+                  disabled={!reminderRows.length}
+                  onClick={() =>
+                    void Promise.all(reminderRows.map(remindRequester))
+                  }
+                  type="button"
+                >
+                  Remind all overdue ({reminderRows.length})
+                </button>
+              </footer>
+            </section>
+          </div>,
+          document.body,
+        )}
     </main>
   );
 }
