@@ -6617,3 +6617,10 @@ obligations` and `Field disbursement`; each card now ends only with its
 - Signed Slack actions map Slack user IDs to Estuary Director IDs through `SLACK_DIRECTOR_USER_MAP`; approval or return with a required reason applies existing per-type bank transitions to every batch item. Per-item decisions are recorded so a failed batch can be retried. Slack is acknowledged promptly and notified of the result afterward.
 - Finance queue polls while payments await bank decisions. Local mock mode is explicit; live mode requires Slack bot token, signing secret, channel ID and mapped users. See `docs/SLACK_PILOT.md` for setup.
 - Focused PDF, batch and Slack action tests pass. ESLint and TypeScript pass for changed files; repository-wide TypeScript still has unrelated pre-existing errors. Live Slack delivery and database integration remain untested without deployment credentials.
+
+# Session update - 06 Dec 2026 (Penang deployment build repair)
+
+- Issue #250. Penang source is at merged main `c05e902`; Docker rebuild failed because the Travel Allowance Manager view imported progress helpers missing from its domain module.
+- Restored those helpers and reconciled other production type errors in the Payment Voucher approval route, bulk preview, Manager views, notifications and status badge with current record types.
+- Production TypeScript excludes `*.test.ts(x)` fixtures; Vitest still runs tests separately. `corepack pnpm typecheck`, `corepack pnpm build`, and targeted ESLint pass locally. The Turbopack file-tracing warning remains non-blocking.
+- Deployment still requires a merged PR, a privileged `sudo docker compose -f compose.server.yaml up -d --build` on Penang, and the missing Slack environment values (`SLACK_SIGNING_SECRET`, `SLACK_FINANCE_APPROVAL_CHANNEL_ID`, `SLACK_DIRECTOR_USER_MAP`).

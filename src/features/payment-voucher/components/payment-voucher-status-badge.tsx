@@ -60,6 +60,8 @@ const statusConfigurations: Record<
    * Staff must send the unique secure link
    * to the recipient.
    */
+  PAYMENT_PROCESSED: { label: 'Payment Processed', tone: 'blue' },
+  APPROVED_IN_BANK: { label: 'Approved in Bank', tone: 'green' },
   AWAITING_RECIPIENT_SIGNATURE: {
     label:
       'Awaiting Recipient Signature',

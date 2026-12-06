@@ -115,6 +115,58 @@ export type TravelAllowanceRecord = CreateTravelAllowanceInput & {
   updatedAt: string;
 };
 
+export const TRAVEL_ALLOWANCE_STAGES = [
+  "submitted",
+  "manager",
+  "director",
+  "finance",
+  "bank",
+  "proof",
+  "completed",
+] as const;
+
+export type TravelAllowanceStage = (typeof TRAVEL_ALLOWANCE_STAGES)[number];
+
+export function travelAllowanceStageTitle(
+  stage: TravelAllowanceStage,
+  record: TravelAllowanceRecord,
+) {
+  const titles: Record<TravelAllowanceStage, string> = {
+    submitted: "Request submitted",
+    manager: record.requesterRole === "manager" ? "Manager recorded (for info)" : "Manager review",
+    director: "Director approval",
+    finance: "Finance processing",
+    bank: "Director bank approval",
+    proof: "Finance proof upload / close",
+    completed: "Completed",
+  };
+  return titles[stage];
+}
+
+export function travelAllowanceProgress(record: TravelAllowanceRecord) {
+  const activeByStatus: Record<TravelAllowanceStatus, number> = {
+    PENDING_MANAGER_REVIEW: 2,
+    PENDING_DIRECTOR_APPROVAL: 3,
+    PENDING_FINANCE_VERIFICATION: 4,
+    PAYMENT_PROCESSED: 5,
+    APPROVED_IN_BANK: 6,
+    TRANSACTION_PROOF_UPLOADED: 6,
+    RETURNED_TO_STAFF: record.financeReturnedAt ? 4 : record.directorReturnedAt ? 3 : 2,
+    COMPLETED: 7,
+  };
+  const active = activeByStatus[record.status];
+  return {
+    active,
+    total: TRAVEL_ALLOWANCE_STAGES.length,
+    stages: TRAVEL_ALLOWANCE_STAGES,
+    stateOf(step: number): "complete" | "active" | "pending" | "returned" {
+      if (record.status === "RETURNED_TO_STAFF" && step === active) return "returned";
+      if (step < active || (record.status === "COMPLETED" && step === active)) return "complete";
+      return step === active ? "active" : "pending";
+    },
+  };
+}
+
 export const TRAVEL_MEAL_RATES: Record<TravelMealType, number> = {
   BREAKFAST: 10,
   LUNCH: 20,

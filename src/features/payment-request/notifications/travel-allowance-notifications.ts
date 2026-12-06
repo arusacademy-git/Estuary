@@ -19,7 +19,7 @@ export function notifyTravelAllowanceSubmitted(record: TravelAllowanceRecord, ac
     href: managerStage ? `/beta/project-manager/payment-requests/travel-allowances/${record.id}` : `/beta/director/payment-requests/travel-allowances/${record.id}`,
   });
   if (!managerStage) {
-    (record.managerApproverIds?.length ? record.managerApproverIds : [record.managerApproverId]).filter((id): id is string => Boolean(id && id !== actor.id)).forEach((managerId) => createSafely({
+    [record.managerApproverId].filter((id): id is string => Boolean(id && id !== actor.id)).forEach((managerId) => createSafely({
       recipientId: managerId,
       actorId: actor.id,
       type: 'TRAVEL_ALLOWANCE_SUBMITTED',

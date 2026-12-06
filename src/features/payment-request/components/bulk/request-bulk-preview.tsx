@@ -77,10 +77,10 @@ function isPending(record: BulkRecord, role: PreviewRole, accountId: string) {
       ? (record.managerApproverIds ?? [record.managerApproverId]).includes(accountId)
       : record.directorApproverId === accountId;
     const previewed = role === 'manager'
-      ? Boolean(record.managerApprovals?.some((item) => item.managerId === accountId && item.approvedAt) ?? record.managerApprovedAt)
+      ? Boolean(record.managerApprovedAt)
       : Boolean(record.directorReviewedAt);
     return assigned && !previewed && !['DRAFT', 'RETURNED_TO_CLAIMANT'].includes(record.status)
-      && (role === 'manager' ? record.approvalRoute !== 'DIRECTOR' && (record.approvalRoute !== 'MANAGER' || record.status === 'PENDING_MANAGER_APPROVAL') : record.approvalRoute !== 'MANAGER');
+      && (role === 'manager' ? record.status === 'PENDING_MANAGER_APPROVAL' : record.status === 'PENDING_DIRECTOR_APPROVAL');
   }
 
   const assigned = role === 'manager'
@@ -90,8 +90,7 @@ function isPending(record: BulkRecord, role: PreviewRole, accountId: string) {
   const previewed = role === 'manager'
     ? Boolean(record.managerApprovedAt)
     : Boolean(record.directorApprovedAt);
-  return assigned && !previewed && record.status !== 'RETURNED_TO_STAFF'
-    && (role !== 'manager' || record.managerActionRequired !== false);
+  return assigned && !previewed && record.status !== 'RETURNED_TO_STAFF';
 }
 
 export function RequestBulkPreview({ role, kind }: Props) {
