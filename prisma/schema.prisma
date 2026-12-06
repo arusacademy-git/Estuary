@@ -1083,8 +1083,8 @@ model SystemEvent {
 model ExportBatch {
   id              String    @id @default(cuid())
   organization_id String
-  export_type     String // "ACCOUNTING_CSV" | "BANK_BATCH"
-  status          String    @default("PENDING") // PENDING | GENERATING | COMPLETE | FAILED
+  export_type     String // "ACCOUNTING_CSV" | "BANK_BATCH" | "SLACK_PAYMENT_LIST"
+  status          String    @default("PENDING") // PENDING | GENERATING | COMPLETE | FAILED; Slack batches also track bank decisions
   requested_by_id String
   filter_json     Json? // date range, payment type, etc.
   reason_text     String? // mandatory for re-exports

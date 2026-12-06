@@ -6609,3 +6609,11 @@ obligations` and `Field disbursement`; each card now ends only with its
 - Focused TypeScript and targeted ESLint passed; fifteen mocked repository and
   server-rendered UI regression checks passed. Visually inspected headless
   fixture screenshot of the two-card combined-ledger layout. No live DB changes.
+
+# Session update - 06 Dec 2026 (Finance payment lists to Slack)
+
+- Issue #248. Implemented the Finance payment-list Slack route on latest main in branch `agent/finance-slack-batch-actions`.
+- Server validates Finance membership and processed payment state, partitions the list by organization and assigned Director, stores durable `SLACK_PAYMENT_LIST` ExportBatch records, generates a PDF, uploads it to Slack, and posts bank decision buttons. No schema migration.
+- Signed Slack actions map Slack user IDs to Estuary Director IDs through `SLACK_DIRECTOR_USER_MAP`; approval or return with a required reason applies existing per-type bank transitions to every batch item. Per-item decisions are recorded so a failed batch can be retried. Slack is acknowledged promptly and notified of the result afterward.
+- Finance queue polls while payments await bank decisions. Local mock mode is explicit; live mode requires Slack bot token, signing secret, channel ID and mapped users. See `docs/SLACK_PILOT.md` for setup.
+- Focused PDF, batch and Slack action tests pass. ESLint and TypeScript pass for changed files; repository-wide TypeScript still has unrelated pre-existing errors. Live Slack delivery and database integration remain untested without deployment credentials.

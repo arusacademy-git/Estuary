@@ -31,3 +31,20 @@ sudo docker compose --env-file .env.server -f compose.server.yaml exec -T app no
 The command posts one clearly labeled test message and prints success or Slack's error code. It never prints the token. A successful test confirms the app can send to the channel. Then submit one test Payment Voucher and check for its reference in Slack. Notification delivery runs after the voucher response, so Slack latency does not hold up submission. If Slack is unavailable, the voucher submission still succeeds; the app logs the delivery error. This pilot does not yet retry failed Slack messages.
 
 This pilot does not send DMs, read Slack messages, or accept approval actions from Slack. External recipients remain on the email-only channel.
+
+## Finance payment-list integration
+
+Issue: [#248](https://github.com/arusacademy-git/Estuary/issues/248)
+
+The Finance queue can send processed payments as a PDF to Slack. Estuary partitions the list by organization and assigned Director, stores each batch in `ExportBatch` with item snapshots, then uploads the PDF and posts bank decision buttons. The signed Slack actions update every payment in that batch through its existing bank-decision transition. Return to Finance opens a modal that requires a reason. Results are reported back to Slack after the button or modal is acknowledged.
+
+Configure the Slack app with `chat:write` and `files:write`, invite it to the approval channel, enable Interactivity, and set its Request URL to `https://<estuary-host>/api/v1/finance/payment-lists/slack/actions`. In the server secret environment set:
+
+```dotenv
+SLACK_BOT_TOKEN="<bot token>"
+SLACK_SIGNING_SECRET="<signing secret>"
+SLACK_FINANCE_APPROVAL_CHANNEL_ID="<channel ID>"
+SLACK_DIRECTOR_USER_MAP='{"<Slack user ID>":"<Estuary director user ID>"}'
+```
+
+`ESTUARY_SLACK_MODE=mock` disables delivery for local checks. Otherwise delivery is live. Do not expose these values to the browser or commit them. The Slack user map is required for decisions; each mapped user must have an active Director membership in the payment's organization and be the assigned Director for every item in that batch. A failed batch decision records progress per item and can be retried with the same action.

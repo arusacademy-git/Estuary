@@ -613,6 +613,14 @@ export function FinancePendingProcessing({
     () => queueRows.filter((row) => stage(row) === "VERIFICATION"),
     [queueRows],
   );
+  useEffect(() => {
+    if (account?.role !== "finance" || waitingForDirectorRows.length === 0) return;
+    const timer = window.setInterval(() => {
+      setRefreshVersion((current) => current + 1);
+      void refreshVouchers();
+    }, 30_000);
+    return () => window.clearInterval(timer);
+  }, [account?.role, refreshVouchers, waitingForDirectorRows.length]);
   const reviewRows = directReviewKey
     ? queueRows.filter((row) => row.key === directReviewKey)
     : selectedRows;
@@ -902,7 +910,7 @@ export function FinancePendingProcessing({
                 type="button"
               >
                 {slackSent
-                  ? "View sent list"
+                  ? `Send updated list (${waitingForDirectorRows.length})`
                   : `Send list to Slack (${waitingForDirectorRows.length})`}
               </button>
             </div>
@@ -1200,8 +1208,7 @@ export function FinancePendingProcessing({
                 <span>Send to Director</span>
                 <h2 id="send-payment-list-title">Send payment list on Slack</h2>
                 <p>
-                  The payment list PDF will be attached when Slack integration
-                  is enabled.
+                  The payment list PDF and bank decision buttons will be sent to Slack.
                 </p>
               </div>
               <button
@@ -1291,7 +1298,7 @@ export function FinancePendingProcessing({
                             requester: row.requester,
                             type: row.type,
                           })),
-                          preparedBy: account?.name ?? "Finance",
+                          financeId: account!.id,
                         }),
                         headers: { "Content-Type": "application/json" },
                         method: "POST",
@@ -1299,11 +1306,15 @@ export function FinancePendingProcessing({
                     );
                     const result = (await response.json()) as {
                       message?: string;
+                      data?: { mode?: "mock" | "live" };
                     };
                     if (!response.ok) {
                       throw new Error(
                         result.message || "The payment list could not be sent.",
                       );
+                    }
+                    if (result.data?.mode !== "live") {
+                      throw new Error("Slack is in mock mode. No message was sent.");
                     }
                     setSlackSent(true);
                     setSlackModalOpen(false);
