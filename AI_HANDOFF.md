@@ -32,6 +32,36 @@
 - Multi-entity from day one: Organization is the top-level partition; SSO with org switcher.
 - API-first: every action addressable as REST `/api/v1/`.
 
+# Session update - 06 Dec 2026 (Finance Next up and reconciliation overlay)
+
+- Replaced grouped Finance priority queue with FinancePendingProcessing overview
+  mode: five earliest-deadline actionable requests, individual action buttons,
+  existing status colours, white/navy-hover buttons and full-queue link.
+- Reused exactly the same six review/action components and modal markup as the
+  full Pending Processing page. Added an internal event for Finance reconciliation
+  rows to open that shared review directly. No duplicate workflow forms/APIs.
+- Finance overview refreshes on queue/action events; bank-approved states now
+  remain in Finance queue predicates for all types. Completed mapping's missing
+  ManagerDashboardRecord notification fields in the Finance summary mapper.
+- Unreconciled stats opens a styled document-level portal, with scroll, focus,
+  Escape handling and scoped button selectors. Uses actual Cash Advance records
+  and canonical reconciliationDueAt/payment-made +30 days, never updatedAt+14.
+  Staff-owned rows offer View/reminders; Finance review rows open Reconcile.
+- Copy five files in generated/FINANCE_OVERVIEW_ACTIONS_COPY_FILES.md, including
+  both CSS modules. Live VS Code copying remains manual. No SQL migration and no
+  changes to the payment action API transitions or their right-side forms.
+- Targeted ESLint passed; ten helper/SSR routing/deadline checks passed; visually
+  checked fixture Next up and unreconciled modal in headless Chrome. Dashboard
+  TypeScript still reports unrelated pre-existing admin export, validation-test
+  and live PV badge errors; none were in this change's files.
+- Shared Claims/TA holiday calendar migration remains pending for Afiq. No live
+  bank, database, notification or external integration operation was performed.
+
+## Handoff ordering — 06 Dec 2026
+
+- Keep Project Handoff Baseline as the first content section after the file title.
+- Session updates and historical notes follow the baseline. Existing content was preserved.
+
 ## 2026-11-24 — Clickable Manager dashboard stats
 
 - Converted both Manager tab KPI sets into keyboard-accessible links with the Staff workspace label color, hover lift, shadow and focus treatment.
@@ -6514,3 +6544,68 @@ obligations` and `Field disbursement`; each card now ends only with its
   not inherit the table action styles. Preserved dimensions and rounded corners;
   added keyboard focus outlines. Only staff-dashboard.module.css needs copying.
 - Calendar activation/migration remains pending for Afiq; no workflow changes.
+
+# Session update - 06 Dec 2026 (Separate petty cash office views)
+
+- Reworked existing petty-cash-overview.tsx and petty-cash.module.css around the
+  prototype: office tabs, one office summary, office/month ledger, six sortable
+  headers, transaction filters and pagination. Staff/Manager/Director are
+  view-only; Finance gets Add top-up in a same-page modal.
+- Added POST to the existing ledger endpoint and client API, using existing
+  PettyCashFloat/PettyCashEntry/AuditEvent tables. No migration. Server requires
+  active FINANCE_ADMIN membership, validates amounts/dates/files, and uses an
+  idempotency key plus advisory/float locks to protect top-up recording.
+- Preserved monthly allocation policy; fixed carry-forward double counting in
+  moneyIn/percentage. Pending verification is office/month scoped. Sorting
+  retains each row's original chronological running balance.
+- Optional attachment reuses receipt_url data URLs with MIME/header/size checks;
+  data receipts preview in a modal. Top-up includes focus/keyboard handling,
+  duplicate-submit guard, success feedback and selected-month balance preview.
+- Copy six source files listed in
+  generated/PETTY_CASH_OFFICE_LEDGER_COPY_FILES.md. Test and local verification
+  tsconfig are optional; live copying remains manual.
+- Focused TypeScript passed; targeted ESLint passed; nine mocked repository and
+  server-rendered role/modal checks passed. Inspected fixture overview/modal
+  screenshots in headless Chrome. Real database concurrency/live UI not tested.
+- Shared Claims/TA calendar implementation and migration remain pending for
+  Afiq. Do not include those calendar files in this petty cash copy set.
+
+# Session update - 06 Dec 2026 (Petty cash filters)
+
+- User clarified that default All transactions means all transaction types for
+  the selected office, not a combined all-offices/all-months ledger.
+- Removed Money in/Money out selector. Filter row is Office, Project Name and
+  Month; Office dropdown stays synchronized with header tabs. Project defaults
+  to All projects and sorting/pagination continue to apply to matching rows.
+- Reused shared DIVISION_SELECT_OPTIONS and added actual stored/source request
+  project codes to ledger data. Project filtering matches ledger entries while
+  preserving their running balances and office/month closing balance. Unassigned
+  top-ups/carry-forward appear under All projects; no guessed project assignment.
+- Four revised source files: overview TSX, petty-cash.module.css, petty-cash types
+  and repository. Existing top-up API/client files from the prior six-file copy
+  set remain required but unchanged. No schema change or calendar dependency.
+- Focused TypeScript and twelve ledger/role/filter regression checks passed.
+  Copy guide updated; live copying remains manual. Calendar migration stays
+  pending for Afiq.
+
+# Session update - 06 Dec 2026 (Two petty cash cards / All offices ledger)
+
+- Latest prototype supersedes the earlier single-office tab/selected-month
+  design: two permanent Penang/KL cards, each with its own Finance-only top-up
+  button, plus a combined ledger defaulting to All offices/All projects/All months.
+- Office filter has All offices, Penang and KL. Project uses existing shared
+  options. Months derive from recorded dates. Filters never change card totals;
+  removed the combined closing-balance footer and added sortable Office column.
+- Extended existing ledger GET/client/repository to accept omitted month or ALL
+  and read full recorded history. All-history does not generate synthetic
+  allocations/carry-forwards; old month-specific reads retain their fallback.
+  Row balances are computed separately per office; MYT dates and occurredAt
+  preserve correct month selection and same-day ordering.
+- Office-card top-ups retain server Finance authorization/idempotency, target
+  the clicked office and preview its full balance. No SQL/schema change and no
+  dependency on the pending Claims/TA holiday calendar.
+- All six files in generated/PETTY_CASH_OFFICE_LEDGER_COPY_FILES.md are updated
+  and must be copied manually, including API client and ledger route for ALL.
+- Focused TypeScript and targeted ESLint passed; fifteen mocked repository and
+  server-rendered UI regression checks passed. Visually inspected headless
+  fixture screenshot of the two-card combined-ledger layout. No live DB changes.
