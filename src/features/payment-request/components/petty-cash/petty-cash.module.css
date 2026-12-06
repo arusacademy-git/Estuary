@@ -2153,6 +2153,427 @@
   color: #102a4c;
 }
 
+.pettyHeroActions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.pettyOverviewHero .pettyOfficeTabs {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 9px;
+  background: #f0f4f9;
+}
+
+.pettyOfficeTabs button {
+  border: 0;
+  border-radius: 7px;
+  padding: 9px 14px;
+  color: #607795;
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.pettyOfficeTabs button[aria-pressed="true"] {
+  color: #173a64;
+  background: #fff;
+  box-shadow: 0 1px 3px #173a641a;
+}
+
+.pettyOverviewPage .pettyTopupButton {
+  background: #1f3a5f;
+  border: 1px solid #1f3a5f;
+  color: #fff;
+  border-radius: 8px;
+  padding: 11px 16px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.pettyTopupButton:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.pettyOverviewPage .pettyOfficeGrid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.pettyOverviewPage .pettyOfficeGrid>article {
+  padding: 24px 28px;
+}
+
+.pettyOverviewPage .pettyOfficeGrid dl {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.pettyOverviewPage .pettyOfficeGrid dl div {
+  display: grid;
+  gap: 6px;
+}
+
+.pettyOverviewPage .pettyOfficeGrid dd {
+  text-align: left;
+  font-size: 13px;
+}
+
+.pettyOverviewPage .pettyOfficeGrid .pettyTopupButton {
+  margin-top: 16px;
+}
+
+.pettyOverviewPage .pettyOfficeGrid dl div:nth-child(3) dd {
+  color: #173a64;
+}
+
+.pettyOverviewPage .pettyOfficeGrid article>h2 {
+  font-size: 30px;
+  margin: 6px 0 20px;
+}
+
+.pettyOverviewPage .pettyBalanceCaption {
+  margin: 0 0 7px;
+}
+
+.pettyOverviewPage .pettyLedgerFilters {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  padding-bottom: 16px;
+}
+
+.pettyOverviewPage .pettyLedgerFilters select {
+  border-radius: 24px;
+}
+
+.pettyOverviewPage .pettyLedgerTableWrap table {
+  min-width: 840px;
+}
+
+.pettyLedgerTableWrap td:first-child,
+.pettyLedgerTableWrap td:nth-child(2) {
+  white-space: nowrap;
+}
+
+.pettyLedgerTableWrap .pettySortButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-transform: inherit;
+  letter-spacing: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+
+.pettySortButton span {
+  color: #8fa7c2;
+}
+
+.pettySortButton:hover {
+  color: #173a64;
+}
+
+.pettyOverviewPage button:focus-visible,
+.pettyAttachment:focus-within {
+  outline: 2px solid #2861ff;
+  outline-offset: 3px;
+}
+
+.pettyLedgerTableWrap .pettyReceiptButton {
+  border: 0;
+  padding: 4px 0;
+  background: transparent;
+  color: #1763cf;
+  font: inherit;
+  cursor: pointer;
+}
+
+.pettySuccess {
+  background: #e9f8ef;
+  border: 1px solid #c6e9d5;
+  border-radius: 10px;
+  padding: 12px 18px;
+  color: #008455;
+  font-size: 13px;
+}
+
+.pettySrOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.pettyModalBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: #172b4d80;
+  overflow-y: auto;
+}
+
+.pettyTopupModal,
+.pettyReceiptModal {
+  width: min(620px, 100%);
+  max-height: calc(100dvh - 48px);
+  overflow-y: auto;
+  border-radius: 18px;
+  background: #fff;
+  color: #173a64;
+  box-shadow: 0 20px 70px #172b4d25;
+}
+
+.pettyTopupModal>header,
+.pettyReceiptModal>header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 24px 26px 0;
+}
+
+.pettyTopupModal header p {
+  color: #2861ff;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  margin: 0 0 7px;
+}
+
+.pettyTopupModal h2,
+.pettyReceiptModal h2 {
+  margin: 0 0 8px;
+  font-size: 23px;
+}
+
+.pettyTopupModal header span {
+  font-size: 13px;
+  color: #70849f;
+}
+
+.pettyTopupModal header>button,
+.pettyReceiptModal header>button {
+  border: 0;
+  border-radius: 9px;
+  background: #f0f4f9;
+  color: #173a64;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 34px;
+  font-size: 20px;
+  cursor: pointer;
+}
+
+.pettyTopupBody {
+  padding: 20px 26px;
+  display: grid;
+  gap: 16px;
+}
+
+.pettyTopupFields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+
+.pettyTopupFields label {
+  display: grid;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.pettyTopupFields input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  border: 1px solid #cbd8e8;
+  border-radius: 9px;
+  padding: 12px;
+  background: white;
+  color: #173a64;
+  font: inherit;
+  font-size: 13px;
+}
+
+.pettyAttachment {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border: 1px dashed #cbd8e8;
+  border-radius: 10px;
+  background: #f8faff;
+  padding: 14px;
+  cursor: pointer;
+}
+
+.pettyAttachment>span:first-child {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
+  background: #edf3fc;
+  color: #2861ff;
+}
+
+.pettyAttachment strong {
+  display: block;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.pettyAttachment>span:nth-child(2) {
+  min-width: 0;
+  flex: 1;
+}
+
+.pettyHeroActions>.pettyViewBadge {
+  margin-top: 0;
+}
+
+.pettyAttachment small {
+  display: block;
+  font-size: 11px;
+  color: #70849f;
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+}
+
+.pettyAttachment .pettyUpload {
+  position: relative;
+  margin-left: auto;
+  color: #2861ff;
+  font-size: 12px;
+}
+
+.pettyUpload input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.pettyAfterTopup {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px;
+  background: #f2f6fb;
+  border-radius: 8px;
+  font-size: 12px;
+}
+
+.pettyAfterTopup strong {
+  font-weight: 600;
+  text-align: right;
+}
+
+.pettyTopupModal footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  border-top: 1px solid #e4ebf4;
+  background: #fafcff;
+  padding: 18px 26px;
+}
+
+.pettyTopupModal footer button {
+  border: 1px solid #cbd8e8;
+  border-radius: 8px;
+  background: white;
+  color: #173a64;
+  padding: 11px 17px;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.pettyTopupModal footer button[type="submit"] {
+  background: #1f3a5f;
+  border-color: #1f3a5f;
+  color: white;
+}
+
+.pettyTopupModal button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.pettyReceiptModal {
+  width: min(900px, 100%);
+}
+
+.pettyReceiptModal iframe {
+  display: block;
+  width: 100%;
+  height: 70dvh;
+  border: 0;
+  margin-top: 16px;
+}
+
+.pettyReceiptModal img {
+  display: block;
+  max-width: 100%;
+  width: auto;
+  height: auto;
+  margin: 16px auto;
+}
+
+@media (max-width: 760px) {
+  .pettyOverviewPage .pettyOfficeGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pettyOverviewPage .pettyOfficeGrid dl {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .pettyOverviewPage .pettyLedgerFilters {
+    grid-template-columns: 1fr;
+  }
+
+  .pettyHeroActions {
+    justify-content: flex-start;
+  }
+
+  .pettyTopupFields {
+    grid-template-columns: 1fr;
+  }
+
+  .pettyModalBackdrop {
+    padding: 14px;
+  }
+
+  .pettyTopupModal>header,
+  .pettyTopupBody {
+    padding-left: 18px;
+    padding-right: 18px;
+  }
+}
+
 .pettyOverviewHero,
 .pettyLedgerPanel,
 .pettyOfficeGrid>article,
@@ -2262,7 +2683,7 @@
 
 .pettyOfficeGrid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
 }
 

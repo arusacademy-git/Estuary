@@ -259,9 +259,6 @@
 }
 
 .masterTable td:last-child .rowAction {
-    display: inline-flex;     
-    align-items: center;      
-    justify-content: center;  
     min-width: 76px;
     min-height: 34px;
     padding: 0 12px;
@@ -368,6 +365,152 @@
     place-items: center;
     padding: 24px;
     background: #12233c99;
+}
+
+.overviewPanel {
+    min-width: 0;
+}
+
+.overviewCard {
+    box-sizing: border-box;
+    min-width: 0;
+    border: 1px solid #d7e3f2;
+    border-radius: 20px;
+    padding: 26px 30px;
+    background: #fff;
+    color: #17365f;
+}
+
+.overviewCard>header h2 {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin: 0;
+    font-size: 22px;
+}
+
+.overviewCard>header h2>span {
+    font-size: 11px;
+    font-weight: 500;
+    color: #245be9;
+    background: #e9efff;
+    border-radius: 20px;
+    padding: 5px 10px;
+}
+
+.overviewCard>header p,
+.overviewCard>p {
+    margin: 9px 0 18px;
+    color: #70849f;
+    font-size: 13px;
+    line-height: 1.6;
+}
+
+.overviewTable {
+    overflow: auto;
+    border: 1px solid #dce6f2;
+    border-radius: 12px;
+}
+
+.overviewTable table {
+    border-collapse: collapse;
+    width: 100%;
+    min-width: 850px;
+    color: #294967;
+    font-size: 12px;
+}
+
+.overviewTable th {
+    padding: 13px 15px;
+    text-align: left;
+    background: #f2f6fb;
+    color: #607a9a;
+    text-transform: uppercase;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+}
+
+.overviewTable td {
+    padding: 15px;
+    border-top: 1px solid #e4ebf4;
+    vertical-align: middle;
+}
+
+.overviewTable td strong {
+    color: #17365f;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.overviewTable td small {
+    display: block;
+    margin-top: 5px;
+    font-size: 10px;
+    color: #7388a5;
+}
+
+.overviewTable td:last-child {
+    text-align: right;
+}
+
+.overviewTable td:last-child .rowAction {
+    min-height: 34px;
+    min-width: 84px;
+    padding: 7px 13px;
+    border: 1px solid #cbd9e9;
+    border-radius: 8px;
+    background: #fff;
+    color: #17365f;
+    font: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.overviewTable td:last-child .rowAction:hover,
+.overviewTable td:last-child .rowAction:focus-visible {
+    background: #17365f;
+    border-color: #17365f;
+    color: white;
+}
+
+.overviewPurpose {
+    max-width: 240px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.overviewTable .overviewDue[data-overdue="true"] {
+    color: #d52835;
+}
+
+.overviewAll {
+    display: block;
+    margin-top: 15px;
+    padding: 11px 16px;
+    border: 1px solid #d7e3f2;
+    border-radius: 24px;
+    background: #fff;
+    color: #17365f;
+    font-size: 12px;
+    text-align: center;
+    text-decoration: none;
+}
+
+.overviewAll:hover {
+    color: #fff;
+    background: #17365f;
+    border-color: #17365f;
+}
+
+@media (max-width: 680px) {
+    .overviewCard {
+        padding: 20px;
+    }
 }
 
 .modal {
