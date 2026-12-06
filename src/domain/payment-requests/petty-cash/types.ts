@@ -1,19 +1,19 @@
-export type PettyCashLocation = 'PENANG' | 'KUALA_LUMPUR';
+export type PettyCashLocation = "PENANG" | "KUALA_LUMPUR";
 
 export type PettyCashStatus =
-  | 'PENDING_MANAGER_APPROVAL'
-  | 'PENDING_DIRECTOR_APPROVAL'
-  | 'PENDING_FINANCE_REVIEW'
-  | 'PENDING_FINANCE_PAYMENT'
-  | 'PAYMENT_PROCESSED'
-  | 'APPROVED_IN_BANK'
-  | 'FINANCE_VERIFIED'
-  | 'TRANSACTION_PROOF_UPLOADED'
-  | 'PENDING_RECONCILIATION'
-  | 'PENDING_FINANCE_RECONCILIATION'
-  | 'RECONCILED'
-  | 'RETURNED_TO_STAFF'
-  | 'PAID';
+  | "PENDING_MANAGER_APPROVAL"
+  | "PENDING_DIRECTOR_APPROVAL"
+  | "PENDING_FINANCE_REVIEW"
+  | "PENDING_FINANCE_PAYMENT"
+  | "PAYMENT_PROCESSED"
+  | "APPROVED_IN_BANK"
+  | "FINANCE_VERIFIED"
+  | "TRANSACTION_PROOF_UPLOADED"
+  | "PENDING_RECONCILIATION"
+  | "PENDING_FINANCE_RECONCILIATION"
+  | "RECONCILED"
+  | "RETURNED_TO_STAFF"
+  | "PAID";
 
 export type PettyCashRequestLine = {
   id: string;
@@ -38,7 +38,7 @@ export type CreatePettyCashInput = {
   managerApproverId: string;
   directorApproverId: string;
   financeReviewerId?: string;
-  financeReviewerRole?: 'manager' | 'director' | 'finance';
+  financeReviewerRole?: "manager" | "director" | "finance";
   lines: PettyCashRequestLine[];
   notes?: string;
 };
@@ -46,7 +46,7 @@ export type CreatePettyCashInput = {
 export type PettyCashRecord = CreatePettyCashInput & {
   id: string;
   requestNumber: string;
-  requestType: 'PETTY_CASH_REQUEST';
+  requestType: "PETTY_CASH_REQUEST";
   status: PettyCashStatus;
   totalAmount: number;
   managerApprovedAt?: string;
@@ -85,7 +85,7 @@ export type PettyCashFinanceInput = {
 export type PettyCashReconciliationReceipt = {
   id: string;
   fileName: string;
-  mimeType: 'application/pdf' | 'image/png' | 'image/jpeg';
+  mimeType: "application/pdf" | "image/png" | "image/jpeg";
   size: number;
   dataUrl: string;
 };
@@ -113,6 +113,7 @@ export type PettyCashLedgerTransaction = {
   id: string;
   date: string;
   name: string;
+  occurredAt?: string;
   location: PettyCashLocation;
   moneyIn: number;
   moneyOut: number;
@@ -121,6 +122,9 @@ export type PettyCashLedgerTransaction = {
   notes: string;
   requestId?: string;
   requestNumber?: string;
+  projectNames?: string[];
+  status?: "Pending review" | "Recorded" | "Completed";
+  kind?: "OPENING" | "TOPUP" | "PAYMENT";
 };
 
 export type PettyCashLedgerSummary = {
@@ -132,20 +136,31 @@ export type PettyCashLedgerSummary = {
   moneyOut: number;
   balance: number;
   transactions: PettyCashLedgerTransaction[];
+  pendingVerification?: number;
 };
 
-export type PettyCashRole = 'staff' | 'manager' | 'director' | 'finance';
+export type PettyCashTopupInput = {
+  organizationId: string;
+  financeId: string;
+  location: PettyCashLocation;
+  amount: number;
+  date: string;
+  idempotencyKey: string;
+  attachment?: { name: string; dataUrl: string };
+};
+
+export type PettyCashRole = "staff" | "manager" | "director" | "finance";
 
 export const PETTY_CASH_LOCATIONS: ReadonlyArray<{
   value: PettyCashLocation;
   label: string;
 }> = [
-  { value: 'PENANG', label: 'Penang' },
-  { value: 'KUALA_LUMPUR', label: 'Kuala Lumpur' },
+  { value: "PENANG", label: "Penang" },
+  { value: "KUALA_LUMPUR", label: "Kuala Lumpur" },
 ];
 
 export const DIVISION_TYPES = [
- "N-AOC-UNDP",
+  "N-AOC-UNDP",
   "N-MARCOMMS-ARUS",
   "O-BD-ARUS",
   "O-BMOFFICE-ARUS",
@@ -177,19 +192,19 @@ export const DIVISION_TYPES = [
 ] as const;
 
 export const PETTY_CASH_ACCOUNT_TYPES = [
-  '600-001 PROJECT ACCOMODATION',
-  '600-002 PROJECT TRANSPORTATION',
-  '600-002C PROJECT TOLL & PARKING',
-  '600-004 PROJECT FOOD & BEVERAGE',
-  '600-005 PROJECT CONSUMABLES',
-  '600-006 PROJECT PR & MARKETING',
-  '600-010 PROJECT PRINTING & STATIONERY',
-  '906-000 STAFF BENEFITS',
-  '910-000 OPERATING EXPENSES',
-  '916-000 TOLL & PARKING',
-  '920-000 PRINTING & STATIONERIES',
-  '922-000 OFFICE REFRESHMENT',
-  '932-000 POSTAGE & COURIER',
-  '937-000 FOOD / REFRESHMENT',
-  '946-000 OFFICE EXPENSES',
+  "600-001 PROJECT ACCOMODATION",
+  "600-002 PROJECT TRANSPORTATION",
+  "600-002C PROJECT TOLL & PARKING",
+  "600-004 PROJECT FOOD & BEVERAGE",
+  "600-005 PROJECT CONSUMABLES",
+  "600-006 PROJECT PR & MARKETING",
+  "600-010 PROJECT PRINTING & STATIONERY",
+  "906-000 STAFF BENEFITS",
+  "910-000 OPERATING EXPENSES",
+  "916-000 TOLL & PARKING",
+  "920-000 PRINTING & STATIONERIES",
+  "922-000 OFFICE REFRESHMENT",
+  "932-000 POSTAGE & COURIER",
+  "937-000 FOOD / REFRESHMENT",
+  "946-000 OFFICE EXPENSES",
 ] as const;
