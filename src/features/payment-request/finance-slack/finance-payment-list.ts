@@ -34,8 +34,11 @@ const money = (value: number) =>
         style: "currency",
     }).format(value);
 
-const fit = (value: string, length: number) =>
-    value.length <= length ? value : `${value.slice(0, length - 1)}…`;
+const printable = (value: string) => value.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^\x20-\x7E]/g, "?");
+const fit = (value: string, length: number) => {
+    const safe = printable(value);
+    return safe.length <= length ? safe : `${safe.slice(0, length - 3)}...`;
+};
 
 export async function buildFinancePaymentListPdf(list: FinancePaymentList) {
     const document = await PDFDocument.create();
@@ -49,7 +52,7 @@ export async function buildFinancePaymentListPdf(list: FinancePaymentList) {
     let y = pageHeight - margin;
 
     const text = (value: string, x: number, size = 8, font = regular) =>
-        page.drawText(value, { color: rgb(0.04, 0.14, 0.28), font, size, x, y });
+        page.drawText(printable(value), { color: rgb(0.04, 0.14, 0.28), font, size, x, y });
     const line = () =>
         page.drawLine({
             color: rgb(0.74, 0.82, 0.91),
@@ -72,6 +75,7 @@ export async function buildFinancePaymentListPdf(list: FinancePaymentList) {
         `Generated ${new Intl.DateTimeFormat("en-MY", {
             dateStyle: "medium",
             timeStyle: "short",
+            timeZone: "Asia/Kuala_Lumpur",
         }).format(new Date(list.generatedAt))}`,
         585,
         8,
@@ -189,7 +193,7 @@ const slackCall = async <T>(
 export async function sendFinancePaymentListToSlack(
     list: FinancePaymentList,
 ): Promise<SlackResult> {
-    const mode = process.env.ESTUARY_SLACK_MODE === "live" ? "live" : "mock";
+    const mode = process.env.ESTUARY_SLACK_MODE === "mock" ? "mock" : "live";
     const fileName = `Payment-list-${list.batchId}.pdf`;
     const pdf = await buildFinancePaymentListPdf(list);
     if (mode === "mock") {
@@ -278,6 +282,42 @@ export async function sendFinancePaymentListToSlack(
         mode,
         pdfByteSize: pdf.byteLength,
     };
+}
+
+export async function openFinanceReturnModal(triggerId: string, batchId: string) {
+    const token = process.env.SLACK_BOT_TOKEN;
+    if (!token) throw new Error("Slack bot token is not configured.");
+    await slackCall("views.open", token, new URLSearchParams({
+        trigger_id: triggerId,
+        view: JSON.stringify({
+            type: "modal",
+            callback_id: "finance_return_payment_list",
+            private_metadata: batchId,
+            title: { type: "plain_text", text: "Return to Finance" },
+            submit: { type: "plain_text", text: "Return batch" },
+            close: { type: "plain_text", text: "Cancel" },
+            blocks: [{ type: "input", block_id: "return_reason", label: { type: "plain_text", text: "Reason for return" }, element: { type: "plain_text_input", action_id: "reason", multiline: true, min_length: 5 } }],
+        }),
+    }));
+}
+
+export async function reportFinanceSlackDecision(message: string, slackUserId: string, responseUrl?: string) {
+    if (responseUrl) {
+        const response = await fetch(responseUrl, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ response_type: "ephemeral", text: message }),
+        });
+        if (!response.ok) throw new Error("Slack decision reply failed.");
+        return;
+    }
+    const token = process.env.SLACK_BOT_TOKEN;
+    const channel = process.env.SLACK_FINANCE_APPROVAL_CHANNEL_ID;
+    if (!token || !channel) throw new Error("Slack approval channel is not configured.");
+    await slackCall("chat.postMessage", token, new URLSearchParams({
+        channel,
+        text: `<@${slackUserId}> ${message}`,
+    }));
 }
 
 export function verifySlackSignature(
