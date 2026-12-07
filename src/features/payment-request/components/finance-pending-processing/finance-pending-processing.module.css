@@ -259,6 +259,9 @@
 }
 
 .masterTable td:last-child .rowAction {
+    display: inline-flex;      
+    align-items: center;       
+    justify-content: center;   
     min-width: 76px;
     min-height: 34px;
     padding: 0 12px;
