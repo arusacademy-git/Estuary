@@ -1,24 +1,21 @@
-'use client';
+"use client";
 
-import { useEffect, useRef, useState } from 'react';
-
-import { paymentVoucherProofDueAt } from '@/domain/payment-vouchers/payment-timing';
-import { MyRequestAction } from '@/features/payment-records/components/shared/my-request-action';
+import { useEffect, useRef, useState } from "react";
+import { MyRequestAction } from "@/features/payment-records/components/shared/my-request-action";
+import { paymentVoucherProofDueAt } from "@/domain/payment-vouchers/payment-timing";
 import {
-  businessMinutesBetween,
-  formatBusinessDuration,
-} from '@/features/payment-records/components/shared/payment-progress-duration';
-
-import styles from './personal-payment-tracker.module.css';
+  elapsedMinutesBetween,
+  formatElapsedDuration,
+} from "@/features/payment-records/components/shared/payment-progress-duration";
+import styles from "./personal-payment-tracker.module.css";
 
 type PaymentType =
-  | 'PAYMENT_VOUCHER'
-  | 'INVOICE_PAYMENT'
-  | 'PETTY_CASH'
-  | 'CASH_ADVANCE'
-  | 'EXPENSE_CLAIM'
-  | 'TRAVEL_ALLOWANCE';
-
+  | "PAYMENT_VOUCHER"
+  | "INVOICE_PAYMENT"
+  | "PETTY_CASH"
+  | "CASH_ADVANCE"
+  | "EXPENSE_CLAIM"
+  | "TRAVEL_ALLOWANCE";
 type RecordItem = {
   id: string;
   type: PaymentType;
@@ -31,144 +28,84 @@ type RecordItem = {
   href: string;
   updatedAt: string;
 };
-
 type Timing = {
-  holidays?: string[];
   dueAt?: string;
   startedAt?: string;
   paid?: boolean;
-  warning?: string;
   error?: string;
 };
-
-type PrefetchItem = {
-  key: string;
-  type: PaymentType;
-  endpoint: string;
+const endpoints: Record<PaymentType, string> = {
+  PAYMENT_VOUCHER: "/api/v1/payment-vouchers",
+  INVOICE_PAYMENT: "/api/v1/payment-requests/invoice-payment",
+  PETTY_CASH: "/api/v1/payment-requests/petty-cash",
+  CASH_ADVANCE: "/api/v1/payment-requests/cash-advance",
+  EXPENSE_CLAIM: "/api/v1/payment-requests/claims",
+  TRAVEL_ALLOWANCE: "/api/v1/payment-requests/travel-allowance",
 };
-
-const ENDPOINTS: Record<PaymentType, string> = {
-  PAYMENT_VOUCHER: '/api/v1/payment-vouchers',
-  INVOICE_PAYMENT: '/api/v1/payment-requests/invoice-payment',
-  PETTY_CASH: '/api/v1/payment-requests/petty-cash',
-  CASH_ADVANCE: '/api/v1/payment-requests/cash-advance',
-  EXPENSE_CLAIM: '/api/v1/payment-requests/claims',
-  TRAVEL_ALLOWANCE: '/api/v1/payment-requests/travel-allowance',
-};
-
-const EXCLUDED_STATUSES = new Set([
-  'DRAFT',
-  'COMPLETED',
-  'PAID',
-  'RECONCILED',
-  'CLOSED',
-  'ARCHIVED',
-  'INACTIVE',
-  'REJECTED',
-  'PAYMENT_REJECTED',
-  'RETURNED_TO_STAFF',
-  'RETURNED_TO_CLAIMANT',
-  'TRANSACTION_PROOF_UPLOADED',
-  'AWAITING_RECIPIENT_SIGNATURE',
-  'AWAITING_STAFF_CONFIRMATION',
-  'AWAITING_SIGNED_PV_UPLOAD',
-  'AWAITING_STAFF_VERIFICATION',
-  'AWAITING_SIGNATURE',
+const excluded = new Set([
+  "DRAFT",
+  "COMPLETED",
+  "PAID",
+  "RECONCILED",
+  "CLOSED",
+  "ARCHIVED",
+  "INACTIVE",
+  "REJECTED",
+  "PAYMENT_REJECTED",
+  "RETURNED_TO_STAFF",
+  "RETURNED_TO_CLAIMANT",
+  "TRANSACTION_PROOF_UPLOADED",
+  "AWAITING_RECIPIENT_SIGNATURE",
+  "AWAITING_STAFF_CONFIRMATION",
+  "AWAITING_SIGNED_PV_UPLOAD",
+  "AWAITING_STAFF_VERIFICATION",
+  "AWAITING_SIGNATURE",
 ]);
-
-const BANK_PAID_TYPES = new Set<PaymentType>(['CASH_ADVANCE', 'TRAVEL_ALLOWANCE', 'EXPENSE_CLAIM']);
-const CALENDAR_TYPES = new Set<PaymentType>(['EXPENSE_CLAIM', 'TRAVEL_ALLOWANCE']);
-
-const CURRENCY_FORMATTER = new Intl.NumberFormat('en-MY', {
-  style: 'currency',
-  currency: 'MYR',
-});
-
-const DUE_DATE_FORMATTER = new Intl.DateTimeFormat('en-MY', {
-  weekday: 'short',
-  day: '2-digit',
-  month: 'short',
-  hour: '2-digit',
-  minute: '2-digit',
-  hour12: false,
-  timeZone: 'Asia/Kuala_Lumpur',
-});
-
-function readStringField(data: Record<string, unknown>, name: string) {
-  return typeof data[name] === 'string' ? (data[name] as string) : undefined;
+function text(data: Record<string, unknown>, name: string) {
+  return typeof data[name] === "string" ? (data[name] as string) : undefined;
 }
-
-function readHolidays(data: Record<string, unknown>) {
-  if (!Array.isArray(data.paymentCalendarHolidays)) return [];
-  return data.paymentCalendarHolidays.filter((value): value is string => typeof value === 'string');
-}
-
-function resolveDueAt(type: PaymentType, data: Record<string, unknown>, startedAt?: string) {
-  if (type === 'EXPENSE_CLAIM') {
-    return readStringField(data, 'paymentRunAt');
-  }
-  if (type === 'TRAVEL_ALLOWANCE') {
-    const dueDate = readStringField(data, 'paymentDueDate');
-    return readStringField(data, 'paymentDueAt') ?? (dueDate ? `${dueDate}T17:00:00+08:00` : undefined);
-  }
-  const dueField = type === 'CASH_ADVANCE' ? 'paymentDueAt' : 'paymentProofDueAt';
-  return readStringField(data, dueField) ?? (startedAt ? paymentVoucherProofDueAt(startedAt) : undefined);
-}
-
 function timingFor(type: PaymentType, data: Record<string, unknown>): Timing {
-  const startedAt = readStringField(data, 'submittedAt') ?? readStringField(data, 'createdAt');
-  const bankPaid = readStringField(data, 'paymentMadeAt') ?? readStringField(data, 'bankApprovedAt');
-  const proofPaid = readStringField(data, 'paymentProofUploadedAt');
-  const paid = Boolean(BANK_PAID_TYPES.has(type) ? bankPaid : proofPaid);
-  const warning =
-    readStringField(data, 'paymentCalendarWarning') ?? readStringField(data, 'paymentRunCalendarWarning');
-
+  const start = text(data, "submittedAt") ?? text(data, "createdAt");
+  const bankPaid = text(data, "paymentMadeAt") ?? text(data, "bankApprovedAt");
+  const proofPaid = text(data, "paymentProofUploadedAt");
+  let dueAt: string | undefined;
+  if (type === "EXPENSE_CLAIM") dueAt = text(data, "paymentRunAt");
+  else if (type === "TRAVEL_ALLOWANCE")
+    dueAt =
+      text(data, "paymentDueAt") ??
+      (text(data, "paymentDueDate")
+        ? data.paymentDueDate + "T17:00:00+08:00"
+        : undefined);
+  else
+    dueAt =
+      text(
+        data,
+        type === "CASH_ADVANCE" ? "paymentDueAt" : "paymentProofDueAt",
+      ) ?? (start ? paymentVoucherProofDueAt(start) : undefined);
   return {
-    holidays: readHolidays(data),
-    startedAt,
-    dueAt: resolveDueAt(type, data, startedAt),
-    paid,
-    warning,
+    startedAt: start,
+    dueAt,
+    paid: Boolean(
+      ["CASH_ADVANCE", "TRAVEL_ALLOWANCE", "EXPENSE_CLAIM"].includes(type)
+        ? bankPaid
+        : proofPaid,
+    ),
   };
 }
 
-async function fetchPaymentTiming(type: PaymentType, endpoint: string, signal: AbortSignal) {
-  const response = await fetch(endpoint, { cache: 'no-store', signal });
-  const body = (await response.json()) as { data?: Record<string, unknown>; message?: string };
-  if (!response.ok || !body.data) {
-    throw new Error(body.message ?? 'Payment timing could not be loaded.');
-  }
+async function fetchPaymentTiming(
+  type: PaymentType,
+  endpoint: string,
+  signal: AbortSignal,
+) {
+  const response = await fetch(endpoint, { cache: "no-store", signal });
+  const body = (await response.json()) as {
+    data?: Record<string, unknown>;
+    message?: string;
+  };
+  if (!response.ok || !body.data)
+    throw new Error(body.message ?? "Payment timing could not be loaded.");
   return timingFor(type, body.data);
-}
-
-function dueLabelFor(type?: PaymentType) {
-  switch (type) {
-    case 'EXPENSE_CLAIM':
-      return 'Next payment run';
-    case 'TRAVEL_ALLOWANCE':
-      return 'Pay by';
-    case 'CASH_ADVANCE':
-      return 'Payment due';
-    default:
-      return 'Payment proof due';
-  }
-}
-
-function noteFor(type?: PaymentType) {
-  switch (type) {
-    case 'EXPENSE_CLAIM':
-      return '15th and 30th; weekends and Kuala Lumpur public holidays move to the next working day.';
-    case 'TRAVEL_ALLOWANCE':
-      return 'One working day before the first travel date, excluding weekends and Kuala Lumpur public holidays.';
-    default:
-      return 'Target counted from submission. Approval and processing are required before payment.';
-  }
-}
-
-function statusBadgeFor(timing: Timing, validDue: Date | null, overdue: boolean) {
-  if (timing.warning) return 'Check calendar';
-  if (!validDue) return 'Pending';
-  return overdue ? 'Overdue' : 'On track';
 }
 
 export function PersonalPaymentTracker({
@@ -183,48 +120,49 @@ export function PersonalPaymentTracker({
   const [timings, setTimings] = useState<Record<string, Timing>>({});
   const loaded = useRef(new Map<string, Timing>());
   const [now, setNow] = useState(() => new Date());
-
   useEffect(() => {
     const refresh = () => setRevision((value) => value + 1);
     const timer = window.setInterval(() => setNow(new Date()), 60000);
-    window.addEventListener('estuary:finance-queue-changed', refresh);
-    window.addEventListener('estuary:action-counts-changed', refresh);
+    window.addEventListener("estuary:finance-queue-changed", refresh);
+    window.addEventListener("estuary:action-counts-changed", refresh);
     return () => {
       window.clearInterval(timer);
-      window.removeEventListener('estuary:finance-queue-changed', refresh);
-      window.removeEventListener('estuary:action-counts-changed', refresh);
+      window.removeEventListener("estuary:finance-queue-changed", refresh);
+      window.removeEventListener("estuary:action-counts-changed", refresh);
     };
   }, []);
-
   const keyFor = (record: RecordItem) =>
-    `${accountId}:${record.type}:${record.id}:${record.updatedAt}:${revision}`;
-
-  const endpointFor = (record: RecordItem) =>
-    `${ENDPOINTS[record.type]}/${encodeURIComponent(record.id)}`;
-
-  const isEligible = (record: RecordItem) => {
-    if (EXCLUDED_STATUSES.has(record.status) || record.status.includes('RECONCIL')) {
-      return false;
-    }
-    if (BANK_PAID_TYPES.has(record.type) && record.status === 'APPROVED_IN_BANK') {
-      return false;
-    }
-    return !timings[keyFor(record)]?.paid;
-  };
-
+    accountId +
+    ":" +
+    record.type +
+    ":" +
+    record.id +
+    ":" +
+    record.updatedAt +
+    ":" +
+    revision;
   const eligible = records
-    .filter(isEligible)
+    .filter(
+      (record) =>
+        !excluded.has(record.status) &&
+        !record.status.includes("RECONCIL") &&
+        !(
+          ["CASH_ADVANCE", "TRAVEL_ALLOWANCE", "EXPENSE_CLAIM"].includes(
+            record.type,
+          ) && record.status === "APPROVED_IN_BANK"
+        ) &&
+        !timings[keyFor(record)]?.paid,
+    )
     .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt));
-
   const position = Math.min(index, Math.max(0, eligible.length - 1));
   const selected = eligible[position];
-  const key = selected ? keyFor(selected) : '';
+  const key = selected ? keyFor(selected) : "";
   const type = selected?.type;
-  const endpoint = selected ? endpointFor(selected) : '';
-
+  const endpoint = selected
+    ? endpoints[selected.type] + "/" + encodeURIComponent(selected.id)
+    : "";
   useEffect(() => {
     if (!key || !type || !endpoint || loaded.current.has(key)) return;
-
     const controller = new AbortController();
     fetchPaymentTiming(type, endpoint, controller.signal)
       .then((timing) => {
@@ -233,29 +171,35 @@ export function PersonalPaymentTracker({
         setTimings((current) => ({ ...current, [key]: timing }));
       })
       .catch((error: unknown) => {
-        if (!controller.signal.aborted) {
-          const message =
-            error instanceof Error ? error.message : 'Payment timing could not be loaded.';
-          setTimings((current) => ({ ...current, [key]: { error: message } }));
-        }
+        if (!controller.signal.aborted)
+          setTimings((current) => ({
+            ...current,
+            [key]: {
+              error:
+                error instanceof Error
+                  ? error.message
+                  : "Payment timing could not be loaded.",
+            },
+          }));
       });
-
     return () => controller.abort();
   }, [key, type, endpoint]);
-
   // Limit background work to the next two cards. A revision/status update uses
   // a new cache key, so processing actions always refresh payment timing.
   const prefetchPlan = JSON.stringify(
     eligible.slice(position + 1, position + 3).map((record) => ({
       key: keyFor(record),
       type: record.type,
-      endpoint: endpointFor(record),
+      endpoint: endpoints[record.type] + "/" + encodeURIComponent(record.id),
     })),
   );
-
   useEffect(() => {
     const controller = new AbortController();
-    const plan = JSON.parse(prefetchPlan) as PrefetchItem[];
+    const plan = JSON.parse(prefetchPlan) as Array<{
+      key: string;
+      type: PaymentType;
+      endpoint: string;
+    }>;
     for (const item of plan) {
       if (loaded.current.has(item.key)) continue;
       void fetchPaymentTiming(item.type, item.endpoint, controller.signal)
@@ -269,19 +213,37 @@ export function PersonalPaymentTracker({
     }
     return () => controller.abort();
   }, [prefetchPlan]);
-
   const timing = timings[key];
   const due = timing?.dueAt ? new Date(timing.dueAt) : null;
   const validDue = due && !Number.isNaN(due.getTime()) ? due : null;
   const overdue = validDue ? now > validDue : false;
-
-  const calendar = type && CALENDAR_TYPES.has(type) ? { holidays: timing?.holidays ?? [] } : {};
-  const elapsed = timing?.startedAt ? businessMinutesBetween(timing.startedAt, now, calendar) : 0;
+  const elapsed = timing?.startedAt
+    ? elapsedMinutesBetween(timing.startedAt, now)
+    : 0;
   const total =
-    timing?.startedAt && validDue ? businessMinutesBetween(timing.startedAt, validDue, calendar) : 0;
-  const remaining = validDue ? businessMinutesBetween(now, validDue, calendar) : 0;
-  const percentage = overdue ? 100 : total > 0 ? Math.min(100, Math.max(0, (elapsed / total) * 100)) : 0;
-
+    timing?.startedAt && validDue
+      ? elapsedMinutesBetween(timing.startedAt, validDue)
+      : 0;
+  const remaining = validDue ? elapsedMinutesBetween(now, validDue) : 0;
+  const percentage = overdue
+    ? 100
+    : total > 0
+      ? Math.min(100, Math.max(0, (elapsed / total) * 100))
+      : 0;
+  const label =
+    selected?.type === "EXPENSE_CLAIM"
+      ? "Next payment run"
+      : selected?.type === "TRAVEL_ALLOWANCE"
+        ? "Pay by"
+        : selected?.type === "CASH_ADVANCE"
+          ? "Payment due"
+          : "Payment proof due";
+  const note =
+    selected?.type === "EXPENSE_CLAIM"
+      ? "15th and 30th; weekends and public holidays do not shift run dates."
+      : selected?.type === "TRAVEL_ALLOWANCE"
+        ? "One calendar day before the first travel date, including weekends and public holidays."
+        : "Target counted from submission. Approval and processing are required before payment.";
   return (
     <section className={styles.card} aria-label="Personal payment tracker">
       <header className={styles.header}>
@@ -289,11 +251,15 @@ export function PersonalPaymentTracker({
           <p className={styles.eyebrow}>Payment tracker</p>
           <h2>When will I be paid?</h2>
           <p className={styles.subtitle}>
-            Your unpaid requests and target payment timing. Use the arrows to move between them.
+            Your unpaid requests and target payment timing. Use the arrows to
+            move between them.
           </p>
         </div>
         {selected && (
-          <nav className={styles.navigation} aria-label="Payment tracker navigation">
+          <nav
+            className={styles.navigation}
+            aria-label="Payment tracker navigation"
+          >
             <span aria-live="polite">
               {position + 1} of {eligible.length}
             </span>
@@ -316,10 +282,10 @@ export function PersonalPaymentTracker({
           </nav>
         )}
       </header>
-
       {!selected ? (
         <p className={styles.empty}>
-          No unpaid requests to track. Corrections and reconciliation remain in Needs your action below.
+          No unpaid requests to track. Corrections and reconciliation remain in
+          Needs your action below.
         </p>
       ) : (
         <>
@@ -330,7 +296,13 @@ export function PersonalPaymentTracker({
                 <span className={styles.badge}>{selected.statusLabel}</span>
               </div>
               <p>
-                {selected.typeLabel} · <strong>{CURRENCY_FORMATTER.format(selected.amount)}</strong>
+                {selected.typeLabel} ·{" "}
+                <strong>
+                  {new Intl.NumberFormat("en-MY", {
+                    style: "currency",
+                    currency: "MYR",
+                  }).format(selected.amount)}
+                </strong>
               </p>
               <p>{selected.purpose || selected.typeLabel}</p>
               <div className={styles.details}>
@@ -338,7 +310,10 @@ export function PersonalPaymentTracker({
                   key={selected.type + selected.id}
                   record={{
                     id: selected.id,
-                    type: selected.type === 'EXPENSE_CLAIM' ? 'CLAIM' : selected.type,
+                    type:
+                      selected.type === "EXPENSE_CLAIM"
+                        ? "CLAIM"
+                        : selected.type,
                     reference: selected.reference,
                     purpose: selected.purpose,
                     amount: selected.amount,
@@ -352,10 +327,17 @@ export function PersonalPaymentTracker({
                 />
               </div>
             </article>
-
-            <article className={styles.deadline} data-overdue={overdue} aria-busy={!timing}>
+            <article
+              className={styles.deadline}
+              data-overdue={overdue}
+              aria-busy={!timing}
+            >
               {!timing ? (
-                <div className={styles.skeleton} role="status" aria-live="polite">
+                <div
+                  className={styles.skeleton}
+                  role="status"
+                  aria-live="polite"
+                >
                   <span className={styles.srOnly}>Loading payment timing…</span>
                   <div className={styles.skeletonHeader} aria-hidden="true">
                     <span className={styles.skeletonIcon} />
@@ -374,7 +356,10 @@ export function PersonalPaymentTracker({
               ) : timing.error ? (
                 <>
                   <p role="alert">{timing.error}</p>
-                  <button type="button" onClick={() => setRevision((value) => value + 1)}>
+                  <button
+                    type="button"
+                    onClick={() => setRevision((value) => value + 1)}
+                  >
                     Retry
                   </button>
                 </>
@@ -395,13 +380,27 @@ export function PersonalPaymentTracker({
                       </svg>
                     </i>
                     <div>
-                      <small>{dueLabelFor(selected.type)}</small>
+                      <small>{label}</small>
                       <strong>
-                        {validDue ? DUE_DATE_FORMATTER.format(validDue) : 'Target unavailable'}
+                        {validDue
+                          ? new Intl.DateTimeFormat("en-MY", {
+                              weekday: "short",
+                              day: "2-digit",
+                              month: "short",
+                              hour: "2-digit",
+                              minute: "2-digit",
+                              hour12: false,
+                              timeZone: "Asia/Kuala_Lumpur",
+                            }).format(validDue)
+                          : "Target unavailable"}
                       </strong>
                     </div>
                     <span className={styles.health} data-overdue={overdue}>
-                      {statusBadgeFor(timing, validDue, overdue)}
+                      {validDue
+                        ? overdue
+                          ? "Overdue"
+                          : "On track"
+                        : "Pending"}
                     </span>
                   </div>
                   <div
@@ -412,29 +411,28 @@ export function PersonalPaymentTracker({
                     aria-valuemax={100}
                     aria-valuenow={Math.round(percentage)}
                   >
-                    <span style={{ width: `${percentage}%` }} />
+                    <span style={{ width: percentage + "%" }} />
                   </div>
                   <p className={styles.duration}>
                     {overdue
-                      ? 'Payment target has passed.'
+                      ? "Payment target has passed."
                       : validDue
-                        ? `${formatBusinessDuration(remaining)} left.`
-                        : 'Open details to review the request.'}
+                        ? formatElapsedDuration(remaining) + " left."
+                        : "Open details to review the request."}
                   </p>
-                  <p className={styles.note}>{timing.warning ?? noteFor(selected.type)}</p>
+                  <p className={styles.note}>{note}</p>
                 </>
               )}
             </article>
           </div>
-
           {eligible.length > 1 && eligible.length <= 12 && (
             <div className={styles.dots} aria-label="Choose request">
               {eligible.map((record, dot) => (
                 <button
                   key={record.type + record.id}
                   type="button"
-                  aria-label={`Show ${record.reference}`}
-                  aria-current={dot === position ? 'true' : undefined}
+                  aria-label={"Show " + record.reference}
+                  aria-current={dot === position ? "true" : undefined}
                   onClick={() => setIndex(dot)}
                 />
               ))}
