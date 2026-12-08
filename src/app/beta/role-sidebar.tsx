@@ -65,11 +65,11 @@ function paymentRequest(
       ...standardRequests.slice(2),
       ...(includePettyCash
         ? [
-          {
-            label: "Petty Cash",
-            href: "/beta/payment-requests/petty-cash/new",
-          },
-        ]
+            {
+              label: "Petty Cash",
+              href: "/beta/payment-requests/petty-cash/new",
+            },
+          ]
         : []),
       { label: "Claims", href: "/beta/payment-requests/claims/new" },
     ],
@@ -139,9 +139,7 @@ export const roleNavigation: Record<BetaRole, NavigationGroup[]> = {
     { items: [{ label: "Overview", href: "/beta/dashboard" }] },
     {
       label: "Create payments",
-      items: [
-        paymentRequest(true, "/beta/payment-requests/travel-allowance/new"),
-      ],
+      items: [paymentRequest(true)],
     },
     {
       label: "Approvals",
@@ -249,7 +247,7 @@ export default function RoleSidebar({ account }: { account: BetaAccount }) {
   const [financeWorkspace, setFinanceWorkspace] = useState<"finance" | "staff">(
     () =>
       typeof window !== "undefined" &&
-        window.localStorage.getItem("estuary:finance-workspace") === "staff"
+      window.localStorage.getItem("estuary:finance-workspace") === "staff"
         ? "staff"
         : "finance",
   );
@@ -265,23 +263,23 @@ export default function RoleSidebar({ account }: { account: BetaAccount }) {
   );
   const groups = adminWorkspace
     ? [
-      {
-        items: [
-          { label: "Overview", href: "/beta/administration/overview" },
-          { label: "Settings", href: "/beta/administration" },
-        ],
-      },
-    ]
-    : account.isAdministrator &&
-      account.role !== "director" &&
-      !financeStaffWorkspace
-      ? [
-        ...baseGroups,
         {
-          label: "System",
-          items: [{ label: "Settings", href: "/beta/settings" }],
+          items: [
+            { label: "Overview", href: "/beta/administration/overview" },
+            { label: "Settings", href: "/beta/administration" },
+          ],
         },
       ]
+    : account.isAdministrator &&
+        account.role !== "director" &&
+        !financeStaffWorkspace
+      ? [
+          ...baseGroups,
+          {
+            label: "System",
+            items: [{ label: "Settings", href: "/beta/settings" }],
+          },
+        ]
       : baseGroups;
   const hrefs = groups.flatMap((group) => collectHrefs(group.items));
   const activeHref = hrefs
@@ -289,7 +287,7 @@ export default function RoleSidebar({ account }: { account: BetaAccount }) {
       href.includes("?")
         ? currentUrl === href
         : currentQuery.length === 0 &&
-        (pathname === href || pathname.startsWith(`${href}/`)),
+          (pathname === href || pathname.startsWith(`${href}/`)),
     )
     .sort((left, right) => right.length - left.length)[0];
 
