@@ -24,8 +24,8 @@ import {
 } from "@/lib/auth/beta-accounts";
 import { PaymentProgressTimeline } from "@/features/payment-records/components/shared/payment-progress-timeline";
 import {
-  businessMinutesBetween,
-  formatBusinessDuration,
+  elapsedMinutesBetween,
+  formatElapsedDuration,
 } from "@/features/payment-records/components/shared/payment-progress-duration";
 import type {
   PaymentProgressStage,
@@ -78,19 +78,34 @@ export function TravelAllowanceDirectorReview({
       .finally(() => setChecked(true));
   }, [requestId]);
 
-  async function bankDecision(decision: 'APPROVED_IN_BANK' | 'RETURN_TO_FINANCE') {
+  async function bankDecision(
+    decision: "APPROVED_IN_BANK" | "RETURN_TO_FINANCE",
+  ) {
     if (!record || !account) return;
     setIsSaving(true);
-    setError('');
+    setError("");
     try {
-      const updated = await decideTravelAllowanceInBank(record.id, account.id, decision, remarks);
+      const updated = await decideTravelAllowanceInBank(
+        record.id,
+        account.id,
+        decision,
+        remarks,
+      );
       setRecord(updated);
-      setSuccess(decision === 'APPROVED_IN_BANK' ? 'Bank approval recorded. Finance can upload proof.' : 'Payment returned to Finance for correction.');
-      window.dispatchEvent(new Event('estuary:finance-queue-changed'));
-      window.dispatchEvent(new Event('estuary:action-counts-changed'));
+      setSuccess(
+        decision === "APPROVED_IN_BANK"
+          ? "Bank approval recorded. Finance can upload proof."
+          : "Payment returned to Finance for correction.",
+      );
+      window.dispatchEvent(new Event("estuary:finance-queue-changed"));
+      window.dispatchEvent(new Event("estuary:action-counts-changed"));
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Bank decision failed.');
-    } finally { setIsSaving(false); }
+      setError(
+        caught instanceof Error ? caught.message : "Bank decision failed.",
+      );
+    } finally {
+      setIsSaving(false);
+    }
   }
 
   async function approve() {
@@ -254,15 +269,36 @@ export function TravelAllowanceDirectorReview({
         <aside className={styles.rail}>
           <section className={styles.actionCard}>
             <p>Director action</p>
-            {record.status === 'PAYMENT_PROCESSED' && record.projectDirectorId === account.id && (
-              <>
-                <h2>Confirm bank decision</h2>
-                <p>Confirm only after checking this payment in the bank.</p>
-                <button className={styles.primary} disabled={isSaving} onClick={() => bankDecision('APPROVED_IN_BANK')} type="button">Approved in bank</button>
-                <label><span>Reason for returning to Finance</span><textarea value={remarks} onChange={(event) => setRemarks(event.target.value)} /></label>
-                <button className={styles.returnButton} disabled={isSaving || remarks.trim().length < 5} onClick={() => bankDecision('RETURN_TO_FINANCE')} type="button">Return to Finance</button>
-              </>
-            )}
+            {record.status === "PAYMENT_PROCESSED" &&
+              record.projectDirectorId === account.id && (
+                <>
+                  <h2>Confirm bank decision</h2>
+                  <p>Confirm only after checking this payment in the bank.</p>
+                  <button
+                    className={styles.primary}
+                    disabled={isSaving}
+                    onClick={() => bankDecision("APPROVED_IN_BANK")}
+                    type="button"
+                  >
+                    Approved in bank
+                  </button>
+                  <label>
+                    <span>Reason for returning to Finance</span>
+                    <textarea
+                      value={remarks}
+                      onChange={(event) => setRemarks(event.target.value)}
+                    />
+                  </label>
+                  <button
+                    className={styles.returnButton}
+                    disabled={isSaving || remarks.trim().length < 5}
+                    onClick={() => bankDecision("RETURN_TO_FINANCE")}
+                    type="button"
+                  >
+                    Return to Finance
+                  </button>
+                </>
+              )}
             <h2>{canAct ? "Approve or return" : "Action recorded"}</h2>
             {canAct ? (
               <>
@@ -503,7 +539,8 @@ function TravelAllowanceApprovalTracker({
     {
       id: "manager",
       title: "Manager recorded (for info)",
-      description: "The Manager can refer to team activity. No approval is required.",
+      description:
+        "The Manager can refer to team activity. No approval is required.",
       actorName: managerName,
       actorRole: "Manager",
       informational: true,
@@ -556,18 +593,29 @@ function TravelAllowanceApprovalTracker({
     {
       id: "bank",
       title: "Director bank approval",
-      description: "The assigned Director confirms approval in the bank or returns payment to Finance.",
+      description:
+        "The assigned Director confirms approval in the bank or returns payment to Finance.",
       actorName: directorName,
       actorRole: "Director",
-      state: record.bankApprovedAt ? "complete" : record.status === "PAYMENT_PROCESSED" ? "current" : "pending",
+      state: record.bankApprovedAt
+        ? "complete"
+        : record.status === "PAYMENT_PROCESSED"
+          ? "current"
+          : "pending",
       completedAt: record.bankApprovedAt,
     },
     {
       id: "proof",
       title: "Finance uploads transaction proof",
-      description: "Upload proof after bank approval, then close the payment record.",
+      description:
+        "Upload proof after bank approval, then close the payment record.",
       actorRole: "Finance team",
-      state: record.financeTransactionProof ? "complete" : record.status === "APPROVED_IN_BANK" || record.status === "TRANSACTION_PROOF_UPLOADED" ? "current" : "pending",
+      state: record.financeTransactionProof
+        ? "complete"
+        : record.status === "APPROVED_IN_BANK" ||
+            record.status === "TRANSACTION_PROOF_UPLOADED"
+          ? "current"
+          : "pending",
       receivedAt: record.bankApprovedAt,
       completedAt: record.financeVerifiedAt,
     },
@@ -586,13 +634,14 @@ function TravelAllowanceApprovalTracker({
     { label: "Waiting with", value: directorDone ? "Finance" : "Director" },
     {
       label: "Waiting for",
-      value: formatBusinessDuration(
-        businessMinutesBetween(waitingSince, new Date()),
+      value: formatElapsedDuration(
+        elapsedMinutesBetween(waitingSince, new Date()),
       ),
     },
   ];
-  const dueAt = record.paymentDueAt ?? (
-    record.paymentDueDate.length === 10
+  const dueAt =
+    record.paymentDueAt ??
+    (record.paymentDueDate.length === 10
       ? `${record.paymentDueDate}T17:00:00+08:00`
       : record.paymentDueDate);
 
@@ -605,7 +654,9 @@ function TravelAllowanceApprovalTracker({
           achievedAt: record.paymentMadeAt ?? null,
           startedAt: record.createdAt,
           startedBy: record.requesterName.split(" ")[0],
-          note: record.paymentCalendarWarning ?? "Payment made by the working day before the earliest travel date; weekends and Kuala Lumpur/national public holidays are excluded.",
+          note:
+            record.paymentCalendarWarning ??
+            "Payment made by the calendar day before the earliest travel date; weekends and public holidays are included.",
         },
       ]}
       stages={stages}

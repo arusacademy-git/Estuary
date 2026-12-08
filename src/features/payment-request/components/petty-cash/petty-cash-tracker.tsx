@@ -3,8 +3,8 @@ import { paymentVoucherProofDueAt } from "@/domain/payment-vouchers/payment-timi
 import { betaAccounts } from "@/lib/auth/beta-accounts";
 import { PaymentProgressTimeline } from "@/features/payment-records/components/shared/payment-progress-timeline";
 import {
-  businessMinutesBetween,
-  formatBusinessDuration,
+  elapsedMinutesBetween,
+  formatElapsedDuration,
 } from "@/features/payment-records/components/shared/payment-progress-duration";
 import type {
   PaymentProgressStage,
@@ -24,7 +24,9 @@ export function PettyCashTracker({ record }: { record: PettyCashRecord }) {
   const directorName = personName(record.directorApproverId) ?? "Director";
   const managerName = personName(record.managerApproverId) ?? "Manager";
   const directorDone = Boolean(record.directorApprovedAt);
-  const financeDone = Boolean(record.paidAt || record.paymentDate) && record.status !== "PENDING_FINANCE_PAYMENT";
+  const financeDone =
+    Boolean(record.paidAt || record.paymentDate) &&
+    record.status !== "PENDING_FINANCE_PAYMENT";
   const staffDone = Boolean(record.reconciliation);
   const completed = ["PAID", "RECONCILED"].includes(record.status);
   const returned = record.status === "RETURNED_TO_STAFF";
@@ -73,7 +75,8 @@ export function PettyCashTracker({ record }: { record: PettyCashRecord }) {
     {
       id: "finance-payment",
       title: "Finance pays from petty cash",
-      description: "Process payment and upload transaction proof within 24 business hours of submission.",
+      description:
+        "Process payment and upload transaction proof within 24 elapsed hours of submission.",
       actorRole: "Finance team",
       state: financeDone
         ? "complete"
@@ -86,36 +89,60 @@ export function PettyCashTracker({ record }: { record: PettyCashRecord }) {
     {
       id: "bank-approval",
       title: "Director bank approval",
-      description: "The Director confirms bank approval or returns payment to Finance.",
+      description:
+        "The Director confirms bank approval or returns payment to Finance.",
       actorName: directorName,
       actorRole: "Director",
-      state: record.bankApprovedAt ? "complete" : record.status === "PAYMENT_PROCESSED" ? "current" : "pending",
+      state: record.bankApprovedAt
+        ? "complete"
+        : record.status === "PAYMENT_PROCESSED"
+          ? "current"
+          : "pending",
       completedAt: record.bankApprovedAt,
     },
     {
       id: "proof",
       title: "Finance proof upload / release",
-      description: "Finance uploads proof after bank approval and releases cash for reconciliation.",
+      description:
+        "Finance uploads proof after bank approval and releases cash for reconciliation.",
       actorRole: "Finance team",
-      state: record.paidAt ? "complete" : ["APPROVED_IN_BANK", "TRANSACTION_PROOF_UPLOADED"].includes(record.status) ? "current" : "pending",
+      state: record.paidAt
+        ? "complete"
+        : ["APPROVED_IN_BANK", "TRANSACTION_PROOF_UPLOADED"].includes(
+              record.status,
+            )
+          ? "current"
+          : "pending",
       completedAt: record.paymentProofUploadedAt,
     },
     {
       id: "staff-reconciliation",
       title: "Requester reconciliation",
-      description: record.reconciliationDueAt ? `Submit receipts and balance details within 24 business hours. Due ${new Date(record.reconciliationDueAt).toLocaleString('en-MY', { timeZone: 'Asia/Kuala_Lumpur' })}.` : "Submit receipts and balance details within 24 business hours of receiving cash.",
+      description: record.reconciliationDueAt
+        ? `Submit receipts and balance details within 24 elapsed hours. Due ${new Date(record.reconciliationDueAt).toLocaleString("en-MY", { timeZone: "Asia/Kuala_Lumpur" })}.`
+        : "Submit receipts and balance details within 24 elapsed hours of receiving cash.",
       actorName: record.requesterName,
       actorRole: "Staff",
-      state: staffDone ? "complete" : record.status === "PENDING_RECONCILIATION" || (returned && Boolean(record.paidAt)) ? "current" : "pending",
+      state: staffDone
+        ? "complete"
+        : record.status === "PENDING_RECONCILIATION" ||
+            (returned && Boolean(record.paidAt))
+          ? "current"
+          : "pending",
       receivedAt: record.paidAt ?? record.paymentDate,
       completedAt: record.reconciliation?.submittedAt,
     },
     {
       id: "finance-reconciliation",
       title: "Finance reviews reconciliation",
-      description: "Finance verifies receipts and returned funds, then completes or returns the reconciliation.",
+      description:
+        "Finance verifies receipts and returned funds, then completes or returns the reconciliation.",
       actorRole: "Finance team",
-      state: completed ? "complete" : record.status === "PENDING_FINANCE_RECONCILIATION" ? "current" : "pending",
+      state: completed
+        ? "complete"
+        : record.status === "PENDING_FINANCE_RECONCILIATION"
+          ? "current"
+          : "pending",
     },
     {
       id: "completed",
@@ -126,10 +153,18 @@ export function PettyCashTracker({ record }: { record: PettyCashRecord }) {
       completedAt: completed ? record.updatedAt : null,
     },
   ];
-  const waitingMinutes = businessMinutesBetween(submittedAt, record.paymentProofUploadedAt ?? new Date());
+  const waitingMinutes = elapsedMinutesBetween(
+    submittedAt,
+    record.paymentProofUploadedAt ?? new Date(),
+  );
   const summaries: PaymentProgressSummary[] = [
     { label: "Waiting with", value: directorDone ? "Finance" : "Director" },
-    { label: record.paymentProofUploadedAt ? "Submission to proof" : "Elapsed since submission", value: formatBusinessDuration(waitingMinutes) },
+    {
+      label: record.paymentProofUploadedAt
+        ? "Submission to proof"
+        : "Elapsed since submission",
+      value: formatElapsedDuration(waitingMinutes),
+    },
   ];
 
   return (
@@ -141,9 +176,19 @@ export function PettyCashTracker({ record }: { record: PettyCashRecord }) {
           achievedAt: record.paymentProofUploadedAt ?? null,
           startedAt: submittedAt,
           startedBy: record.requesterName.split(" ")[0],
-          targetBusinessMinutes: 24 * 60,
+          targetMinutes: 24 * 60,
         },
-        ...(record.reconciliationDueAt ? [{ label: "Requester reconciliation due", dueAt: record.reconciliationDueAt, achievedAt: record.reconciliation?.submittedAt ?? null, startedAt: record.paidAt, targetBusinessMinutes: 24 * 60 }] : []),
+        ...(record.reconciliationDueAt
+          ? [
+              {
+                label: "Requester reconciliation due",
+                dueAt: record.reconciliationDueAt,
+                achievedAt: record.reconciliation?.submittedAt ?? null,
+                startedAt: record.paidAt,
+                targetMinutes: 24 * 60,
+              },
+            ]
+          : []),
       ]}
       stages={stages}
       summaries={summaries}

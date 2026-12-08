@@ -20,3 +20,581 @@
   outline: 3px solid rgb(37 99 235 / 20%);
   outline-offset: 3px;
 }
+
+/* Payment-record details; isolated from entry and approval forms. */
+.recordDetails {
+  color: #20334f;
+  background: #f5f7fb;
+  font-size: 14px;
+  line-height: 1.5;
+  gap: 20px;
+}
+
+.recordDetails *,
+.recordDetails *::before,
+.recordDetails *::after {
+  box-sizing: border-box;
+}
+
+.recordDetails.embedded {
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+}
+
+.embedded>.recordBackLink {
+  display: none;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 26px 32px;
+  margin: 0 0 28px;
+  background: white;
+  border-bottom: 1px solid #dce6f3;
+}
+
+.typeIcon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 48px;
+  height: 48px;
+  border-radius: 12px;
+  background: #084d70;
+  color: white;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.headingCopy {
+  flex: 1;
+  min-width: 0;
+}
+
+.titleRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.titleRow h1 {
+  margin: 0;
+  color: #203e64;
+  font-size: 26px;
+  font-weight: 650;
+  line-height: 1.25;
+}
+
+.headingCopy p {
+  margin: 4px 0 0;
+  color: #6a7f9d;
+  font-size: 13px;
+}
+
+.close {
+  display: grid;
+  place-items: center;
+  flex: 0 0 44px;
+  height: 44px;
+  border: 1px solid #d8e4f4;
+  border-radius: 50%;
+  background: white;
+  color: #203e64;
+  font-size: 23px;
+  cursor: pointer;
+}
+
+.close:hover {
+  color: white;
+  background: #203e64;
+}
+
+.recordDetails> :global([class*="pvNextAction"]),
+.recordDetails> :global([class*="pvDetailLayout"]) {
+  width: calc(100% - 64px);
+  margin: 0 32px 20px;
+}
+
+.recordDetails> :global([class*="pvNextAction"]) {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  min-height: 112px;
+  padding: 24px 26px;
+  border: 1px solid #cbdcfa;
+  border-radius: 18px;
+  background: #f1f6ff;
+  box-shadow: none;
+}
+
+.recordDetails :global([class*="pvNextActionIcon"]) {
+  display: grid;
+  place-items: center;
+  flex: 0 0 48px;
+  height: 48px;
+  width: 48px;
+  border-radius: 14px;
+  color: white;
+  background: #2861ed;
+}
+
+.recordDetails :global([class*="pvNextActionIcon"]) svg {
+  width: 24px;
+  height: 24px;
+}
+
+.recordDetails :global([class*="pvNextActionCopy"]) {
+  flex: 1;
+}
+
+.recordDetails :global([class*="pvNextActionCopy"]) h2 {
+  margin: 2px 0;
+  font-size: 19px;
+  line-height: 1.35;
+}
+
+.recordDetails :global([class*="pvNextActionCopy"])>p:last-child {
+  font-size: 14px !important;
+  color: #6a7f9d;
+}
+
+.recordDetails :global([class*="pvDetailEyebrow"]) {
+  color: #2861ed;
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.recordDetails :global([class*="pvNextActionDocumentActions"]) button {
+  min-height: 46px !important;
+  padding: 10px 18px !important;
+  border-radius: 10px !important;
+  font-size: 14px !important;
+  box-shadow: none !important;
+}
+
+.recordDetails :global([class*="pvDetailLayout"]) {
+  grid-template-columns: minmax(0, 2.2fr) minmax(330px, 1fr);
+  gap: 20px;
+}
+
+.recordDetails :global([class*="pvDetailContentCard"]) {
+  border: 1px solid #dce6f3 !important;
+  border-radius: 18px !important;
+  box-shadow: none !important;
+  background: white;
+}
+
+.recordDetails :global([class*="pvDetailSection"]),
+.recordDetails :global([class*="pvBreakdownCard"]) {
+  padding: 28px 30px !important;
+  border-top: 0 !important;
+  border-bottom: 1px solid #e0e8f3;
+  background: white;
+  box-shadow: none !important;
+}
+
+.recordDetails :global([class*="pvDetailSection"]):last-child {
+  border-bottom: 0;
+}
+
+.recordDetails :global([class*="pvSectionHeading"]) h2 {
+  font-size: 19px !important;
+  margin: 0;
+  color: #203e64;
+}
+
+.recordDetails :global([class*="pvSectionHeading"])>span {
+  color: #6a7f9d;
+  font-size: 12px;
+}
+
+.recordDetails :global([class*="pvInformationGrid"]) {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px 24px;
+  margin: 20px 0 0;
+}
+
+.recordDetails :global([class*="pvInformationGrid"]) dt {
+  margin: 0 0 5px;
+  color: #627795;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.recordDetails :global([class*="pvInformationGrid"]) dd {
+  margin: 0;
+  color: #20334f;
+  font-size: 14px !important;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
+.recordDetails :global([class*="pvPurposeSummary"]) {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  margin-top: 24px;
+  border: 1px solid #dfe8f4;
+  border-radius: 10px;
+  background: #fafbfe;
+}
+
+.recordDetails :global([class*="pvPurposeSummary"])>div {
+  padding: 16px 20px;
+}
+
+.recordDetails :global([class*="pvPurposeSummary"]) p {
+  font-size: 14px !important;
+  margin: 6px 0 0;
+}
+
+.recordDetails :global([class*="pvBreakdownTable"]) {
+  width: 100%;
+  font-size: 13px !important;
+}
+
+.recordDetails :global([class*="pvBreakdownTable"]) th {
+  background: #f3f6fb;
+  color: #627795;
+  font-size: 11px !important;
+  letter-spacing: 0.08em;
+}
+
+.recordDetails :global([class*="pvBreakdownTable"]) td {
+  font-size: 14px !important;
+  font-weight: 400;
+  padding: 16px 18px;
+}
+
+.recordDetails :global([class*="pvTableWrapper"]) {
+  overflow-x: auto;
+  border: 1px solid #dce6f3;
+  border-radius: 14px;
+}
+
+.recordDetails :global([class*="pvTrackerColumn"]) {
+  position: static;
+  min-width: 0;
+}
+
+.recordDetails :global([class*="pvTrackerSticky"]) {
+  position: static;
+}
+
+.proofSection {
+  margin-top: 24px;
+  padding-top: 18px;
+  border-top: 1px solid #e1e8f2;
+}
+
+.proofLabel {
+  color: #627795;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.documentCard {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 18px;
+  border: 1px solid #dce6f3;
+  border-radius: 14px;
+  background: #f8fafe;
+}
+
+.documentCard>div {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.documentCard strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.documentCard p {
+  margin: 3px 0 0;
+  color: #6a7f9d;
+  font-size: 12px;
+}
+
+.documentIcon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  color: #e51b46;
+  background: #ffeded;
+  font-size: 22px;
+}
+
+.documentCard button,
+.preview button {
+  padding: 9px 16px;
+  border: 1px solid #cddbf0;
+  border-radius: 9px;
+  background: white;
+  color: #203e64;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.documentCard button:hover,
+.preview button:hover {
+  background: #203e64;
+  color: white;
+}
+
+.documentCard button:last-child {
+  color: white;
+  background: #203e64;
+  border-color: #203e64;
+}
+
+.documentCard button:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+
+.preview {
+  margin-top: 16px;
+  border: 1px solid #dce6f3;
+  border-radius: 12px;
+  overflow: hidden;
+  background: white;
+}
+
+.preview header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px;
+}
+
+.preview iframe {
+  width: 100%;
+  height: 560px;
+  border: 0;
+}
+
+.preview img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: auto;
+}
+
+@media (max-width: 1000px) {
+  .recordDetails :global([class*="pvDetailLayout"]) {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 650px) {
+  .header {
+    padding: 20px 16px;
+    gap: 10px;
+  }
+
+  .titleRow h1 {
+    font-size: 21px;
+  }
+
+  .recordDetails> :global([class*="pvNextAction"]),
+  .recordDetails> :global([class*="pvDetailLayout"]) {
+    width: calc(100% - 24px);
+    margin: 0 12px 16px;
+  }
+
+  .recordDetails> :global([class*="pvNextAction"]) {
+    flex-wrap: wrap;
+    padding: 18px;
+  }
+
+  .recordDetails :global([class*="pvInformationGrid"]),
+  .recordDetails :global([class*="pvPurposeSummary"]) {
+    grid-template-columns: 1fr;
+  }
+
+  .recordDetails :global([class*="pvDetailSection"]),
+  .recordDetails :global([class*="pvBreakdownCard"]) {
+    padding: 22px 18px !important;
+  }
+
+  .documentCard {
+    flex-wrap: wrap;
+  }
+}
+
+.recordDetails {
+  display: block;
+}
+
+.recordDetails :global([class*="pvPurposeSummary"]) p {
+  text-transform: none;
+  font-weight: 400;
+}
+
+.recordDetails :global([class*="pvSectionHeading"]) {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.recordDetails :global([class*="pvSectionHeading"]) h2,
+.recordDetails :global([class*="pvBreakdownHeader"]) h2 {
+  text-transform: none;
+  letter-spacing: normal;
+  font-size: 19px;
+  font-weight: 600;
+}
+
+.titleRow>span {
+  border-radius: 8px;
+  font-size: 12px;
+}
+
+.embedded>.header {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+}
+
+/* Match shared pending Manager/Director myRequestTypography. */
+.recordDetails {
+  font-size: 13px;
+}
+
+.titleRow h1 {
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.recordDetails :global([class*="pvSectionHeading"]) h2,
+.recordDetails :global([class*="pvBreakdownHeader"]) h2 {
+  font-size: 16px !important;
+  font-weight: 700;
+}
+
+.recordDetails :global([class*="pvInformationGrid"]) dt,
+.recordDetails :global([class*="pvPurposeSummary"]) span,
+.recordDetails :global([class*="pvBreakdownTable"]) th,
+.proofLabel {
+  font-size: 10px !important;
+  font-weight: 750;
+  letter-spacing: 0.055em;
+}
+
+.recordDetails :global([class*="pvInformationGrid"]) dd,
+.recordDetails :global([class*="pvPurposeSummary"]) p,
+.recordDetails :global([class*="pvBreakdownTable"]) td {
+  font-size: 12px !important;
+  font-weight: 650;
+  line-height: 1.45;
+}
+
+.recordDetails :global([class*="pvInformationGrid"]) dd strong,
+.recordDetails :global([class*="pvBreakdownTable"]) td strong {
+  font-weight: 650;
+}
+
+.recordDetails :global([class*="pvNextActionCopy"]) h2 {
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.recordDetails :global([class*="pvNextActionCopy"])>p:last-child {
+  font-size: 13px !important;
+}
+
+.recordDetails :global([class*="pvNextActionDocumentActions"]) button {
+  font-size: 13px !important;
+}
+
+.documentCard strong {
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1.45;
+}
+
+.documentCard p {
+  font-size: 11px;
+  font-weight: 400;
+}
+
+.documentCard button {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.documentIcon {
+  display: block;
+  flex: 0 0 48px;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  object-fit: contain;
+  background: transparent;
+  border-radius: 12px;
+}
+
+/* Compact payment-proof card only. */
+.recordDetails .proofSection .proofLabel {
+  margin-bottom: 6px;
+  font-size: 9px !important;
+}
+
+.recordDetails .documentCard {
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+}
+
+.recordDetails .documentCard .documentIcon {
+  flex: 0 0 36px;
+  width: 36px !important;
+  height: 36px !important;
+  border-radius: 9px;
+}
+
+.recordDetails .documentCard strong {
+  font-size: 11px !important;
+  font-weight: 650;
+  line-height: 1.4;
+}
+
+.recordDetails .documentCard p {
+  margin-top: 2px;
+  font-size: 10px !important;
+  line-height: 1.4;
+}
+
+.recordDetails .documentCard button {
+  width: auto;
+  min-width: 0;
+  min-height: 32px !important;
+  height: auto;
+  padding: 6px 12px !important;
+  border-radius: 8px;
+  font-size: 11px !important;
+  font-weight: 650;
+  line-height: 1.4;
+}
+
+.recordDetails .proofSection>p[role="alert"] {
+  margin: 6px 0 0;
+  font-size: 11px;
+  line-height: 1.4;
+}

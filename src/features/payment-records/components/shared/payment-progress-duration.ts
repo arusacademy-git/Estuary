@@ -1,121 +1,68 @@
-import type { BusinessCalendar } from './payment-progress-types';
-import { paymentHolidays } from './payment-deadlines';
-
-const defaultCalendar: Required<BusinessCalendar> = {
-  holidays: paymentHolidays,
-  workingWeekdays: [1, 2, 3, 4, 5],
-  workdayStartHour: 9,
-  workdayEndHour: 17,
-};
-const MALAYSIA_OFFSET_MS = 8 * 60 * 60 * 1000;
+import type { BusinessCalendar } from "./payment-progress-types";
 
 function validDate(value: string | Date | null | undefined) {
   if (!value) return null;
-  const parsed = value instanceof Date ? new Date(value) : new Date(value);
+  const parsed = new Date(value);
   return Number.isNaN(parsed.getTime()) ? null : parsed;
 }
 
-function localDateKey(value: Date) {
-  const year = value.getUTCFullYear();
-  const month = String(value.getUTCMonth() + 1).padStart(2, '0');
-  const day = String(value.getUTCDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
+/** Continuous elapsed minutes; weekends, holidays and nights all count. */
+export function elapsedMinutesBetween(
+  startValue: string | Date | null | undefined,
+  endValue: string | Date | null | undefined,
+) {
+  const start = validDate(startValue),
+    end = validDate(endValue);
+  if (!start || !end || end <= start) return 0;
+  return Math.floor((end.getTime() - start.getTime()) / 60_000);
 }
 
+export function formatElapsedDuration(minutes: number) {
+  const value = Number.isFinite(minutes) ? Math.max(0, Math.floor(minutes)) : 0;
+  if (value < 1) return "Less than 1 minute";
+  if (value < 60) return value + " min";
+  const days = Math.floor(value / 1440);
+  const hours = Math.floor((value % 1440) / 60);
+  const remainder = value % 60;
+  return [
+    days ? days + " day" + (days === 1 ? "" : "s") : "",
+    hours ? hours + "h" : "",
+    remainder ? remainder + "m" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
+/** @deprecated Compatibility names now use elapsed calendar time too. */
 export function businessMinutesBetween(
   startValue: string | Date | null | undefined,
   endValue: string | Date | null | undefined,
-  calendar: BusinessCalendar = {}
+  calendar?: BusinessCalendar,
 ) {
-  const start = validDate(startValue);
-  const end = validDate(endValue);
-  if (!start || !end || end <= start) return 0;
-
-  const settings = { ...defaultCalendar, ...calendar };
-  const holidays = new Set(settings.holidays);
-  const workingWeekdays = new Set(settings.workingWeekdays);
-  let totalMilliseconds = 0;
-  const localStart = new Date(start.getTime() + MALAYSIA_OFFSET_MS);
-  const localEnd = new Date(end.getTime() + MALAYSIA_OFFSET_MS);
-  const cursor = new Date(
-    Date.UTC(
-      localStart.getUTCFullYear(),
-      localStart.getUTCMonth(),
-      localStart.getUTCDate()
-    )
-  );
-  const lastDay = new Date(
-    Date.UTC(
-      localEnd.getUTCFullYear(),
-      localEnd.getUTCMonth(),
-      localEnd.getUTCDate()
-    )
-  );
-
-  while (cursor <= lastDay) {
-    if (
-      workingWeekdays.has(cursor.getUTCDay()) &&
-      !holidays.has(localDateKey(cursor))
-    ) {
-      const workdayStart = new Date(
-        cursor.getTime() +
-          settings.workdayStartHour * 60 * 60 * 1000 -
-          MALAYSIA_OFFSET_MS
-      );
-      const workdayEnd = new Date(
-        cursor.getTime() +
-          settings.workdayEndHour * 60 * 60 * 1000 -
-          MALAYSIA_OFFSET_MS
-      );
-      const intervalStart = new Date(
-        Math.max(start.getTime(), workdayStart.getTime())
-      );
-      const intervalEnd = new Date(
-        Math.min(end.getTime(), workdayEnd.getTime())
-      );
-      if (intervalEnd > intervalStart)
-        totalMilliseconds += intervalEnd.getTime() - intervalStart.getTime();
-    }
-    cursor.setUTCDate(cursor.getUTCDate() + 1);
-  }
-
-  return Math.round(totalMilliseconds / 60_000);
+  void calendar;
+  return elapsedMinutesBetween(startValue, endValue);
 }
-
+/** @deprecated Compatibility name: a displayed day is now 24 hours. */
 export function formatBusinessDuration(
   minutes: number,
-  calendar: BusinessCalendar = {}
+  calendar?: BusinessCalendar,
 ) {
-  const settings = { ...defaultCalendar, ...calendar };
-  const minutesPerDay =
-    (settings.workdayEndHour - settings.workdayStartHour) * 60;
-  if (minutes <= 0) return 'Less than 1 working hour';
-  if (minutes < 60) return `${minutes} min`;
-  if (minutes < minutesPerDay) {
-    const hours = Math.floor(minutes / 60);
-    const remainder = minutes % 60;
-    return remainder > 0 ? `${hours}h ${remainder}m` : `${hours}h`;
-  }
-  const days = Math.floor(minutes / minutesPerDay);
-  const remainder = minutes % minutesPerDay;
-  const dayLabel = `${days} working day${days === 1 ? '' : 's'}`;
-  if (remainder === 0) return dayLabel;
-  const hours = Math.round((remainder / 60) * 10) / 10;
-  return `${dayLabel} ${hours}h`;
+  void calendar;
+  return formatElapsedDuration(minutes);
 }
 
 export function formatTimelineTimestamp(
-  value: string | Date | null | undefined
+  value: string | Date | null | undefined,
 ) {
   const date = validDate(value);
   if (!date) return null;
-  return new Intl.DateTimeFormat('en-MY', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
+  return new Intl.DateTimeFormat("en-MY", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
     hour12: false,
-    timeZone: 'Asia/Kuala_Lumpur',
+    timeZone: "Asia/Kuala_Lumpur",
   }).format(date);
 }

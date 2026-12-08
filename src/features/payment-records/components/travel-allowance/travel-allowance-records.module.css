@@ -1494,3 +1494,261 @@
   text-align: center;
   white-space: normal;
 }
+
+.completedTaType.completedTaType {
+  background: #f7931a;
+}
+
+.recordStatus.recordStatus {
+  position: static;
+}
+
+.recordStatus.recordStatus[data-completed="true"] {
+  color: #00824c;
+  background: #e5f6ed;
+}
+
+.completedDownload {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  min-height: 44px;
+  padding: 10px 18px;
+  box-sizing: border-box;
+  border: 1px solid #2861ed;
+  border-radius: 10px;
+  background: #2861ed;
+  color: #fff !important;
+  -webkit-text-fill-color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.completedDownload span {
+  color: inherit !important;
+  font: inherit;
+}
+
+.completedDownload:hover {
+  background: #203e64;
+  border-color: #203e64;
+}
+
+.completedFeatures {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  margin-top: 22px;
+  border: 1px solid #dfe8f4;
+  border-radius: 12px;
+  background: #fafbfe;
+}
+
+.completedFeatures>div {
+  padding: 16px 20px;
+  min-width: 0;
+}
+
+.completedFeatures>div+div {
+  border-left: 1px solid #dfe8f4;
+}
+
+.completedFeatures span {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #627795;
+  text-transform: uppercase;
+}
+
+.completedFeatures p {
+  font-size: 12px;
+  line-height: 1.5;
+  margin: 8px 0 0;
+}
+
+.completedFeatures small {
+  color: #6a7f9d;
+  font-size: 10px;
+}
+
+.completedTableWrap {
+  border: 1px solid #dce6f3;
+  border-radius: 12px;
+  overflow: auto;
+}
+
+.completedTravelTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.completedTravelTable th {
+  background: #f3f6fb;
+  color: #627795;
+  text-align: left;
+  font-size: 10px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.completedTravelTable th,
+.completedTravelTable td {
+  padding: 14px 12px;
+  border-bottom: 1px solid #e6edf6;
+  vertical-align: top;
+}
+
+.completedTravelTable tr:last-child td {
+  border-bottom: 0;
+}
+
+.completedTravelTable td:last-child {
+  white-space: nowrap;
+  text-align: right;
+}
+
+.completedTravelTable small {
+  display: block;
+  color: #6a7f9d;
+  font-size: 10px;
+}
+
+.dailyBreakdown {
+  margin-top: 16px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #526a87;
+}
+
+.dailyBreakdown summary {
+  cursor: pointer;
+  color: #203e64;
+  font-weight: 650;
+}
+
+.completedDocumentGroup+.completedDocumentGroup {
+  margin-top: 10px;
+}
+
+.completedPreview {
+  border: 1px solid #dce6f3;
+  border-radius: 10px;
+  padding: 12px;
+  background: #f5f8fc;
+}
+
+.completedPreview a {
+  font-size: 11px;
+}
+
+.completedPreview iframe {
+  width: 100%;
+  height: 460px;
+  border: 0;
+  margin-top: 10px;
+}
+
+.completedPreview img {
+  width: 100%;
+  height: auto;
+  max-height: 650px;
+  object-fit: contain;
+}
+
+.emptyDocuments {
+  border: 1px dashed #dce6f3;
+  border-radius: 12px;
+  padding: 16px;
+  font-size: 12px;
+  color: #6a7f9d;
+}
+
+.completedTiming {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.completedTiming>div {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  background: #e8f7ef;
+  border-radius: 12px;
+  padding: 14px;
+  color: #00824c;
+}
+
+.completedTiming>div[data-late="true"] {
+  color: #b42318;
+  background: #fff0f0;
+}
+
+.completedTiming span,
+.completedTiming small {
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.completedTiming strong {
+  font-size: 12px;
+  color: #20334f;
+}
+
+@media (max-width: 720px) {
+  .completedFeatures {
+    grid-template-columns: 1fr;
+  }
+
+  .completedFeatures>div+div {
+    border-left: 0;
+    border-top: 1px solid #dfe8f4;
+  }
+
+  .completedDownload {
+    width: 100%;
+  }
+
+  .completedTiming {
+    grid-template-columns: 1fr;
+  }
+}
+
+.completedTravelTable td:nth-child(3) {
+  min-width: 100px;
+  white-space: nowrap;
+}
+
+.completedTravelTable td:nth-child(2) {
+  min-width: 110px;
+}
+
+.completedTravelTable td:nth-child(5) {
+  min-width: 125px;
+}
+
+.completedTiming>div[data-unknown="true"] {
+  color: #627795;
+  background: #f3f6fb;
+}
+
+.recordStatus.recordStatus[data-completed="false"] {
+  color: #9a6100;
+  background: #fff1ce;
+}
+
+.completedTravelTable td:nth-child(3) {
+  min-width: 130px;
+  white-space: normal;
+}
+
+.groupedDates {
+  max-width: 180px;
+  white-space: normal;
+  line-height: 1.6;
+}

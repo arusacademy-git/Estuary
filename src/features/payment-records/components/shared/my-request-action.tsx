@@ -37,18 +37,56 @@ function money(value: number) {
   }).format(value);
 }
 
-function Detail({ record }: { record: MyRequestActionRecord }) {
+function Detail({
+  record,
+  onClose,
+}: {
+  record: MyRequestActionRecord;
+  onClose?: () => void;
+}) {
   if (record.type === "PAYMENT_VOUCHER")
-    return <PaymentVoucherDetail voucherId={record.id} />;
+    return (
+      <PaymentVoucherDetail voucherId={record.id} embedded onClose={onClose} />
+    );
   if (record.type === "INVOICE_PAYMENT")
-    return <InvoicePaymentRecordDetail requestId={record.id} />;
+    return (
+      <InvoicePaymentRecordDetail
+        requestId={record.id}
+        embedded
+        onClose={onClose}
+      />
+    );
   if (record.type === "TRAVEL_ALLOWANCE")
-    return <TravelAllowanceRecordDetail requestId={record.id} />;
+    return (
+      <TravelAllowanceRecordDetail
+        requestId={record.id}
+        embedded
+        onClose={onClose}
+      />
+    );
   if (record.type === "CASH_ADVANCE")
-    return <CashAdvancePaymentRecordDetail requestId={record.reference} />;
+    return (
+      <CashAdvancePaymentRecordDetail
+        requestId={record.reference}
+        embedded
+        onClose={onClose}
+      />
+    );
   if (record.type === "PETTY_CASH")
-    return <PettyCashDetail requestId={record.reference} />;
-  return <ClaimRecordDetail requestId={record.reference} />;
+    return (
+      <PettyCashDetail
+        requestId={record.reference}
+        embedded
+        onClose={onClose}
+      />
+    );
+  return (
+    <ClaimRecordDetail
+      requestId={record.reference}
+      embedded
+      onClose={onClose}
+    />
+  );
 }
 
 export function MyRequestAction({
@@ -103,6 +141,15 @@ export function MyRequestAction({
       setDeleting(false);
     }
   };
+
+  const detailOwnsHeader = [
+    "PAYMENT_VOUCHER",
+    "INVOICE_PAYMENT",
+    "CASH_ADVANCE",
+    "PETTY_CASH",
+    "CLAIM",
+    "TRAVEL_ALLOWANCE",
+  ].includes(record.type);
 
   if (record.draft)
     return (
@@ -164,24 +211,26 @@ export function MyRequestAction({
           <section
             aria-label={`${record.reference} details and payment progress`}
             aria-modal="true"
-            className={styles.detailModal}
+            className={`${styles.detailModal} ${detailOwnsHeader ? styles.pvModal : ""}`}
             role="dialog"
           >
-            <header>
-              <div>
-                <span>{record.reference}</span>
-                <h2>Request details and progress</h2>
-              </div>
-              <button
-                aria-label="Close request details"
-                onClick={() => setDetailOpen(false)}
-                type="button"
-              >
-                ×
-              </button>
-            </header>
+            {!detailOwnsHeader && (
+              <header>
+                <div>
+                  <span>{record.reference}</span>
+                  <h2>Request details and progress</h2>
+                </div>
+                <button
+                  aria-label="Close request details"
+                  onClick={() => setDetailOpen(false)}
+                  type="button"
+                >
+                  ×
+                </button>
+              </header>
+            )}
             <div className={styles.detailContent}>
-              <Detail record={record} />
+              <Detail record={record} onClose={() => setDetailOpen(false)} />
             </div>
           </section>
         </div>

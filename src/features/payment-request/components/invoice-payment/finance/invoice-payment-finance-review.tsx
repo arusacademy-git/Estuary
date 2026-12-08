@@ -35,10 +35,10 @@ function date(value: string) {
   return Number.isNaN(parsed.getTime())
     ? value
     : new Intl.DateTimeFormat("en-MY", {
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
-      }).format(parsed);
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+    }).format(parsed);
 }
 function downloadDocument(document: PaymentRequestDocument) {
   const link = window.document.createElement("a");
@@ -86,8 +86,8 @@ export function InvoicePaymentFinanceReview({
   const [paymentDate, setPaymentDate] = useState(today);
   const [paymentReference, setPaymentReference] = useState(
     initialRecord?.financePaymentReference ??
-      initialRecord?.requestNumber ??
-      "",
+    initialRecord?.requestNumber ??
+    "",
   );
   const [transactionProof, setTransactionProof] = useState<File | null>(null);
   const [error, setError] = useState("");
@@ -280,7 +280,18 @@ export function InvoicePaymentFinanceReview({
         <div className={styles.rightRail}>
           <aside className={styles.actionPanel}>
             <p>Finance action</p>
-            {record.paymentProofDueAt && <p>Transaction proof due: {new Date(record.paymentProofDueAt).toLocaleString('en-MY', { timeZone: 'Asia/Kuala_Lumpur' })} · 24 business hours from submission{record.paymentProofUploadedAt ? ` · uploaded ${new Date(record.paymentProofUploadedAt).toLocaleString('en-MY', { timeZone: 'Asia/Kuala_Lumpur' })}` : ''}</p>}
+            {record.paymentProofDueAt && (
+              <p>
+                Transaction proof due:{" "}
+                {new Date(record.paymentProofDueAt).toLocaleString("en-MY", {
+                  timeZone: "Asia/Kuala_Lumpur",
+                })}{" "}
+                · 24 elapsed hours from submission
+                {record.paymentProofUploadedAt
+                  ? ` · uploaded ${new Date(record.paymentProofUploadedAt).toLocaleString("en-MY", { timeZone: "Asia/Kuala_Lumpur" })}`
+                  : ""}
+              </p>
+            )}
             <h2>
               {canProcess
                 ? "Mark payment as processed"
@@ -290,7 +301,9 @@ export function InvoicePaymentFinanceReview({
                     ? "Complete payment record"
                     : record.status === "COMPLETED"
                       ? "Payment completed"
-                      : record.status === "PAYMENT_PROCESSED" ? "Waiting for Director bank approval" : "Verification recorded"}
+                      : record.status === "PAYMENT_PROCESSED"
+                        ? "Waiting for Director bank approval"
+                        : "Verification recorded"}
             </h2>
             {canAct ? (
               <>
@@ -465,7 +478,15 @@ export function InvoicePaymentFinanceReview({
   );
 }
 
-function Progress({ record }: { record: InvoicePaymentRequestRecord; managerName: string; directorName: string }) { return <InvoicePaymentTracker record={record} />; }
+function Progress({
+  record,
+}: {
+  record: InvoicePaymentRequestRecord;
+  managerName: string;
+  directorName: string;
+}) {
+  return <InvoicePaymentTracker record={record} />;
+}
 function StatePage({ title, copy }: { title: string; copy: string }) {
   return (
     <main className={styles.statePage}>

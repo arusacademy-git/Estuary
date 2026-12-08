@@ -1,75 +1,68 @@
-'use client';
+"use client";
 
-import Link from 'next/link';
-import { useEffect, useState, type ReactNode } from 'react';
+import Link from "next/link";
+import { useEffect, useState } from "react";
 
 import {
   decideInvoicePaymentInBank,
   fetchInvoicePayment,
   returnInvoicePaymentByDirector,
   reviewInvoicePaymentByDirector,
-} from '@/data/payment-requests/invoice-payment/api';
+} from "@/data/payment-requests/invoice-payment/api";
+import { InvoicePaymentTracker } from "../invoice-payment-tracker";
 import type {
   InvoicePaymentRequestRecord,
   PaymentRequestDocument,
-} from '@/domain/payment-requests/invoice-payment/types';
-import { standardPaymentStatusLabel } from '@/domain/payment-requests/standard-payment-status';
+} from "@/domain/payment-requests/invoice-payment/types";
+import { standardPaymentStatusLabel } from "@/domain/payment-requests/standard-payment-status";
+import {
+  getBetaAccount,
+  readBetaSession,
+  type BetaAccount,
+} from "@/lib/auth/beta-accounts";
+
+import styles from "./invoice-payment-director.module.css";
 import {
   notifyFinanceInvoicePaymentApprovedByDirector,
   notifyStaffInvoicePaymentReturned,
-} from '@/features/payment-request/notifications/invoice-payment-notifications';
-import { getBetaAccount, readBetaSession, type BetaAccount } from '@/lib/auth/beta-accounts';
+} from "@/features/payment-request/notifications/invoice-payment-notifications";
 
-import { InvoicePaymentTracker } from '../invoice-payment-tracker';
-import styles from './invoice-payment-director.module.css';
-
-const CURRENCY_FORMATTER = new Intl.NumberFormat('en-MY', {
-  style: 'currency',
-  currency: 'MYR',
-});
-
-const DATE_FORMATTER = new Intl.DateTimeFormat('en-MY', {
-  day: '2-digit',
-  month: 'short',
-  year: 'numeric',
-});
-
-function formatMoney(value: number) {
-  return CURRENCY_FORMATTER.format(value);
+function money(value: number) {
+  return new Intl.NumberFormat("en-MY", {
+    style: "currency",
+    currency: "MYR",
+  }).format(value);
 }
-
-function formatDate(value: string) {
+function date(value: string) {
   const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? value : DATE_FORMATTER.format(parsed);
+  return Number.isNaN(parsed.getTime())
+    ? value
+    : new Intl.DateTimeFormat("en-MY", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+    }).format(parsed);
 }
-
-function formatPaymentPortion(record: InvoicePaymentRequestRecord) {
-  switch (record.paymentPortion) {
-    case 'UPFRONT_50':
-      return '50% upfront payment';
-    case 'BALANCE_50':
-      return '50% balance payment';
-    case 'FULL':
-      return 'Full payment';
-    default:
-      return record.paymentPortionOther ?? 'Other';
-  }
-}
-
 function downloadDocument(document: PaymentRequestDocument) {
-  const link = window.document.createElement('a');
+  const link = window.document.createElement("a");
   link.href = document.dataUrl;
   link.download = document.fileName;
   link.click();
 }
 
-export function InvoicePaymentDirectorReview({ requestId }: { requestId: string }) {
+export function InvoicePaymentDirectorReview({
+  requestId,
+}: {
+  requestId: string;
+}) {
   const [account, setAccount] = useState<BetaAccount | null>(null);
-  const [record, setRecord] = useState<InvoicePaymentRequestRecord | null>(null);
+  const [record, setRecord] = useState<InvoicePaymentRequestRecord | null>(
+    null,
+  );
   const [checked, setChecked] = useState(false);
-  const [returnRemarks, setReturnRemarks] = useState('');
-  const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
+  const [returnRemarks, setReturnRemarks] = useState("");
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
   const [isSaving, setIsSaving] = useState(false);
 
   useEffect(() => {
@@ -81,25 +74,31 @@ export function InvoicePaymentDirectorReview({ requestId }: { requestId: string 
 
   async function approve() {
     if (!record || !account) return;
-    setError('');
+    setError("");
     setIsSaving(true);
     try {
-      const updated = await reviewInvoicePaymentByDirector(record.id, account.id);
+      const updated = await reviewInvoicePaymentByDirector(
+        record.id,
+        account.id,
+      );
       notifyFinanceInvoicePaymentApprovedByDirector(updated, account);
       setRecord(updated);
-      setSuccess('The Invoice Payment was approved and forwarded to Finance.');
+      setSuccess("The Invoice Payment was approved and forwarded to Finance.");
     } catch (actionError) {
       setError(
-        actionError instanceof Error ? actionError.message : 'The request could not be approved.',
+        actionError instanceof Error
+          ? actionError.message
+          : "The request could not be approved.",
       );
     } finally {
       setIsSaving(false);
     }
   }
-
-  async function bankDecision(decision: 'APPROVED_IN_BANK' | 'RETURN_TO_FINANCE') {
+  async function bankDecision(
+    decision: "APPROVED_IN_BANK" | "RETURN_TO_FINANCE",
+  ) {
     if (!record || !account) return;
-    setError('');
+    setError("");
     setIsSaving(true);
     try {
       const updated = await decideInvoicePaymentInBank(
@@ -110,70 +109,84 @@ export function InvoicePaymentDirectorReview({ requestId }: { requestId: string 
       );
       setRecord(updated);
       setSuccess(
-        decision === 'APPROVED_IN_BANK'
-          ? 'Bank approval recorded. Finance can upload proof.'
-          : 'Payment returned to Finance for correction.',
+        decision === "APPROVED_IN_BANK"
+          ? "Bank approval recorded. Finance can upload proof."
+          : "Payment returned to Finance for correction.",
       );
-      window.dispatchEvent(new Event('estuary:finance-queue-changed'));
-      window.dispatchEvent(new Event('estuary:action-counts-changed'));
+      window.dispatchEvent(new Event("estuary:finance-queue-changed"));
+      window.dispatchEvent(new Event("estuary:action-counts-changed"));
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Bank decision failed.');
+      setError(
+        caught instanceof Error ? caught.message : "Bank decision failed.",
+      );
     } finally {
       setIsSaving(false);
     }
   }
-
   async function returnToStaff() {
     if (!record || !account) return;
-    setError('');
+    setError("");
     setIsSaving(true);
     try {
-      const updated = await returnInvoicePaymentByDirector(record.id, account.id, returnRemarks);
-      notifyStaffInvoicePaymentReturned(updated, account, 'Director');
+      const updated = await returnInvoicePaymentByDirector(
+        record.id,
+        account.id,
+        returnRemarks,
+      );
+      notifyStaffInvoicePaymentReturned(updated, account, "Director");
       setRecord(updated);
-      setSuccess('The Invoice Payment was returned to Staff for correction.');
+      setSuccess("The Invoice Payment was returned to Staff for correction.");
     } catch (actionError) {
       setError(
-        actionError instanceof Error ? actionError.message : 'The request could not be returned.',
+        actionError instanceof Error
+          ? actionError.message
+          : "The request could not be returned.",
       );
     } finally {
       setIsSaving(false);
     }
   }
 
-  if (!checked) {
-    return <StatePage title="Loading request" copy="Reading the Invoice Payment details…" />;
-  }
-  if (!account || account.role !== 'director') {
+  if (!checked)
+    return (
+      <StatePage
+        title="Loading request"
+        copy="Reading the Invoice Payment details…"
+      />
+    );
+  if (!account || account.role !== "director")
     return (
       <StatePage
         title="Director access required"
         copy="This page is available only to a Director."
       />
     );
-  }
-  if (!record) {
+  if (!record)
     return (
       <StatePage
         title="Invoice Payment not found"
         copy="The local request could not be found in this browser."
       />
     );
-  }
-  if (record.directorApproverId !== account.id) {
+  if (record.directorApproverId !== account.id)
     return (
       <StatePage
         title="Request assigned to another Director"
         copy="You cannot review this Invoice Payment."
       />
     );
-  }
 
-  const canAct = record.status === 'PENDING_DIRECTOR_REVIEW';
-  const managerName = getBetaAccount(record.managerApproverId)?.name ?? record.managerApproverId;
-  const portion = formatPaymentPortion(record);
-  const transferTypeLabel =
-    record.transferType === 'GIRO' ? 'GIRO transfer — next working day' : 'Instant transfer';
+  const canAct = record.status === "PENDING_DIRECTOR_REVIEW";
+  const managerName =
+    getBetaAccount(record.managerApproverId)?.name ?? record.managerApproverId;
+  const portion =
+    record.paymentPortion === "UPFRONT_50"
+      ? "50% upfront payment"
+      : record.paymentPortion === "BALANCE_50"
+        ? "50% balance payment"
+        : record.paymentPortion === "FULL"
+          ? "Full payment"
+          : (record.paymentPortionOther ?? "Other");
 
   return (
     <main className={styles.page}>
@@ -182,7 +195,6 @@ export function InvoicePaymentDirectorReview({ requestId }: { requestId: string 
           ← Back to Invoice Payments
         </Link>
       </div>
-
       {error && (
         <div className={styles.errorNotice} role="alert">
           {error}
@@ -193,14 +205,16 @@ export function InvoicePaymentDirectorReview({ requestId }: { requestId: string 
           {success}
         </div>
       )}
-
       <div className={styles.detailLayout}>
         <div className={styles.detailMain}>
           <header className={styles.detailHero}>
             <div>
               <div className={styles.detailEyebrow}>
                 <span>Director review</span>
-                <span className={styles.detailStatusBadge} data-status={record.status}>
+                <span
+                  className={styles.detailStatusBadge}
+                  data-status={record.status}
+                >
                   {standardPaymentStatusLabel(record.status)}
                 </span>
               </div>
@@ -209,28 +223,37 @@ export function InvoicePaymentDirectorReview({ requestId }: { requestId: string 
             </div>
             <div className={styles.detailTotal}>
               <small>Total requested</small>
-              <strong>{formatMoney(record.totalAmount)}</strong>
+              <strong>{money(record.totalAmount)}</strong>
             </div>
           </header>
-
           <DetailSection title="Request Overview">
             <dl className={styles.detailGrid}>
-              <Value label="Request date" value={formatDate(record.requestDate)} />
+              <Value label="Request date" value={date(record.requestDate)} />
               <Value label="Staff" value={record.staffName} />
               <Value label="Project" value={record.projectName} />
               <Value label="Manager reviewer" value={managerName} />
             </dl>
           </DetailSection>
-
           <DetailSection title="Invoice Details">
             <dl className={styles.detailGrid}>
               <Value label="Vendor" value={record.vendorName} />
-              <Value label="Transfer type" value={transferTypeLabel} />
+              <Value
+                label="Transfer type"
+                value={
+                  record.transferType === "GIRO"
+                    ? "GIRO transfer"
+                    : "Instant transfer"
+                }
+              />
               <Value label="Payment portion" value={portion} />
               <div>
                 <dt>E-invoice link</dt>
                 <dd>
-                  <a href={record.eInvoiceLink} target="_blank" rel="noreferrer">
+                  <a
+                    href={record.eInvoiceLink}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
                     Open e-invoice ↗
                   </a>
                 </dd>
@@ -247,16 +270,17 @@ export function InvoicePaymentDirectorReview({ requestId }: { requestId: string 
               </div>
             )}
           </DetailSection>
-
           <DetailSection title="Payment Amount">
             <dl className={styles.detailGrid}>
               <Value label="Currency" value="MYR" />
-              <Value label="Invoice total" value={formatMoney(record.invoiceTotal)} />
-              <Value label="Tax / SST" value={formatMoney(record.taxAmount)} />
-              <Value label="Amount requested" value={formatMoney(record.requestedAmount)} />
+              <Value label="Invoice total" value={money(record.invoiceTotal)} />
+              <Value label="Tax / SST" value={money(record.taxAmount)} />
+              <Value
+                label="Amount requested"
+                value={money(record.requestedAmount)}
+              />
             </dl>
           </DetailSection>
-
           <DetailSection title="Supporting Documents">
             <div className={styles.documents}>
               {record.supportingDocuments.map((document) => (
@@ -266,9 +290,14 @@ export function InvoicePaymentDirectorReview({ requestId }: { requestId: string 
                   </span>
                   <div>
                     <strong>{document.fileName}</strong>
-                    <span>{Math.max(1, Math.round(document.size / 1024))} KB</span>
+                    <span>
+                      {Math.max(1, Math.round(document.size / 1024))} KB
+                    </span>
                   </div>
-                  <button type="button" onClick={() => downloadDocument(document)}>
+                  <button
+                    type="button"
+                    onClick={() => downloadDocument(document)}
+                  >
                     Download
                   </button>
                 </div>
@@ -276,9 +305,8 @@ export function InvoicePaymentDirectorReview({ requestId }: { requestId: string 
             </div>
           </DetailSection>
         </div>
-
         <div className={styles.rightRail}>
-          {record.status === 'PAYMENT_PROCESSED' && (
+          {record.status === "PAYMENT_PROCESSED" && (
             <aside className={styles.actionPanel}>
               <p>Director bank action</p>
               <h2>Confirm bank decision</h2>
@@ -286,7 +314,7 @@ export function InvoicePaymentDirectorReview({ requestId }: { requestId: string 
               <button
                 className={styles.primaryAction}
                 disabled={isSaving}
-                onClick={() => bankDecision('APPROVED_IN_BANK')}
+                onClick={() => bankDecision("APPROVED_IN_BANK")}
                 type="button"
               >
                 Approved in bank
@@ -301,22 +329,21 @@ export function InvoicePaymentDirectorReview({ requestId }: { requestId: string 
               <button
                 className={styles.returnAction}
                 disabled={isSaving || returnRemarks.trim().length < 5}
-                onClick={() => bankDecision('RETURN_TO_FINANCE')}
+                onClick={() => bankDecision("RETURN_TO_FINANCE")}
                 type="button"
               >
                 Return to Finance
               </button>
             </aside>
           )}
-
           <aside className={styles.actionPanel}>
             <p>Director action</p>
-            <h2>{canAct ? 'Approve and forward' : 'Review recorded'}</h2>
+            <h2>{canAct ? "Approve and forward" : "Review recorded"}</h2>
             {canAct ? (
               <>
                 <span>
-                  Confirm the request is appropriate and forward it to Finance. No signature is
-                  required.
+                  Confirm the request is appropriate and forward it to Finance.
+                  No signature is required.
                 </span>
                 <button
                   className={styles.primaryAction}
@@ -350,10 +377,11 @@ export function InvoicePaymentDirectorReview({ requestId }: { requestId: string 
             ) : (
               <>
                 <span>
-                  This request is now: <strong>{standardPaymentStatusLabel(record.status)}</strong>.
+                  This request is now:{" "}
+                  <strong>{standardPaymentStatusLabel(record.status)}</strong>.
                 </span>
                 {record.directorReviewedAt && (
-                  <small>Reviewed {formatDate(record.directorReviewedAt)}</small>
+                  <small>Reviewed {date(record.directorReviewedAt)}</small>
                 )}
                 {record.directorReturnRemarks && (
                   <div className={styles.returnedReason}>
@@ -364,7 +392,6 @@ export function InvoicePaymentDirectorReview({ requestId }: { requestId: string 
               </>
             )}
           </aside>
-
           <Progress record={record} managerName={managerName} />
         </div>
       </div>
@@ -372,11 +399,21 @@ export function InvoicePaymentDirectorReview({ requestId }: { requestId: string 
   );
 }
 
-function Progress({ record }: { record: InvoicePaymentRequestRecord; managerName: string }) {
+function Progress({
+  record,
+}: {
+  record: InvoicePaymentRequestRecord;
+  managerName: string;
+}) {
   return <InvoicePaymentTracker record={record} />;
 }
-
-function DetailSection({ title, children }: { title: string; children: ReactNode }) {
+function DetailSection({
+  title,
+  children,
+}: {
+  title: string;
+  children: React.ReactNode;
+}) {
   return (
     <section className={styles.detailSection}>
       <h2>{title}</h2>
@@ -384,7 +421,6 @@ function DetailSection({ title, children }: { title: string; children: ReactNode
     </section>
   );
 }
-
 function Value({ label, value }: { label: string; value: string }) {
   return (
     <div>
@@ -393,13 +429,14 @@ function Value({ label, value }: { label: string; value: string }) {
     </div>
   );
 }
-
 function StatePage({ title, copy }: { title: string; copy: string }) {
   return (
     <main className={styles.statePage}>
       <h1>{title}</h1>
       <p>{copy}</p>
-      <Link href="/beta/director/payment-requests/invoice-payments">Back to Invoice Payments</Link>
+      <Link href="/beta/director/payment-requests/invoice-payments">
+        Back to Invoice Payments
+      </Link>
     </main>
   );
 }

@@ -124,14 +124,14 @@ export function ClaimConfirmation({
         : record.status === "PAYMENT_PROCESSED"
           ? (director?.name ?? "Assigned Director")
           : record.status === "APPROVED_FOR_PAYMENT"
-          ? "Finance team"
-          : record.status === "TRANSACTION_PROOF_UPLOADED"
             ? "Finance team"
-            : record.status === "COMPLETED"
-              ? "Completed by Finance"
-            : isDraft
-              ? "Not submitted"
-              : "Claim workflow";
+            : record.status === "TRANSACTION_PROOF_UPLOADED"
+              ? "Finance team"
+              : record.status === "COMPLETED"
+                ? "Completed by Finance"
+                : isDraft
+                  ? "Not submitted"
+                  : "Claim workflow";
   const headerMessage = isDraft
     ? `Your ${claimType.toLowerCase()} has been saved without entering the approval workflow.`
     : record.status === "PENDING_MANAGER_APPROVAL"
@@ -144,7 +144,7 @@ export function ClaimConfirmation({
             ? `Finance processed the payment. It is waiting for ${director?.name ?? "the Director"} to confirm approval in the bank.`
             : record.status === "TRANSACTION_PROOF_UPLOADED"
               ? "The payment proof has been uploaded and Finance is closing the claim."
-          : "Your claim has been saved in the Claims workflow.";
+              : "Your claim has been saved in the Claims workflow.";
 
   async function copyReference() {
     try {
@@ -194,7 +194,16 @@ export function ClaimConfirmation({
             </span>
           </div>
           <p>{headerMessage} You can follow it from Claims Payment Records.</p>
-          {!isDraft && <p>Payment runs are on the 15th and 30th (February: month-end). Weekends and Kuala Lumpur/national public holidays move to the next working day{record.paymentRunAt ? ` — next eligible run ${new Date(record.paymentRunAt).toLocaleDateString('en-MY', { timeZone: 'Asia/Kuala_Lumpur' })}` : ''}.</p>}
+          {!isDraft && (
+            <p>
+              Payment runs are on the 15th and 30th (February: month-end).
+              Weekends and public holidays do not shift the run dates
+              {record.paymentRunAt
+                ? ` — next eligible run ${new Date(record.paymentRunAt).toLocaleDateString("en-MY", { timeZone: "Asia/Kuala_Lumpur" })}`
+                : ""}
+              .
+            </p>
+          )}
         </header>
 
         <section className={styles.summarySection}>

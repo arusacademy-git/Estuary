@@ -1,5 +1,4 @@
 import { claimLineAmount } from "@/domain/payment-requests/claims/policy";
-import { nextClaimPaymentRun } from '@/domain/payment-requests/claims/payment-calendar';
 import {
   claimTypeDetails,
   type ClaimRecord,
@@ -9,8 +8,8 @@ import { getBetaAccount } from "@/lib/auth/beta-accounts";
 import { DocumentReferenceChip } from "@/shared/document-reference-chip";
 import { PaymentProgressTimeline } from "@/features/payment-records/components/shared/payment-progress-timeline";
 import {
-  businessMinutesBetween,
-  formatBusinessDuration,
+  elapsedMinutesBetween,
+  formatElapsedDuration,
 } from "@/features/payment-records/components/shared/payment-progress-duration";
 import type {
   PaymentProgressStage,
@@ -84,7 +83,7 @@ export function ClaimReviewDetails({
           <Value label="Director (notified)" value={directorName} />
           <Value
             label="Next payment run"
-            value={claimDate(record.paymentRunAt ?? nextClaimPaymentRun(new Date()))}
+            value={claimDate(record.paymentRunAt ?? "")}
           />
         </dl>
         <div
@@ -211,7 +210,9 @@ export function ClaimReviewDetails({
   );
 }
 
-export function ClaimWorkflow({ record }: { record: ClaimRecord }) { return <ClaimApprovalTracker record={record} />; }
+export function ClaimWorkflow({ record }: { record: ClaimRecord }) {
+  return <ClaimApprovalTracker record={record} />;
+}
 
 type ClaimReviewModalProps = {
   record: ClaimRecord;
@@ -359,7 +360,7 @@ export function ClaimReviewModal({
                   </div>
                   <div>
                     <dt>Next payment run</dt>
-                    <dd>{claimDate(record.paymentRunAt ?? nextClaimPaymentRun(new Date()))}</dd>
+                    <dd>{claimDate(record.paymentRunAt ?? "")}</dd>
                   </div>
                 </dl>
                 <div
@@ -565,14 +566,18 @@ function ClaimApprovalTracker({ record }: { record: ClaimRecord }) {
       record.directorApproverId)
     : "Director";
   const managerDone = Boolean(record.managerApprovedAt);
-  const financeDone = Boolean(record.financeProcessedAt) && !["PENDING_FINANCE_VERIFICATION", "APPROVED_FOR_PAYMENT"].includes(record.status);
+  const financeDone =
+    Boolean(record.financeProcessedAt) &&
+    !["PENDING_FINANCE_VERIFICATION", "APPROVED_FOR_PAYMENT"].includes(
+      record.status,
+    );
   const completed = record.status === "COMPLETED";
   const returned = record.status === "RETURNED_TO_CLAIMANT";
   const stages: PaymentProgressStage[] = [
     {
       id: "submission",
       title: "Claim submitted",
-      description: `Submitted ${record.lines.length} expenses with receipts.`,
+      description: `Submitted ${record.lines.length} ${record.claimType === "MILEAGE" ? "journeys" : "expense entries"}.`,
       actorName: record.requesterName,
       actorRole: roleLabel(record.requesterRole),
       state: "complete",
@@ -624,18 +629,28 @@ function ClaimApprovalTracker({ record }: { record: ClaimRecord }) {
     {
       id: "bank-approval",
       title: "Director bank approval",
-      description: "The Director confirms approval in the bank or returns the payment to Finance.",
+      description:
+        "The Director confirms approval in the bank or returns the payment to Finance.",
       actorName: directorName,
       actorRole: "Director",
-      state: record.bankApprovedAt ? "complete" : record.status === "PAYMENT_PROCESSED" ? "current" : "pending",
+      state: record.bankApprovedAt
+        ? "complete"
+        : record.status === "PAYMENT_PROCESSED"
+          ? "current"
+          : "pending",
       completedAt: record.bankApprovedAt,
     },
     {
       id: "proof",
       title: "Finance proof upload / close",
-      description: "Finance uploads the receipt after bank approval and closes the Claim.",
+      description:
+        "Finance uploads the receipt after bank approval and closes the Claim.",
       actorRole: "Finance team",
-      state: record.financeProofUploadedAt ? "complete" : record.status === "APPROVED_IN_BANK" ? "current" : "pending",
+      state: record.financeProofUploadedAt
+        ? "complete"
+        : record.status === "APPROVED_IN_BANK"
+          ? "current"
+          : "pending",
       receivedAt: record.bankApprovedAt,
       completedAt: record.financeProofUploadedAt,
     },
@@ -644,15 +659,34 @@ function ClaimApprovalTracker({ record }: { record: ClaimRecord }) {
       title: "Claim completed",
       description: "Paid, archived and locked.",
       state: completed ? "complete" : "pending",
-      receivedAt: record.financeProcessedAt,
-      completedAt: completed ? record.updatedAt : undefined,
+      receivedAt: record.financeProofUploadedAt,
+      completedAt: completed
+        ? (record.financeProofUploadedAt ?? record.updatedAt)
+        : undefined,
     },
   ];
+  // Closed historical records may predate the transition timestamps. Show the
+  // final state without fabricating dates, actors, or a still-pending action.
+  if (completed) {
+    for (const stage of stages) {
+      if (stage.state !== "complete") {
+        stage.state = "complete";
+        stage.receivedAt = undefined;
+        stage.description = stage.informational
+          ? "Historical notification timestamp is not recorded. No action is required."
+          : "The Claim is completed. This historical stage timestamp is not recorded.";
+        stage.badge = "Timestamp not recorded";
+        if (stage.id === "manager" && !record.managerApproverId)
+          stage.informational = true;
+      }
+    }
+  }
   if (returned || record.status === "PAYMENT_REJECTED") {
     stages.push({
       id: "claimant-response",
       title: returned ? "Correct and resubmit Claim" : "Claim rejected",
-      description: record.returnRemarks ?? "Review the decision recorded for this Claim.",
+      description:
+        record.returnRemarks ?? "Review the decision recorded for this Claim.",
       actorName: record.requesterName,
       actorRole: roleLabel(record.requesterRole),
       state: returned ? "current" : "returned",
@@ -661,39 +695,72 @@ function ClaimApprovalTracker({ record }: { record: ClaimRecord }) {
   }
   const waitingSince = record.managerApprovedAt ?? record.createdAt;
   const summaries: PaymentProgressSummary[] = [
-    { label: "Waiting with", value: record.status === "PAYMENT_PROCESSED" ? "Director (bank approval)" : managerDone ? "Finance" : "Manager" },
+    {
+      label: "Waiting with",
+      value:
+        record.status === "PAYMENT_PROCESSED"
+          ? "Director (bank approval)"
+          : managerDone
+            ? "Finance"
+            : "Manager",
+    },
     {
       label: "Waiting for",
-      value: formatBusinessDuration(
-        businessMinutesBetween(waitingSince, new Date()),
+      value: formatElapsedDuration(
+        elapsedMinutesBetween(waitingSince, new Date()),
       ),
     },
   ];
-  const run = record.paymentRunAt ?? nextClaimPaymentRun(new Date());
+  const run = record.paymentRunAt ?? "";
   const targetMinutes = Math.max(
     1,
-    businessMinutesBetween(record.createdAt, run),
+    elapsedMinutesBetween(record.createdAt, run),
   );
   return (
     <PaymentProgressTimeline
-      deadlines={[
-        {
-          label: "Next payment run",
-          dueAt: run,
-          achievedAt: record.financeProcessedAt ?? null,
-          startedAt: record.createdAt,
-          targetBusinessMinutes: targetMinutes,
-          note: record.paymentRunCalendarWarning ?? "Runs are on the 15th and 30th (February: month-end). Weekends and Kuala Lumpur/national public holidays move to the next working day.",
-        },
-      ]}
+      deadlines={
+        !completed && run
+          ? [
+              {
+                label: "Next payment run",
+                dueAt: run,
+                achievedAt: record.bankApprovedAt ?? null,
+                startedAt: record.createdAt,
+                targetMinutes: targetMinutes,
+                note:
+                  record.paymentRunCalendarWarning ??
+                  "Runs are on the 15th and 30th (February: month-end). Weekends and public holidays do not shift the run dates.",
+              },
+            ]
+          : []
+      }
       stages={stages}
-      summaries={summaries}
-      title="Approval progress"
+      summaries={
+        completed
+          ? [
+              { label: "Current status", value: "Completed" },
+              {
+                label: "Total lifecycle time",
+                value: formatElapsedDuration(
+                  elapsedMinutesBetween(
+                    record.createdAt,
+                    record.financeProofUploadedAt ?? record.updatedAt,
+                  ),
+                ),
+              },
+            ]
+          : record.paymentRunCalendarWarning
+            ? [
+                ...summaries,
+                { label: "Calendar", value: record.paymentRunCalendarWarning },
+              ]
+            : summaries
+      }
+      title={completed ? "Payment progress" : "Approval progress"}
       variant="approval"
     />
   );
 }
-
 
 function roleLabel(role: ClaimRecord["requesterRole"]) {
   return role === "manager"

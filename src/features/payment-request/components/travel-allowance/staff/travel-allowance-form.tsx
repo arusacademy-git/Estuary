@@ -770,7 +770,9 @@ export function TravelAllowanceForm({
                                 `${line.id}-travel-employee-error`,
                                 groupErrors?.employeeId,
                               )}
-                              tabIndex={groupErrors?.employeeId ? -1 : undefined}
+                              tabIndex={
+                                groupErrors?.employeeId ? -1 : undefined
+                              }
                             >
                               <summary>
                                 {groupLines.some((item) => item.employeeId)
@@ -1159,7 +1161,7 @@ export function TravelAllowanceForm({
           <div className={styles.travelPolicyNote}>
             <strong>Paid before project travel</strong>
             <p>
-              Approved allowances are scheduled one business day before the
+              Approved allowances are scheduled one calendar day before the
               travel date.
             </p>
           </div>

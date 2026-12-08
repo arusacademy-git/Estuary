@@ -466,3 +466,8 @@
         grid-template-columns: 1fr;
     }
 }
+
+.timeline .header>span[data-complete="true"] {
+    color: #00824c;
+    background: #e5f6ed;
+}

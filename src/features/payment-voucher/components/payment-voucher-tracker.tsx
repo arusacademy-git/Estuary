@@ -4,8 +4,8 @@ import { paymentVoucherProofDueAt } from "@/domain/payment-vouchers/payment-timi
 import { betaAccounts } from "@/lib/auth/beta-accounts";
 import { PaymentProgressTimeline } from "@/features/payment-records/components/shared/payment-progress-timeline";
 import {
-  businessMinutesBetween,
-  formatBusinessDuration,
+  elapsedMinutesBetween,
+  formatElapsedDuration,
 } from "@/features/payment-records/components/shared/payment-progress-duration";
 import type {
   PaymentProgressStage,
@@ -58,7 +58,11 @@ const afterStaffConfirmation = new Set<PaymentVoucherStatus>([
   "COMPLETED",
 ]);
 
-type VoucherWithSubmission = PaymentVoucherRecord & { submittedAt?: string };
+type VoucherWithSubmission = PaymentVoucherRecord & {
+  submittedAt?: string;
+  paymentProcessedAt?: string;
+  bankApprovedAt?: string;
+};
 
 function submissionTime(voucher: VoucherWithSubmission) {
   if (voucher.status === "DRAFT") return null;
@@ -129,12 +133,12 @@ function createStages(
     voucher.status === "APPROVED_IN_BANK"
       ? "current"
       : voucher.pvPdfGeneratedAt ||
-          [
-            "AWAITING_RECIPIENT_SIGNATURE",
-            "AWAITING_STAFF_CONFIRMATION",
-            "PENDING_FINANCE_VERIFICATION",
-            "COMPLETED",
-          ].includes(voucher.status)
+        [
+          "AWAITING_RECIPIENT_SIGNATURE",
+          "AWAITING_STAFF_CONFIRMATION",
+          "PENDING_FINANCE_VERIFICATION",
+          "COMPLETED",
+        ].includes(voucher.status)
         ? "complete"
         : "pending";
   const recipientState: PaymentProgressStage["state"] = [
@@ -205,7 +209,7 @@ function createStages(
           : "Manager preview becomes available after Director approval.",
       actorName: voucher.projectManagerId
         ? betaAccounts.find((item) => item.id === voucher.projectManagerId)
-            ?.name
+          ?.name
         : undefined,
       actorRole: "Manager",
       informational: true,
@@ -236,7 +240,7 @@ function createStages(
         financeState === "rejected"
           ? voucher.inactiveAt
           : afterFinanceProcessing.has(voucher.status)
-            ? voucher.paymentDate
+            ? (voucher.paymentProcessedAt ?? null)
             : null,
     },
     {
@@ -252,8 +256,11 @@ function createStages(
       actorName: directorName,
       actorRole: "Director",
       state: bankApprovalState,
-      receivedAt: voucher.paymentDate,
-      completedAt: bankApprovalState === "complete" ? voucher.updatedAt : null,
+      receivedAt: voucher.paymentProcessedAt,
+      completedAt:
+        bankApprovalState === "complete"
+          ? (voucher.bankApprovedAt ?? null)
+          : null,
     },
     {
       id: "pv-generation",
@@ -267,7 +274,7 @@ function createStages(
             : "PV generation becomes available after Director bank approval.",
       actorRole: "Finance",
       state: pvGenerationState,
-      receivedAt: bankApprovalState === "complete" ? voucher.updatedAt : null,
+      receivedAt: voucher.bankApprovedAt,
       completedAt: voucher.pvPdfGeneratedAt,
     },
     {
@@ -301,8 +308,8 @@ function createStages(
             : "Staff confirmation opens after the recipient signs.",
       actorName: voucher.staffConfirmedSignedPvById
         ? betaAccounts.find(
-            (item) => item.id === voucher.staffConfirmedSignedPvById,
-          )?.name
+          (item) => item.id === voucher.staffConfirmedSignedPvById,
+        )?.name
         : undefined,
       actorRole: "Staff",
       state: staffState,
@@ -321,7 +328,7 @@ function createStages(
             : "Final verification begins after Staff confirmation.",
       actorName: voucher.financeCompletedById
         ? betaAccounts.find((item) => item.id === voucher.financeCompletedById)
-            ?.name
+          ?.name
         : undefined,
       actorRole: "Finance",
       state: verificationState,
@@ -389,36 +396,36 @@ export function PaymentVoucherTracker({
   const summaries: PaymentProgressSummary[] =
     view === "approval"
       ? [
-          {
-            label: "Waiting with",
-            value:
-              voucher.status === "PENDING_DIRECTOR_APPROVAL"
-                ? "Director"
-                : currentUpdate(voucher),
-            tone: "neutral",
-          },
-          {
-            label: "Waiting for",
-            value: submittedAt
-              ? formatBusinessDuration(
-                  businessMinutesBetween(submittedAt, new Date()),
-                )
-              : "—",
-            tone: "neutral",
-          },
-        ]
+        {
+          label: "Waiting with",
+          value:
+            voucher.status === "PENDING_DIRECTOR_APPROVAL"
+              ? "Director"
+              : currentUpdate(voucher),
+          tone: "neutral",
+        },
+        {
+          label: "Waiting for",
+          value: submittedAt
+            ? formatElapsedDuration(
+              elapsedMinutesBetween(submittedAt, new Date()),
+            )
+            : "—",
+          tone: "neutral",
+        },
+      ]
       : [
-          {
-            label: "Current update",
-            value: currentUpdate(voucher),
-            tone:
-              voucher.status === "COMPLETED"
-                ? "success"
-                : ["REJECTED", "INACTIVE"].includes(voucher.status)
-                  ? "danger"
-                  : "active",
-          },
-        ];
+        {
+          label: "Current update",
+          value: currentUpdate(voucher),
+          tone:
+            voucher.status === "COMPLETED"
+              ? "success"
+              : ["REJECTED", "INACTIVE"].includes(voucher.status)
+                ? "danger"
+                : "active",
+        },
+      ];
 
   if (submittedAt && view === "full") {
     summaries.push({
@@ -426,8 +433,8 @@ export function PaymentVoucherTracker({
         voucher.status === "COMPLETED"
           ? "Total processing time"
           : "Elapsed processing time",
-      value: formatBusinessDuration(
-        businessMinutesBetween(submittedAt, lifecycleEnd),
+      value: formatElapsedDuration(
+        elapsedMinutesBetween(submittedAt, lifecycleEnd),
       ),
       tone: voucher.status === "COMPLETED" ? "success" : "neutral",
     });
@@ -436,23 +443,27 @@ export function PaymentVoucherTracker({
   return (
     <PaymentProgressTimeline
       deadlines={
-        submittedAt
+        submittedAt && voucher.status !== "COMPLETED"
           ? [
-              {
-                label: "Transaction proof due",
-                dueAt: paymentDueAt(submittedAt),
-                achievedAt: voucher.paymentProofUploadedAt ?? null,
-                startedAt: submittedAt,
-                startedBy: submitterName.split(" ")[0],
-                targetBusinessMinutes: 24 * 60,
-              },
-            ]
+            {
+              label: "Transaction proof due",
+              dueAt: paymentDueAt(submittedAt),
+              achievedAt: voucher.paymentProofUploadedAt ?? null,
+              startedAt: submittedAt,
+              startedBy: submitterName.split(" ")[0],
+              targetMinutes: 24 * 60,
+            },
+          ]
           : []
       }
       stages={stages}
       summaries={summaries}
       title={view === "approval" ? "Approval progress" : "Payment progress"}
-      variant={view === "approval" ? "approval" : "default"}
+      variant={
+        view === "approval" || voucher.status === "COMPLETED"
+          ? "approval"
+          : "default"
+      }
     />
   );
 }
