@@ -5,6 +5,7 @@ then loads authorization from PostgreSQL. A sign-in is accepted only when all of
 the following are true:
 
 - Google reports the email as verified.
+- The email belongs to `ESTUARY_GOOGLE_ALLOWED_DOMAIN`.
 - `users.email` matches the Google email (case-insensitively).
 - The user has an active `UserOrgMembership`.
 - The membership belongs to an active organization.
@@ -37,11 +38,13 @@ AUTH_TRUST_HOST=true
 AUTH_SECRET=<output of openssl rand -base64 32>
 AUTH_GOOGLE_ID=<Google web client ID>
 AUTH_GOOGLE_SECRET=<Google web client secret>
+ESTUARY_GOOGLE_ALLOWED_DOMAIN=arusacademy.org.my
 ESTUARY_DEFAULT_ORGANIZATION_ID=beta-arus-org
 ESTUARY_ADMIN_EMAILS=<optional comma-separated administrator emails>
 ```
 
-`ESTUARY_DEFAULT_ORGANIZATION_ID` makes organization selection deterministic
+`ESTUARY_GOOGLE_ALLOWED_DOMAIN` is enforced server-side in addition to Google's
+Internal audience setting. `ESTUARY_DEFAULT_ORGANIZATION_ID` makes organization selection deterministic
 until the organization switcher is implemented. `OWNER` members automatically
 receive administration access; `ESTUARY_ADMIN_EMAILS` is a temporary explicit
 allow-list for beta administration.

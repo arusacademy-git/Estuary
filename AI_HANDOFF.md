@@ -4,9 +4,10 @@
 
 - Issue #253 on branch `agent/google-sso` replaces the beta demo-account picker
   with Auth.js Google OAuth and a signed server session.
-- Google email must be verified and match an existing active Estuary `User` with
-  an active membership in an active organization. Unknown accounts are denied;
-  no automatic user provisioning was added.
+- Google email must be verified, belong to `ESTUARY_GOOGLE_ALLOWED_DOMAIN`, and
+  match an existing active Estuary `User` with an active membership in an active
+  organization. Unknown accounts are denied; no automatic user provisioning was
+  added.
 - Session identity contains the database user, organization roles and active
   project-manager assignment. Project Manager workspace access is assignment-
   based; no organization-wide Manager role is required.
