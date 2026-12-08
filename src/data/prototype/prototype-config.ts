@@ -22,7 +22,7 @@ export const prototypeConfig: PrototypeConfig = {
   users: [
     {
       id: 'usr-afiq',
-      name: 'Afiq Rahman',
+      name: 'Afiq Abdullah',
       email: 'afiq@arus.local',
       title: 'Programme Staff',
       roles: ['STAFF'],
@@ -95,7 +95,7 @@ export const prototypeConfig: PrototypeConfig = {
         {
           id: 'staff-afiq',
           code: 'AFIQ',
-          label: 'Afiq Rahman',
+          label: 'Afiq Abdullah',
           detail: 'Programme Staff',
         },
         {
@@ -213,7 +213,7 @@ export const prototypeConfig: PrototypeConfig = {
     {
       key: 'submitterName',
       label: 'Submitter',
-      example: 'Afiq Rahman',
+      example: 'Afiq Abdullah',
     },
     {
       key: 'approverName',

@@ -13,6 +13,7 @@ import {
   type AdminProgramme,
   type AdminSettings,
 } from "@/features/administration/admin-settings";
+import { EmployeeAccessDirectory } from "./employee-access-directory";
 import styles from "./administration.module.css";
 
 type Section = "programmes" | "accounting" | "employees" | "claims";
@@ -190,10 +191,6 @@ export default function AdministrationPage() {
     settings.accountingCodes,
     (x) => `${x.code} ${x.name} ${x.description}`,
   );
-  const employees = matches(
-    settings.employees.filter((x) => filter === "all" || x.role === filter),
-    (x) => `${x.name} ${x.email} ${x.role}`,
-  );
   return (
     <main className={styles.page}>
       <header className={styles.header}>
@@ -213,8 +210,12 @@ export default function AdministrationPage() {
         </aside>
       </header>
       <section className={styles.notice}>
-        <strong>Administrative changes affect future selections.</strong>
-        <span>Existing payment records retain their saved information.</span>
+        <strong>Administrative changes affect future access and selections.</strong>
+        <span>
+          Employee login access, programmes and Manager assignments are stored
+          in the shared database. Existing payment records retain their saved
+          information.
+        </span>
       </section>
       <div className={styles.tabs} role="tablist">
         {(
@@ -335,63 +336,7 @@ export default function AdministrationPage() {
           </Table>
         </Directory>
       )}
-      {section === "employees" && (
-        <Directory
-          title="Employee directory"
-          count={employees.length}
-          noun="employees"
-          action="+ Add employee"
-          add={() => setModal({ kind: "employee", item: blankEmployee() })}
-          query={query}
-          setQuery={setQuery}
-          placeholder="Search name or email"
-          status={status}
-          setStatus={setStatus}
-          filter={
-            <select value={filter} onChange={(e) => setFilter(e.target.value)}>
-              <option value="all">Role: All</option>
-              <option value="staff">Staff</option>
-              <option value="manager">Manager</option>
-              <option value="director">Director</option>
-              <option value="finance">Finance</option>
-            </select>
-          }
-          page={page}
-          setPage={setPage}
-        >
-          <Table
-            headers={[
-              "Employee",
-              "Email",
-              "Role",
-              "Programme",
-              "Status",
-              "Joined",
-              "Actions",
-            ]}
-          >
-            {slice(employees).map((x) => (
-              <tr key={x.id}>
-                <td>
-                  <strong>{x.name}</strong>
-                </td>
-                <td>{x.email}</td>
-                <td>{x.role}</td>
-                <td>
-                  {settings.programmes.find((p) => p.id === x.programmeId)
-                    ?.code ?? "—"}
-                </td>
-                <Status active={x.active} />
-                <td>{x.joinedAt}</td>
-                <Actions
-                  edit={() => setModal({ kind: "employee", item: x })}
-                  remove={() => remove("employee", x.id, x.name)}
-                />
-              </tr>
-            ))}
-          </Table>
-        </Directory>
-      )}
+      {section === "employees" && <EmployeeAccessDirectory />}
       {section === "claims" && (
         <Claims settings={settings} edit={() => setModal({ kind: "claims" })} />
       )}

@@ -1,0 +1,325 @@
+'use client';
+
+import { useEffect, useMemo, useState } from 'react';
+
+import type {
+  EmployeeAccessRecord,
+  EmployeeAccessRole,
+} from '@/features/administration/employee-access';
+
+import styles from './administration.module.css';
+
+type Editor = {
+  id?: string;
+  name: string;
+  email: string;
+  role: EmployeeAccessRole;
+  active: boolean;
+};
+
+const blankEditor = (): Editor => ({
+  name: '',
+  email: '',
+  role: 'staff',
+  active: true,
+});
+
+export function EmployeeAccessDirectory() {
+  const [employees, setEmployees] = useState<EmployeeAccessRecord[]>([]);
+  const [editor, setEditor] = useState<Editor | null>(null);
+  const [query, setQuery] = useState('');
+  const [role, setRole] = useState<'all' | EmployeeAccessRole>('all');
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    void fetch('/api/v1/administration/employees', { cache: 'no-store' })
+      .then(async (response) => {
+        const body = (await response.json()) as {
+          data?: EmployeeAccessRecord[];
+          message?: string;
+        };
+        if (!response.ok || !body.data) {
+          throw new Error(
+            body.message ?? 'Employee access could not be loaded.'
+          );
+        }
+        if (active) setEmployees(body.data);
+      })
+      .catch((caught: unknown) => {
+        if (active) {
+          setError(
+            caught instanceof Error
+              ? caught.message
+              : 'Employee access could not be loaded.'
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const filtered = useMemo(() => {
+    const text = query.trim().toLocaleLowerCase();
+    return employees.filter(
+      (employee) =>
+        (role === 'all' || employee.role === role) &&
+        (!text ||
+          `${employee.name} ${employee.email}`
+            .toLocaleLowerCase()
+            .includes(text))
+    );
+  }, [employees, query, role]);
+
+  async function save() {
+    if (!editor || !editor.name.trim() || !editor.email.trim()) return;
+    setSaving(true);
+    setError('');
+    setMessage('');
+    try {
+      const response = await fetch('/api/v1/administration/employees', {
+        method: editor.id ? 'PATCH' : 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(editor),
+      });
+      const body = (await response.json()) as {
+        data?: EmployeeAccessRecord[];
+        message?: string;
+      };
+      if (!response.ok || !body.data) {
+        throw new Error(body.message ?? 'Employee access could not be saved.');
+      }
+      setEmployees(body.data);
+      setEditor(null);
+      setMessage(
+        editor.id ? 'Employee access updated.' : 'Employee access created.'
+      );
+    } catch (caught) {
+      setError(
+        caught instanceof Error
+          ? caught.message
+          : 'Employee access could not be saved.'
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <section className={styles.directory}>
+      <div className={styles.directoryTitle}>
+        <div>
+          <p>Google sign-in access</p>
+          <h2>Employee directory</h2>
+        </div>
+        <button onClick={() => setEditor(blankEditor())} type="button">
+          + Add employee
+        </button>
+      </div>
+      <div className={styles.accessExplanation}>
+        An employee signs in with the exact Google email saved here.
+        Deactivation blocks access without removing their financial history.
+        Project Manager access is assigned separately per project.
+      </div>
+      <div className={styles.filters}>
+        <input
+          aria-label="Search employees"
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder="Search name or Google email"
+          type="search"
+          value={query}
+        />
+        <select
+          aria-label="Filter employee role"
+          onChange={(event) =>
+            setRole(event.target.value as 'all' | EmployeeAccessRole)
+          }
+          value={role}
+        >
+          <option value="all">Role: All</option>
+          <option value="staff">Staff</option>
+          <option value="director">Director</option>
+          <option value="finance">Finance</option>
+        </select>
+      </div>
+      {message && (
+        <div className={styles.accessMessage} role="status">
+          {message}
+        </div>
+      )}
+      {error && (
+        <div className={styles.accessError} role="alert">
+          {error}
+        </div>
+      )}
+      {loading ? (
+        <p className={styles.accessState}>Loading employee access…</p>
+      ) : (
+        <div className={styles.tableWrap}>
+          <table>
+            <thead>
+              <tr>
+                <th>Employee</th>
+                <th>Google email</th>
+                <th>Role</th>
+                <th>Status</th>
+                <th>Added</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filtered.map((employee) => (
+                <tr key={employee.id}>
+                  <td>
+                    <strong>{employee.name}</strong>
+                  </td>
+                  <td>{employee.email}</td>
+                  <td>{employee.role}</td>
+                  <td>
+                    <span
+                      className={styles.status}
+                      data-active={employee.active}
+                    >
+                      {employee.active ? 'Active' : 'Suspended'}
+                    </span>
+                  </td>
+                  <td>{employee.joinedAt}</td>
+                  <td className={styles.rowActions}>
+                    <button
+                      onClick={() =>
+                        setEditor({
+                          id: employee.id,
+                          name: employee.name,
+                          email: employee.email,
+                          role: employee.role,
+                          active: employee.active,
+                        })
+                      }
+                      type="button"
+                    >
+                      Edit access
+                    </button>
+                  </td>
+                </tr>
+              ))}
+              {!filtered.length && (
+                <tr>
+                  <td colSpan={6}>No employees match this filter.</td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <div className={styles.pagination}>
+        <span>{filtered.length} employees</span>
+      </div>
+
+      {editor && (
+        <div
+          className={styles.backdrop}
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && !saving)
+              setEditor(null);
+          }}
+          role="presentation"
+        >
+          <section aria-modal="true" className={styles.modal} role="dialog">
+            <header>
+              <div>
+                <p>Google sign-in access</p>
+                <h2>{editor.id ? 'Edit employee' : 'Add employee'}</h2>
+              </div>
+              <button
+                aria-label="Close"
+                disabled={saving}
+                onClick={() => setEditor(null)}
+                type="button"
+              >
+                ×
+              </button>
+            </header>
+            <div className={styles.modalBody}>
+              <label className={styles.field}>
+                <span>Employee name *</span>
+                <input
+                  onChange={(event) =>
+                    setEditor({ ...editor, name: event.target.value })
+                  }
+                  value={editor.name}
+                />
+              </label>
+              <label className={styles.field}>
+                <span>Google email *</span>
+                <input
+                  onChange={(event) =>
+                    setEditor({ ...editor, email: event.target.value })
+                  }
+                  placeholder="name@arusacademy.org.my"
+                  type="email"
+                  value={editor.email}
+                />
+              </label>
+              <label className={styles.field}>
+                <span>Organization role</span>
+                <select
+                  onChange={(event) =>
+                    setEditor({
+                      ...editor,
+                      role: event.target.value as EmployeeAccessRole,
+                    })
+                  }
+                  value={editor.role}
+                >
+                  <option value="staff">Staff</option>
+                  <option value="director">Director</option>
+                  <option value="finance">Finance</option>
+                </select>
+              </label>
+              <label className={styles.check}>
+                <input
+                  checked={editor.active}
+                  onChange={(event) =>
+                    setEditor({ ...editor, active: event.target.checked })
+                  }
+                  type="checkbox"
+                />
+                <span>Employee can sign in</span>
+              </label>
+              <div className={styles.modalNote}>
+                No password is stored. Google verifies the account; Estuary uses
+                this record for roles and access.
+              </div>
+              {error && <p className={styles.policyError}>{error}</p>}
+            </div>
+            <footer>
+              <button
+                className={styles.cancel}
+                disabled={saving}
+                onClick={() => setEditor(null)}
+                type="button"
+              >
+                Cancel
+              </button>
+              <button
+                disabled={saving}
+                onClick={() => void save()}
+                type="button"
+              >
+                {saving ? 'Saving…' : 'Save access'}
+              </button>
+            </footer>
+          </section>
+        </div>
+      )}
+    </section>
+  );
+}

@@ -3,29 +3,24 @@
 import {
   useEffect,
   useState,
-  useSyncExternalStore,
 } from 'react';
 
 import type { ReactNode } from 'react';
 
-import {
-  usePathname,
-  useRouter,
-} from 'next/navigation';
+import { usePathname } from 'next/navigation';
+import { signOut } from 'next-auth/react';
 
 import RoleSidebar from './role-sidebar';
 import { BetaHeaderIcons } from './beta-header-icons';
 
 import {
-  BETA_SESSION_KEY,
-  betaAccounts,
+  clearAuthenticatedBetaAccount,
+  storeAuthenticatedBetaAccount,
   type BetaAccount,
 } from '@/lib/auth/beta-accounts';
 
 import styles from './beta.module.css';
 import { loadSharedProgrammes } from '@/features/administration/admin-settings';
-
-const BETA_SESSION_EVENT = 'estuary-beta-session-change';
 
 type PaymentContext = {
   type: 'payment-voucher' | 'invoice' | 'travel' | 'cash-advance' | 'petty-cash' | 'claim';
@@ -45,78 +40,56 @@ function paymentContext(pathname: string): PaymentContext | null {
   return null;
 }
 
-function subscribeToBetaSession(onStoreChange: () => void) {
-  function handleStorage(event: StorageEvent) {
-    if (event.key === BETA_SESSION_KEY) onStoreChange();
-  }
-
-  window.addEventListener('storage', handleStorage);
-  window.addEventListener(BETA_SESSION_EVENT, onStoreChange);
-
-  return () => {
-    window.removeEventListener('storage', handleStorage);
-    window.removeEventListener(BETA_SESSION_EVENT, onStoreChange);
-  };
-}
-
-function getBetaSessionId(): string | null | undefined {
-  return window.localStorage.getItem(BETA_SESSION_KEY);
-}
-
-function getServerBetaSessionId(): undefined {
-  return undefined;
-}
-
 export default function BetaShell({
   children,
+  authenticatedAccount,
 }: Readonly<{
   children: ReactNode;
+  authenticatedAccount: BetaAccount | null;
 }>) {
   const pathname = usePathname();
-  const router = useRouter();
 
   const isPublicPage =
     pathname === '/beta' ||
     pathname.startsWith('/beta/recipient/');
-  const accountId = useSyncExternalStore(
-    subscribeToBetaSession,
-    getBetaSessionId,
-    getServerBetaSessionId,
-  );
-  const account: BetaAccount | null =
-    betaAccounts.find((candidate) => candidate.id === accountId) ?? null;
-  const isSessionHydrated = accountId !== undefined;
+  const account = authenticatedAccount;
   const currentPaymentContext = paymentContext(pathname);
+  const [legacySessionReady, setLegacySessionReady] = useState(false);
   const [programmeState, setProgrammeState] = useState<'loading' | 'ready' | 'error'>('loading');
 
   useEffect(() => {
-    if (!accountId) return;
+    let active = true;
+    if (account) {
+      storeAuthenticatedBetaAccount(account);
+    } else {
+      clearAuthenticatedBetaAccount();
+    }
+    queueMicrotask(() => {
+      if (active) setLegacySessionReady(true);
+    });
+    return () => {
+      active = false;
+    };
+  }, [account]);
+
+  useEffect(() => {
+    if (!account) return;
     let active = true;
     loadSharedProgrammes().then(() => { if (active) setProgrammeState('ready'); })
       .catch(() => { if (active) setProgrammeState('error'); });
     return () => { active = false; };
-  }, [accountId]);
+  }, [account]);
 
-  useEffect(() => {
-    if (isSessionHydrated && !isPublicPage && !account) {
-      router.replace('/beta');
-    }
-  }, [account, isPublicPage, isSessionHydrated, router]);
-
-  function handleSignOut() {
-    window.localStorage.removeItem(
-      BETA_SESSION_KEY,
-    );
-    window.dispatchEvent(new Event(BETA_SESSION_EVENT));
-
-    router.push('/beta');
+  async function handleSignOut() {
+    clearAuthenticatedBetaAccount();
+    await signOut({ redirectTo: '/beta' });
   }
 
   if (isPublicPage) {
     return children;
   }
 
-  if (!isSessionHydrated || !account || programmeState !== 'ready') {
+  if (!legacySessionReady || !account || programmeState !== 'ready') {
     return (
       <main className={styles.sessionLoading}>
         {programmeState === 'error' ? 'Shared programme settings are unavailable. Reload to try again.' : 'Loading your Estuary workspace…'}

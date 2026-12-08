@@ -1,5 +1,28 @@
 # AI_HANDOFF.md
 
+## Session update - 08 Dec 2026 (Google SSO foundation)
+
+- Issue #253 on branch `agent/google-sso` replaces the beta demo-account picker
+  with Auth.js Google OAuth and a signed server session.
+- Google email must be verified, belong to `ESTUARY_GOOGLE_ALLOWED_DOMAIN`, and
+  match an existing active Estuary `User` with an active membership in an active
+  organization. Unknown accounts are denied; no automatic user provisioning was
+  added.
+- Session identity contains the database user, organization roles and active
+  project-manager assignment. Project Manager workspace access is assignment-
+  based; no organization-wide Manager role is required.
+- Beta pages are protected by the Next.js 16 `proxy.ts`. The legacy synchronous
+  client account helpers receive a compatibility copy of the authenticated
+  account so existing screens continue to function while APIs are migrated.
+- `.env.server.example` and `docs/GOOGLE_SSO.md` document the Google callback,
+  Auth.js secret, organization choice and optional beta administrator emails.
+- Administration > Employees is database-backed for Google email, Staff/
+  Director/Finance role and active/suspended access. A guarded one-time bootstrap
+  can link the first administrator to an existing `.example` placeholder user.
+- Important: existing `/api/v1` routes that trust caller-supplied actor IDs are
+  not made secure merely by page login. Keep Penang port forwarding disabled
+  until the separate API authorization pass and Caddy setup are complete.
+
 ## Project Handoff Baseline
 
 - Project: Estuary

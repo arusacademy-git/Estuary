@@ -51,7 +51,7 @@ Swap file-backed JSON state for Prisma/Postgres behind the existing repository i
 - **Acceptance:** app runs with zero project-local JSON state files; all existing unit + e2e tests pass against Postgres.
 
 ### B2 — Sessions, orgs, and roles *(old Phase 1, auth half)*
-- [ ] NextAuth session abstraction: local credentials provider now, Google OAuth drop-in when creds arrive
+- [x] Auth.js session foundation and Google OAuth provider; deployment credentials and full `/api/v1` session authorization remain required
 - [ ] Org-aware session context + organization switcher; membership provisioning shell
 - [ ] Role checks enforced on every `/api/v1/` route; remove all payload-provided `actorId` trust
 - **Acceptance:** no endpoint accepts caller-supplied identity; role/org scoping covered by tests.
