@@ -1,20 +1,20 @@
-import type { SqlEntryStatus } from '@prisma/client';
+import type { SqlEntryStatus } from "@prisma/client";
 
-import type { SqlEntryTrackingEntry } from '@/domain/sql-entry-tracker/types';
-import { prisma } from '@/lib/db/prisma';
+import type { SqlEntryTrackingEntry } from "@/domain/sql-entry-tracker/types";
+import { prisma } from "@/lib/db/prisma";
 
 async function requireFinanceMembership(userId: string) {
   const membership = await prisma.userOrgMembership.findFirst({
     where: {
       user_id: userId,
       is_active: true,
-      membership_status: 'ACTIVE',
-      roles: { some: { role: 'FINANCE_ADMIN' } },
+      membership_status: "ACTIVE",
+      roles: { some: { role: "FINANCE_ADMIN" } },
     },
     select: { organization_id: true },
   });
 
-  if (!membership) throw new Error('An active Finance membership is required.');
+  if (!membership) throw new Error("An active Finance membership is required.");
   return membership;
 }
 
@@ -30,10 +30,10 @@ function mapEntry(entry: {
   return {
     submissionId: entry.submission_id,
     status: entry.status,
-    sqlReference: entry.sql_reference ?? '',
-    recordedAt: entry.recorded_at?.toISOString().slice(0, 10) ?? '',
-    notes: entry.notes ?? '',
-    updatedByName: entry.updated_by?.name ?? '',
+    sqlReference: entry.sql_reference ?? "",
+    recordedAt: entry.recorded_at?.toISOString().slice(0, 10) ?? "",
+    notes: entry.notes ?? "",
+    updatedByName: entry.updated_by?.name ?? "",
     updatedAt: entry.updated_at.toISOString(),
   };
 }
@@ -52,7 +52,7 @@ export async function listSqlEntryTrackingFromDatabase(userId: string) {
   const membership = await requireFinanceMembership(userId);
   const entries = await prisma.sqlEntryTracking.findMany({
     where: { submission: { organization_id: membership.organization_id } },
-    orderBy: { updated_at: 'desc' },
+    orderBy: { updated_at: "desc" },
     select: entrySelect,
   });
   return entries.map(mapEntry);
@@ -68,24 +68,27 @@ export async function upsertSqlEntryTrackingInDatabase(input: {
 }) {
   const membership = await requireFinanceMembership(input.userId);
   const submission = await prisma.submission.findFirst({
-    where: { id: input.submissionId, organization_id: membership.organization_id },
+    where: {
+      id: input.submissionId,
+      organization_id: membership.organization_id,
+    },
     select: { id: true },
   });
-  if (!submission) throw new Error('The selected payment record was not found.');
+  if (!submission)
+    throw new Error("The selected payment record was not found.");
 
-  const isRecorded = input.status === 'RECORDED_IN_SQL_SYSTEM';
-  const sqlReference = input.sqlReference?.trim() ?? '';
-  if (isRecorded && !sqlReference) {
-    throw new Error('SQL reference number is required when the payment is recorded.');
-  }
+  const isRecorded = input.status === "RECORDED_IN_SQL_SYSTEM";
+  const sqlReference = input.sqlReference?.trim() ?? "";
   if (isRecorded && !input.recordedAt) {
-    throw new Error('Recorded date is required when the payment is recorded.');
+    throw new Error("Recorded date is required when the payment is recorded.");
   }
 
   const data = {
     status: input.status,
-    sql_reference: isRecorded ? sqlReference : null,
-    recorded_at: isRecorded ? new Date(`${input.recordedAt}T00:00:00.000Z`) : null,
+    sql_reference: isRecorded ? sqlReference || null : null,
+    recorded_at: isRecorded
+      ? new Date(`${input.recordedAt}T00:00:00.000Z`)
+      : null,
     notes: input.notes?.trim() || null,
     updated_by_id: input.userId,
   };

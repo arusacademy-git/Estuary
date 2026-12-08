@@ -26,7 +26,10 @@ import type {
   CreateClaimInput,
 } from "@/domain/payment-requests/claims/types";
 import { prisma } from "@/lib/db/prisma";
-import { nextClaimPaymentRun, isClaimPaymentRunDate, claimCalendarCovered } from '@/domain/payment-requests/claims/payment-calendar';
+import {
+  nextClaimPaymentRun,
+  isClaimPaymentRunDate,
+} from "@/domain/payment-requests/claims/payment-calendar";
 
 /*
  * Production containers commonly mount the application directory read-only.
@@ -114,7 +117,19 @@ function normalizedClaimStatus(status: string): ClaimStatus {
   return status as ClaimStatus;
 }
 
-function mapClaim(record: StoredClaim): ClaimRecord {
+async function mapClaim(
+  record: StoredClaim,
+): Promise<
+  ClaimRecord & {
+    financeProofDocumentId?: string;
+    financeProofFileName?: string;
+  }
+> {
+  const proofMetadata = [...record.transitions]
+    .reverse()
+    .find(
+      (item) => item.action_code === "UPLOAD_TRANSACTION_PROOF",
+    )?.metadata_json;
   const snapshot = readSnapshot(record);
   const managerApproval = [...record.transitions]
     .reverse()
@@ -133,14 +148,38 @@ function mapClaim(record: StoredClaim): ClaimRecord {
       ),
     );
   const financeMetadata = financeProcessing?.metadata_json;
-  const runReference = financeProcessing && isRecord(financeMetadata) && typeof financeMetadata.paymentDate === 'string'
-    ? financeMetadata.paymentDate
-    : new Date(Math.max(Date.now(), managerApproval?.created_at.getTime() ?? record.created_at.getTime()));
-  const paymentRunAt = financeProcessing && isRecord(financeMetadata) && typeof financeMetadata.paymentDate === 'string'
-    ? `${financeMetadata.paymentDate}T17:00:00+08:00`
-    : nextClaimPaymentRun(runReference);
+  const runReference =
+    financeProcessing &&
+    isRecord(financeMetadata) &&
+    typeof financeMetadata.paymentDate === "string"
+      ? financeMetadata.paymentDate
+      : (managerApproval?.created_at ??
+        record.submitted_at ??
+        record.created_at);
+  let paymentRunCalendarWarning: string | undefined;
+  let calculatedRun: string | undefined;
+  try {
+    calculatedRun = nextClaimPaymentRun(runReference);
+  } catch (error) {
+    paymentRunCalendarWarning =
+      error instanceof Error ? error.message : "Payment run unavailable.";
+  }
+  const paymentRunAt =
+    financeProcessing &&
+    isRecord(financeMetadata) &&
+    typeof financeMetadata.paymentDate === "string"
+      ? `${financeMetadata.paymentDate}T17:00:00+08:00`
+      : calculatedRun;
   return {
     ...snapshot,
+    financeProofDocumentId:
+      isRecord(proofMetadata) && typeof proofMetadata.documentId === "string"
+        ? proofMetadata.documentId
+        : undefined,
+    financeProofFileName:
+      isRecord(proofMetadata) && typeof proofMetadata.fileName === "string"
+        ? proofMetadata.fileName
+        : undefined,
     id: record.id,
     claimNumber: record.submission_number ?? `CL-DRAFT-${record.id.slice(-6)}`,
     requestType: "CLAIM_REQUEST",
@@ -152,10 +191,21 @@ function mapClaim(record: StoredClaim): ClaimRecord {
     directorReviewedById: directorReview?.actor_user_id ?? undefined,
     financeProcessedAt: financeProcessing?.created_at.toISOString(),
     paymentRunAt,
-    paymentRunCalendarWarning: claimCalendarCovered(paymentRunAt) ? undefined : 'Update the Kuala Lumpur public-holiday calendar for this payment year before processing.',
-    bankApprovedAt: [...record.transitions].reverse().find((item) => item.action_code === 'APPROVED_IN_BANK')?.created_at.toISOString(),
-    bankApprovedById: [...record.transitions].reverse().find((item) => item.action_code === 'APPROVED_IN_BANK')?.actor_user_id ?? undefined,
-    financeProofUploadedAt: [...record.transitions].reverse().find((item) => item.action_code === 'UPLOAD_TRANSACTION_PROOF')?.created_at.toISOString(),
+    paymentRunCalendarWarning,
+
+    bankApprovedAt: [...record.transitions]
+      .reverse()
+      .find((item) => item.action_code === "APPROVED_IN_BANK")
+      ?.created_at.toISOString(),
+    bankApprovedById:
+      [...record.transitions]
+        .reverse()
+        .find((item) => item.action_code === "APPROVED_IN_BANK")
+        ?.actor_user_id ?? undefined,
+    financeProofUploadedAt: [...record.transitions]
+      .reverse()
+      .find((item) => item.action_code === "UPLOAD_TRANSACTION_PROOF")
+      ?.created_at.toISOString(),
     financeProcessedById: financeProcessing?.actor_user_id ?? undefined,
     paymentDate:
       isRecord(financeMetadata) &&
@@ -301,13 +351,17 @@ async function policyContextInTransaction(
     include,
     orderBy: { created_at: "asc" },
   });
-  const compatibleRecords = records.flatMap((record) => {
-    try {
-      return [mapClaim(record)];
-    } catch {
-      return [];
-    }
-  });
+  const compatibleRecords = (
+    await Promise.all(
+      records.map(async (record) => {
+        try {
+          return await mapClaim(record);
+        } catch {
+          return null;
+        }
+      }),
+    )
+  ).filter((record): record is ClaimRecord => record !== null);
   return claimPolicyContext(compatibleRecords, requesterId, claimDate);
 }
 
@@ -788,7 +842,16 @@ export async function listClaimsFromDatabase(scope: {
         : scope.role === "director"
           ? {
               OR: [
-                { transitions: { some: { metadata_json: { path: ['snapshot', 'directorApproverId'], equals: scope.userId } } } },
+                {
+                  transitions: {
+                    some: {
+                      metadata_json: {
+                        path: ["snapshot", "directorApproverId"],
+                        equals: scope.userId,
+                      },
+                    },
+                  },
+                },
                 { current_assignee_id: scope.userId },
                 {
                   approval_steps: { some: { assigned_user_id: scope.userId } },
@@ -833,13 +896,17 @@ export async function listClaimsFromDatabase(scope: {
     orderBy: { updated_at: "desc" },
     take: 1000,
   });
-  return records.flatMap((record) => {
-    try {
-      return [mapClaim(record)];
-    } catch {
-      return [];
-    }
-  });
+  return (
+    await Promise.all(
+      records.map(async (record) => {
+        try {
+          return await mapClaim(record);
+        } catch {
+          return null;
+        }
+      }),
+    )
+  ).filter((record): record is ClaimRecord => record !== null);
 }
 
 export async function getClaimFromDatabase(id: string) {
@@ -1120,8 +1187,10 @@ export async function processClaimByFinanceInDatabase(
 ) {
   if (!input.paymentDate || !input.paymentReference.trim())
     throw new Error("Payment date and payment reference are required.");
-  if (!claimCalendarCovered(input.paymentDate)) throw new Error('Update the Kuala Lumpur public-holiday calendar for this payment year before processing.');
-  if (!isClaimPaymentRunDate(input.paymentDate)) throw new Error('Claims must use a 15th/30th payment run, shifted to the next working day for weekends and Kuala Lumpur public holidays.');
+  if (!isClaimPaymentRunDate(input.paymentDate))
+    throw new Error(
+      "Claims must use the 15th or 30th calendar-date payment run (February: month-end), including weekends and public holidays.",
+    );
   return prisma.$transaction(async (tx) => {
     const record = await getStoredClaim(tx, id);
     if (
@@ -1167,30 +1236,64 @@ export async function processClaimByFinanceInDatabase(
   });
 }
 
-export async function decideClaimInBankInDatabase(id: string, directorId: string, decision: 'APPROVED_IN_BANK' | 'RETURN_TO_FINANCE', reason?: string) {
+export async function decideClaimInBankInDatabase(
+  id: string,
+  directorId: string,
+  decision: "APPROVED_IN_BANK" | "RETURN_TO_FINANCE",
+  reason?: string,
+) {
   return prisma.$transaction(async (tx) => {
     const record = await getStoredClaim(tx, id);
-    if (record.current_state_code !== 'PAYMENT_PROCESSED') throw new Error('Only a processed Claim waiting for bank approval can be decided.');
+    if (record.current_state_code !== "PAYMENT_PROCESSED")
+      throw new Error(
+        "Only a processed Claim waiting for bank approval can be decided.",
+      );
     const assignedDirector = readSnapshot(record).directorApproverId;
-    if (!assignedDirector || assignedDirector !== directorId) throw new Error('Only the assigned Director can decide this bank payment.');
+    if (!assignedDirector || assignedDirector !== directorId)
+      throw new Error(
+        "Only the assigned Director can decide this bank payment.",
+      );
     await requireRole(tx, record.organization_id, directorId, OrgRole.DIRECTOR);
-    if (decision === 'RETURN_TO_FINANCE' && (reason?.trim().length ?? 0) < 5) throw new Error('Enter a clear reason for returning the payment to Finance.');
-    const nextState = decision === 'APPROVED_IN_BANK' ? 'APPROVED_IN_BANK' : 'PENDING_FINANCE_VERIFICATION';
-    const financeActor = [...record.transitions].reverse().find((item) => item.action_code === 'PROCESS_BY_FINANCE')?.actor_user_id;
-    await tx.submissionTransition.create({ data: {
-      submission_id: record.id, from_state_code: 'PAYMENT_PROCESSED', to_state_code: nextState,
-      action_code: decision, actor_type: ActorType.INTERNAL_USER, actor_user_id: directorId,
-      reason_text: reason?.trim(),
-    } });
-    await tx.submission.update({ where: { id: record.id }, data: {
-      current_state_code: nextState, current_state_group: StateGroup.PENDING_VERIFICATION,
-      current_assignee_id: financeActor ?? null,
-    } });
-    await tx.auditEvent.create({ data: {
-      organization_id: record.organization_id, submission_id: record.id,
-      event_type: `claim.${decision.toLowerCase()}`, actor_type: ActorType.INTERNAL_USER,
-      actor_user_id: directorId, payload_json: { reason: reason?.trim() ?? null },
-    } });
+    if (decision === "RETURN_TO_FINANCE" && (reason?.trim().length ?? 0) < 5)
+      throw new Error(
+        "Enter a clear reason for returning the payment to Finance.",
+      );
+    const nextState =
+      decision === "APPROVED_IN_BANK"
+        ? "APPROVED_IN_BANK"
+        : "PENDING_FINANCE_VERIFICATION";
+    const financeActor = [...record.transitions]
+      .reverse()
+      .find((item) => item.action_code === "PROCESS_BY_FINANCE")?.actor_user_id;
+    await tx.submissionTransition.create({
+      data: {
+        submission_id: record.id,
+        from_state_code: "PAYMENT_PROCESSED",
+        to_state_code: nextState,
+        action_code: decision,
+        actor_type: ActorType.INTERNAL_USER,
+        actor_user_id: directorId,
+        reason_text: reason?.trim(),
+      },
+    });
+    await tx.submission.update({
+      where: { id: record.id },
+      data: {
+        current_state_code: nextState,
+        current_state_group: StateGroup.PENDING_VERIFICATION,
+        current_assignee_id: financeActor ?? null,
+      },
+    });
+    await tx.auditEvent.create({
+      data: {
+        organization_id: record.organization_id,
+        submission_id: record.id,
+        event_type: `claim.${decision.toLowerCase()}`,
+        actor_type: ActorType.INTERNAL_USER,
+        actor_user_id: directorId,
+        payload_json: { reason: reason?.trim() ?? null },
+      },
+    });
     return mapClaim(await getStoredClaim(tx, record.id));
   });
 }
@@ -1369,7 +1472,7 @@ export async function readClaimReceiptFromDatabase(
   const document = await prisma.document.findFirst({
     where: {
       id: documentId,
-      document_type: "SUPPORTING_DOC",
+      document_type: { in: ["SUPPORTING_DOC", "PAYMENT_PROOF"] },
       evidence: {
         some: { submission: { payment_type: { in: CLAIM_PAYMENT_TYPES } } },
       },
