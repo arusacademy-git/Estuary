@@ -26,7 +26,7 @@ export default function PaymentDeadlinePreviewPage() {
       kind: 'submission',
       state: 'complete',
       completedAt: submittedAt,
-      actorName: 'Afiq Rahman',
+      actorName: 'Afiq Abdullah',
       actorRole: 'Staff',
     },
     {

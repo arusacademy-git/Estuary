@@ -15,7 +15,7 @@ const organizationId = 'beta-arus-org';
 const betaUsers = [
   {
     id: 'afiq-rahman',
-    name: 'Afiq Rahman',
+    name: 'Afiq Abdullah',
     email: 'afiq@arus.example',
     roles: [OrgRole.STAFF],
   },

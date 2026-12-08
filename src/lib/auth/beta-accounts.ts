@@ -22,7 +22,7 @@ export const BETA_AUTHENTICATED_ACCOUNT_KEY =
 export const betaAccounts: BetaAccount[] = [
   {
     id: 'afiq-rahman',
-    name: 'Afiq Rahman',
+    name: 'Afiq Abdullah',
     email: 'afiq@arus.example',
     position: 'Programme Staff',
     department: 'Programme Staff',
