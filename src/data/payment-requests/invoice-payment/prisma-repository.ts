@@ -45,7 +45,12 @@ function snapshot(record: Stored): Snapshot {
   return metadata.snapshot as unknown as Snapshot;
 }
 
-function map(record: Stored): InvoicePaymentRequestRecord {
+function map(
+  record: Stored,
+): InvoicePaymentRequestRecord & {
+  financeProcessedAt?: string;
+  financeProcessedById?: string;
+} {
   const data = snapshot(record);
   const transition = (code: string) =>
     [...record.transitions].reverse().find((item) => item.action_code === code);
@@ -61,8 +66,15 @@ function map(record: Stored): InvoicePaymentRequestRecord {
   const complete = transition("COMPLETE");
   const paymentProcessed = transition("PAYMENT_PROCESSED");
   const proofUpload = transition("UPLOAD_TRANSACTION_PROOF");
-  const submittedAt = (record.transitions.find((item) => item.action_code === "CREATE")?.created_at ?? record.submitted_at ?? record.created_at).toISOString();
-  const firstProof = record.transitions.find((item) => item.action_code === "UPLOAD_TRANSACTION_PROOF");
+  const submittedAt = (
+    record.transitions.find((item) => item.action_code === "CREATE")
+      ?.created_at ??
+    record.submitted_at ??
+    record.created_at
+  ).toISOString();
+  const firstProof = record.transitions.find(
+    (item) => item.action_code === "UPLOAD_TRANSACTION_PROOF",
+  );
   const paymentMetadata = isObject(paymentProcessed?.metadata_json)
     ? paymentProcessed.metadata_json
     : undefined;
@@ -99,12 +111,15 @@ function map(record: Stored): InvoicePaymentRequestRecord {
     directorReturnedAt: directorReturn?.created_at.toISOString(),
     directorReturnedById: directorReturn?.actor_user_id ?? undefined,
     directorReturnRemarks: directorReturn?.reason_text ?? undefined,
+    financeProcessedAt: paymentProcessed?.created_at.toISOString(),
+    financeProcessedById: paymentProcessed?.actor_user_id ?? undefined,
     financeVerifiedAt: complete?.created_at.toISOString(),
     submittedAt,
     paymentProofDueAt: paymentVoucherProofDueAt(submittedAt),
     paymentProofUploadedAt: firstProof?.created_at.toISOString(),
     bankApprovedAt: transition("APPROVED_IN_BANK")?.created_at.toISOString(),
-    bankApprovedById: transition("APPROVED_IN_BANK")?.actor_user_id ?? undefined,
+    bankApprovedById:
+      transition("APPROVED_IN_BANK")?.actor_user_id ?? undefined,
     financeVerifiedById: complete?.actor_user_id ?? undefined,
     financePaymentDate:
       typeof paymentMetadata?.paymentDate === "string"
@@ -641,38 +656,68 @@ export async function processInvoicePaymentByFinanceInDatabase(
 export async function decideInvoicePaymentInBankInDatabase(
   id: string,
   directorId: string,
-  decision: 'APPROVED_IN_BANK' | 'RETURN_TO_FINANCE',
+  decision: "APPROVED_IN_BANK" | "RETURN_TO_FINANCE",
   reason?: string,
 ) {
   return prisma.$transaction(async (tx) => {
-    const current = await tx.submission.findFirst({ where: { id, payment_type: PaymentType.INVOICE_PAYMENT }, include });
-    if (!current || current.current_state_code !== 'PAYMENT_PROCESSED') {
-      throw new Error('Only a processed Invoice Payment waiting for bank approval can be decided.');
+    const current = await tx.submission.findFirst({
+      where: { id, payment_type: PaymentType.INVOICE_PAYMENT },
+      include,
+    });
+    if (!current || current.current_state_code !== "PAYMENT_PROCESSED") {
+      throw new Error(
+        "Only a processed Invoice Payment waiting for bank approval can be decided.",
+      );
     }
     if (snapshot(current).directorApproverId !== directorId) {
-      throw new Error('Only the assigned Director can decide this bank payment.');
+      throw new Error(
+        "Only the assigned Director can decide this bank payment.",
+      );
     }
-    if (decision === 'RETURN_TO_FINANCE' && (reason?.trim().length ?? 0) < 5) {
-      throw new Error('Enter a clear reason for returning the payment to Finance.');
+    if (decision === "RETURN_TO_FINANCE" && (reason?.trim().length ?? 0) < 5) {
+      throw new Error(
+        "Enter a clear reason for returning the payment to Finance.",
+      );
     }
-    const nextState = decision === 'APPROVED_IN_BANK' ? 'APPROVED_IN_BANK' : 'PENDING_FINANCE_REVIEW';
-    const financeActor = [...current.transitions].reverse().find((item) => item.action_code === 'PAYMENT_PROCESSED')?.actor_user_id;
-    await tx.submissionTransition.create({ data: {
-      submission_id: id, from_state_code: 'PAYMENT_PROCESSED', action_code: decision,
-      to_state_code: nextState, actor_type: ActorType.INTERNAL_USER,
-      actor_user_id: directorId, reason_text: reason?.trim(),
-    } });
-    await tx.submission.update({ where: { id }, data: {
-      current_state_code: nextState, current_state_group: StateGroup.PENDING_VERIFICATION,
-      current_assignee_id: financeActor ?? null,
-    } });
-    await tx.auditEvent.create({ data: {
-      organization_id: current.organization_id, submission_id: id,
-      event_type: `invoice_payment.${decision.toLowerCase()}`,
-      actor_type: ActorType.INTERNAL_USER, actor_user_id: directorId,
-      payload_json: { reason: reason?.trim() ?? null },
-    } });
-    return map(await tx.submission.findUniqueOrThrow({ where: { id }, include }));
+    const nextState =
+      decision === "APPROVED_IN_BANK"
+        ? "APPROVED_IN_BANK"
+        : "PENDING_FINANCE_REVIEW";
+    const financeActor = [...current.transitions]
+      .reverse()
+      .find((item) => item.action_code === "PAYMENT_PROCESSED")?.actor_user_id;
+    await tx.submissionTransition.create({
+      data: {
+        submission_id: id,
+        from_state_code: "PAYMENT_PROCESSED",
+        action_code: decision,
+        to_state_code: nextState,
+        actor_type: ActorType.INTERNAL_USER,
+        actor_user_id: directorId,
+        reason_text: reason?.trim(),
+      },
+    });
+    await tx.submission.update({
+      where: { id },
+      data: {
+        current_state_code: nextState,
+        current_state_group: StateGroup.PENDING_VERIFICATION,
+        current_assignee_id: financeActor ?? null,
+      },
+    });
+    await tx.auditEvent.create({
+      data: {
+        organization_id: current.organization_id,
+        submission_id: id,
+        event_type: `invoice_payment.${decision.toLowerCase()}`,
+        actor_type: ActorType.INTERNAL_USER,
+        actor_user_id: directorId,
+        payload_json: { reason: reason?.trim() ?? null },
+      },
+    });
+    return map(
+      await tx.submission.findUniqueOrThrow({ where: { id }, include }),
+    );
   });
 }
 

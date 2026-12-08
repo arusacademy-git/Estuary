@@ -133,7 +133,12 @@ function locationFromFloatName(name: string): PettyCashLocation {
   return name.toLowerCase().includes("kuala") ? "KUALA_LUMPUR" : "PENANG";
 }
 
-function mapPettyCash(record: StoredPettyCash): PettyCashRecord {
+function mapPettyCash(
+  record: StoredPettyCash,
+): PettyCashRecord & {
+  financeProcessedAt?: string;
+  financeProcessedById?: string;
+} {
   if (!record.petty_cash_detail) {
     throw new Error(`Submission ${record.id} has no Petty Cash detail.`);
   }
@@ -142,6 +147,9 @@ function mapPettyCash(record: StoredPettyCash): PettyCashRecord {
   const directorApproval = latestTransition(record, "APPROVE_BY_DIRECTOR");
   const verification = readVerification(record);
   const requesterReview = readRequesterReview(record);
+  const processed = [...record.transitions]
+    .reverse()
+    .find((item) => item.to_state_code === "PAYMENT_PROCESSED");
   const paid = record.transitions.find(
     (item) => item.action_code === "MARK_PAID",
   );
@@ -190,6 +198,8 @@ function mapPettyCash(record: StoredPettyCash): PettyCashRecord {
       snapshot.requesterRole === "finance"
         ? (requesterReview?.by ?? directorApproval?.actor_user_id ?? undefined)
         : undefined,
+    financeProcessedAt: processed?.created_at.toISOString(),
+    financeProcessedById: processed?.actor_user_id ?? undefined,
     financeVerifiedAt: verification?.at,
     submittedAt,
     paymentProofDueAt: paymentVoucherProofDueAt(submittedAt),
@@ -357,6 +367,11 @@ async function prepareRouting(
       assigned_user_id: input.directorApproverId,
       status_code: "ACTIVE",
     });
+    return {
+      state: "PENDING_DIRECTOR_APPROVAL",
+      assigneeId: input.directorApproverId,
+      steps,
+    };
   } else if (input.requesterRole === "finance") {
     if (
       !input.financeReviewerId ||
