@@ -27,7 +27,7 @@
     color: #2563eb;
     font-size: 12px;
     font-weight: 700;
-    letter-spacing: .12em;
+    letter-spacing: 0.12em;
     text-transform: uppercase;
 }
 
@@ -127,7 +127,7 @@
     align-content: start;
     gap: 8px;
     color: #334155;
-    font-size: .85rem;
+    font-size: 0.85rem;
     font-weight: 600;
 }
 
@@ -185,7 +185,7 @@
 .recordsViewToggle>span {
     padding: 0 8px;
     color: #64748b;
-    font-size: .76rem;
+    font-size: 0.76rem;
     font-weight: 700;
 }
 
@@ -201,7 +201,7 @@
     color: #64748b;
     background: transparent;
     font: inherit;
-    font-size: .82rem;
+    font-size: 0.82rem;
     font-weight: 700;
     cursor: pointer;
 }
@@ -211,7 +211,7 @@
     background: #e2e8f0;
 }
 
-.recordsViewToggle button[data-active='true'] {
+.recordsViewToggle button[data-active="true"] {
     color: #fff;
     background: #1e3a5f;
     box-shadow: 0 1px 2px rgb(15 23 42 / 14%);
@@ -239,7 +239,7 @@
     color: #526987;
     background: #f7f9fc;
     font-size: 10px;
-    letter-spacing: .07em;
+    letter-spacing: 0.07em;
     text-transform: uppercase;
 }
 
@@ -297,24 +297,24 @@
     white-space: nowrap;
 }
 
-.statusBadge[data-status='PENDING_FINANCE_PROCESSING'],
-.statusBadge[data-status='PENDING_FINANCE_RECONCILIATION'] {
+.statusBadge[data-status="PENDING_FINANCE_PROCESSING"],
+.statusBadge[data-status="PENDING_FINANCE_RECONCILIATION"] {
     color: #1d4ed8;
     background: #dbeafe;
 }
 
-.statusBadge[data-status='PENDING_RECONCILIATION'] {
+.statusBadge[data-status="PENDING_RECONCILIATION"] {
     color: #6941c6;
     background: #f4ebff;
 }
 
-.statusBadge[data-status='TRANSACTION_PROOF_UPLOADED'],
-.statusBadge[data-status='COMPLETED'] {
+.statusBadge[data-status="TRANSACTION_PROOF_UPLOADED"],
+.statusBadge[data-status="COMPLETED"] {
     color: #067647;
     background: #d1fadf;
 }
 
-.statusBadge[data-status='RETURNED_TO_STAFF'] {
+.statusBadge[data-status="RETURNED_TO_STAFF"] {
     color: #b42318;
     background: #fee4e2;
 }
@@ -508,7 +508,7 @@
     padding: 16px 12px;
     border-bottom: 1px solid #e2e8f0;
     color: #334155;
-    font-size: .82rem;
+    font-size: 0.82rem;
     text-align: left;
     vertical-align: middle;
     overflow-wrap: anywhere;
@@ -517,9 +517,9 @@
 .tableWrapper th {
     color: #64748b;
     background: #f8fafc;
-    font-size: .7rem;
+    font-size: 0.7rem;
     font-weight: 800;
-    letter-spacing: .08em;
+    letter-spacing: 0.08em;
     text-transform: uppercase;
     white-space: nowrap;
 }
@@ -574,7 +574,7 @@
     border-radius: 8px;
     color: #1e3a5f;
     background: #fff;
-    font-size: .78rem;
+    font-size: 0.78rem;
     font-weight: 800;
     text-decoration: none;
     white-space: nowrap;
@@ -593,7 +593,7 @@
     width: max-content;
     max-width: 100%;
     justify-content: center;
-    font-size: .72rem;
+    font-size: 0.72rem;
     white-space: nowrap;
 }
 
@@ -661,4 +661,382 @@
     line-height: 1.2;
     text-align: center;
     white-space: normal;
+}
+
+/* Completed CA uses the existing Invoice/PV record layout. */
+.caType.caType {
+    background: #e51b48;
+}
+
+.reconciledBadge {
+    display: inline-flex;
+    padding: 5px 10px;
+    border-radius: 8px;
+    color: #00824c;
+    background: #e5f6ed;
+    font-size: 11px;
+    font-weight: 650;
+}
+
+.completedTableWrap {
+    margin-top: 20px;
+    border: 1px solid #dce6f3;
+    border-radius: 12px;
+    overflow: auto;
+}
+
+.completedTableWrap table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+}
+
+.completedTableWrap th {
+    padding: 13px 16px;
+    color: #627795;
+    background: #f3f6fb;
+    font-size: 10px;
+    font-weight: 750;
+    letter-spacing: 0.055em;
+    text-align: left;
+    text-transform: uppercase;
+}
+
+.completedTableWrap td {
+    padding: 14px 16px;
+    border-top: 1px solid #e1e8f2;
+    color: #20334f;
+    font-size: 12px;
+    font-weight: 650;
+    vertical-align: top;
+}
+
+.completedTableWrap td:last-child {
+    text-align: right;
+}
+
+.completedTableWrap td button {
+    border: 0;
+    padding: 0;
+    color: #2861ed;
+    background: none;
+    font: inherit;
+    font-size: 11px;
+    cursor: pointer;
+}
+
+.completedTableWrap tfoot td {
+    background: #f3f6fb;
+    font-weight: 700;
+}
+
+.settlementNote {
+    margin: 14px 0 0;
+    color: #6a7f9d;
+    font-size: 11px;
+    line-height: 1.5;
+}
+
+.completedTiming {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-bottom: 14px;
+}
+
+.completedTiming>div {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 14px;
+    border: 1px solid #dce6f3;
+    border-radius: 12px;
+    color: #00824c;
+    background: #eaf7f0;
+}
+
+.completedTiming>div[data-late="true"] {
+    color: #b42318;
+    background: #fff1ef;
+    border-color: #f6d2cc;
+}
+
+.completedTiming span,
+.completedTiming small {
+    font-size: 11px;
+    line-height: 1.45;
+}
+
+.completedTiming strong {
+    color: #20334f;
+    font-size: 13px;
+    font-weight: 650;
+}
+
+.formDownloadTrigger.formDownloadTrigger {
+    min-height: 44px;
+    padding: 10px 18px;
+    border: 1px solid #2861ed;
+    border-radius: 10px;
+    color: white;
+    background: #2861ed;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.formDownloadTrigger:hover {
+    background: #203e64;
+}
+
+.formSelector {
+    box-sizing: border-box;
+    width: min(480px, 100%);
+    max-height: calc(100dvh - 40px);
+    overflow: auto;
+    padding: 24px;
+    border: 1px solid #dce6f3;
+    border-radius: 16px;
+    color: #20334f;
+    background: white;
+    box-shadow: 0 20px 60px rgb(20 40 70 / 20%);
+    font-size: 12px;
+}
+
+.formSelector * {
+    box-sizing: border-box;
+}
+
+.formSelector header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.formSelector h2 {
+    margin: 0;
+    color: #203e64;
+    font-size: 16px;
+    font-weight: 700;
+}
+
+.formSelector header button {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: 1px solid #dce6f3;
+    border-radius: 50%;
+    color: #203e64;
+    background: white;
+    font-size: 19px;
+    cursor: pointer;
+}
+
+.formSelector p {
+    margin: 10px 0 16px;
+    color: #6a7f9d;
+    font-size: 11px;
+    line-height: 1.5;
+}
+
+.selectAllForms {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 10px;
+    padding: 12px;
+    border-radius: 9px;
+    background: #f3f6fb;
+    font-size: 12px;
+    font-weight: 650;
+}
+
+.formChoices {
+    display: grid;
+    gap: 8px;
+}
+
+.formChoices label {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 12px;
+    border: 1px solid #dce6f3;
+    border-radius: 10px;
+    cursor: pointer;
+}
+
+.formChoices label:has(input:checked) {
+    border-color: #9bb9fa;
+    background: #f5f8ff;
+}
+
+.formChoices label span {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+}
+
+.formChoices strong {
+    font-size: 12px;
+    font-weight: 650;
+}
+
+.formChoices small {
+    color: #6a7f9d;
+    font-size: 10px;
+    line-height: 1.4;
+}
+
+.formSelector input {
+    accent-color: #203e64;
+}
+
+.formSelector footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 20px;
+}
+
+.formSelector footer button {
+    min-height: 34px;
+    padding: 7px 12px;
+    border: 1px solid #cddbf0;
+    border-radius: 8px;
+    color: #203e64;
+    background: white;
+    font: inherit;
+    font-size: 11px;
+    font-weight: 650;
+    cursor: pointer;
+}
+
+.formSelector footer button:last-child {
+    color: white;
+    background: #203e64;
+    border-color: #203e64;
+}
+
+.formSelector button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.formSelector button:focus-visible,
+.formSelector input:focus-visible {
+    outline: 3px solid #8fb4f8;
+    outline-offset: 2px;
+}
+
+@media (max-width: 650px) {
+    .completedTiming {
+        grid-template-columns: 1fr;
+    }
+
+    .formSelector {
+        padding: 18px;
+    }
+
+    .formSelector footer {
+        flex-wrap: wrap;
+    }
+}
+
+.activeRecord {
+    position: relative;
+}
+
+.activeRecord:has(> button) {
+    padding-top: 60px;
+}
+
+/* Anchored disclosure, matching the existing Download files panel. */
+.formDownloadRoot.formDownloadRoot {
+    position: relative;
+    flex: 0 0 auto;
+    min-width: 0;
+}
+
+.formDownloadRoot .formSelector {
+    position: absolute;
+    z-index: 50;
+    top: calc(100% + 8px);
+    right: 0;
+    display: block;
+    width: min(420px, calc(100vw - 64px));
+    max-height: min(560px, calc(100dvh - 180px));
+    margin: 0;
+    padding: 20px;
+    overflow: auto;
+    border-radius: 14px;
+    box-shadow: 0 24px 52px rgb(15 42 76 / 22%);
+}
+
+@media (max-width: 650px) {
+    .formDownloadRoot .formSelector {
+        width: min(340px, calc(100vw - 48px));
+        max-height: 60dvh;
+    }
+}
+
+.formDownloadRoot .formSelector h2 {
+    color: #647b98;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+}
+
+.formSelectionSummary {
+    margin-top: 14px;
+    padding: 12px;
+    border: 1px solid #ccdcfa;
+    border-radius: 9px;
+    color: #203e64;
+    background: #f3f7ff;
+    font-size: 12px;
+    font-weight: 650;
+}
+
+.formDownloadRoot .formSelector footer button:first-child {
+    flex: 1;
+    color: white;
+    background: #203e64;
+    border-color: #203e64;
+}
+
+.formDownloadRoot .formSelector footer button:last-child {
+    color: #2861ed;
+    background: transparent;
+    border-color: transparent;
+}
+
+.formDownloadRoot .formDownloadTrigger {
+    color: #fff;
+    background: #2861ed;
+    border-color: #2861ed;
+}
+
+.formDownloadRoot .formDownloadTrigger:hover {
+    color: white;
+    background: #203e64;
+}
+
+.formDownloadRoot .formSelector header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.completedTiming {
+    margin-top: 14px;
+    margin-bottom: 0;
 }

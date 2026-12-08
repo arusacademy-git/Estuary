@@ -186,7 +186,11 @@ function documentFor(voucher: StoredPaymentVoucher, evidenceType: string) {
 
 export function mapStoredPaymentVoucher(
   voucher: StoredPaymentVoucher,
-): PaymentVoucherRecord & { submittedAt?: string } {
+): PaymentVoucherRecord & {
+  submittedAt?: string;
+  paymentProcessedAt?: string;
+  bankApprovedAt?: string;
+} {
   if (!voucher.pv_detail) {
     throw new Error(`Submission ${voucher.id} has no Payment Voucher detail.`);
   }
@@ -304,7 +308,9 @@ export function mapStoredPaymentVoucher(
     paymentReference: detail.paid_reference ?? undefined,
     paymentProofFileName:
       paymentProof?.original_file_name ?? pendingPaymentProofFileName,
-    paymentProofUploadedAt: voucher.evidence.find((entry) => entry.evidence_type_code === 'PAYMENT_PROOF')?.created_at.toISOString(),
+    paymentProofUploadedAt: voucher.evidence
+      .find((entry) => entry.evidence_type_code === "PAYMENT_PROOF")
+      ?.created_at.toISOString(),
     paymentRemarks,
     paymentMadeById: financeTransition?.actor_user_id ?? undefined,
     pvPdfFileName: generatedPdf?.original_file_name ?? generatedPdfFileName,
@@ -376,7 +382,21 @@ export function mapStoredPaymentVoucher(
     inactiveById: inactiveTransition?.actor_user_id ?? undefined,
     inactiveRemarks: inactiveTransition?.reason_text ?? undefined,
     createdAt: voucher.created_at.toISOString(),
-    submittedAt: voucher.submitted_at?.toISOString(),
+    paymentProcessedAt: findTransition(
+      voucher,
+      "MARK_PAYMENT_PROCESSED",
+    )?.created_at.toISOString(),
+    bankApprovedAt: findTransition(
+      voucher,
+      "APPROVE_IN_BANK",
+    )?.created_at.toISOString(),
+    submittedAt: (
+      voucher.transitions.find(
+        (item) =>
+          ["CREATE", "SUBMIT", "RESUBMIT"].includes(item.action_code) &&
+          item.to_state_code === "PENDING_DIRECTOR_APPROVAL",
+      )?.created_at ?? voucher.submitted_at
+    )?.toISOString(),
     updatedAt: voucher.updated_at.toISOString(),
   };
 }
@@ -770,7 +790,14 @@ export async function resubmitPaymentVoucherInDatabase(
           current_state_code: "PENDING_DIRECTOR_APPROVAL",
           current_state_group: StateGroup.IN_REVIEW,
           current_assignee_id: input.directorId,
-          submitted_at: new Date(),
+          submitted_at:
+            voucher.transitions.find(
+              (item) =>
+                ["CREATE", "SUBMIT", "RESUBMIT"].includes(item.action_code) &&
+                item.to_state_code === "PENDING_DIRECTOR_APPROVAL",
+            )?.created_at ??
+            voucher.submitted_at ??
+            voucher.created_at,
           closed_at: null,
           total_amount: new Prisma.Decimal(totalAmount.toFixed(2)),
           description: input.purpose,
@@ -1236,51 +1263,149 @@ export async function startPaymentVoucherFinanceProcessingInDatabase(
   });
 }
 
-export async function readPaymentVoucherProofInDatabase(id: string, financeId: string) {
+export async function readPaymentVoucherProofInDatabase(
+  id: string,
+  financeId: string,
+) {
   const document = await prisma.$transaction(async (tx) => {
-    const voucher = await tx.submission.findFirst({ where: { payment_type: PaymentType.PAYMENT_VOUCHER, OR: [{ id }, { submission_number: id }] }, include: paymentVoucherInclude });
-    if (!voucher) throw new Error('Payment Voucher could not be found.');
-    await requireFinanceMembership(tx, voucher.organization_id, financeId);
-    const proof = documentFor(voucher, 'PAYMENT_PROOF');
-    if (!proof) throw new Error('No transaction proof has been uploaded.');
+    const voucher = await tx.submission.findFirst({
+      where: {
+        payment_type: PaymentType.PAYMENT_VOUCHER,
+        OR: [{ id }, { submission_number: id }],
+      },
+      include: paymentVoucherInclude,
+    });
+    if (!voucher) throw new Error("Payment Voucher could not be found.");
+    const mapped = mapStoredPaymentVoucher(voucher);
+    if (
+      [
+        voucher.submitted_by_id,
+        mapped.directorId,
+        mapped.projectManagerId,
+      ].includes(financeId)
+    ) {
+      await requireRequesterMembership(tx, voucher.organization_id, financeId);
+    } else {
+      await requireFinanceMembership(tx, voucher.organization_id, financeId);
+    }
+
+    const proof = documentFor(voucher, "PAYMENT_PROOF");
+    if (!proof) throw new Error("No transaction proof has been uploaded.");
     return proof;
   });
-  const root = path.resolve(process.env.ESTUARY_PRIVATE_STORAGE_ROOT ?? (process.env.NODE_ENV === 'production' ? path.join(tmpdir(), 'estuary-private') : path.join(process.cwd(), 'runtime', 'private')));
+  const root = path.resolve(
+    process.env.ESTUARY_PRIVATE_STORAGE_ROOT ??
+      (process.env.NODE_ENV === "production"
+        ? path.join(tmpdir(), "estuary-private")
+        : path.join(process.cwd(), "runtime", "private")),
+  );
   const target = path.resolve(root, document.storage_key);
-  if (!target.startsWith(root + path.sep) || document.storage_bucket !== 'local-private') throw new Error('This proof storage location is not supported.');
+  if (
+    !target.startsWith(root + path.sep) ||
+    document.storage_bucket !== "local-private"
+  )
+    throw new Error("This proof storage location is not supported.");
   return { bytes: await readFile(target), mimeType: document.mime_type };
 }
 
-export async function uploadPaymentVoucherProofInDatabase(id: string, financeId: string, file: { fileName: string; mimeType: string; bytes: Uint8Array }) {
-  const extensions: Record<string, string> = { 'application/pdf': 'pdf', 'image/png': 'png', 'image/jpeg': 'jpg' };
-  if (!extensions[file.mimeType] || !file.bytes.length || file.bytes.length > 10 * 1024 * 1024) throw new Error('Proof must be PDF, JPG or PNG, maximum 10 MB.');
-  const root = path.resolve(process.env.ESTUARY_PRIVATE_STORAGE_ROOT ?? (process.env.NODE_ENV === 'production' ? path.join(tmpdir(), 'estuary-private') : path.join(process.cwd(), 'runtime', 'private')));
-  const storageKey = `payment-vouchers/proofs/${randomBytes(20).toString('hex')}.${extensions[file.mimeType]}`;
+export async function uploadPaymentVoucherProofInDatabase(
+  id: string,
+  financeId: string,
+  file: { fileName: string; mimeType: string; bytes: Uint8Array },
+) {
+  const extensions: Record<string, string> = {
+    "application/pdf": "pdf",
+    "image/png": "png",
+    "image/jpeg": "jpg",
+  };
+  if (
+    !extensions[file.mimeType] ||
+    !file.bytes.length ||
+    file.bytes.length > 10 * 1024 * 1024
+  )
+    throw new Error("Proof must be PDF, JPG or PNG, maximum 10 MB.");
+  const root = path.resolve(
+    process.env.ESTUARY_PRIVATE_STORAGE_ROOT ??
+      (process.env.NODE_ENV === "production"
+        ? path.join(tmpdir(), "estuary-private")
+        : path.join(process.cwd(), "runtime", "private")),
+  );
+  const storageKey = `payment-vouchers/proofs/${randomBytes(20).toString("hex")}.${extensions[file.mimeType]}`;
   const filePath = path.join(root, storageKey);
   let written = false;
   try {
     return await prisma.$transaction(async (tx) => {
-      const voucher = await tx.submission.findFirst({ where: { payment_type: PaymentType.PAYMENT_VOUCHER, OR: [{ id }, { submission_number: id }] }, include: paymentVoucherInclude });
-      if (!voucher) throw new Error('Payment Voucher could not be found.');
-      if (!['APPROVED_IN_BANK', 'PENDING_FINANCE_VERIFICATION'].includes(voucher.current_state_code)) throw new Error('Upload proof after bank approval and before PV generation, or during final verification.');
-      const membership = await requireFinanceMembership(tx, voucher.organization_id, financeId);
+      const voucher = await tx.submission.findFirst({
+        where: {
+          payment_type: PaymentType.PAYMENT_VOUCHER,
+          OR: [{ id }, { submission_number: id }],
+        },
+        include: paymentVoucherInclude,
+      });
+      if (!voucher) throw new Error("Payment Voucher could not be found.");
+      if (
+        !["APPROVED_IN_BANK", "PENDING_FINANCE_VERIFICATION"].includes(
+          voucher.current_state_code,
+        )
+      )
+        throw new Error(
+          "Upload proof after bank approval and before PV generation, or during final verification.",
+        );
+      const membership = await requireFinanceMembership(
+        tx,
+        voucher.organization_id,
+        financeId,
+      );
       await mkdir(path.dirname(filePath), { recursive: true });
-      await writeFile(filePath, file.bytes, { flag: 'wx' }); written = true;
-      const document = await tx.document.create({ data: {
-        organization_id: voucher.organization_id, document_type: 'PAYMENT_PROOF',
-        storage_bucket: 'local-private', storage_key: storageKey,
-        original_file_name: file.fileName, mime_type: file.mimeType, file_size_bytes: file.bytes.length,
-        sha256_hash: createHash('sha256').update(file.bytes).digest('hex'), uploaded_by_id: financeId,
-      } });
-      await tx.submission.update({ where: { id: voucher.id }, data: { evidence: { create: { document_id: document.id, evidence_type_code: 'PAYMENT_PROOF' } } } });
-      await tx.submissionTransition.create({ data: {
-        submission_id: voucher.id, from_state_code: voucher.current_state_code, to_state_code: voucher.current_state_code,
-        action_code: 'UPLOAD_TRANSACTION_PROOF', actor_type: ActorType.INTERNAL_USER, actor_user_id: financeId,
-        actor_membership_id: membership.id, metadata_json: { documentId: document.id, fileName: file.fileName },
-      } });
-      return mapStoredPaymentVoucher(await tx.submission.findUniqueOrThrow({ where: { id: voucher.id }, include: paymentVoucherInclude }));
+      await writeFile(filePath, file.bytes, { flag: "wx" });
+      written = true;
+      const document = await tx.document.create({
+        data: {
+          organization_id: voucher.organization_id,
+          document_type: "PAYMENT_PROOF",
+          storage_bucket: "local-private",
+          storage_key: storageKey,
+          original_file_name: file.fileName,
+          mime_type: file.mimeType,
+          file_size_bytes: file.bytes.length,
+          sha256_hash: createHash("sha256").update(file.bytes).digest("hex"),
+          uploaded_by_id: financeId,
+        },
+      });
+      await tx.submission.update({
+        where: { id: voucher.id },
+        data: {
+          evidence: {
+            create: {
+              document_id: document.id,
+              evidence_type_code: "PAYMENT_PROOF",
+            },
+          },
+        },
+      });
+      await tx.submissionTransition.create({
+        data: {
+          submission_id: voucher.id,
+          from_state_code: voucher.current_state_code,
+          to_state_code: voucher.current_state_code,
+          action_code: "UPLOAD_TRANSACTION_PROOF",
+          actor_type: ActorType.INTERNAL_USER,
+          actor_user_id: financeId,
+          actor_membership_id: membership.id,
+          metadata_json: { documentId: document.id, fileName: file.fileName },
+        },
+      });
+      return mapStoredPaymentVoucher(
+        await tx.submission.findUniqueOrThrow({
+          where: { id: voucher.id },
+          include: paymentVoucherInclude,
+        }),
+      );
     });
-  } catch (error) { if (written) await unlink(filePath).catch(() => undefined); throw error; }
+  } catch (error) {
+    if (written) await unlink(filePath).catch(() => undefined);
+    throw error;
+  }
 }
 
 export async function savePaymentVoucherFinanceInformationInDatabase(
@@ -1651,7 +1776,10 @@ export async function recordPaymentVoucherPdfGeneratedInDatabase(
       );
     }
 
-    if (!documentFor(voucher, 'PAYMENT_PROOF')) throw new Error('Upload the payment transaction proof before generating the PV.');
+    if (!documentFor(voucher, "PAYMENT_PROOF"))
+      throw new Error(
+        "Upload the payment transaction proof before generating the PV.",
+      );
 
     if (!voucher.pv_detail?.paid_at) {
       throw new Error("Save the payment date before generating the PV PDF.");
@@ -2465,7 +2593,8 @@ export async function completePaymentVoucherInDatabase(
 
     const proofTransition = findTransition(voucher, "SAVE_PAYMENT_INFORMATION");
     const proofMetadata = proofTransition?.metadata_json;
-    const hasTransactionProof = Boolean(documentFor(voucher, 'PAYMENT_PROOF')) &&
+    const hasTransactionProof =
+      Boolean(documentFor(voucher, "PAYMENT_PROOF")) &&
       isRecord(proofMetadata) &&
       typeof proofMetadata.paymentProofFileName === "string" &&
       proofMetadata.paymentProofFileName.trim().length > 0;

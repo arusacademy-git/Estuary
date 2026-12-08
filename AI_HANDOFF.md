@@ -35,7 +35,7 @@
 - Cast ID:
 - Homunculus Memo Path:
 - Current Branch: agent/add-payment-request-drafts
-- Last Updated: 2026-11-15
+- Last Updated: 2026-12-08
 - Session Status: ACTIVE
 - Lock Status: RELEASED / non-blocking compatibility record
 - Session Started: 2026-08-12T16:52:22+08:00
@@ -54,6 +54,210 @@
 - Next.js (TypeScript, App Router) + PostgreSQL (RDS target) + Prisma + NextAuth + AWS SES + S3 + Docker + Lightsail
 - Multi-entity from day one: Organization is the top-level partition; SSO with org switcher.
 - API-first: every action addressable as REST `/api/v1/`.
+
+## Session update — 8 December 2026: Current handoff and next start point
+
+### Workspace and ownership
+
+- Work in `C:/Users/hp/code/Estuary/generated/src`; it is copy-ready source mirroring a separate live Next.js app. This scaffold has no independent runtime, package manifest or Git metadata. Baseline setup/branch/infrastructure statements above are historical context, not confirmation of current scaffold capabilities.
+- User manually copies files into VS Code. Never overwrite the separate live project or apply migrations on their behalf. Update existing production files; avoid new production folders for these interface changes.
+
+### Latest completed work — SQL Entry Tracker
+
+- One master pending queue for PV, Invoice, TA, CA, PC and Claims; actual purposes/details displayed, oldest paid date first. Search, payment type and paid month filters; shared pagination; page select-all and in-card selection footer.
+- User confirmed SQL reference numbers are unnecessary: this feature is only a manual tracker. Single Done and bulk Mark as done save directly with the current Kuala Lumpur recording date, without reference-entry modals. Existing references/notes survive; blank references store null. Finance membership and organization checks remain.
+- Dismissible success message follows saved responses only. Bulk partial failure reports successful/failed counts, removes saved rows and keeps failed rows selected for retry.
+- Done buttons: white background/green text, green background/white text on hover. Final Action heading and buttons are centered within the same 112px action column; 12px left/32px right cell padding retains the leftward inset. This final CSS supersedes earlier right-alignment instructions.
+
+### Manual copy files for the SQL tracker
+
+- `generated/src/features/sql-entry-tracker/sql-entry-tracker.tsx` → matching live `src/features/sql-entry-tracker/sql-entry-tracker.tsx`
+- `generated/src/features/sql-entry-tracker/sql-entry-tracker.module.css` → matching live CSS path (latest action alignment included)
+- `generated/src/data/sql-entry-tracker/prisma-repository.ts` → matching live repository path; required alongside UI to permit no-reference saves
+- Guide: `generated/SQL_ENTRY_TRACKER_COPY_FILES.md`. Existing pagination files/public icon reused. No new database migration; existing tracking table/API still required. This does not perform entries in an external accounting system.
+
+### Earlier work to retain
+
+- Completed details for PV/Invoice/CA/PC/Claims/TA use consistent header/body/document typography and public icons. Claims and TA use 24px white checks centered in 48px blue tiles. Missing historical timestamps are identified rather than fabricated.
+- Active Invoice, CA, PC and Claims details have consistent full-width headers and top-right Close. Embedded CA progress was restored. Dedicated PC requester reconciliation form retained.
+- Active and completed TA tables now share employee grouping: comma-separated dates, summed meals/special allowances/totals, employee-ID identity, and retained daily detail. Latest TA grouping recopy needs only its record-detail TSX and records CSS.
+- Calendar policy remains: PV/INV/PC submission-to-proof 24 elapsed hours; CA payment within 24 elapsed hours and reconciliation/Finance verification within 30 calendar days from payment; PC requester reconciliation 24 elapsed hours after cash release; Claims 15th/30th at 17:00 MYT (February month-end); TA one calendar day before earliest travel at 17:00 MYT. Weekends/public holidays count. No holiday-table migration needed for current timing.
+- Afiq already implemented the Slack integration. User lacks bot authorization to test it and has informed Afiq; do not claim a live Slack test passed or replace that integration.
+
+### Verification and remaining work
+
+- SQL tracker focused TypeScript and targeted ESLint passed; interaction regression covers single completion, partial bulk success/failure selection, purpose search, calendar age and repository optional reference/Finance access. Selected-state desktop fixture visually inspected. Final column alignment was checked in source; no new runtime test was needed for that CSS-only change.
+- Recent TA/Claims/payment detail focused checks are recorded in the individual session entries and copy guides below. No full live-app lint/build/database/role/browser integration test has run in this scaffold.
+- Next: use the latest generated files when providing copy links; await the user's next interface request. After copying, live Finance session should verify queue loading, single Done, bulk Done/partial failure, current-month count and pagination. Document preview/download and real PDF generation still require live checking after their respective manual copies.
+
+## Session update — 8 December 2026: SQL Action heading/button alignment
+
+- Centered the Action heading and Done buttons within the same 112px action column, retaining the 32px right inset. Recopy only sql-entry-tracker.module.css.
+
+## Session update — 8 December 2026: SQL tracker action column inset
+
+- Increased final table column right padding from 12px to 32px, moving the Action heading and Done buttons 20px left together. Only SQL tracker CSS needs recopying; no behavior or database changes.
+
+## Session update — 8 December 2026: SQL Entry Tracker prototype redesign
+
+- Reworked existing SQL tracker TSX/CSS into one master pending queue across all six types. Header waiting count/amount and current MYT month recorded count, search/reference/requester/purpose, payment-type and paid-month filters, oldest-first table, existing ListPagination import, page select-all and in-card bulk footer.
+- User explicitly confirmed SQL references are unnecessary: tracker only. Done saves directly without reference/status modals. Existing backend validation requiring reference removed; omitted references store null, existing references/notes retained. Finance membership and same-organization submission check still enforced; recording date remains required. No migration or external SQL-system integration added.
+- White/green Done button, green/white hover; success message only after saved response. Bulk allSettled applies successes and reports partial failures; failed rows stay pending and selected for retry. Dismissible message, empty/loading/error states.
+- Purpose is mapped from each payment's actual purpose/details/reason, not programme/project. Existing programme data still searchable. PC RECONCILED records are eligible alongside legacy PAID; other payment completion eligibility preserved.
+- Copy three application files: features/sql-entry-tracker/sql-entry-tracker.tsx, its CSS, data/sql-entry-tracker/prisma-repository.ts. Copy guide generated/SQL_ENTRY_TRACKER_COPY_FILES.md. Existing pagination files and public sql-entry-tracker-tile.png required (already in prior source).
+- Verified focused TypeScript, targeted ESLint with zero findings, hook-state interaction checks for direct single completion, mixed-success bulk persistence/retry selection, purpose search/calendar age and backend optional-reference/Finance access. Static selected-state desktop fixture inspected. Actual database persistence/live sessions require testing after manual copy.
+
+## Session update — 8 December 2026: TA employee dates grouped in active and completed tables
+
+- Both active and completed TA tables now use the same employee-grouped renderer in the existing record-detail file. Each employee appears once, dates are comma-separated and sorted, meal counts/special amounts/line totals summed. Different IDs with matching display names remain separate; no lines or differing reasons/projects are discarded.
+- Date cell wraps comma-separated dates, with unique day count below. Existing completed daily breakdown retained.
+- Recopy only travel-allowance-record-detail.tsx and travel-allowance-records.module.css. No SQL or workflow/timing changes. Shared-table regression verifies two employee rows for five travel lines with expected dates and totals.
+
+## Session update — 8 December 2026: Travel Allowance completed details
+
+- Existing TA record detail now matches PV/INV/CA/PC/Claims completed layout and fonts: orange TA header/reference/status, compact 24px existing white check inside 48px blue tile, blue Download TA form, detail/progress columns and compact public-icon document cards. Active TA record also owns its header/Close; centered loading/access/error state; shared overlay recognizes TRAVEL_ALLOWANCE to prevent duplicates.
+- One date vs several dates is derived from unique dates. Employee grouping uses employee IDs (names only fallback), sums every line without dropping duplicates, shows unique dates and employee-days separately, meal occurrence counts and special amounts/reasons. Daily breakdown preserves per-line meals/project/reason/special details where dates differ. Same-name different IDs stay separate.
+- Completion does not assume payment target was met: paid date and existing earliest-travel-minus-one-calendar-day target compared only with timestamps; late/unavailable shown honestly. Calendar timing includes weekends/holidays. No fabricated transfer method, bank account or on-time assertion from prototype.
+- Finance proof/supporting docs preview inline and download individually; external origins retain original-document fallback. Existing generated form endpoint reused. No new production folder/component or SQL migration.
+- Mapper exposes PAYMENT_PROCESSED actor/time and UPLOAD_TRANSACTION_PROOF time as optional intersection metadata; existing domain fields retained for compatibility. Tracker uses actual processing/proof timestamps, no live deadline for closed records; historical missing stage times labelled explicitly.
+- Copy guide: generated/TRAVEL_ALLOWANCE_COMPLETED_DETAILS_COPY_FILES.md (four files). Earlier shared Invoice completed/active CSS, timeline and loading CSS are prerequisites already copied in previous sessions.
+- Verified focused TypeScript, targeted ESLint, single/multi-date/mixed meals/special/project/late/missing-file SSR, six-type outer-header checks, existing 35 calendar/workflow checks, static desktop render inspected. Live role/document interactions and real PDF generation still need testing in live project after manual copy.
+
+## Session update — 8 December 2026: In-progress Invoice, CA and PC record layout
+
+- Standardized active Invoice and Cash Advance with Claims: full-width coloured type/reference/status/amount header, top-right Close, padded body, two-column details/progress layout and compact three-column fields. User's second screenshot is PC, so its normal active record view received the same header/layout; dedicated requester reconciliation form retained.
+- Removed old Invoice/PC nested hero headers and CA floating close. CA now explicitly supplies the progress timeline to the embedded receipt's railFooter (previous embedded path omitted it).
+- Existing correction/reconciliation links, actions, deadlines and completed views preserved. Shared active-only CSS lives in existing invoice-payment-records.module.css; no new production component or SQL.
+- Copy four files: invoice-payment-record-detail.tsx; invoice-payment-records.module.css; payment-records/components/cash-advance/cash-advance-detail.tsx (NOT the request/shared file with the same name); payment-request/components/petty-cash/staff/petty-cash-detail.tsx.
+- Focused TypeScript passed. Existing Invoice/CA/PC/Claims completed renders and five-type outer-header test passed; new injected-state active SSR verifies one reference heading/Close and present timeline for all three types. Targeted ESLint run. Live browser data/actions need verification after manual copy.
+
+## Session update — 8 December 2026: Claims completion icon matches Petty Cash
+
+- Reused Petty Cash's exact icon structure: 48px blue tile wrapper with a centered 24px existing completed-check-white.png. Claims previously stretched the inner check image to fill the tile.
+- Recopy Claims claim-record-detail.tsx and claim-records.module.css only. No workflow or SQL changes.
+
+## Session update — 8 December 2026: Claims active header and completed prototype correction
+
+- Replaced the active record's floating Close-only UI with the same CL/reference/status/type/amount header as the completed record. Close now belongs to the header in pending, processed and returned records, rather than overlapping the timeline. Active actions and calendar timing preserved.
+- Restored compact prototype banner proportions (48px icon, 17px heading, 13px description, 44px blue button). Scoped white text including WebKit text fill prevents inherited link colours; navy hover. Existing type-specific content retained.
+- Closed historical records no longer render still-pending stages when transition timestamps are absent. Final-state completion is displayed with explicit missing timestamp descriptions, no invented timestamps/actors; missing unassigned Manager step is informational.
+- Copy three files: Claims record detail TSX, Claims records CSS, claim-review-shared.tsx. No SQL, mapper or other payment changes.
+- Verification: focused TypeScript; six claim-type renders; pending/processed/returned active header/Close checks; missing historical date completion regression; shared five-payment own-header regression; targeted ESLint and desktop fixtures. Live interactions remain to verify after manual copying.
+
+## Session update — 8 December 2026: Claims completion banner CSS correction
+
+- User requested the larger prototype banner instead of the compact notice. Added Claims-only scoped banner rules: 60px existing icon, 24px heading, 16px description, 146px minimum height, generous spacing, blue Download form with white text and navy hover. Responsive stacked action at small widths.
+- Copy only `generated/src/features/payment-records/components/claims/claim-record-detail.tsx` and `claim-records.module.css`. Existing claim-type content/workflow retained; no SQL.
+- Reused existing completed view render fixture and focused TypeScript validation. Shared PV/Invoice styles are untouched.
+
+## Session update — 8 December 2026: Claims completed details
+
+- Completed the existing Claims record-detail UI to match PV/Invoice/CA/PC, with shared completed CSS, public icons, one overlay header, centered loading and compact document preview/download cards.
+- Six claim types render type-specific labels/fields; mileage route/km/existing rate calculation, Medical/PD claim year, Tech stored extended option. Purpose/project are separate. No fabricated entitlement balance or bank details.
+- Existing mapper exposes proof document metadata; Claims private document reader supports existing associated PAYMENT_PROOF with active organization membership retained. No SQL migration.
+- Completed progress uses stored proof timestamp and lifecycle duration; active calendar payment runs remain unchanged.
+- Copy guide: `generated/CLAIMS_COMPLETED_DETAILS_COPY_FILES.md` (five application files; earlier shared completed CSS/timeline prerequisites). User copies manually to live VS Code.
+- Checks: focused TypeScript, targeted ESLint, six-type SSR/missing attachment/loading tests, five-type header test, existing 35 calendar/workflow checks; static desktop render inspected. Live private-document interaction remains unverified here.
+
+## Session update — 8 December 2026: completed Petty Cash details
+
+- Standardized terminal RECONCILED/legacy PAID details in existing petty-cash/staff/petty-cash-detail.tsx using shared Invoice/PV layout, compact typography and actual public icon assets. Four manual files in generated/PETTY_CASH_COMPLETED_DETAILS_COPY_FILES.md.
+- Exact/no-balance and underspend/return-proof scenarios covered; missing or incomplete return proof is explicit. Legacy paid records do not fabricate reimbursement type, generated form, signature or payment method. Header download uses stored Finance receipt.
+- Requested lines remain distinct from actual reconciliation total and receipt collection. Same-page PDF/image previews and individual downloads for payment receipt, return proof and requester receipts.
+- Timing cards inside progress above summaries: original submission -> proof24 elapsed hours, cash release -> requester recon24 elapsed hours. Current workflow retained, no business-day exclusions or 30-day PC deadline. Mapper exposes processing transition timestamp/actor; no schema/SQL changes.
+- Shared detailOwnsHeader includes PETTY_CASH; centered load/access/error states and one top-right Close. Active correction/reconciliation forms preserved.
+- Focused TypeScript/ESLint checks, PC scenario/loading SSR, four-type no-duplicate-header regression, 15-ledger tests and Chrome fixture visual inspection. Live role/document end-to-end testing remains external.
+
+## Session update — 7 December 2026: CA timing cards inside progress
+
+- Clarified placement: Payment made in / Reconciled in are inside the Payment progress card, after its header and before Current update/Total lifecycle summaries. Supersedes the immediately previous outside/below placement.
+- Added optional beforeSummaries slot to existing shared PaymentProgressTimeline, passed through CashAdvanceProgress and supplied by completed CA details. Default shared layout unchanged for other payment types. No timing/business logic changes.
+- Recopy cash-advance-detail.tsx, cash-advance-progress.tsx and shared/payment-progress-timeline.tsx. CA SSR order regression asserts header -> timing -> existing summaries; focused lint/type checks run.
+
+## Session update — 7 December 2026: CA timing placement and blue download button
+
+- Moved Payment made in / Reconciled in cards below the Payment progress card. Removed both arrow glyphs from Download forms and restored blue #2861ed background/white text with navy hover. Anchored panel and PDF selections unchanged.
+- Recopy three files: completed CA cash-advance-detail.tsx, cash-advance-pdf-forms.tsx, cash-advance-records.module.css. No workflow/timing/API/SQL changes. CA completed fixture passed; targeted lint checked.
+
+## Session update — 7 December 2026: CA single header and anchored downloads
+
+- Fixed shared MyRequestAction generic header condition: central detailOwnsHeader predicate now drives both modal shell and generic-header suppression for PV, Invoice and CA. CA was missing from the latter condition, causing duplicate headers.
+- Replaced CA form selector nested modal/backdrop with an anchored non-modal disclosure beneath Download forms. Reuses existing payment-record-download-panel.module.css panel style; selection/pack endpoint unchanged. Trigger toggles, outside pointer/focus closes, Escape closes panel without closing record; no focus trap. Counts/primary-download/cancel layout follows existing Download files panel.
+- Recopy only shared/my-request-action.tsx, cash-advance/cash-advance-pdf-forms.tsx and payment-records/components/cash-advance/cash-advance-records.module.css. No PDF builder, route, timing, workflow or SQL changes in this correction.
+- Three-type shared-overlay header SSR regression, CA selection fixture and seven actual PDF selection/page-count tests passed; focused TypeScript and targeted ESLint zero errors/warnings. Anchored dropdown Chrome fixture visually inspected.
+
+## Session update — 7 December 2026: completed CA details and selected form packs
+
+- Seven existing production files in generated/CASH_ADVANCE_COMPLETED_DETAILS_COPY_FILES.md. Completed Cash Advance uses current Invoice/PV compact CSS and public icons, shared loading surface and same-page document previews. Non-completed Cash Advance actions remain on existing receipt component.
+- Exact/under/overspend states derived from stored spend/advance; return proof shown where present. No fabricated overspend reimbursement/receipt: current model has no such field, displayed as unrecorded. Missing legacy records/documents shown truthfully.
+- Download forms selector reuses existing CashAdvancePdfForms component; single selected form versus exact selected merged PDF pack. Existing route/builder accept/validate selectedForms; participant available only with uploaded proof, summary only after submitted recon. Current request/summary/participant PDF templates unchanged.
+- Existing Manager/Director signature/bank/proof/reconciliation order and 24-elapsed-hour/30-calendar-day rules retained. Actual timing badges report late/unavailable as well as within target. Completed timeline compact/no live clock; proof timestamp uses financeProofUploadedAt.
+- Focused TS/lint checks passed; CA/Invoice/PV SSR, 35 shared timing/access/workflow regressions, seven actual PDF selection page-count checks + invalid selections passed. Poppler-rendered all pack pages inspected; Chrome fixture visual checks. No SQL, live project writes or Slack integration changes.
+
+## Session update — 7 December 2026: centered PV/Invoice loading
+
+- Unified existing PV/Invoice loading and access/error surfaces through existing shared my-request-action.module.css. Loading fills the modal and centers spinner/title/copy vertically/horizontally, no nested bordered card. Close is absolute top-right. Compact16px title/12px copy; accessible status/live/busy attributes and reduced-motion spinner behavior.
+- Three manual files: invoice-payment-record-detail.tsx, payment-voucher-detail.tsx, shared/my-request-action.module.css. No API/timing/workflow/SQL changes.
+- Invoice/PV SSR fixtures check loading status, Close, no completed content while loading. Headless Chrome rendered centered loading fixture inspected; focused TypeScript and lint checks run.
+
+## Session update — 7 December 2026: completed Invoice details prototype
+
+- Standardized completed Invoice details using existing Invoice detail/CSS and MyRequestAction files. Four manual source copies in generated/INVOICE_COMPLETED_DETAILS_COPY_FILES.md (includes existing Invoice repository for actual processing timestamps).
+- Matches latest PV compact font weights/sizes and 36px existing public icon tiles. Green INV header, completed/download banner, overview/payment/audit sections, receipt/supporting-file same-page preview/download, default embedded e-invoice with explicit provider-blocked fallback. No fake bank data.
+- Completed status explicitly displays Completed rather than the queue helper proof-upload label. Uses compact shared progress with current bank step and no completed live deadline. Mapper exposes actual Finance PAYMENT_PROCESSED event time/actor instead of reusing completion time. Existing calendar and action transitions unchanged; no SQL.
+- Invoice/PV SSR fixtures and 35 shared calendar/workflow/access regressions passed; focused TypeScript/ESLint checks and desktop fixture visual inspection. Live document/provider/role interactions remain external manual verification.
+- Slack status remains implemented by Afiq, with user testing pending authorization; no Slack changes in this session.
+
+## Session update — 7 December 2026: compact PV proof card
+
+- CSS-only reduction scoped to completed PV proof card: 36px existing money tile, 11px filename/button text, 10px metadata, 9px label, 32px minimum button height and tighter padding/gaps. Proof error text 11px.
+- Recopy only generated/src/features/payment-voucher/components/payment-voucher-detail-overrides.module.css. No source/API/workflow/SQL changes. CSS formatted successfully and completed-PV regression fixture passed.
+
+## Session update — 7 December 2026: PV proof asset and pending-review typography
+
+- Replaced proof text glyph with existing /assets/icons/money-tile.png via Next Image (48px). Asset already exists in live public/assets/icons; no new icon/folder.
+- PV detail CSS now matches shared pending review myRequestTypography: 16px/700 section headings, 10px/750 labels, 12px/650 values/table rows/purpose; header 20px/700, proof filename 12px/650, meta 11px, buttons 13px/700.
+- Recopy only payment-voucher-detail.tsx and payment-voucher-detail-overrides.module.css from generated/src. Pending approval interfaces/workflows unchanged.
+- Completed-detail SSR regression checks existing asset path and absence of glyph; focused TypeScript and lint checks run. No SQL or live source edits.
+
+## Session update — 7 December 2026: completed PV details prototype
+
+- Reused existing PV detail/overrides, MyRequestAction shell and shared timeline to standardize completed record details. Copy nine existing production files listed in generated/PV_COMPLETED_DETAILS_COPY_FILES.md. User manually copies into live VS Code.
+- Single PV reference/status header, sticky modal Close, blue completion/download banner, details/recipient/breakdown/audit sections and compact actual-workflow timeline. Current bank-approval/proof/PV-generation sequence retained instead of reverting to older prototype ordering.
+- Added in-page private transaction-proof PDF/image View and Download with existing GET route (actorId plus financeId compatibility). Read permits active related requester/assigned approvers or existing Finance membership; upload still Finance-only.
+- PV mapper exposes real paymentProcessedAt/bankApprovedAt; tracker no longer uses updatedAt as bank decision. Shared timeline suppresses fabricated historical durations without completion timestamps and shows required steps done, excluding informational previews. No SQL, Slack or payment action changes.
+- Focused TypeScript and targeted lint checks; completed-PV fixture SSR, 35 calendar/workflow/access regressions, headless Chrome visual inspection. Fixture preview and copy guide in generated. Live private-file/browser end-to-end verification remains external.
+
+## Session update — 7 December 2026: Slack integration status clarification
+
+- User reports Afiq has already implemented Finance processed-payment list delivery to Director through Slack. This supersedes earlier notes describing the integration as unimplemented/pending. Implementation has not been independently inspected in this scaffold.
+- User cannot test this feature because they do not have the bot token or required authorization/access. User has already informed Afiq. End-to-end verification remains pending access or testing by Afiq; absence of a test does not mean integration is absent. Do not request sharing bot secrets in chat.
+
+## Session update — 7 December 2026: six-payment workflow/calendar audit
+
+- Audit report and three manual copy files: generated/PAYMENT_CALENDAR_WORKFLOW_AUDIT.md.
+- Fixed rolling unpaid Claim run targets, Manager Petty Cash bypass of promised Director approval, and Finance PC confirmation wording for its existing non-blocking independent preview. No SQL/backfill or live writes.
+- Combined live-interface timing/workflow TypeScript check and ESLint checks; 32 timing/workflow +15 ledger +10 Finance overview regressions passed, including non-Malaysia host timezone timing run. Final verification results in report.
+- Live end-to-end banking/Slack/database behavior remains unverified; do not claim a full-app build or deployment. Already-routed Manager PC records are not automatically rerouted.
+
+## Session update — 7 December 2026: six copy compatibility errors
+
+- Corrected Administration page against the existing live admin-settings interface: uses createDefaultAdminSettings (including claimOverrides and all entitlement defaults), passes full account to administrator access check, includes Staff/project-manager choices and preserves unedited entitlement fields when saving. The previously supplied page was based on an older scaffold interface.
+- Removed unused paymentCalendarHolidays properties from Claims and TA mappers; the existing live record types do not define them and calendar timing no longer needs them.
+- Copy only the three corrected files again: administration/page.tsx and Claims/TA prisma-repository.ts. No SQL or domain type changes required.
+- Focused TypeScript check against existing live Administration and record types passed with tsconfig.calendar-copy-compatibility.json. Targeted ESLint passed. Live source remains unchanged until user manually copies.
+
+## Session update — 7 December 2026: calendar timing
+
+Final verification: targeted ESLint passed for all 37 production files (one existing Next.js img warning); 18 calendar-timing, 15 Petty Cash ledger and 10 Finance overview checks passed (43 total). The broader TypeScript check remains blocked by existing Administration Prisma-client/schema mismatches in prisma-admin-repository.ts; it did not report new timing-file errors. No independent production build or live end-to-end run is available in this scaffold.
+
+
+Payment timing now counts every calendar hour/day, including weekends and public holidays. PV, Invoice and Petty Cash require the first transaction proof within 24 elapsed hours of original submission. Cash Advance payment is due within 24 elapsed hours; requester reconciliation plus Finance verification remains due within 30 calendar days of payment. Petty Cash requester reconciliation is due within 24 elapsed hours of cash release. Claims runs remain on the 15th and 30th (February month-end), without shifting, with the existing 17:00 MYT cutoff. TA payment is due one calendar day before the earliest travel date, retaining the existing 17:00 MYT target.
+
+- Updated 37 production files; copy guide: `generated/CALENDAR_BASED_TIMING_COPY_FILES.md`. All copying into VS Code remains manual.
+- Shared counters and timeline progress count elapsed time, and long reconciliation targets derive their real duration. Original PV submission and first proof timestamps survive resubmission.
+- Removed active Claims/TA holiday lookup dependencies and pending holiday administration UI. Dormant calendar artifacts remain archived; Afiq does not need to apply their migration for this timing update. Earlier business-day rules/calendar migration notes are superseded.
+- 18 focused timing regressions passed; final lint/type-check results are recorded in the copy guide. No live bank, SQL, Slack or payment action was executed.
 
 # Session update - 06 Dec 2026 (Finance Next up and reconciliation overlay)
 
@@ -6632,18 +6836,3 @@ obligations` and `Field disbursement`; each card now ends only with its
 - Focused TypeScript and targeted ESLint passed; fifteen mocked repository and
   server-rendered UI regression checks passed. Visually inspected headless
   fixture screenshot of the two-card combined-ledger layout. No live DB changes.
-
-# Session update - 06 Dec 2026 (Finance payment lists to Slack)
-
-- Issue #248. Implemented the Finance payment-list Slack route on latest main in branch `agent/finance-slack-batch-actions`.
-- Server validates Finance membership and processed payment state, partitions the list by organization and assigned Director, stores durable `SLACK_PAYMENT_LIST` ExportBatch records, generates a PDF, uploads it to Slack, and posts bank decision buttons. No schema migration.
-- Signed Slack actions map Slack user IDs to Estuary Director IDs through `SLACK_DIRECTOR_USER_MAP`; approval or return with a required reason applies existing per-type bank transitions to every batch item. Per-item decisions are recorded so a failed batch can be retried. Slack is acknowledged promptly and notified of the result afterward.
-- Finance queue polls while payments await bank decisions. Local mock mode is explicit; live mode requires Slack bot token, signing secret, channel ID and mapped users. See `docs/SLACK_PILOT.md` for setup.
-- Focused PDF, batch and Slack action tests pass. ESLint and TypeScript pass for changed files; repository-wide TypeScript still has unrelated pre-existing errors. Live Slack delivery and database integration remain untested without deployment credentials.
-
-# Session update - 06 Dec 2026 (Penang deployment build repair)
-
-- Issue #250. Penang source is at merged main `c05e902`; Docker rebuild failed because the Travel Allowance Manager view imported progress helpers missing from its domain module.
-- Restored those helpers and reconciled other production type errors in the Payment Voucher approval route, bulk preview, Manager views, notifications and status badge with current record types.
-- Production TypeScript excludes `*.test.ts(x)` fixtures; Vitest still runs tests separately. `corepack pnpm typecheck`, `corepack pnpm build`, and targeted ESLint pass locally. The Turbopack file-tracing warning remains non-blocking.
-- Deployment still requires a merged PR, a privileged `sudo docker compose -f compose.server.yaml up -d --build` on Penang, and the missing Slack environment values (`SLACK_SIGNING_SECRET`, `SLACK_FINANCE_APPROVAL_CHANNEL_ID`, `SLACK_DIRECTOR_USER_MAP`).

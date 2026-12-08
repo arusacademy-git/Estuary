@@ -502,3 +502,283 @@
 .tableWrapper td:nth-child(4) {
   text-align: center !important;
 }
+
+.claimType.claimType {
+  background: #111827;
+}
+
+.activeRecord {
+  position: relative;
+}
+
+.activeRecord>button {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+}
+
+.downloadForm {
+  display: inline-flex;
+  padding: 13px 20px;
+  border-radius: 10px;
+  background: #2563eb;
+  color: white;
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.tableWrap {
+  overflow: auto;
+  border: 1px solid #dce6f3;
+  border-radius: 12px;
+}
+
+.completedTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.completedTable th {
+  background: #f3f6fb;
+  color: #607698;
+  text-align: left;
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.completedTable th,
+.completedTable td {
+  padding: 14px 12px;
+  border-bottom: 1px solid #e6edf6;
+  vertical-align: top;
+}
+
+.completedTable tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.documentGroup+.documentGroup {
+  margin-top: 10px;
+}
+
+.preview {
+  padding: 12px;
+  border: 1px solid #dce6f3;
+  border-radius: 10px;
+  background: #f5f8fc;
+}
+
+.preview a {
+  font-size: 11px;
+}
+
+.preview iframe {
+  width: 100%;
+  height: 460px;
+  border: 0;
+  margin-top: 10px;
+}
+
+.preview img {
+  width: 100%;
+  height: auto;
+  max-height: 650px;
+  object-fit: contain;
+  margin-top: 10px;
+}
+
+/* Claims record overlay: compact PV/Invoice proportions in every state. */
+.activeLayout {
+  display: grid;
+  grid-template-columns: minmax(0, 2.2fr) minmax(330px, 1fr);
+  align-items: start;
+  gap: 20px;
+}
+
+.activeLayout>div {
+  min-width: 0;
+}
+
+.headerStatus.headerStatus {
+  position: static;
+  white-space: normal;
+  background: #fff1ce;
+  color: #9a6100;
+}
+
+.headerStatus.headerStatus[data-completed="true"] {
+  background: #e5f6ed;
+  color: #00824c;
+}
+
+.completionBanner.completionBanner {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  min-height: 112px;
+  box-sizing: border-box;
+  padding: 24px 26px;
+  border: 1px solid #cbdcfa;
+  border-radius: 18px;
+  background: #f1f6ff;
+}
+
+.completionBanner.completionBanner>.completionIcon {
+  flex: 0 0 48px;
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  object-fit: contain;
+  background: #2861ed;
+}
+
+.completionBanner.completionBanner>div {
+  flex: 1;
+  min-width: 0;
+}
+
+.completionBanner.completionBanner>div>span {
+  display: block;
+  color: #2861ed;
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 0.1em;
+  line-height: 1.4;
+}
+
+.completionBanner.completionBanner h2 {
+  margin: 3px 0;
+  color: #20334f;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.completionBanner.completionBanner p {
+  margin: 0;
+  color: #6a7f9d;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.completionBanner.completionBanner a.downloadForm {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: 10px 18px;
+  border: 1px solid #2861ed;
+  border-radius: 10px;
+  background: #2861ed;
+  color: #fff !important;
+  -webkit-text-fill-color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.4;
+  text-decoration: none;
+}
+
+.completionBanner .downloadForm>span {
+  color: inherit !important;
+  -webkit-text-fill-color: inherit;
+  font: inherit;
+}
+
+.completionBanner.completionBanner a.downloadForm:hover {
+  background: #203e64;
+  border-color: #203e64;
+  color: #fff !important;
+}
+
+.completionBanner .downloadForm:focus-visible {
+  outline: 3px solid #93b4ff;
+  outline-offset: 3px;
+}
+
+@media (max-width: 1050px) {
+  .activeLayout {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 720px) {
+  .completionBanner.completionBanner {
+    flex-wrap: wrap;
+    gap: 14px;
+    padding: 20px;
+    min-height: 0;
+  }
+
+  .completionBanner.completionBanner>div {
+    flex-basis: calc(100% - 62px);
+  }
+
+  .completionBanner.completionBanner a.downloadForm {
+    width: 100%;
+  }
+}
+
+.activeLayout h2 {
+  font-size: 16px;
+  line-height: 1.4;
+}
+
+.activeLayout dl dt {
+  font-size: 10px;
+  letter-spacing: 0.055em;
+}
+
+.activeLayout dl dd {
+  font-size: 12px;
+  line-height: 1.45;
+  font-weight: 650;
+}
+
+.activeLayout table th {
+  font-size: 10px;
+}
+
+.activeLayout table td {
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.activeRecord .headerStatus.headerStatus {
+  background: #fff1ce;
+  color: #9a6100;
+}
+
+.activeLayout table {
+  width: 100%;
+  min-width: 0;
+  table-layout: auto;
+}
+
+.activeLayout table th,
+.activeLayout table td {
+  padding: 12px 8px;
+  white-space: normal;
+}
+
+.activeLayout table td {
+  font-weight: 400;
+}
+
+.activeLayout table td img {
+  max-width: 24px;
+  max-height: 24px;
+}
+
+.completionIcon>img {
+  display: block;
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+}
