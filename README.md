@@ -2,7 +2,7 @@
 
 Estuary is an internal finance operations hub for Arus. It is replacing the current mix of Google Forms, Google Sheets, petty cash spreadsheets, and eventually Kakitangan with one API-first system that owns the full money-out lifecycle.
 
-The repo now contains a browsable local payment-voucher MVP rather than a single-page workspace shell. It demonstrates dummy sign-in, route-level navigation, submitter-selected approvers, urgent bypass handling, a local file-backed workflow state, multi-line voucher issuing, director signature approval, finance payment capture, recipient signature collection, staff verification, queued email outbox files, and both draft and complete payment-voucher PDF export.
+The repo now contains a browsable local payment-voucher MVP rather than a single-page workspace shell. It demonstrates Google sign-in for active database-backed users, route-level navigation, submitter-selected approvers, urgent bypass handling, a local file-backed workflow state, multi-line voucher issuing, director signature approval, finance payment capture, recipient signature collection, staff verification, queued email outbox files, and both draft and complete payment-voucher PDF export.
 
 ## Current Prototype
 
@@ -25,7 +25,7 @@ The repo now contains a browsable local payment-voucher MVP rather than a single
 - Prototype workspace API at `/api/v1/prototype/workspace`
 - Payment-voucher PDF export API at `/api/v1/prototype/payment-voucher-pdf`
 - Workflow action API at `/api/v1/prototype/workflow`
-- Dummy sign-in and config-driven reference data collections
+- Google OAuth sign-in and config-driven reference data collections
 - Local file-backed workflow state in `runtime/prototype/state.json`
 - Multi-line payment-voucher composer with calculated totals and row controls
 - Director approval capture with signature text
@@ -96,12 +96,12 @@ server after an approved merge.
 - Reference data should be addable and changeable without reworking code shape.
 - Theme, labels, and templates must stay easy to evolve.
 - A local POC should still feel like a real product surface: routed, browsable, and understandable without opening developer tooling.
-- The local POC can use dummy sign-in and staged integrations as long as the architecture leaves room to grow.
+- Staged integrations must preserve a clear server-side authorization boundary as the prototype moves toward production.
 
 ## Current Status
 
 - Payment voucher MVP flow now works locally through issue -> director approval -> finance payment -> recipient signature -> staff verification -> export
 - Payment-request module flow (browse -> create -> detail route) is covered in Playwright and currently passing
-- Real Google OAuth and AWS integrations are still deferred
+- Google OAuth is implemented; deployment still requires Google credentials, real employee emails, and the API authorization follow-up described in `docs/GOOGLE_SSO.md`
 - SQL Account export sample remains a later blocker for Phase 6
 - Petty cash confirmation remains a later blocker for Phase 5

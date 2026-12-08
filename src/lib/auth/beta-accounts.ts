@@ -1,4 +1,9 @@
-export type BetaRole = 'staff' | 'manager' | 'director' | 'finance';
+import type {
+  EstuarySessionUser,
+  SessionBetaRole,
+} from './types';
+
+export type BetaRole = SessionBetaRole;
 
 export type BetaAccount = {
   id: string;
@@ -11,6 +16,8 @@ export type BetaAccount = {
 };
 
 export const BETA_SESSION_KEY = 'estuary-beta-account';
+export const BETA_AUTHENTICATED_ACCOUNT_KEY =
+  'estuary-beta-authenticated-account';
 
 export const betaAccounts: BetaAccount[] = [
   {
@@ -80,12 +87,67 @@ export function getBetaAccount(accountId: string | null) {
   return betaAccounts.find((account) => account.id === accountId) ?? null;
 }
 
+export function betaAccountFromSessionUser(
+  user: EstuarySessionUser,
+): BetaAccount {
+  return {
+    id: user.userId,
+    name: user.name,
+    email: user.email,
+    position: user.position,
+    department: user.department,
+    role: user.primaryRole,
+    isAdministrator: user.isAdministrator,
+  };
+}
+
+function isBetaAccount(value: unknown): value is BetaAccount {
+  if (!value || typeof value !== 'object') return false;
+  const candidate = value as Partial<BetaAccount>;
+  return Boolean(
+    candidate.id &&
+      candidate.name &&
+      candidate.email &&
+      candidate.position &&
+      candidate.department &&
+      candidate.role &&
+      ['staff', 'manager', 'director', 'finance'].includes(candidate.role),
+  );
+}
+
+export function storeAuthenticatedBetaAccount(account: BetaAccount) {
+  window.localStorage.setItem(BETA_SESSION_KEY, account.id);
+  window.localStorage.setItem(
+    BETA_AUTHENTICATED_ACCOUNT_KEY,
+    JSON.stringify(account),
+  );
+}
+
+export function clearAuthenticatedBetaAccount() {
+  window.localStorage.removeItem(BETA_SESSION_KEY);
+  window.localStorage.removeItem(BETA_AUTHENTICATED_ACCOUNT_KEY);
+}
+
 export function readBetaSession() {
   if (typeof window === 'undefined') {
     return null;
   }
 
-  const accountId = window.localStorage.getItem(BETA_SESSION_KEY);
+  const authenticated = window.localStorage.getItem(
+    BETA_AUTHENTICATED_ACCOUNT_KEY,
+  );
+  if (authenticated) {
+    try {
+      const account: unknown = JSON.parse(authenticated);
+      if (isBetaAccount(account)) return account;
+    } catch {
+      clearAuthenticatedBetaAccount();
+    }
+  }
 
-  return getBetaAccount(accountId);
+  if (process.env.NODE_ENV === 'development') {
+    return getBetaAccount(window.localStorage.getItem(BETA_SESSION_KEY));
+  }
+
+  return null;
 }
