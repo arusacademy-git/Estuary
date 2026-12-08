@@ -41,6 +41,7 @@ AUTH_GOOGLE_SECRET=<Google web client secret>
 ESTUARY_GOOGLE_ALLOWED_DOMAIN=arusacademy.org.my
 ESTUARY_DEFAULT_ORGANIZATION_ID=beta-arus-org
 ESTUARY_ADMIN_EMAILS=<optional comma-separated administrator emails>
+ESTUARY_BOOTSTRAP_ADMIN_USER_ID=<existing placeholder user ID for first login>
 ```
 
 `ESTUARY_GOOGLE_ALLOWED_DOMAIN` is enforced server-side in addition to Google's
@@ -48,6 +49,13 @@ Internal audience setting. `ESTUARY_DEFAULT_ORGANIZATION_ID` makes organization 
 until the organization switcher is implemented. `OWNER` members automatically
 receive administration access; `ESTUARY_ADMIN_EMAILS` is a temporary explicit
 allow-list for beta administration.
+
+For the first administrator only, set `ESTUARY_ADMIN_EMAILS` to that person's
+real Google email and set `ESTUARY_BOOTSTRAP_ADMIN_USER_ID` to their existing
+placeholder user ID. On the first verified sign-in, Estuary replaces only that
+placeholder `.example` email. Remove `ESTUARY_BOOTSTRAP_ADMIN_USER_ID` after the
+first successful login. All later employee emails and access are managed in
+Administration > Employees.
 
 ## Employee preparation
 

@@ -16,6 +16,9 @@
   account so existing screens continue to function while APIs are migrated.
 - `.env.server.example` and `docs/GOOGLE_SSO.md` document the Google callback,
   Auth.js secret, organization choice and optional beta administrator emails.
+- Administration > Employees is database-backed for Google email, Staff/
+  Director/Finance role and active/suspended access. A guarded one-time bootstrap
+  can link the first administrator to an existing `.example` placeholder user.
 - Important: existing `/api/v1` routes that trust caller-supplied actor IDs are
   not made secure merely by page login. Keep Penang port forwarding disabled
   until the separate API authorization pass and Caddy setup are complete.

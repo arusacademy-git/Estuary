@@ -2,15 +2,11 @@ import { MembershipStatus } from '@prisma/client';
 
 import { prisma } from '@/lib/db/prisma';
 
-import type {
-  EstuaryIdentity,
-  SessionBetaRole,
-  SessionOrgRole,
-} from './types';
+import type { EstuaryIdentity, SessionBetaRole, SessionOrgRole } from './types';
 
 export function primaryBetaRole(
   roles: SessionOrgRole[],
-  isProjectManager: boolean,
+  isProjectManager: boolean
 ): SessionBetaRole {
   if (roles.includes('DIRECTOR') || roles.includes('OWNER')) return 'director';
   if (roles.includes('FINANCE_ADMIN')) return 'finance';
@@ -36,17 +32,53 @@ function configuredAdminEmails() {
     (process.env.ESTUARY_ADMIN_EMAILS ?? '')
       .split(',')
       .map((email) => email.trim().toLocaleLowerCase())
-      .filter(Boolean),
+      .filter(Boolean)
   );
 }
 
+async function bootstrapAdministratorEmail(
+  email: string,
+  organizationId: string | undefined
+) {
+  const bootstrapUserId = process.env.ESTUARY_BOOTSTRAP_ADMIN_USER_ID?.trim();
+  if (!bootstrapUserId || !configuredAdminEmails().has(email)) return;
+
+  const existingEmail = await prisma.user.findFirst({
+    where: { email: { equals: email, mode: 'insensitive' } },
+    select: { id: true },
+  });
+  if (existingEmail) return;
+
+  const bootstrapUser = await prisma.user.findFirst({
+    where: {
+      id: bootstrapUserId,
+      email: { endsWith: '.example', mode: 'insensitive' },
+      memberships: {
+        some: {
+          is_active: true,
+          membership_status: MembershipStatus.ACTIVE,
+          ...(organizationId ? { organization_id: organizationId } : {}),
+        },
+      },
+    },
+    select: { id: true },
+  });
+  if (!bootstrapUser) return;
+
+  await prisma.user.update({
+    where: { id: bootstrapUser.id },
+    data: { email },
+  });
+}
+
 export async function findEstuaryIdentityByEmail(
-  rawEmail: string,
+  rawEmail: string
 ): Promise<EstuaryIdentity | null> {
   const email = rawEmail.trim().toLocaleLowerCase();
   if (!email) return null;
 
   const organizationId = process.env.ESTUARY_DEFAULT_ORGANIZATION_ID?.trim();
+  await bootstrapAdministratorEmail(email, organizationId);
   const now = new Date();
   const user = await prisma.user.findFirst({
     where: {
