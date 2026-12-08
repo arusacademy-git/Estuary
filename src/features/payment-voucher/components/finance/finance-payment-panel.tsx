@@ -129,13 +129,22 @@ export function FinanceProcessingPanel({
 
   async function uploadProof() {
     if (!transactionProof) return;
-    setProcessing(true); setError('');
+    setProcessing(true);
+    setError("");
     try {
       await uploadPaymentVoucherProof(voucher.id, finance.id, transactionProof);
-      setTransactionProof(null); await onUpdated();
-      setMessage('Transaction proof uploaded. Payment timing is complete; generate the PV next.');
-    } catch (caught) { setError(caught instanceof Error ? caught.message : 'Proof upload failed.'); }
-    finally { setProcessing(false); }
+      setTransactionProof(null);
+      await onUpdated();
+      setMessage(
+        "Transaction proof uploaded. Payment timing is complete; generate the PV next.",
+      );
+    } catch (caught) {
+      setError(
+        caught instanceof Error ? caught.message : "Proof upload failed.",
+      );
+    } finally {
+      setProcessing(false);
+    }
   }
 
   async function generatePaymentVoucher() {
@@ -226,20 +235,30 @@ export function FinanceProcessingPanel({
   }
 
   async function archivePaymentVoucher() {
-    if ((!transactionProof && !voucher.paymentProofUploadedAt) || !archiveConfirmed) return;
+    if (
+      (!transactionProof && !voucher.paymentProofUploadedAt) ||
+      !archiveConfirmed
+    )
+      return;
 
     setProcessing(true);
     setMessage("");
     setError("");
 
     try {
-      if (transactionProof) await uploadPaymentVoucherProof(voucher.id, finance.id, transactionProof);
+      if (transactionProof)
+        await uploadPaymentVoucherProof(
+          voucher.id,
+          finance.id,
+          transactionProof,
+        );
       await savePaymentVoucherFinanceInformation(voucher.id, {
         financeId: finance.id,
         paymentDate: voucher.paymentDate || paymentDate,
         paymentReference: voucher.voucherNumber,
         paymentRemarks: financeRemarks.trim() || voucher.paymentRemarks,
-        paymentProofFileName: transactionProof?.name ?? voucher.paymentProofFileName,
+        paymentProofFileName:
+          transactionProof?.name ?? voucher.paymentProofFileName,
       });
 
       const completedVoucher = await completePaymentVoucher(
@@ -355,7 +374,15 @@ export function FinanceProcessingPanel({
 
         {message && <div className={styles.success}>{message}</div>}
         {error && <div className={styles.error}>{error}</div>}
-        {voucher.paymentProofUploadedAt && <a href={`/api/v1/payment-vouchers/${encodeURIComponent(voucher.id)}/finance/payment-proof?financeId=${encodeURIComponent(finance.id)}`} target="_blank" rel="noreferrer">View stored transaction proof</a>}
+        {voucher.paymentProofUploadedAt && (
+          <a
+            href={`/api/v1/payment-vouchers/${encodeURIComponent(voucher.id)}/finance/payment-proof?financeId=${encodeURIComponent(finance.id)}`}
+            target="_blank"
+            rel="noreferrer"
+          >
+            View stored transaction proof
+          </a>
+        )}
 
         {isPaymentProcessingStage && (
           <>
@@ -427,11 +454,32 @@ export function FinanceProcessingPanel({
         {isGenerationStage && (
           <>
             <label className={styles.transactionProofUpload}>
-              <span>Payment transaction proof · required within 24 business hours of submission</span>
-              <input accept=".pdf,.png,.jpg,.jpeg" type="file" onChange={(event) => selectTransactionProof(event.target.files?.[0])} />
-              <small>{voucher.paymentProofUploadedAt ? `Uploaded: ${voucher.paymentProofFileName}` : transactionProof?.name ?? 'PDF, JPG or PNG · maximum 10 MB'}</small>
+              <span>
+                Payment transaction proof · required within 24 elapsed hours of
+                submission
+              </span>
+              <input
+                accept=".pdf,.png,.jpg,.jpeg"
+                type="file"
+                onChange={(event) =>
+                  selectTransactionProof(event.target.files?.[0])
+                }
+              />
+              <small>
+                {voucher.paymentProofUploadedAt
+                  ? `Uploaded: ${voucher.paymentProofFileName}`
+                  : (transactionProof?.name ??
+                    "PDF, JPG or PNG · maximum 10 MB")}
+              </small>
             </label>
-            <button className={styles.generateButton} disabled={processing || !transactionProof} onClick={uploadProof} type="button">Upload transaction proof</button>
+            <button
+              className={styles.generateButton}
+              disabled={processing || !transactionProof}
+              onClick={uploadProof}
+              type="button"
+            >
+              Upload transaction proof
+            </button>
             <dl className={styles.verificationSummary}>
               <div>
                 <dt>Payment date</dt>

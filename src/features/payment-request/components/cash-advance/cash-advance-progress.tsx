@@ -1,7 +1,8 @@
+import type { ReactNode } from "react";
 import type { CashAdvanceRecord } from "@/domain/payment-requests/cash-advance/types";
 import {
-  businessMinutesBetween,
-  formatBusinessDuration,
+  elapsedMinutesBetween,
+  formatElapsedDuration,
 } from "@/features/payment-records/components/shared/payment-progress-duration";
 import { PaymentProgressTimeline } from "@/features/payment-records/components/shared/payment-progress-timeline";
 import type {
@@ -37,10 +38,7 @@ function createStages(record: CashAdvanceRecord): PaymentProgressStage[] {
       "COMPLETED",
     ].includes(record.status) ||
     reconciliationReturned;
-  const proofUploadedAt =
-    proofUploaded && record.status === "TRANSACTION_PROOF_UPLOADED"
-      ? record.updatedAt
-      : null;
+  const proofUploadedAt = record.financeProofUploadedAt ?? null;
   const reconciliationSubmittedAt =
     record.reconciliation && !record.reconciliation.isDraft
       ? record.reconciliation.submittedAt
@@ -140,10 +138,15 @@ function createStages(record: CashAdvanceRecord): PaymentProgressStage[] {
       id: "bank-approval",
       kind: "approval",
       title: "Director bank approval",
-      description: "The Director confirms bank approval or returns the payment to Finance.",
+      description:
+        "The Director confirms bank approval or returns the payment to Finance.",
       actorName: accountName(record.directorApproverId),
       actorRole: "Director",
-      state: record.bankApprovedAt ? "complete" : record.status === "PAYMENT_PROCESSED" ? "current" : "pending",
+      state: record.bankApprovedAt
+        ? "complete"
+        : record.status === "PAYMENT_PROCESSED"
+          ? "current"
+          : "pending",
       completedAt: record.bankApprovedAt,
     },
     {
@@ -169,7 +172,7 @@ function createStages(record: CashAdvanceRecord): PaymentProgressStage[] {
       title: "Requester reconciliation",
       description: reconciliationSubmittedAt
         ? "The requester submitted actual expenses and balance-return evidence."
-        : `The requester must submit actual expenses and balance-return evidence within 30 calendar days of payment${record.reconciliationDueDate ? `, by ${record.reconciliationDueDate}` : ''}.`,
+        : `The requester must submit actual expenses and balance-return evidence within 30 calendar days of payment${record.reconciliationDueDate ? `, by ${record.reconciliationDueDate}` : ""}.`,
       actorName: record.requesterName,
       actorRole: "Staff",
       state: reconciliationSubmittedAt
@@ -264,9 +267,17 @@ function currentUpdate(record: CashAdvanceRecord) {
   return labels[record.status];
 }
 
-export function CashAdvanceProgress({ record }: { record: CashAdvanceRecord }) {
+export function CashAdvanceProgress({
+  record,
+  beforeSummaries,
+}: {
+  record: CashAdvanceRecord;
+  beforeSummaries?: ReactNode;
+}) {
   const stages = createStages(record);
-  const lifecycleEnd = record.completedAt ?? new Date();
+  const completed = record.status === "COMPLETED";
+  const lifecycleEnd =
+    record.completedAt ?? (completed ? record.updatedAt : new Date());
   const summaries: PaymentProgressSummary[] = [
     {
       label: "Current update",
@@ -283,17 +294,19 @@ export function CashAdvanceProgress({ record }: { record: CashAdvanceRecord }) {
         record.status === "COMPLETED"
           ? "Total lifecycle time"
           : "Elapsed lifecycle time",
-      value: formatBusinessDuration(
-        businessMinutesBetween(record.staffSignedAt, lifecycleEnd),
+      value: formatElapsedDuration(
+        elapsedMinutesBetween(record.staffSignedAt, lifecycleEnd),
       ),
       tone: record.status === "COMPLETED" ? "success" : "neutral",
     },
   ];
 
-  if (record.paymentMadeAt) {
+  if (record.paymentMadeAt && !completed) {
     summaries.push({
       label: "Reconciliation deadline",
-      value: record.reconciliationDueAt ? `${new Date(record.reconciliationDueAt).toLocaleString('en-MY', { timeZone: 'Asia/Kuala_Lumpur' })} · requester + Finance completion` : "30 calendar days from payment",
+      value: record.reconciliationDueAt
+        ? `${new Date(record.reconciliationDueAt).toLocaleString("en-MY", { timeZone: "Asia/Kuala_Lumpur" })} · requester + Finance completion`
+        : "30 calendar days from payment",
       tone:
         record.status === "COMPLETED"
           ? "success"
@@ -303,8 +316,42 @@ export function CashAdvanceProgress({ record }: { record: CashAdvanceRecord }) {
     });
   }
 
-  return <PaymentProgressTimeline deadlines={[
-    ...(record.paymentDueAt ? [{ label: 'Payment made due', dueAt: record.paymentDueAt, achievedAt: record.paymentMadeAt ?? null, startedAt: record.submittedAt ?? record.createdAt, targetBusinessMinutes: 24 * 60 }] : []),
-    ...(record.reconciliationDueAt ? [{ label: 'Reconciliation and Finance verification due', dueAt: record.reconciliationDueAt, achievedAt: record.status === 'COMPLETED' ? record.completedAt ?? null : null, startedAt: record.paymentMadeAt }] : []),
-  ]} stages={stages} summaries={summaries} />;
+  return (
+    <PaymentProgressTimeline
+      beforeSummaries={beforeSummaries}
+      deadlines={
+        completed
+          ? []
+          : [
+              ...(record.paymentDueAt
+                ? [
+                    {
+                      label: "Payment made due",
+                      dueAt: record.paymentDueAt,
+                      achievedAt: record.paymentMadeAt ?? null,
+                      startedAt: record.submittedAt ?? record.createdAt,
+                      targetMinutes: 24 * 60,
+                    },
+                  ]
+                : []),
+              ...(record.reconciliationDueAt
+                ? [
+                    {
+                      label: "Reconciliation and Finance verification due",
+                      dueAt: record.reconciliationDueAt,
+                      achievedAt:
+                        record.status === "COMPLETED"
+                          ? (record.completedAt ?? null)
+                          : null,
+                      startedAt: record.paymentMadeAt,
+                    },
+                  ]
+                : []),
+            ]
+      }
+      stages={stages}
+      summaries={summaries}
+      variant={completed ? "approval" : "default"}
+    />
+  );
 }

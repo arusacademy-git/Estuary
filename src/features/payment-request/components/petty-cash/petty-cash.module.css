@@ -6131,3 +6131,137 @@
   text-align: center;
   white-space: normal;
 }
+
+/* Completed PC reuses the established Invoice/PV detail styles. */
+.completedPcType.completedPcType {
+  color: #203e64;
+  background: white;
+  border: 1px solid #203e64;
+}
+
+.completedPcBadge {
+  display: inline-flex;
+  padding: 5px 10px;
+  border-radius: 8px;
+  color: #00824c;
+  background: #e5f6ed;
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.completedPcTable {
+  margin-top: 18px;
+  overflow: auto;
+  border: 1px solid #dce6f3;
+  border-radius: 12px;
+}
+
+.completedPcTable table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.completedPcTable th {
+  padding: 13px 16px;
+  color: #627795;
+  background: #f3f6fb;
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 0.055em;
+  text-align: left;
+  text-transform: uppercase;
+}
+
+.completedPcTable td {
+  padding: 14px 16px;
+  border-top: 1px solid #e1e8f2;
+  color: #20334f;
+  font-size: 12px;
+  font-weight: 650;
+  vertical-align: top;
+}
+
+.completedPcTable td small {
+  display: block;
+  color: #6a7f9d;
+  font-size: 10px;
+  margin-top: 3px;
+}
+
+.completedPcTable td:nth-last-child(2),
+.completedPcTable tfoot td:last-child {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.completedPcTable td button {
+  padding: 0;
+  border: 0;
+  color: #2861ed;
+  background: none;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.completedPcTable tfoot td {
+  background: #f3f6fb;
+  font-weight: 700;
+}
+
+.completedPcTiming {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin: 14px 0;
+}
+
+.completedPcTiming>div {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 13px;
+  border: 1px solid #dce6f3;
+  border-radius: 12px;
+  color: #00824c;
+  background: #eaf7f0;
+}
+
+.completedPcTiming>div[data-state="late"] {
+  color: #b42318;
+  border-color: #f6d2cc;
+  background: #fff1ef;
+}
+
+.completedPcTiming>div[data-state="unknown"] {
+  color: #6a7f9d;
+  background: #f3f6fb;
+}
+
+.completedPcTiming span,
+.completedPcTiming small {
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.completedPcTiming strong {
+  color: #20334f;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.embeddedRecord {
+  position: relative;
+  padding-top: 68px;
+}
+
+@media (max-width: 650px) {
+  .completedPcTiming {
+    grid-template-columns: 1fr;
+  }
+}
+
+.completedPcTable tfoot td:first-child {
+  text-align: left;
+}

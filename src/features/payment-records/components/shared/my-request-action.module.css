@@ -274,3 +274,152 @@
         min-width: 1100px;
     }
 }
+
+/* PV supplies its own standard reference/status header and scrollable body. */
+.pvModal {
+    display: block;
+    overflow-y: auto;
+    background: #f5f7fb;
+}
+
+.pvModal .detailContent {
+    padding: 0;
+    overflow: visible;
+}
+
+.pvModal .detailContent>div {
+    border: 0;
+    border-radius: 0;
+}
+
+.pvModal .detailContent>div {
+    overflow: visible;
+}
+
+/* One centered loading/access/error surface for payment-record overlays. */
+.detailModal:has(.recordState) .detailContent {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+    padding: 0;
+    overflow: hidden;
+}
+
+.recordState,
+.detailContent>.recordState {
+    position: relative;
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0 !important;
+    min-height: 360px;
+    margin: 0 !important;
+    padding: 76px 24px !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: #f7f9fc;
+    text-align: center;
+}
+
+.recordStateContent {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    max-width: 420px;
+}
+
+.recordState h1 {
+    margin: 0;
+    color: #203e64;
+    font-size: 16px !important;
+    font-weight: 650;
+    line-height: 1.4;
+}
+
+.recordState p {
+    margin: 0;
+    color: #6a7f9d;
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+.recordStateClose {
+    position: absolute;
+    top: 20px;
+    right: 20px;
+    display: grid;
+    place-items: center;
+    width: 38px;
+    height: 38px;
+    padding: 0;
+    border: 1px solid #d8e4f4;
+    border-radius: 50%;
+    background: #fff;
+    color: #203e64;
+    font: inherit;
+    font-size: 21px;
+    cursor: pointer;
+}
+
+.recordStateClose:hover {
+    background: #203e64;
+    color: #fff;
+}
+
+.recordStateClose:focus-visible {
+    outline: 3px solid #8fb4f8;
+    outline-offset: 3px;
+}
+
+.recordSpinner {
+    display: block;
+    width: 30px;
+    height: 30px;
+    margin-bottom: 4px;
+    border: 3px solid #dce7f7;
+    border-top-color: #2861ed;
+    border-radius: 50%;
+    animation: recordLoadingSpin 0.8s linear infinite;
+}
+
+.recordState[data-loading]>a {
+    display: none;
+}
+
+.recordState>a {
+    margin-top: 6px;
+    color: #203e64;
+    font-size: 12px;
+}
+
+@keyframes recordLoadingSpin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .recordSpinner {
+        animation: none;
+    }
+}
+
+@media (max-width: 650px) {
+    .recordStateClose {
+        top: 14px;
+        right: 14px;
+    }
+
+    .recordState,
+    .detailContent>.recordState {
+        min-height: 280px;
+        padding: 68px 20px !important;
+    }
+}

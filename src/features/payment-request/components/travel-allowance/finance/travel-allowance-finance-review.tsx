@@ -268,8 +268,20 @@ export function TravelAllowanceFinanceReview({
         <aside className={styles.rail}>
           <section className={styles.actionCard}>
             <p>Finance action</p>
-            {record.paymentDueAt && <p>Payment made due: {new Date(record.paymentDueAt).toLocaleString('en-MY', { timeZone: 'Asia/Kuala_Lumpur' })} · one working day before the earliest travel date. Weekends and Kuala Lumpur/national public holidays are excluded{record.paymentMadeAt ? ' · bank approval recorded' : ''}.</p>}
-            {record.paymentCalendarWarning && <p role="alert">{record.paymentCalendarWarning}</p>}
+            {record.paymentDueAt && (
+              <p>
+                Payment made due:{" "}
+                {new Date(record.paymentDueAt).toLocaleString("en-MY", {
+                  timeZone: "Asia/Kuala_Lumpur",
+                })}{" "}
+                · one calendar day before the earliest travel date. Weekends and
+                public holidays are included
+                {record.paymentMadeAt ? " · bank approval recorded" : ""}.
+              </p>
+            )}
+            {record.paymentCalendarWarning && (
+              <p role="alert">{record.paymentCalendarWarning}</p>
+            )}
             <h2>
               {isProofStage
                 ? "Upload transaction proof"
@@ -277,7 +289,9 @@ export function TravelAllowanceFinanceReview({
                   ? "Complete payment record"
                   : canAct
                     ? "Mark payment as processed"
-                    : record.status === "PAYMENT_PROCESSED" ? "Waiting for Director bank approval" : "Payment completed"}
+                    : record.status === "PAYMENT_PROCESSED"
+                      ? "Waiting for Director bank approval"
+                      : "Payment completed"}
             </h2>
             {canAct ? (
               <>
@@ -418,11 +432,27 @@ export function TravelAllowanceFinanceReview({
 }
 
 function Progress({ record }: { record: TravelAllowanceRecord }) {
-  const steps = ["Request submitted", "Manager recorded (for info)", "Director approval", "Finance processing", "Director bank approval", "Finance proof upload / close", "Completed"];
-  const active = record.status === "COMPLETED" ? 7
-    : ["APPROVED_IN_BANK", "TRANSACTION_PROOF_UPLOADED"].includes(record.status) ? 6
-    : record.status === "PAYMENT_PROCESSED" ? 5
-    : record.status === "PENDING_FINANCE_VERIFICATION" ? 4 : 3;
+  const steps = [
+    "Request submitted",
+    "Manager recorded (for info)",
+    "Director approval",
+    "Finance processing",
+    "Director bank approval",
+    "Finance proof upload / close",
+    "Completed",
+  ];
+  const active =
+    record.status === "COMPLETED"
+      ? 7
+      : ["APPROVED_IN_BANK", "TRANSACTION_PROOF_UPLOADED"].includes(
+            record.status,
+          )
+        ? 6
+        : record.status === "PAYMENT_PROCESSED"
+          ? 5
+          : record.status === "PENDING_FINANCE_VERIFICATION"
+            ? 4
+            : 3;
   return (
     <section className={styles.progress}>
       <header>

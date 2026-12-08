@@ -41,10 +41,10 @@ function date(value?: string) {
   return Number.isNaN(parsed.getTime())
     ? value
     : new Intl.DateTimeFormat("en-MY", {
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
-      }).format(parsed);
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+    }).format(parsed);
 }
 function readReceipt(file: File) {
   return new Promise<string>((resolve, reject) => {
@@ -77,8 +77,8 @@ export function PettyCashFinanceReview({
   );
   const [paymentReference, setPaymentReference] = useState(
     initialRecord?.paymentReference?.trim() ||
-      initialRecord?.requestNumber ||
-      "",
+    initialRecord?.requestNumber ||
+    "",
   );
   const [paymentProcessed, setPaymentProcessed] = useState(false);
   const [balanceReceived, setBalanceReceived] = useState(false);
@@ -305,10 +305,10 @@ export function PettyCashFinanceReview({
         kind === "verify"
           ? await verifyPettyCashReconciliation(record.id, account.id)
           : await returnPettyCashReconciliation(
-              record.id,
-              account.id,
-              remarks.trim(),
-            );
+            record.id,
+            account.id,
+            remarks.trim(),
+          );
       setRecord(updated);
       setSuccess(
         kind === "verify"
@@ -385,8 +385,27 @@ export function PettyCashFinanceReview({
         <div className={styles.detailRail}>
           <aside className={styles.managerDecisionPanel}>
             <p>Finance action</p>
-            {record.paymentProofDueAt && <p>Transaction proof due: {new Date(record.paymentProofDueAt).toLocaleString('en-MY', { timeZone: 'Asia/Kuala_Lumpur' })} · 24 business hours from submission{record.paymentProofUploadedAt ? ` · uploaded ${new Date(record.paymentProofUploadedAt).toLocaleString('en-MY', { timeZone: 'Asia/Kuala_Lumpur' })}` : ''}</p>}
-            {record.reconciliationDueAt && <p>Requester reconciliation due: {new Date(record.reconciliationDueAt).toLocaleString('en-MY', { timeZone: 'Asia/Kuala_Lumpur' })} · 24 business hours from cash release.</p>}
+            {record.paymentProofDueAt && (
+              <p>
+                Transaction proof due:{" "}
+                {new Date(record.paymentProofDueAt).toLocaleString("en-MY", {
+                  timeZone: "Asia/Kuala_Lumpur",
+                })}{" "}
+                · 24 elapsed hours from submission
+                {record.paymentProofUploadedAt
+                  ? ` · uploaded ${new Date(record.paymentProofUploadedAt).toLocaleString("en-MY", { timeZone: "Asia/Kuala_Lumpur" })}`
+                  : ""}
+              </p>
+            )}
+            {record.reconciliationDueAt && (
+              <p>
+                Requester reconciliation due:{" "}
+                {new Date(record.reconciliationDueAt).toLocaleString("en-MY", {
+                  timeZone: "Asia/Kuala_Lumpur",
+                })}{" "}
+                · 24 elapsed hours from cash release.
+              </p>
+            )}
             <h2>
               {canPeerReview
                 ? "Independently review request"
@@ -398,9 +417,16 @@ export function PettyCashFinanceReview({
                       ? "Verify reconciliation"
                       : record.status === "RECONCILED"
                         ? "Reconciliation completed"
-                        : record.status === "PAYMENT_PROCESSED" ? "Waiting for Director bank approval" : "Processing recorded"}
+                        : record.status === "PAYMENT_PROCESSED"
+                          ? "Waiting for Director bank approval"
+                          : "Processing recorded"}
             </h2>
-            {record.status === "PAYMENT_PROCESSED" && <p>The payment is processed. Proof upload becomes available after the assigned Director confirms bank approval.</p>}
+            {record.status === "PAYMENT_PROCESSED" && (
+              <p>
+                The payment is processed. Proof upload becomes available after
+                the assigned Director confirms bank approval.
+              </p>
+            )}
             {canPeerReview && (
               <>
                 <span>
@@ -752,11 +778,11 @@ function WorkflowProgress({ record }: { record: PettyCashRecord }) {
     record.status === "PAID"
       ? steps.length
       : Math.max(
-          1,
-          steps.findIndex(
-            (step) => step.state === "active" || step.state === "returned",
-          ) + 1,
-        );
+        1,
+        steps.findIndex(
+          (step) => step.state === "active" || step.state === "returned",
+        ) + 1,
+      );
   return (
     <aside className={styles.progressPanel}>
       <header>

@@ -1,6 +1,7 @@
+import type { ReactNode } from "react";
 import {
-  businessMinutesBetween,
-  formatBusinessDuration,
+  elapsedMinutesBetween,
+  formatElapsedDuration,
   formatTimelineTimestamp,
 } from "./payment-progress-duration";
 import type {
@@ -14,12 +15,15 @@ import styles from "./payment-progress-timeline.module.css";
 type PaymentProgressTimelineProps = {
   stages: readonly PaymentProgressStage[];
   summaries?: readonly PaymentProgressSummary[];
+  beforeSummaries?: ReactNode;
   deadlines?: readonly {
     label: string;
     dueAt: string;
     achievedAt?: string | null;
     startedAt?: string | Date | null;
     startedBy?: string;
+    targetMinutes?: number;
+    /** @deprecated Interpreted as elapsed minutes. */
     targetBusinessMinutes?: number;
     note?: string;
   }[];
@@ -53,48 +57,37 @@ function formatApprovalDeadline(value: string) {
   }).format(new Date(value));
 }
 
-function durationRows(
-  stage: PaymentProgressStage,
-  now: string | Date,
-  calendar: BusinessCalendar,
-) {
-  if (!stage.receivedAt) return [];
+function durationRows(stage: PaymentProgressStage, now: string | Date) {
+  if (!stage.receivedAt || (stage.state !== "current" && !stage.completedAt))
+    return [];
   const stageEnd = stage.completedAt ?? now;
   const rows: Array<{ label: string; value: string; late?: boolean }> = [];
 
   if (stage.actionStartedAt) {
-    const waiting = businessMinutesBetween(
+    const waiting = elapsedMinutesBetween(
       stage.receivedAt,
       stage.actionStartedAt,
-      calendar,
     );
     rows.push({
       label: "Waiting",
-      value: formatBusinessDuration(waiting, calendar),
+      value: formatElapsedDuration(waiting),
     });
-    const action = businessMinutesBetween(
-      stage.actionStartedAt,
-      stageEnd,
-      calendar,
-    );
+    const action = elapsedMinutesBetween(stage.actionStartedAt, stageEnd);
     rows.push({
       label: "Action",
-      value: formatBusinessDuration(action, calendar),
+      value: formatElapsedDuration(action),
     });
   } else if (stage.state !== "pending") {
-    const processing = businessMinutesBetween(
-      stage.receivedAt,
-      stageEnd,
-      calendar,
-    );
+    const processing = elapsedMinutesBetween(stage.receivedAt, stageEnd);
     rows.push({
       label: stage.state === "current" ? "Waiting" : "Stage duration",
-      value: formatBusinessDuration(processing, calendar),
+      value: formatElapsedDuration(processing),
       late:
         stage.state === "current" &&
         Boolean(
-          stage.targetBusinessMinutes &&
-          processing > stage.targetBusinessMinutes,
+          (stage.targetMinutes ?? stage.targetBusinessMinutes) &&
+          processing >
+            (stage.targetMinutes ?? stage.targetBusinessMinutes ?? Infinity),
         ),
     });
   }
@@ -105,12 +98,16 @@ function durationRows(
 export function PaymentProgressTimeline({
   stages,
   summaries = [],
+  beforeSummaries,
   deadlines = [],
-  calendar = {},
   now = new Date(),
   title = "Payment progress",
   variant = "default",
 }: PaymentProgressTimelineProps) {
+  const requiredStages = stages.filter((stage) => !stage.informational);
+  const allDone =
+    requiredStages.length > 0 &&
+    requiredStages.every((stage) => stage.state === "complete");
   const completedCount = stages.filter((stage) =>
     ["complete", "returned", "rejected"].includes(stage.state),
   ).length;
@@ -140,10 +137,14 @@ export function PaymentProgressTimeline({
     >
       <header className={styles.header}>
         <p>{title}</p>
-        <span>
-          Step {displayedStep} of {stages.length}
+        <span data-complete={allDone || undefined}>
+          {allDone
+            ? `${requiredStages.length} of ${requiredStages.length} done`
+            : `Step ${displayedStep} of ${stages.length}`}
         </span>
       </header>
+
+      {beforeSummaries}
 
       {displayedSummaries.length > 0 && (
         <div className={styles.summaryGrid}>
@@ -165,12 +166,18 @@ export function PaymentProgressTimeline({
               : null;
             const completed = achievedTime !== null;
             const late = completed ? achievedTime > dueTime : nowTime > dueTime;
-            const targetMinutes = deadline.targetBusinessMinutes ?? 24 * 60;
+            const targetMinutes = Math.max(
+              1,
+              deadline.targetMinutes ??
+                deadline.targetBusinessMinutes ??
+                (deadline.startedAt
+                  ? elapsedMinutesBetween(deadline.startedAt, deadline.dueAt)
+                  : 24 * 60),
+            );
             const usedMinutes = deadline.startedAt
-              ? businessMinutesBetween(
+              ? elapsedMinutesBetween(
                   deadline.startedAt,
                   deadline.achievedAt ?? now,
-                  calendar,
                 )
               : 0;
             const remainingMinutes = Math.max(0, targetMinutes - usedMinutes);
@@ -223,9 +230,9 @@ export function PaymentProgressTimeline({
                     <i style={{ width: `${progress}%` }} />
                   </div>
                   <p>
-                    {formatBusinessDuration(usedMinutes, calendar)} used of{" "}
-                    {formatBusinessDuration(targetMinutes, calendar)} ·{" "}
-                    {formatBusinessDuration(remainingMinutes, calendar)} left.
+                    {formatElapsedDuration(usedMinutes)} used of{" "}
+                    {formatElapsedDuration(targetMinutes)} ·{" "}
+                    {formatElapsedDuration(remainingMinutes)} left.
                   </p>
                   <small>
                     {deadline.note ??
@@ -274,7 +281,7 @@ export function PaymentProgressTimeline({
           const timestamp = formatTimelineTimestamp(
             stage.completedAt ?? stage.actionStartedAt ?? stage.receivedAt,
           );
-          const durations = durationRows(stage, now, calendar);
+          const durations = durationRows(stage, now);
           return (
             <li data-state={stage.state} key={stage.id}>
               <i aria-hidden="true">
@@ -311,14 +318,15 @@ export function PaymentProgressTimeline({
                         {duration.label}: <b>{duration.value}</b>
                       </span>
                     ))}
-                    {stage.targetBusinessMinutes &&
+                    {(stage.targetMinutes ?? stage.targetBusinessMinutes) &&
                     stage.state === "current" ? (
                       <span>
                         Target:{" "}
                         <b>
-                          {formatBusinessDuration(
-                            stage.targetBusinessMinutes,
-                            calendar,
+                          {formatElapsedDuration(
+                            stage.targetMinutes ??
+                              stage.targetBusinessMinutes ??
+                              0,
                           )}
                         </b>
                       </span>
