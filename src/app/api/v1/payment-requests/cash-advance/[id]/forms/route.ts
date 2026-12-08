@@ -76,6 +76,30 @@ export async function GET(request: Request, context: RouteContext) {
         { status: 400 },
       );
     const form = requested as CashAdvancePdfForm;
+    const selection = new URL(request.url).searchParams.get("forms");
+    const selectedForms =
+      selection === null ? undefined : [...new Set(selection.split(","))];
+    const available = [
+      "request",
+      ...(record.reconciliation && !record.reconciliation.isDraft
+        ? ["summary"]
+        : []),
+      ...(record.reconciliation?.includesParticipantAllowance &&
+      !record.reconciliation.isDraft &&
+      record.reconciliation.participantProof
+        ? ["participant"]
+        : []),
+    ];
+    if (
+      (selectedForms &&
+        (!selectedForms.length ||
+          selectedForms.some((key) => !available.includes(key)))) ||
+      (form !== "pack" && !available.includes(form))
+    )
+      return Response.json(
+        { message: "Choose only forms available for this Cash Advance." },
+        { status: 400 },
+      );
     const signatures = {
       staff: await signature(record.staffSignatureKey, record.requesterId),
       manager: await signature(
@@ -95,6 +119,9 @@ export async function GET(request: Request, context: RouteContext) {
       : null;
     const bytes = await buildCashAdvancePdf(record, {
       form,
+      selectedForms: selectedForms as
+        | Exclude<CashAdvancePdfForm, "pack">[]
+        | undefined,
       signatures,
       financeVerifierName: financeVerifier?.name,
     });
