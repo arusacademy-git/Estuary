@@ -77,6 +77,7 @@ async function directory(): Promise<EmployeeAccessRecord[]> {
           membership_status: true,
           is_active: true,
           created_at: true,
+          slack_user_id: true,
           roles: { select: { role: true } },
         },
       },
@@ -97,6 +98,7 @@ async function directory(): Promise<EmployeeAccessRecord[]> {
           membership.is_active &&
           membership.membership_status === MembershipStatus.ACTIVE,
         joinedAt: membership.created_at.toISOString().slice(0, 10),
+        slackUserId: membership.slack_user_id,
       },
     ];
   });

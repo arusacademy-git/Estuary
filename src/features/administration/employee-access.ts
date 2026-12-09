@@ -7,4 +7,5 @@ export type EmployeeAccessRecord = {
   role: EmployeeAccessRole;
   active: boolean;
   joinedAt: string;
+  slackUserId: string | null;
 };

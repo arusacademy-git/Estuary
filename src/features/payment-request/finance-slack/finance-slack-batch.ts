@@ -157,15 +157,31 @@ export async function markFinanceSlackBatchFailed(id: string, error: unknown) {
   });
 }
 
-export function directorForSlackUser(slackUserId: string) {
-  // Configure a JSON map of Slack user IDs to Estuary User IDs. A verified Slack
-  // signature proves the workspace sent the action; this map identifies its actor.
-  const raw = process.env.SLACK_DIRECTOR_USER_MAP;
-  if (!raw) return null;
+export async function directorForSlackUser(slackUserId: string, batchId: string) {
+  if (!batchId.startsWith('PL-')) return null;
+  const batch = await prisma.exportBatch.findUnique({
+    where: { id: batchId.slice(3) },
+    select: { organization_id: true },
+  });
+  if (!batch) return null;
+  const membership = await prisma.userOrgMembership.findFirst({
+    where: {
+      organization_id: batch.organization_id,
+      slack_user_id: slackUserId,
+      is_active: true,
+      membership_status: 'ACTIVE',
+      roles: { some: { role: 'DIRECTOR' } },
+    },
+    select: { user_id: true },
+  });
+  if (membership) return membership.user_id;
+
+  // Keep existing approval mappings working until administrators match their
+  // Director accounts in the employee directory.
   try {
-    const map = JSON.parse(raw) as Record<string, unknown>;
-    const value = map[slackUserId];
-    return typeof value === 'string' && value.length > 0 ? value : null;
+    const legacyMap = JSON.parse(process.env.SLACK_DIRECTOR_USER_MAP ?? '{}') as Record<string, unknown>;
+    const legacyUserId = legacyMap[slackUserId];
+    return typeof legacyUserId === 'string' && legacyUserId ? legacyUserId : null;
   } catch {
     return null;
   }

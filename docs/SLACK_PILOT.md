@@ -47,4 +47,21 @@ SLACK_FINANCE_APPROVAL_CHANNEL_ID="<channel ID>"
 SLACK_DIRECTOR_USER_MAP='{"<Slack user ID>":"<Estuary director user ID>"}'
 ```
 
-`ESTUARY_SLACK_MODE=mock` disables delivery for local checks. Otherwise delivery is live. Do not expose these values to the browser or commit them. The Slack user map is required for decisions; each mapped user must have an active Director membership in the payment's organization and be the assigned Director for every item in that batch. A failed batch decision records progress per item and can be retried with the same action.
+`ESTUARY_SLACK_MODE=mock` disables delivery for local checks. Otherwise delivery is live. Do not expose these values to the browser or commit them. A linked Slack user must have an active Director membership in the payment's organization and be the assigned Director for every item in that batch. A failed batch decision records progress per item and can be retried with the same action.
+
+## Link employee accounts
+
+The employee directory in Administration can match Slack users by their exact
+Google email, set a Slack member ID manually, or unlink an account. Use
+**Match all Slack accounts** to look up active employees who are not linked.
+Each organization stores a unique Slack member ID per employee. A Director's
+linked ID identifies their Slack bank approval actions. The legacy
+`SLACK_DIRECTOR_USER_MAP` remains a fallback while existing Directors are
+being linked; remove it from the server environment after confirming all
+Director links.
+
+To enable email matching, add the **bot** scope `users:read.email` to the
+Estuary Slack app and reinstall the app to the workspace. Keep `chat:write`.
+The bot token in `SLACK_BOT_TOKEN` must be the updated token. Then apply the
+`20261209060000_add_membership_slack_user_id` Prisma migration before starting
+the updated application. Matching requires access to Slack's API from Penang.
