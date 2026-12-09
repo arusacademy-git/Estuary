@@ -13,8 +13,15 @@ type LoginPageProps = {
 };
 
 function safeRedirectTarget(value: string | undefined) {
-  if (!value || !value.startsWith('/beta/') || value.startsWith('//')) {
-    return '/beta/dashboard';
+  if (
+    !value ||
+    !value.startsWith('/') ||
+    value.startsWith('//') ||
+    value === '/beta' ||
+    value.startsWith('/beta/') ||
+    value.startsWith('/api/')
+  ) {
+    return '/dashboard';
   }
   return value;
 }
