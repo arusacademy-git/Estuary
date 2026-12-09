@@ -4,12 +4,6 @@ import { auth } from '@/auth';
 
 export default auth((request) => {
   const pathname = request.nextUrl.pathname;
-  if (pathname === '/beta' || pathname.startsWith('/beta/')) {
-    const canonicalUrl = request.nextUrl.clone();
-    canonicalUrl.pathname = pathname === '/beta' ? '/' : pathname.slice(5);
-    return NextResponse.redirect(canonicalUrl);
-  }
-
   const publicRoute = pathname === '/' || pathname.startsWith('/recipient/');
 
   if (!publicRoute && !request.auth?.user?.userId) {
@@ -22,15 +16,12 @@ export default auth((request) => {
     return NextResponse.redirect(loginUrl);
   }
 
-  const currentAppUrl = request.nextUrl.clone();
-  currentAppUrl.pathname = pathname === '/' ? '/beta' : `/beta${pathname}`;
-  return NextResponse.rewrite(currentAppUrl);
+  return NextResponse.next();
 });
 
 export const config = {
   matcher: [
     '/',
-    '/beta/:path*',
     '/administration/:path*',
     '/approvals/:path*',
     '/dashboard/:path*',
