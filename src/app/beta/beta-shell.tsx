@@ -29,7 +29,7 @@ type PaymentContext = {
 function paymentContext(pathname: string): PaymentContext | null {
   const detailRoute = pathname.includes('/payment-records/')
     || pathname.includes('/payment-requests/')
-    || /^\/beta\/payment-vouchers\/[^/]+/.test(pathname);
+    || /^(?:\/beta)?\/payment-vouchers\/[^/]+/.test(pathname);
   if (!detailRoute || pathname.endsWith('/new') || pathname.endsWith('/bulk')) return null;
   if (pathname.includes('/petty-cash/')) return { type: 'petty-cash' };
   if (pathname.includes('/cash-advance/')) return { type: 'cash-advance' };
@@ -50,7 +50,9 @@ export default function BetaShell({
   const pathname = usePathname();
 
   const isPublicPage =
+    pathname === '/' ||
     pathname === '/beta' ||
+    pathname.startsWith('/recipient/') ||
     pathname.startsWith('/beta/recipient/');
   const account = authenticatedAccount;
   const currentPaymentContext = paymentContext(pathname);
@@ -82,7 +84,7 @@ export default function BetaShell({
 
   async function handleSignOut() {
     clearAuthenticatedBetaAccount();
-    await signOut({ redirectTo: '/beta' });
+    await signOut({ redirectTo: '/' });
   }
 
   if (isPublicPage) {
