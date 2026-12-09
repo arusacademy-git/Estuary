@@ -240,9 +240,16 @@ function collectHrefs(items: NavigationItem[]): string[] {
 
 export default function RoleSidebar({ account }: { account: BetaAccount }) {
   const pathname = usePathname();
+  const appPathname = pathname.startsWith('/beta/')
+    ? pathname.slice('/beta'.length)
+    : pathname === '/beta'
+      ? '/'
+      : pathname;
   const searchParameters = useSearchParams();
   const currentQuery = searchParameters.toString();
-  const currentUrl = currentQuery ? `${pathname}?${currentQuery}` : pathname;
+  const currentUrl = currentQuery
+    ? `${appPathname}?${currentQuery}`
+    : appPathname;
   const projectManager = isProjectManagerProfile(account);
   const [financeWorkspace, setFinanceWorkspace] = useState<"finance" | "staff">(
     () =>
@@ -254,7 +261,7 @@ export default function RoleSidebar({ account }: { account: BetaAccount }) {
   const financeStaffWorkspace =
     account.role === "finance" && financeWorkspace === "staff";
   const adminWorkspace =
-    account.isAdministrator && pathname.startsWith("/beta/administration");
+    account.isAdministrator && appPathname.startsWith("/administration");
   const baseGroups = navigationForRole(
     financeStaffWorkspace ? "staff" : account.role,
     projectManager,
@@ -286,12 +293,15 @@ export default function RoleSidebar({ account }: { account: BetaAccount }) {
       : baseGroups;
   const hrefs = groups.flatMap((group) => collectHrefs(group.items));
   const activeHref = hrefs
-    .filter((href) =>
-      href.includes("?")
-        ? currentUrl === href
+    .filter((href) => {
+      const cleanHref = href.startsWith('/beta/')
+        ? href.slice('/beta'.length)
+        : href;
+      return href.includes("?")
+        ? currentUrl === cleanHref
         : currentQuery.length === 0 &&
-          (pathname === href || pathname.startsWith(`${href}/`)),
-    )
+          (appPathname === cleanHref || appPathname.startsWith(`${cleanHref}/`));
+    })
     .sort((left, right) => right.length - left.length)[0];
 
   const initiallyExpanded = Object.fromEntries(
@@ -316,11 +326,11 @@ export default function RoleSidebar({ account }: { account: BetaAccount }) {
     let active = true;
     const isCombinedQueue =
       (projectManager &&
-        pathname.startsWith("/beta/project-manager/pending-approvals")) ||
+        appPathname.startsWith("/project-manager/pending-approvals")) ||
       (account.role === "director" &&
-        pathname.startsWith("/beta/director/pending-approvals")) ||
+        appPathname.startsWith("/director/pending-approvals")) ||
       (account.role === "finance" &&
-        pathname.startsWith("/beta/finance/pending-processing"));
+        appPathname.startsWith("/finance/pending-processing"));
     const refreshCounts = () => {
       fetchSidebarActionCounts(account)
         .then((counts) => {
@@ -369,7 +379,7 @@ export default function RoleSidebar({ account }: { account: BetaAccount }) {
       );
       window.removeEventListener(PENDING_QUEUE_COUNT_EVENT, syncPendingCount);
     };
-  }, [account, currentUrl, pathname, projectManager]);
+  }, [account, appPathname, currentUrl, projectManager]);
 
   function itemActionCount(item: NavigationItem): number {
     if (item.actionType) return actionCounts[item.actionType];

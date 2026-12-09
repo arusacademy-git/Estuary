@@ -15,8 +15,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     maxAge: 8 * 60 * 60,
   },
   pages: {
-    signIn: '/beta',
-    error: '/beta',
+    signIn: '/',
+    error: '/',
   },
   providers: [
     Google({
