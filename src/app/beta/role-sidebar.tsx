@@ -254,9 +254,7 @@ export default function RoleSidebar({ account }: { account: BetaAccount }) {
   const financeStaffWorkspace =
     account.role === "finance" && financeWorkspace === "staff";
   const adminWorkspace =
-    account.role === "director" &&
-    account.isAdministrator &&
-    pathname.startsWith("/beta/administration");
+    account.isAdministrator && pathname.startsWith("/beta/administration");
   const baseGroups = navigationForRole(
     financeStaffWorkspace ? "staff" : account.role,
     projectManager,
@@ -277,7 +275,12 @@ export default function RoleSidebar({ account }: { account: BetaAccount }) {
           ...baseGroups,
           {
             label: "System",
-            items: [{ label: "Settings", href: "/beta/settings" }],
+            items: [
+              {
+                label: "Administration",
+                href: "/beta/administration/overview",
+              },
+            ],
           },
         ]
       : baseGroups;
@@ -462,17 +465,33 @@ export default function RoleSidebar({ account }: { account: BetaAccount }) {
             ? "Staff · Project Manager"
             : roleLabels[account.role]}
         </p>
-        {account.role === "director" && account.isAdministrator && (
+        {account.isAdministrator && (
           <div className={styles.workspaceSwitcher}>
             <button
               aria-expanded={workspaceMenuOpen}
               onClick={() => setWorkspaceMenuOpen((open) => !open)}
               type="button"
             >
-              <span>{adminWorkspace ? "ADM" : "DIR"}</span>
+              <span>
+                {adminWorkspace
+                  ? "ADM"
+                  : account.role === "director"
+                    ? "DIR"
+                    : account.role === "finance"
+                      ? "FIN"
+                      : "STF"}
+              </span>
               <div>
                 <small>Workspace</small>
-                <strong>{adminWorkspace ? "Admin" : "Director"}</strong>
+                <strong>
+                  {adminWorkspace
+                    ? "Admin"
+                    : account.role === "director"
+                      ? "Director"
+                      : account.role === "finance"
+                        ? "Finance"
+                        : "Staff"}
+                </strong>
               </div>
               <i aria-hidden="true">⇅</i>
             </button>
@@ -483,9 +502,21 @@ export default function RoleSidebar({ account }: { account: BetaAccount }) {
                   href="/beta/dashboard"
                   onClick={() => setWorkspaceMenuOpen(false)}
                 >
-                  <b>DIR</b>
+                  <b>
+                    {account.role === "director"
+                      ? "DIR"
+                      : account.role === "finance"
+                        ? "FIN"
+                        : "STF"}
+                  </b>
                   <span>
-                    <strong>Director workspace</strong>
+                    <strong>
+                      {account.role === "director"
+                        ? "Director workspace"
+                        : account.role === "finance"
+                          ? "Finance workspace"
+                          : "Staff workspace"}
+                    </strong>
                     <small>Approvals, team records and your own requests</small>
                   </span>
                   {!adminWorkspace && <i>✓</i>}
