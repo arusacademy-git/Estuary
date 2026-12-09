@@ -32,6 +32,8 @@ export function EmployeeAccessDirectory() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [linkingId, setLinkingId] = useState<string | null>(null);
+  const [matchingAll, setMatchingAll] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
 
@@ -154,6 +156,63 @@ export function EmployeeAccessDirectory() {
     }
   }
 
+  async function linkSlack(employee: EmployeeAccessRecord, mode: 'lookup' | 'manual' | 'clear') {
+    const slackUserId = mode === 'manual'
+      ? window.prompt('Enter the Slack member ID (starts with U or W):', employee.slackUserId ?? '')
+      : undefined;
+    if (mode === 'manual' && slackUserId === null) return;
+    setLinkingId(employee.id);
+    setError('');
+    setMessage('');
+    try {
+      const response = await fetch('/api/v1/administration/employees/slack', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId: employee.id, mode, slackUserId }),
+      });
+      const result = await response.json() as { slackUserId?: string | null; message?: string };
+      if (!response.ok) throw new Error(result.message ?? 'Slack account could not be linked.');
+      setEmployees((current) => current.map((item) =>
+        item.id === employee.id ? { ...item, slackUserId: result.slackUserId ?? null } : item
+      ));
+      setMessage(mode === 'clear' ? `${employee.name}'s Slack link was removed.` : `${employee.name}'s Slack account was linked.`);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Slack account could not be linked.');
+    } finally {
+      setLinkingId(null);
+    }
+  }
+
+  async function matchAllSlack() {
+    setMatchingAll(true);
+    setError('');
+    const unmatched = employees.filter((employee) => !employee.slackUserId && employee.active);
+    let matched = 0;
+    for (const employee of unmatched) {
+      try {
+        const response = await fetch('/api/v1/administration/employees/slack', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ userId: employee.id, mode: 'lookup' }),
+        });
+        const result = await response.json() as { slackUserId?: string; message?: string };
+        if (!response.ok) {
+          if (response.status === 404) continue;
+          throw new Error(result.message ?? 'Slack matching failed.');
+        }
+        matched++;
+        setEmployees((current) => current.map((item) =>
+          item.id === employee.id ? { ...item, slackUserId: result.slackUserId ?? null } : item
+        ));
+      } catch (caught) {
+        setError(caught instanceof Error ? caught.message : 'Slack matching failed.');
+        break;
+      }
+    }
+    setMessage(`${matched} Slack account${matched === 1 ? '' : 's'} matched. Review unmatched employees below.`);
+    setMatchingAll(false);
+  }
+
   return (
     <section className={styles.directory}>
       <div className={styles.directoryTitle}>
@@ -161,15 +220,21 @@ export function EmployeeAccessDirectory() {
           <p>Google sign-in access</p>
           <h2>Employee directory</h2>
         </div>
-        <button onClick={() => setEditor(blankEditor())} type="button">
-          + Add employee
-        </button>
+        <div className={styles.directoryActions}>
+          <button disabled={matchingAll} onClick={() => void matchAllSlack()} type="button">
+            {matchingAll ? 'Matching…' : 'Match all Slack accounts'}
+          </button>
+          <button onClick={() => setEditor(blankEditor())} type="button">
+            + Add employee
+          </button>
+        </div>
       </div>
       <div className={styles.accessExplanation}>
         An employee signs in with the exact Google email saved here.
         Deactivation temporarily blocks access. Removing an employee revokes
         organization access while preserving their financial history. Project
         Manager access is assigned separately per project.
+        Slack accounts can be matched by Google email or linked by member ID.
       </div>
       <div className={styles.filters}>
         <input
@@ -211,6 +276,7 @@ export function EmployeeAccessDirectory() {
               <tr>
                 <th>Employee</th>
                 <th>Google email</th>
+                <th>Slack</th>
                 <th>Role</th>
                 <th>Status</th>
                 <th>Added</th>
@@ -224,6 +290,7 @@ export function EmployeeAccessDirectory() {
                     <strong>{employee.name}</strong>
                   </td>
                   <td>{employee.email}</td>
+                  <td>{employee.slackUserId ?? 'Not linked'}</td>
                   <td>{employee.role}</td>
                   <td>
                     <span
@@ -235,6 +302,27 @@ export function EmployeeAccessDirectory() {
                   </td>
                   <td>{employee.joinedAt}</td>
                   <td className={styles.rowActions}>
+                    <button
+                      disabled={linkingId === employee.id}
+                      onClick={() => void linkSlack(employee, 'lookup')}
+                      type="button"
+                    >
+                      Match Slack
+                    </button>
+                    <button
+                      disabled={linkingId === employee.id}
+                      onClick={() => void linkSlack(employee, 'manual')}
+                      type="button"
+                    >
+                      Set ID
+                    </button>
+                    {employee.slackUserId && <button
+                      disabled={linkingId === employee.id}
+                      onClick={() => void linkSlack(employee, 'clear')}
+                      type="button"
+                    >
+                      Unlink
+                    </button>}
                     <button
                       onClick={() =>
                         setEditor({
@@ -262,7 +350,7 @@ export function EmployeeAccessDirectory() {
               ))}
               {!filtered.length && (
                 <tr>
-                  <td colSpan={6}>No employees match this filter.</td>
+                  <td colSpan={7}>No employees match this filter.</td>
                 </tr>
               )}
             </tbody>

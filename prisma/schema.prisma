@@ -91,6 +91,7 @@ model UserOrgMembership {
   agent_id          String? // FK → Agent: default SQL Account agent for this user in this org
   default_area_id   String? // FK → Area: pre-fills Area on new submissions
   signature_url     String? // S3 key of approver's signature image (renders on PV PDF)
+  slack_user_id     String? // Slack identity for this organization
   is_active         Boolean          @default(true)
   created_at        DateTime         @default(now())
   updated_at        DateTime         @updatedAt
@@ -103,6 +104,7 @@ model UserOrgMembership {
   managed_projects ProjectManagerAssignment[]
 
   @@unique([user_id, organization_id])
+  @@unique([organization_id, slack_user_id])
   @@map("user_org_memberships")
 }
 

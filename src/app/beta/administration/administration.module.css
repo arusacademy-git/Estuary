@@ -28,6 +28,9 @@
 .directoryTitle p { margin: 0 0 4px; color: #2563eb; font-size: 10px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
 .directoryTitle h2 { margin: 0; color: #0f2f55; font-size: 17px; }
 .directoryTitle > button { border: 1px solid #173a64; border-radius: 8px; background: #173a64; padding: 8px 12px; color: #fff; font-size: 12px; font-weight: 800; cursor: pointer; }
+.directoryActions { display: flex; gap: 8px; flex-wrap: wrap; }
+.directoryActions button { border: 1px solid #173a64; border-radius: 8px; background: #173a64; padding: 8px 12px; color: #fff; font-size: 12px; font-weight: 800; cursor: pointer; }
+.directoryActions button:first-child { background: #fff; color: #173a64; }
 .modal footer > button:last-child { border: 1px solid #173a64; border-radius: 9px; background: #173a64; padding: 10px 14px; color: #fff; font-weight: 800; cursor: pointer; }
 .filters { display: flex; align-items: center; gap: 8px; padding: 0 22px 14px; }
 .filters input, .filters select { min-height: 36px; border: 1px solid #ccd9e7; border-radius: 8px; background: #fff; padding: 7px 10px; color: #284766; font-size: 12px; }
@@ -38,6 +41,8 @@
 .directory .tableWrap th { color: #64748b; background: #f8fafc; font-size: 10px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; }
 .directory .tableWrap td { color: #334155; font-size: 12px; }.directory .tableWrap td strong { color: #1e293b; }.directory .tableWrap tbody tr:last-child td { border-bottom: 0; }.directory .tableWrap tbody tr:hover { background: #f8fbff; }
 .directory .rowActions button { border-radius: 7px; padding: 6px 9px; font-size: 12px; }
+.directory .rowActions { flex-wrap: wrap; }
+.directory .tableWrap table { min-width: 920px; }
 .directory .rowActions button:disabled { opacity: .55; cursor: not-allowed; }
 .directory .rowActions .danger { border-color: #fecaca; color: #b4233d; }
 .pagination { display: flex; align-items: center; justify-content: space-between; padding: 12px 22px; color: #71839d; font-size: 11px; }.pagination div { display: flex; gap: 7px; }.pagination button { border: 1px solid #ccd9e7; border-radius: 7px; background: #fff; padding: 6px 10px; color: #173a64; cursor: pointer; }.pagination button:disabled { color: #a9b6c6; cursor: not-allowed; }

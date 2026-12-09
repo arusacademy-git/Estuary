@@ -95,7 +95,17 @@ export async function POST(request: Request) {
   const parsed = payloadSchema.safeParse(json);
   if (!parsed.success) return errorResponse('Invalid Slack action.', 400);
   const payload = parsed.data;
-  const directorId = directorForSlackUser(payload.user.id);
+  const action = payload.actions?.[0];
+  let selectedBatchId = payload.view?.private_metadata;
+  if (!selectedBatchId && action?.value) {
+    try {
+      const value = actionValue.safeParse(JSON.parse(action.value));
+      selectedBatchId = value.success ? value.data.batchId : undefined;
+    } catch {
+      return errorResponse('Invalid payment-list ID.', 400);
+    }
+  }
+  const directorId = await directorForSlackUser(payload.user.id, selectedBatchId ?? '');
   if (!directorId)
     return errorResponse(
       'Your Slack user is not linked to an Estuary Director account.',
