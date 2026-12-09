@@ -31,6 +31,7 @@ export function EmployeeAccessDirectory() {
   const [role, setRole] = useState<'all' | EmployeeAccessRole>('all');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
 
@@ -113,6 +114,46 @@ export function EmployeeAccessDirectory() {
     }
   }
 
+  async function removeEmployee(employee: EmployeeAccessRecord) {
+    if (
+      !window.confirm(
+        `Remove ${employee.name} from Estuary? They will lose sign-in access, but their financial history will be preserved.`
+      )
+    ) {
+      return;
+    }
+
+    setDeletingId(employee.id);
+    setError('');
+    setMessage('');
+    try {
+      const response = await fetch('/api/v1/administration/employees', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: employee.id }),
+      });
+      const body = (await response.json()) as {
+        data?: EmployeeAccessRecord[];
+        message?: string;
+      };
+      if (!response.ok || !body.data) {
+        throw new Error(body.message ?? 'Employee could not be removed.');
+      }
+      setEmployees(body.data);
+      setMessage(
+        `${employee.name} was removed. Their financial history was preserved.`
+      );
+    } catch (caught) {
+      setError(
+        caught instanceof Error
+          ? caught.message
+          : 'Employee could not be removed.'
+      );
+    } finally {
+      setDeletingId(null);
+    }
+  }
+
   return (
     <section className={styles.directory}>
       <div className={styles.directoryTitle}>
@@ -126,8 +167,9 @@ export function EmployeeAccessDirectory() {
       </div>
       <div className={styles.accessExplanation}>
         An employee signs in with the exact Google email saved here.
-        Deactivation blocks access without removing their financial history.
-        Project Manager access is assigned separately per project.
+        Deactivation temporarily blocks access. Removing an employee revokes
+        organization access while preserving their financial history. Project
+        Manager access is assigned separately per project.
       </div>
       <div className={styles.filters}>
         <input
@@ -206,6 +248,14 @@ export function EmployeeAccessDirectory() {
                       type="button"
                     >
                       Edit access
+                    </button>
+                    <button
+                      className={styles.danger}
+                      disabled={deletingId === employee.id}
+                      onClick={() => void removeEmployee(employee)}
+                      type="button"
+                    >
+                      {deletingId === employee.id ? 'Removing…' : 'Delete'}
                     </button>
                   </td>
                 </tr>

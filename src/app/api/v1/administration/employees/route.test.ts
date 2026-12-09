@@ -1,19 +1,21 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { auth, userCreate, userFindMany } = vi.hoisted(() => ({
+const { auth, membershipDelete, userFindMany, userUpsert } = vi.hoisted(() => ({
   auth: vi.fn(),
-  userCreate: vi.fn(),
+  membershipDelete: vi.fn(),
   userFindMany: vi.fn(),
+  userUpsert: vi.fn(),
 }));
 
 vi.mock('@/auth', () => ({ auth }));
 vi.mock('@/lib/db/prisma', () => ({
   prisma: {
-    user: { create: userCreate, findMany: userFindMany },
+    user: { findMany: userFindMany, upsert: userUpsert },
+    userOrgMembership: { delete: membershipDelete },
   },
 }));
 
-import { GET, PATCH, POST } from './route';
+import { DELETE, GET, PATCH, POST } from './route';
 
 const administrator = {
   user: {
@@ -26,8 +28,9 @@ const administrator = {
 describe('employee access administration API', () => {
   beforeEach(() => {
     auth.mockReset();
-    userCreate.mockReset();
+    membershipDelete.mockReset();
     userFindMany.mockReset();
+    userUpsert.mockReset();
   });
 
   it('requires an authenticated administrator', async () => {
@@ -56,7 +59,7 @@ describe('employee access administration API', () => {
     );
 
     expect(response.status).toBe(400);
-    expect(userCreate).not.toHaveBeenCalled();
+    expect(userUpsert).not.toHaveBeenCalled();
   });
 
   it('prevents an administrator from deactivating their own account', async () => {
@@ -77,5 +80,44 @@ describe('employee access administration API', () => {
     );
 
     expect(response.status).toBe(400);
+  });
+
+  it('prevents an administrator from removing their own account', async () => {
+    auth.mockResolvedValue(administrator);
+
+    const response = await DELETE(
+      new Request('http://localhost/api/v1/administration/employees', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: 'afiq-rahman' }),
+      })
+    );
+
+    expect(response.status).toBe(400);
+    expect(membershipDelete).not.toHaveBeenCalled();
+  });
+
+  it('removes organization access while keeping the user record', async () => {
+    auth.mockResolvedValue(administrator);
+    membershipDelete.mockResolvedValue({ id: 'membership-siti' });
+    userFindMany.mockResolvedValue([]);
+
+    const response = await DELETE(
+      new Request('http://localhost/api/v1/administration/employees', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: 'siti-farhana' }),
+      })
+    );
+
+    expect(response.status).toBe(200);
+    expect(membershipDelete).toHaveBeenCalledWith({
+      where: {
+        user_id_organization_id: {
+          user_id: 'siti-farhana',
+          organization_id: 'beta-arus-org',
+        },
+      },
+    });
   });
 });

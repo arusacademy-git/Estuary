@@ -33,6 +33,10 @@ const employeeSchema = z.object({
   active: z.boolean(),
 });
 
+const deleteEmployeeSchema = z.object({
+  id: z.string().trim().min(1),
+});
+
 function organizationId() {
   return process.env.ESTUARY_DEFAULT_ORGANIZATION_ID?.trim() || 'beta-arus-org';
 }
@@ -118,6 +122,16 @@ function mutationError(error: unknown) {
     );
   }
 
+  if (
+    error instanceof Prisma.PrismaClientKnownRequestError &&
+    error.code === 'P2025'
+  ) {
+    return Response.json(
+      { message: 'Employee membership was not found.' },
+      { status: 404 }
+    );
+  }
+
   return Response.json(
     {
       message:
@@ -169,8 +183,24 @@ export async function POST(request: Request) {
   }
 
   try {
-    await prisma.user.create({
-      data: {
+    await prisma.user.upsert({
+      where: { email },
+      update: {
+        name: input.name,
+        memberships: {
+          create: {
+            organization_id: organizationId(),
+            is_active: input.active,
+            membership_status: input.active
+              ? MembershipStatus.ACTIVE
+              : MembershipStatus.SUSPENDED,
+            roles: {
+              create: { role: roleByAccessRole[input.role] },
+            },
+          },
+        },
+      },
+      create: {
         name: input.name,
         email,
         memberships: {
@@ -275,6 +305,48 @@ export async function PATCH(request: Request) {
         },
       }),
     ]);
+
+    return dataResponse(await directory());
+  } catch (error) {
+    return mutationError(error);
+  }
+}
+
+export async function DELETE(request: Request) {
+  const actor = await administrator();
+  if (!actor) {
+    return Response.json(
+      { message: 'Administrator access required.' },
+      { status: 403 }
+    );
+  }
+
+  const parsed = deleteEmployeeSchema.safeParse(
+    await request.json().catch(() => null)
+  );
+  if (!parsed.success) {
+    return Response.json(
+      { message: 'Select a valid employee to remove.' },
+      { status: 400 }
+    );
+  }
+
+  if (parsed.data.id === actor.userId) {
+    return Response.json(
+      { message: 'You cannot remove your own administrator account.' },
+      { status: 400 }
+    );
+  }
+
+  try {
+    await prisma.userOrgMembership.delete({
+      where: {
+        user_id_organization_id: {
+          user_id: parsed.data.id,
+          organization_id: organizationId(),
+        },
+      },
+    });
 
     return dataResponse(await directory());
   } catch (error) {
