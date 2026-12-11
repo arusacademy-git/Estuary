@@ -1,5 +1,14 @@
 # AI_HANDOFF.md
 
+## Session update - 11 Dec 2026 (Administration bulk Google Sheet edits)
+
+- Issue #268 is owned by `afiq-work` on branch `agent/admin-google-sheet-bulk-edit`. No open PR covered the scope when work started.
+- The Administration page now offers a Google Sheets template copy link with two tabs: `Programmes & Managers` and `Accounting Codes`. Row 1 contains the required headers. Staff fill only rows they want to create or update, set their copy to anyone-with-link Viewer, paste its link into Administration, preview counts, and apply.
+- The template is https://docs.google.com/spreadsheets/d/1uYaiQwOGfCnInhlxEhgvihR2sI6GZtEfkkFjxSYe6BI/edit. It is shared read-only within Arus Academy; app code opens its `/copy` URL.
+- A new administrator-only Google Sheet reader downloads the workbook export and parses both tabs. Accounting codes now load/save via the shared `GlAccount` table; single edits and imports use the same database-backed directory. Programme edits now use the Auth.js administrator session and accept active staff memberships as manager assignments.
+- Bulk import uses the existing row-header upsert parser, with duplicate-code detection. Omitted rows remain in place. There is no new Prisma migration. Each directory is saved through its own API, so an error during the second save can leave the first saved; reload and retry. A combined transaction endpoint is a possible follow-up.
+- Focused tests, typecheck, and production build passed locally. The existing Turbopack tracing warning about `next.config.ts` still appears; it did not fail the build.
+
 ## Session update - 08 Dec 2026 (Google SSO foundation)
 
 - Issue #253 on branch `agent/google-sso` replaces the beta demo-account picker

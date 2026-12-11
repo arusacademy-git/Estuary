@@ -25,7 +25,8 @@ describe('administration spreadsheet imports', () => {
   it('rejects missing headers and unknown manager emails', () => {
     const settings = createDefaultAdminSettings();
     expect(() => upsertProgrammesFromCsv('Programme Code,Programme Name\nA,Alpha', [], settings.employees)).toThrow('Manager Email, Active');
-    expect(() => upsertProgrammesFromCsv('Programme Code,Programme Name,Manager Email,Active\nA,Alpha,nobody@example.com,Yes', [], settings.employees)).toThrow('no active employee');
+    expect(() => upsertProgrammesFromCsv('Programme Code,Programme Name,Manager Email,Active\nA,Alpha,nobody@example.com,Yes', [], settings.employees)).toThrow('no active staff employee');
+    expect(() => upsertProgrammesFromCsv('Programme Code,Programme Name,Manager Email,Active\nA,Alpha,,Yes\nA,Again,,Yes', [], settings.employees)).toThrow('duplicate Programme Code');
   });
 
   it('updates and creates accounting codes without deleting omitted codes', () => {
@@ -38,5 +39,6 @@ describe('administration spreadsheet imports', () => {
     expect(result.items.find((item) => item.code === '1000')).toMatchObject({ id: 'one', name: 'New', description: 'Updated' });
     expect(result.items.find((item) => item.code === '2000')?.name).toBe('Keep');
     expect(result.items.find((item) => item.code === '3000')?.active).toBe(false);
+    expect(() => upsertAccountingCodesFromCsv('Accounting Code,Account Name,Description,Active\n1000,First,,Yes\n1000,Second,,Yes', existing)).toThrow('duplicate Accounting Code');
   });
 });

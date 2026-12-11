@@ -141,28 +141,41 @@ export function activeProjectManagerAccounts(settings = readAdminSettings()) {
 }
 
 export async function loadSharedProgrammes() {
-  const response = await fetch('/api/v1/administration/programmes', { cache: 'no-store' });
-  const body = await response.json() as { data?: AdminProgramme[]; message?: string };
-  if (!response.ok || !Array.isArray(body.data)) throw new Error(body.message ?? 'Programme settings are unavailable.');
-  const settings = { ...readAdminSettings(), programmes: body.data };
+  const [programmeResponse, accountResponse] = await Promise.all([
+    fetch('/api/v1/administration/programmes', { cache: 'no-store' }),
+    fetch('/api/v1/administration/accounting-codes', { cache: 'no-store' }),
+  ]);
+  const programmeBody = await programmeResponse.json() as { data?: AdminProgramme[]; message?: string };
+  const accountBody = await accountResponse.json() as { data?: AdminAccountingCode[]; message?: string };
+  if (!programmeResponse.ok || !Array.isArray(programmeBody.data)) throw new Error(programmeBody.message ?? 'Programme settings are unavailable.');
+  if (!accountResponse.ok || !Array.isArray(accountBody.data)) throw new Error(accountBody.message ?? 'Accounting codes are unavailable.');
+  const settings = { ...readAdminSettings(), programmes: programmeBody.data, accountingCodes: accountBody.data };
   window.localStorage.setItem(ADMIN_SETTINGS_KEY, JSON.stringify(settings));
   window.dispatchEvent(new Event(ADMIN_SETTINGS_EVENT));
   return settings;
 }
 
 export async function saveAdminSettings(settings: AdminSettings) {
-  const actor = window.localStorage.getItem('estuary-beta-account');
-  const response = await fetch('/api/v1/administration/programmes', {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ actorId: actor, programmes: settings.programmes }),
-  });
-  if (!response.ok) {
-    const body = await response.json().catch(() => null) as { message?: string } | null;
-    throw new Error(body?.message ?? 'Programme settings could not be saved.');
+  const previous = readAdminSettings();
+  let saved = settings;
+  if (JSON.stringify(settings.programmes) !== JSON.stringify(previous.programmes)) {
+    const response = await fetch('/api/v1/administration/programmes', {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ programmes: settings.programmes }),
+    });
+    const body = await response.json().catch(() => null) as { data?: AdminProgramme[]; message?: string } | null;
+    if (!response.ok || !body?.data) throw new Error(body?.message ?? 'Programme settings could not be saved.');
+    saved = { ...saved, programmes: body.data };
   }
-  const body = await response.json() as { data: AdminProgramme[] };
-  const saved = { ...settings, programmes: body.data };
+  if (JSON.stringify(settings.accountingCodes) !== JSON.stringify(previous.accountingCodes)) {
+    const response = await fetch('/api/v1/administration/accounting-codes', {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ accountingCodes: settings.accountingCodes }),
+    });
+    const body = await response.json().catch(() => null) as { data?: AdminAccountingCode[]; message?: string } | null;
+    if (!response.ok || !body?.data) throw new Error(body?.message ?? 'Accounting codes could not be saved.');
+    saved = { ...saved, accountingCodes: body.data };
+  }
   window.localStorage.setItem(ADMIN_SETTINGS_KEY, JSON.stringify(saved));
   window.dispatchEvent(new Event(ADMIN_SETTINGS_EVENT));
   return saved;
