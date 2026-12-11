@@ -6875,3 +6875,25 @@ obligations` and `Field disbursement`; each card now ends only with its
 - Show the API's response message in the Developer banner so a future denial
   identifies its cause. Added proxy-origin regression tests. Penang retest
   pending after this branch is merged and redeployed.
+
+# Session update - 11 Dec 2026 (Administrator activity log)
+
+- Issue #274: added an Administrator-only Activity log tab backed by the
+  existing AuditEvent table. New events record server-resolved admin identity,
+  organization, action, subject, and changed before/after fields.
+- Programme/Manager, accounting, employee, Slack link, and project budget writes
+  now create audit entries in their database transactions. The log starts with
+  this release; `.env.server` administrator grants remain outside the app.
+- Claim entitlements move from browser-local settings to an optional
+  `organizations.claim_policy` JSONB field via migration
+  `20261211090000_organization_claim_policy`. Future Claim context reads the
+  shared policy and preserves default values where none is saved.
+- Added nullable `user_org_memberships.employment_start_date` via migration
+  `20261211093000_employment_start_date`. Administrators edit it in Employees;
+  changes appear in the Activity log. Medical and PD Claim validation prorates
+  from the saved date when enabled. A missing date keeps the full allowance;
+  membership creation time is never substituted.
+- Targeted tests cover activity authorization, employee audit including date
+  edits, shared Claim settings, and Claim policy. Prisma validation, TypeScript,
+  ESLint and the production build pass. Penang migration/deployment and live UI
+  checks remain pending after PR merge.

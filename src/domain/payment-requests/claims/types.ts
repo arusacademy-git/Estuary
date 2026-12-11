@@ -97,6 +97,9 @@ export type ClaimPolicyContext = {
   medicalAnnualEntitlement?: number;
   pdAnnualEntitlement?: number;
   techExtendedLockedUntil?: string;
+  internetCommuteLimit?: number;
+  techStandardLimit?: number;
+  techExtendedLimit?: number;
 };
 
 export type ClaimReceiptUpload = {

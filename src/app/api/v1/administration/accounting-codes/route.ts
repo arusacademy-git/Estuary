@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { auth } from '@/auth';
 import { createDefaultAdminSettings } from '@/features/administration/admin-settings';
 import { dataResponse } from '@/lib/api/response';
+import { adminAuditRow, changedFields, writeAdminAudit } from '@/lib/administration/audit';
 import { prisma } from '@/lib/db/prisma';
 
 export const dynamic = 'force-dynamic';
@@ -43,7 +44,8 @@ export async function GET() {
 }
 
 export async function PUT(request: Request) {
-  if (!(await auth())?.user?.isAdministrator) {
+  const actor = (await auth())?.user;
+  if (!actor?.isAdministrator || actor.organizationId !== organizationId()) {
     return Response.json({ message: 'Administrator access required.' }, { status: 403 });
   }
   const parsed = updateSchema.safeParse(await request.json().catch(() => null));
@@ -55,6 +57,38 @@ export async function PUT(request: Request) {
   }
   try {
     const org = organizationId();
+    const existing = await prisma.glAccount.findMany({ where: { organization_id: org } });
+    const byCode = new Map(existing.map((row) => [row.code.toUpperCase(), row]));
+    const defaultByCode = new Map(createDefaultAdminSettings().accountingCodes.map((item) => [item.code.toUpperCase(), item]));
+    const auditRows = items.flatMap((item) => {
+      const code = item.code.toUpperCase();
+      const old = byCode.get(code);
+      const defaultItem = defaultByCode.get(code);
+      const before = old
+        ? { name: old.name, description: old.description ?? '', active: old.is_active }
+        : defaultItem
+          ? { name: defaultItem.name, description: defaultItem.description, active: defaultItem.active }
+          : { name: null, description: null, active: null };
+      const after = { name: item.name, description: item.description, active: item.active };
+      const changes = changedFields(before, after);
+      return changes.length ? [adminAuditRow({
+        actor,
+        action: old || defaultItem ? 'accounting_code.updated' : 'accounting_code.created',
+        subjectId: code,
+        subject: `${code} — ${item.name}`,
+        changes,
+      })] : [];
+    });
+    for (const row of existing) {
+      if (codes.includes(row.code.toUpperCase()) || !row.is_active) continue;
+      auditRows.push(adminAuditRow({
+        actor,
+        action: 'accounting_code.deactivated',
+        subjectId: row.code,
+        subject: `${row.code} — ${row.name}`,
+        changes: [{ field: 'active', before: true, after: false }],
+      }));
+    }
     await prisma.$transaction(async (transaction) => {
       await transaction.glAccount.updateMany({
         where: { organization_id: org, code: { notIn: codes } },
@@ -76,6 +110,7 @@ export async function PUT(request: Request) {
           create: { organization_id: org, code, name: item.name, description: item.description, is_active: item.active },
         });
       }
+      await writeAdminAudit(transaction, auditRows);
     });
     return dataResponse(await accountingDirectory());
   } catch {

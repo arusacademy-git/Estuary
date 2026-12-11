@@ -15,9 +15,10 @@ import {
 } from "@/features/administration/admin-settings";
 import { EmployeeAccessDirectory } from "./employee-access-directory";
 import { BulkSheetImport } from "./bulk-sheet-import";
+import { AdminActivityLog } from './admin-activity-log';
 import styles from "./administration.module.css";
 
-type Section = "programmes" | "accounting" | "employees" | "claims";
+type Section = "programmes" | "accounting" | "employees" | "claims" | "activity";
 type Modal =
   | { kind: "programme"; item: AdminProgramme }
   | { kind: "account"; item: AdminAccountingCode }
@@ -82,7 +83,7 @@ export default function AdministrationPage() {
         try {
           const loaded = await loadSharedProgrammes();
           const employeeResponse = await fetch('/api/v1/administration/employees', { cache: 'no-store' });
-          const employeeBody = await employeeResponse.json() as { data?: Array<{ id: string; name: string; email: string; role: AdminEmployee['role']; joinedAt: string; active: boolean }> };
+          const employeeBody = await employeeResponse.json() as { data?: Array<{ id: string; name: string; email: string; role: AdminEmployee['role']; joinedAt: string; employmentStartDate: string | null; active: boolean }> };
           if (active) setSettings({
             ...loaded,
             employees: employeeResponse.ok && employeeBody.data
@@ -235,9 +236,9 @@ export default function AdministrationPage() {
       <section className={styles.notice}>
         <strong>Administrative changes affect future access and selections.</strong>
         <span>
-          Employee login access, programmes and Manager assignments are stored
-          in the shared database. Existing payment records retain their saved
-          information.
+          Employee access, programmes, Manager assignments, accounting codes,
+          budgets and Claim entitlements are stored in the shared database.
+          Existing payment records retain their saved information.
         </span>
       </section>
       <BulkSheetImport settings={settings} apply={applyBulk} />
@@ -248,6 +249,7 @@ export default function AdministrationPage() {
             ["accounting", "Accounting codes"],
             ["employees", "Employees"],
             ["claims", "Claim entitlements"],
+            ["activity", "Activity log"],
           ] as const
         ).map(([key, label]) => (
           <button
@@ -364,6 +366,7 @@ export default function AdministrationPage() {
       {section === "claims" && (
         <Claims settings={settings} edit={() => setModal({ kind: "claims" })} />
       )}
+      {section === 'activity' && <AdminActivityLog />}
       {modal && (
         <ModalOverlay
           modal={modal}
@@ -558,41 +561,41 @@ function Claims({
           <small>Per employee, per year</small>
         </article>
         <article>
-          <span>Proration</span>
+          <span>Proration preview</span>
           <strong>
             {settings.claimPolicy.prorateByEmploymentDate
               ? "Enabled"
               : "Disabled"}
           </strong>
-          <small>Based on joining month</small>
+          <small>Uses stored employment start dates</small>
         </article>
       </div>
       <div className={styles.claimExplanation}>
         <strong>Employee-based proration</strong>
         <p>
-          A new employee receives the eligible months remaining in {year},
-          including the joining month. Joining in July provides 6/12 of each
-          annual allowance.
+          An Administrator can set each employee’s employment start date in
+          Employees. Medical and PD Claims use this date when proration is
+          enabled. Employees without a start date receive the full annual limit.
         </p>
       </div>
       <Table
         headers={[
           "Employee",
-          "Joined",
+          "Employment start",
           "Medical entitlement",
           "PD entitlement",
         ]}
       >
         {employees.map((x) => {
           const factor = settings.claimPolicy.prorateByEmploymentDate
-            ? prorata(x.joinedAt, year)
+            ? prorata(x.employmentStartDate ?? '', year)
             : 1;
           return (
             <tr key={x.id}>
               <td>
                 <strong>{x.name}</strong>
               </td>
-              <td>{x.joinedAt}</td>
+              <td>{x.employmentStartDate ?? 'Not set'}</td>
               <td>
                 RM{" "}
                 {(settings.claimPolicy.medicalAnnualLimit * factor).toFixed(2)}
@@ -909,10 +912,11 @@ function ModalOverlay({
                 />
               </Field>
               <Check checked={prorate} set={setProrate}>
-                Prorate both entitlements using the employee joining month
+                Prorate Medical and PD entitlements by employment start month
               </Check>
               <div className={styles.modalNote}>
-                Default: RM500 Medical and RM500 PD per employee.
+                Default: RM500 Medical and RM500 PD per employee. Employees
+                without an employment start date use the full annual limit.
               </div>
             </>
           )}

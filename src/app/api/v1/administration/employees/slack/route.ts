@@ -3,6 +3,7 @@ import { z } from 'zod';
 
 import { auth } from '@/auth';
 import { prisma } from '@/lib/db/prisma';
+import { adminAuditRow, changedFields, writeAdminAudit } from '@/lib/administration/audit';
 import { lookupSlackUserByEmail, validSlackUserId } from '@/lib/slack/lookup-user';
 
 export const dynamic = 'force-dynamic';
@@ -31,7 +32,7 @@ export async function POST(request: Request) {
   try {
     const membership = await prisma.userOrgMembership.findUnique({
       where: { user_id_organization_id: { user_id: userId, organization_id: organizationId } },
-      select: { id: true, user: { select: { email: true } } },
+      select: { id: true, slack_user_id: true, user: { select: { name: true, email: true } } },
     });
     if (!membership) {
       return Response.json({ message: 'Employee membership was not found.' }, { status: 404 });
@@ -42,9 +43,22 @@ export async function POST(request: Request) {
     if (mode === 'lookup' && !slackUserId) {
       return Response.json({ message: 'No active Slack account matches this Google email. Use a manual ID if their Slack email differs.' }, { status: 404 });
     }
-    await prisma.userOrgMembership.update({
-      where: { id: membership.id },
-      data: { slack_user_id: slackUserId },
+    await prisma.$transaction(async (tx) => {
+      await tx.userOrgMembership.update({
+        where: { id: membership.id },
+        data: { slack_user_id: slackUserId },
+      });
+      const changes = changedFields(
+        { slackUserId: membership.slack_user_id },
+        { slackUserId },
+      );
+      if (changes.length) await writeAdminAudit(tx, [adminAuditRow({
+        actor: session.user!,
+        action: 'employee.slack_link_updated',
+        subjectId: userId,
+        subject: `${membership.user.name} (${membership.user.email})`,
+        changes,
+      })]);
     });
     return Response.json({ slackUserId });
   } catch (error) {

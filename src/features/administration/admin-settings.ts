@@ -1,29 +1,14 @@
 import { DIVISION_OPTIONS, PAYMENT_VOUCHER_ACCOUNT_OPTIONS } from '@/shared/constants/payment-options';
 import { betaAccounts, type BetaAccount } from '@/lib/auth/beta-accounts';
-import {
-  INTERNET_COMMUTE_LIMIT,
-  MEDICAL_ANNUAL_LIMIT,
-  PD_LIMIT,
-  TECH_EXTENDED_LIMIT,
-  TECH_EXTENDED_LOCK_YEARS,
-  TECH_STANDARD_LIMIT,
-} from '@/domain/payment-requests/claims/policy';
+import { defaultClaimPolicy, type AdminClaimPolicy } from './claim-policy-settings';
+export type { AdminClaimPolicy } from './claim-policy-settings';
 
 export const ADMIN_SETTINGS_KEY = 'estuary-beta-admin-settings-v1';
 export const ADMIN_SETTINGS_EVENT = 'estuary:admin-settings-changed';
 
 export type AdminProgramme = { id: string; code: string; name: string; managerId: string; active: boolean };
 export type AdminAccountingCode = { id: string; code: string; name: string; description: string; active: boolean };
-export type AdminEmployee = { id: string; name: string; email: string; role: 'staff' | 'director' | 'finance'; programmeId: string; joinedAt: string; active: boolean };
-export type AdminClaimPolicy = {
-  medicalAnnualLimit: number;
-  pdAnnualLimit: number;
-  prorateByEmploymentDate: boolean;
-  internetCommuteLimit: number;
-  techStandardLimit: number;
-  techExtendedLimit: number;
-  techExtendedLockYears: number;
-};
+export type AdminEmployee = { id: string; name: string; email: string; role: 'staff' | 'director' | 'finance'; programmeId: string; joinedAt: string; employmentStartDate?: string | null; active: boolean };
 export type AdminClaimOverride = Partial<AdminClaimPolicy>;
 export type AdminSettings = { programmes: AdminProgramme[]; accountingCodes: AdminAccountingCode[]; employees: AdminEmployee[]; claimPolicy: AdminClaimPolicy; claimOverrides: Record<string, AdminClaimOverride> };
 
@@ -50,15 +35,7 @@ export function createDefaultAdminSettings(): AdminSettings {
       joinedAt: '2026-01-01',
       active: true,
     })),
-    claimPolicy: {
-      medicalAnnualLimit: MEDICAL_ANNUAL_LIMIT,
-      pdAnnualLimit: PD_LIMIT,
-      prorateByEmploymentDate: true,
-      internetCommuteLimit: INTERNET_COMMUTE_LIMIT,
-      techStandardLimit: TECH_STANDARD_LIMIT,
-      techExtendedLimit: TECH_EXTENDED_LIMIT,
-      techExtendedLockYears: TECH_EXTENDED_LOCK_YEARS,
-    },
+    claimPolicy: defaultClaimPolicy(),
     claimOverrides: {},
   };
 }
@@ -141,15 +118,18 @@ export function activeProjectManagerAccounts(settings = readAdminSettings()) {
 }
 
 export async function loadSharedProgrammes() {
-  const [programmeResponse, accountResponse] = await Promise.all([
+  const [programmeResponse, accountResponse, claimResponse] = await Promise.all([
     fetch('/api/v1/administration/programmes', { cache: 'no-store' }),
     fetch('/api/v1/administration/accounting-codes', { cache: 'no-store' }),
+    fetch('/api/v1/administration/claim-policy', { cache: 'no-store' }),
   ]);
   const programmeBody = await programmeResponse.json() as { data?: AdminProgramme[]; message?: string };
   const accountBody = await accountResponse.json() as { data?: AdminAccountingCode[]; message?: string };
+  const claimBody = await claimResponse.json() as { data?: AdminClaimPolicy; message?: string };
   if (!programmeResponse.ok || !Array.isArray(programmeBody.data)) throw new Error(programmeBody.message ?? 'Programme settings are unavailable.');
   if (!accountResponse.ok || !Array.isArray(accountBody.data)) throw new Error(accountBody.message ?? 'Accounting codes are unavailable.');
-  const settings = { ...readAdminSettings(), programmes: programmeBody.data, accountingCodes: accountBody.data };
+  if (!claimResponse.ok || !claimBody.data) throw new Error(claimBody.message ?? 'Claim entitlements are unavailable.');
+  const settings = { ...readAdminSettings(), programmes: programmeBody.data, accountingCodes: accountBody.data, claimPolicy: claimBody.data };
   window.localStorage.setItem(ADMIN_SETTINGS_KEY, JSON.stringify(settings));
   window.dispatchEvent(new Event(ADMIN_SETTINGS_EVENT));
   return settings;
@@ -175,6 +155,15 @@ export async function saveAdminSettings(settings: AdminSettings) {
     const body = await response.json().catch(() => null) as { data?: AdminAccountingCode[]; message?: string } | null;
     if (!response.ok || !body?.data) throw new Error(body?.message ?? 'Accounting codes could not be saved.');
     saved = { ...saved, accountingCodes: body.data };
+  }
+  if (JSON.stringify(settings.claimPolicy) !== JSON.stringify(previous.claimPolicy)) {
+    const response = await fetch('/api/v1/administration/claim-policy', {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(settings.claimPolicy),
+    });
+    const body = await response.json().catch(() => null) as { data?: AdminClaimPolicy; message?: string } | null;
+    if (!response.ok || !body?.data) throw new Error(body?.message ?? 'Claim entitlements could not be saved.');
+    saved = { ...saved, claimPolicy: body.data };
   }
   window.localStorage.setItem(ADMIN_SETTINGS_KEY, JSON.stringify(saved));
   window.dispatchEvent(new Event(ADMIN_SETTINGS_EVENT));

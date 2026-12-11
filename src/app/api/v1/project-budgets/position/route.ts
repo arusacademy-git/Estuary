@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { auth } from '@/auth';
 
 import { listProjectBudgetPositionsFromDatabase } from "@/data/projects/prisma-project-budget-position-repository";
 import { dataResponse } from "@/lib/api/response";
@@ -35,11 +36,18 @@ export async function GET(request: Request) {
   }
 
   try {
+    const actor = (await auth())?.user;
+    const administrator = Boolean(
+      actor?.isAdministrator &&
+      actor.userId === parsed.data.actorId &&
+      actor.organizationId === parsed.data.organizationId,
+    );
     return dataResponse(
       await listProjectBudgetPositionsFromDatabase(
         parsed.data.organizationId,
         parsed.data.actorId,
         parsed.data.year,
+        administrator,
       ),
     );
   } catch (error) {

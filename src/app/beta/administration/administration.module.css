@@ -66,3 +66,20 @@
 .modal .check { display: flex; align-items: center; gap: 9px; color: #284766; font-size: 12px; font-weight: 700; cursor: pointer; }.modal .check input { width: 15px; height: 15px; flex: 0 0 auto; margin: 0; }
 .modal footer { display: flex; justify-content: flex-end; gap: 9px; border-top: 1px solid #e2e8f0; padding: 16px 22px; }.modal footer button { min-width: 100px; }.modal .cancel { border: 1px solid #cbd8e6; border-radius: 9px; background: #fff; padding: 10px 14px; color: #173a64; font-weight: 800; cursor: pointer; }
 @media (max-width: 760px) { .filters, .sheetImportForm { align-items: stretch; flex-direction: column; }.filters input, .filters select, .filters .clear { width: 100%; }.policyCards { grid-template-columns: 1fr; }.twoFields { grid-template-columns: 1fr; } }
+.activitySection {
+  margin-top: 1.5rem;
+  padding: 1.5rem;
+  border: 1px solid #d7e2ef;
+  border-radius: 1rem;
+  background: #fff;
+}
+
+.activitySection h2 { margin: 0 0 0.4rem; }
+.activitySection p { margin: 0 0 1rem; color: #52647c; }
+.activitySection td { vertical-align: top; }
+.activitySection td small { display: block; color: #64748b; }
+.activitySection td ul { margin: 0.4rem 0 0; padding-left: 1.2rem; }
+.activitySection td li { margin: 0.2rem 0; }
+.activityPagination { display: flex; align-items: center; justify-content: flex-end; gap: 0.75rem; margin-top: 1rem; }
+.activityPagination button { padding: 0.45rem 0.8rem; border: 1px solid #c6d6e7; border-radius: 0.4rem; background: #fff; }
+.activityPagination button:disabled { opacity: 0.5; cursor: not-allowed; }

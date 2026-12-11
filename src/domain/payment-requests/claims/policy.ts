@@ -13,6 +13,26 @@ export const TECH_STANDARD_LIMIT = 500;
 export const TECH_EXTENDED_LIMIT = 1000;
 export const TECH_EXTENDED_LOCK_YEARS = 3;
 
+export type ClaimPolicyRules = {
+  medicalAnnualLimit: number;
+  pdAnnualLimit: number;
+  prorateByEmploymentDate: boolean;
+  internetCommuteLimit: number;
+  techStandardLimit: number;
+  techExtendedLimit: number;
+  techExtendedLockYears: number;
+};
+
+export const DEFAULT_CLAIM_RULES: ClaimPolicyRules = {
+  medicalAnnualLimit: MEDICAL_ANNUAL_LIMIT,
+  pdAnnualLimit: PD_LIMIT,
+  prorateByEmploymentDate: true,
+  internetCommuteLimit: INTERNET_COMMUTE_LIMIT,
+  techStandardLimit: TECH_STANDARD_LIMIT,
+  techExtendedLimit: TECH_EXTENDED_LIMIT,
+  techExtendedLockYears: TECH_EXTENDED_LOCK_YEARS,
+};
+
 export function mileageRate(kilometers: number) {
   if (kilometers <= 0) return 0;
   return kilometers <= 500 ? 0.5 : 0.3;
@@ -34,7 +54,7 @@ export function claimLimit(
   input: Pick<CreateClaimInput, "claimType" | "techExtended">,
   context: ClaimPolicyContext,
 ) {
-  if (input.claimType === "INTERNET_COMMUTE") return INTERNET_COMMUTE_LIMIT;
+  if (input.claimType === "INTERNET_COMMUTE") return context.internetCommuteLimit ?? INTERNET_COMMUTE_LIMIT;
   if (input.claimType === "MEDICAL")
     return Math.max(
       0,
@@ -47,7 +67,9 @@ export function claimLimit(
       (context.pdAnnualEntitlement ?? PD_LIMIT) - (context.pdUsedThisYear ?? 0),
     );
   if (input.claimType === "TECH")
-    return input.techExtended ? TECH_EXTENDED_LIMIT : TECH_STANDARD_LIMIT;
+    return input.techExtended
+      ? (context.techExtendedLimit ?? TECH_EXTENDED_LIMIT)
+      : (context.techStandardLimit ?? TECH_STANDARD_LIMIT);
   return null;
 }
 
@@ -67,7 +89,8 @@ export function validateClaimInput(
     return "A claimant cannot approve their own Claim. Choose another Manager.";
   if (!input.lines.length) return "Add at least one claim item.";
   if (input.claimType === "TECH" && context.techExtendedLockedUntil) {
-    return `Tech claims are unavailable until ${formatDate(context.techExtendedLockedUntil)} because the RM1,000.00 option was previously used.`;
+    const extendedLimit = context.techExtendedLimit ?? TECH_EXTENDED_LIMIT;
+    return `Tech claims are unavailable until ${formatDate(context.techExtendedLockedUntil)} because the RM${extendedLimit.toFixed(2)} option was previously used.`;
   }
 
   if (input.lines.some((line) => !line.accountType?.trim()))
@@ -119,6 +142,7 @@ export function claimPolicyContext(
   requesterId: string,
   claimDate: string,
   joinedAt?: string,
+  policy: ClaimPolicyRules = DEFAULT_CLAIM_RULES,
 ): ClaimPolicyContext {
   const year = Number(claimDate.slice(0, 4));
   const medicalUsedThisYear = records
@@ -137,12 +161,12 @@ export function claimPolicyContext(
         Number(record.claimDate.slice(0, 4)) === year,
     )
     .reduce((sum, record) => sum + record.totalAmount, 0);
-  const medicalAnnualEntitlement = joinedAt
-    ? proratedAnnualEntitlement(MEDICAL_ANNUAL_LIMIT, joinedAt, claimDate)
-    : MEDICAL_ANNUAL_LIMIT;
-  const pdAnnualEntitlement = joinedAt
-    ? proratedAnnualEntitlement(PD_LIMIT, joinedAt, claimDate)
-    : PD_LIMIT;
+  const medicalAnnualEntitlement = joinedAt && policy.prorateByEmploymentDate
+    ? proratedAnnualEntitlement(policy.medicalAnnualLimit, joinedAt, claimDate)
+    : policy.medicalAnnualLimit;
+  const pdAnnualEntitlement = joinedAt && policy.prorateByEmploymentDate
+    ? proratedAnnualEntitlement(policy.pdAnnualLimit, joinedAt, claimDate)
+    : policy.pdAnnualLimit;
 
   const latestExtendedTech = records
     .filter(
@@ -155,7 +179,7 @@ export function claimPolicyContext(
   let techExtendedLockedUntil: string | undefined;
   if (latestExtendedTech) {
     const lockDate = new Date(`${latestExtendedTech.claimDate}T12:00:00`);
-    lockDate.setFullYear(lockDate.getFullYear() + TECH_EXTENDED_LOCK_YEARS);
+    lockDate.setFullYear(lockDate.getFullYear() + policy.techExtendedLockYears);
     const candidate = lockDate.toISOString().slice(0, 10);
     if (candidate > claimDate) techExtendedLockedUntil = candidate;
   }
@@ -165,6 +189,9 @@ export function claimPolicyContext(
     medicalAnnualEntitlement,
     pdAnnualEntitlement,
     techExtendedLockedUntil,
+    internetCommuteLimit: policy.internetCommuteLimit,
+    techStandardLimit: policy.techStandardLimit,
+    techExtendedLimit: policy.techExtendedLimit,
   };
 }
 
@@ -177,6 +204,7 @@ export function proratedAnnualEntitlement(
   const current = new Date(`${asOf}T12:00:00`);
   if (joined.getFullYear() < current.getFullYear()) return annualAmount;
   if (joined.getFullYear() > current.getFullYear()) return 0;
+  if (joined > current) return 0;
   const eligibleMonths = Math.max(0, 12 - joined.getMonth());
   return Number(((annualAmount * eligibleMonths) / 12).toFixed(2));
 }
