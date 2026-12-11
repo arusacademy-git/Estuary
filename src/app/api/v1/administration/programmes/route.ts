@@ -1,11 +1,11 @@
 import { z } from "zod";
+import { auth } from "@/auth";
 
 import {
   createDefaultAdminSettings,
   type AdminProgramme,
 } from "@/features/administration/admin-settings";
 import { dataResponse } from "@/lib/api/response";
-import { betaAccounts } from "@/lib/auth/beta-accounts";
 import { prisma } from "@/lib/db/prisma";
 
 export const dynamic = "force-dynamic";
@@ -20,7 +20,6 @@ const programmeSchema = z.object({
   active: z.boolean(),
 });
 const updateSchema = z.object({
-  actorId: z.string().trim().min(1),
   programmes: z.array(programmeSchema).min(1).max(200),
 });
 
@@ -91,12 +90,8 @@ export async function PUT(request: Request) {
       { status: 400 },
     );
   }
-  const { actorId, programmes } = parsed.data;
-  if (
-    !betaAccounts.some(
-      (account) => account.id === actorId && account.isAdministrator,
-    )
-  ) {
+  const { programmes } = parsed.data;
+  if (!(await auth())?.user?.isAdministrator) {
     return Response.json(
       { message: "Administrator access required." },
       { status: 403 },
@@ -108,12 +103,7 @@ export async function PUT(request: Request) {
   const invalidDirectory =
     ids.size !== programmes.length ||
     codes.size !== programmes.length ||
-    programmes.some(
-      (item) =>
-        hiddenSeedCodes.has(item.code.toUpperCase()) ||
-        (item.managerId &&
-          !betaAccounts.some((account) => account.id === item.managerId)),
-    );
+    programmes.some((item) => hiddenSeedCodes.has(item.code.toUpperCase()));
   if (invalidDirectory) {
     return Response.json(
       {
@@ -140,7 +130,7 @@ export async function PUT(request: Request) {
           is_active: true,
           membership_status: "ACTIVE",
         },
-        select: { id: true, user_id: true },
+        select: { id: true, user_id: true, roles: { where: { role: 'STAFF' }, select: { id: true } } },
       }),
       prisma.project.findMany({
         where: { organization_id: betaOrganizationId },
@@ -150,11 +140,11 @@ export async function PUT(request: Request) {
     if (!organization) throw new Error("The beta organization was not found.");
 
     const membershipByUser = new Map(
-      memberships.map((membership) => [membership.user_id, membership.id]),
+      memberships.filter((membership) => membership.roles.length > 0).map((membership) => [membership.user_id, membership.id]),
     );
     if (managerIds.some((id) => !membershipByUser.has(id))) {
       throw new Error(
-        "A selected Manager is not an active member of this organization.",
+        "A selected Manager must be active staff in this organization.",
       );
     }
 
@@ -196,6 +186,21 @@ export async function PUT(request: Request) {
     const now = new Date();
 
     await prisma.$transaction(async (transaction) => {
+      const omittedDefaults = createDefaultAdminSettings().programmes.filter(
+        (item) => !codes.has(item.code.toUpperCase()),
+      );
+      if (omittedDefaults.length) {
+        await transaction.project.createMany({
+          data: omittedDefaults.map((item) => ({
+            organization_id: betaOrganizationId,
+            code: item.code,
+            name: item.name,
+            is_active: false,
+            is_archived: true,
+          })),
+          skipDuplicates: true,
+        });
+      }
       await transaction.project.updateMany({
         where: {
           organization_id: betaOrganizationId,

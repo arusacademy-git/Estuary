@@ -49,6 +49,7 @@ export function parseCsv(csv: string) {
     }
   }
   row.push(value);
+  if (quoted) throw new Error('The sheet contains an unclosed quoted value.');
   if (row.some((cell) => cell.trim())) rows.push(row);
   return rows;
 }
@@ -84,9 +85,10 @@ function importId(prefix: string, code: string) {
 export function upsertProgrammesFromCsv(
   csv: string,
   existing: AdminProgramme[],
-  employees: AdminEmployee[],
+  employees: Pick<AdminEmployee, 'id' | 'email' | 'role' | 'active'>[],
 ) {
   const next = [...existing];
+  const seen = new Set<string>();
   let created = 0;
   let updated = 0;
   for (const row of table(csv, PROGRAMME_IMPORT_HEADERS)) {
@@ -94,10 +96,12 @@ export function upsertProgrammesFromCsv(
     const name = row.get('Programme Name');
     const managerEmail = row.get('Manager Email').toLocaleLowerCase();
     if (!code || !name) throw new Error(`Row ${row.rowNumber}: Programme Code and Programme Name are required.`);
+    if (seen.has(code)) throw new Error(`Row ${row.rowNumber}: duplicate Programme Code ${code}.`);
+    seen.add(code);
     const manager = managerEmail
-      ? employees.find((employee) => employee.email.toLocaleLowerCase() === managerEmail && employee.active)
+      ? employees.find((employee) => employee.email.toLocaleLowerCase() === managerEmail && employee.active && employee.role === 'staff')
       : undefined;
-    if (managerEmail && !manager) throw new Error(`Row ${row.rowNumber}: no active employee matches Manager Email ${managerEmail}.`);
+    if (managerEmail && !manager) throw new Error(`Row ${row.rowNumber}: no active staff employee matches Manager Email ${managerEmail}.`);
     const index = next.findIndex((item) => item.code.toLocaleLowerCase() === code.toLocaleLowerCase());
     const item: AdminProgramme = {
       id: index >= 0 ? next[index].id : importId('programme', code),
@@ -113,12 +117,15 @@ export function upsertProgrammesFromCsv(
 
 export function upsertAccountingCodesFromCsv(csv: string, existing: AdminAccountingCode[]) {
   const next = [...existing];
+  const seen = new Set<string>();
   let created = 0;
   let updated = 0;
   for (const row of table(csv, ACCOUNTING_IMPORT_HEADERS)) {
     const code = row.get('Accounting Code').toUpperCase();
     const name = row.get('Account Name');
     if (!code || !name) throw new Error(`Row ${row.rowNumber}: Accounting Code and Account Name are required.`);
+    if (seen.has(code)) throw new Error(`Row ${row.rowNumber}: duplicate Accounting Code ${code}.`);
+    seen.add(code);
     const index = next.findIndex((item) => item.code.toLocaleLowerCase() === code.toLocaleLowerCase());
     const item: AdminAccountingCode = {
       id: index >= 0 ? next[index].id : importId('account', code),

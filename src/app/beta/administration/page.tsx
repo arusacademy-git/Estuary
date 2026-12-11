@@ -6,7 +6,7 @@ import { readBetaSession } from "@/lib/auth/beta-accounts";
 import {
   canAccessAdministration,
   createDefaultAdminSettings,
-  readAdminSettings,
+  loadSharedProgrammes,
   saveAdminSettings,
   type AdminAccountingCode,
   type AdminEmployee,
@@ -14,6 +14,7 @@ import {
   type AdminSettings,
 } from "@/features/administration/admin-settings";
 import { EmployeeAccessDirectory } from "./employee-access-directory";
+import { BulkSheetImport } from "./bulk-sheet-import";
 import styles from "./administration.module.css";
 
 type Section = "programmes" | "accounting" | "employees" | "claims";
@@ -79,8 +80,15 @@ export default function AdministrationPage() {
       setAllowed(access);
       if (access) {
         try {
-          const loaded = await readAdminSettings();
-          if (active) setSettings(loaded);
+          const loaded = await loadSharedProgrammes();
+          const employeeResponse = await fetch('/api/v1/administration/employees', { cache: 'no-store' });
+          const employeeBody = await employeeResponse.json() as { data?: Array<{ id: string; name: string; email: string; role: AdminEmployee['role']; joinedAt: string; active: boolean }> };
+          if (active) setSettings({
+            ...loaded,
+            employees: employeeResponse.ok && employeeBody.data
+              ? employeeBody.data.map((employee) => ({ ...employee, programmeId: '' }))
+              : loaded.employees,
+          });
         } catch (caught) {
           if (active)
             setMessage(
@@ -108,6 +116,21 @@ export default function AdministrationPage() {
           ? caught.message
           : "Administration changes could not be saved.",
       );
+    }
+  };
+  const applyBulk = async (next: AdminSettings, text: string) => {
+    try {
+      const saved = await saveAdminSettings(next);
+      setSettings(saved);
+      setMessage(text);
+    } catch (caught) {
+      try {
+        setSettings(await loadSharedProgrammes());
+      } catch { /* Keep the current view if the database is unavailable. */ }
+      const detail = caught instanceof Error ? caught.message : 'Bulk changes could not be saved.';
+      const explanation = `${detail} One directory may have saved; review the current rows before retrying.`;
+      setMessage(explanation);
+      throw new Error(explanation);
     }
   };
   const matches = <T extends { active: boolean }>(
@@ -217,6 +240,7 @@ export default function AdministrationPage() {
           information.
         </span>
       </section>
+      <BulkSheetImport settings={settings} apply={applyBulk} />
       <div className={styles.tabs} role="tablist">
         {(
           [

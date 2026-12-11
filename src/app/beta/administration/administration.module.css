@@ -15,6 +15,12 @@
 .sheetImportForm button, .inlineEdit { border: 1px solid #173a64; border-radius: 9px; background: #173a64; padding: 9px 13px; color: #fff; font-size: 12px; font-weight: 800; cursor: pointer; }
 .sheetImportForm button:disabled { opacity: .55; cursor: not-allowed; }
 .sheetImport .importError { margin: 0; color: #a12424; font-size: 12px; font-weight: 700; letter-spacing: 0; text-transform: none; }
+.sheetImportSteps { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; }
+.sheetImportSteps a { width: fit-content; border: 1px solid #173a64; border-radius: 9px; background: #fff; padding: 9px 13px; color: #173a64; font-size: 12px; font-weight: 800; text-decoration: none; }
+.sheetPreview { display: grid; justify-items: start; gap: 6px; border: 1px solid #b9e6cd; border-radius: 10px; background: #effbf4; padding: 14px; }
+.sheetPreview strong { color: #0c6f50; }
+.sheetPreview button { margin-top: 6px; border: 1px solid #0c6f50; border-radius: 9px; background: #0c6f50; padding: 9px 13px; color: #fff; font-size: 12px; font-weight: 800; cursor: pointer; }
+.sheetPreview button:disabled { opacity: .55; cursor: not-allowed; }
 .inlineEdit { white-space: nowrap; background: #fff; color: #173a64; }
 .workspace { display: grid; grid-template-columns: minmax(280px, 340px) minmax(0, 1fr); gap: 20px; align-items: start; }.editor, .list { border: 1px solid #d9e3ef; border-radius: 17px; background: #fff; padding: 22px; }.editor { display: grid; gap: 15px; position: sticky; top: 18px; }.editor h2, .list h2 { margin: 0; color: #0f2f55; }.editor label { display: grid; gap: 7px; color: #284766; font-size: 12px; font-weight: 700; }.editor input, .editor select, .editor textarea { width: 100%; box-sizing: border-box; border: 1px solid #cbd8e6; border-radius: 10px; background: #fff; padding: 11px 12px; color: #102f52; font: inherit; }.editor textarea { resize: vertical; }.editor .check { display: flex; align-items: center; gap: 9px; }.editor .check input { width: auto; }
 .formActions { display: flex; gap: 9px; }.formActions button { flex: 1; border: 1px solid #174a7c; border-radius: 10px; background: #174a7c; padding: 11px; color: #fff; font-weight: 800; cursor: pointer; }.formActions .secondary { background: #fff; color: #174a7c; }
