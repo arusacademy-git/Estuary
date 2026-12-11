@@ -26,6 +26,7 @@ import type {
   CreateClaimInput,
 } from "@/domain/payment-requests/claims/types";
 import { prisma } from "@/lib/db/prisma";
+import { parseClaimPolicy } from "@/features/administration/claim-policy-settings";
 import {
   nextClaimPaymentRun,
   isClaimPaymentRunDate,
@@ -362,7 +363,21 @@ async function policyContextInTransaction(
       }),
     )
   ).filter((record): record is ClaimRecord => record !== null);
-  return claimPolicyContext(compatibleRecords, requesterId, claimDate);
+  const organization = await tx.organization.findUniqueOrThrow({
+    where: { id: organizationId },
+    select: { claim_policy: true },
+  });
+  const membership = await tx.userOrgMembership.findUnique({
+    where: { user_id_organization_id: { user_id: requesterId, organization_id: organizationId } },
+    select: { employment_start_date: true },
+  });
+  return claimPolicyContext(
+    compatibleRecords,
+    requesterId,
+    claimDate,
+    membership?.employment_start_date?.toISOString().slice(0, 10),
+    parseClaimPolicy(organization.claim_policy),
+  );
 }
 
 export async function getClaimPolicyContextFromDatabase(input: {

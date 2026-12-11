@@ -1,8 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { auth, membershipDelete, userFindMany, userUpsert } = vi.hoisted(() => ({
+const { auth, membershipDelete, membershipFindUnique, membershipUpdate, roleDeleteMany, roleCreate, userUpdate, auditCreateMany, transaction, userFindMany, userUpsert } = vi.hoisted(() => ({
   auth: vi.fn(),
   membershipDelete: vi.fn(),
+  membershipFindUnique: vi.fn(),
+  membershipUpdate: vi.fn(),
+  roleDeleteMany: vi.fn(),
+  roleCreate: vi.fn(),
+  userUpdate: vi.fn(),
+  auditCreateMany: vi.fn(),
+  transaction: vi.fn(),
   userFindMany: vi.fn(),
   userUpsert: vi.fn(),
 }));
@@ -11,7 +18,8 @@ vi.mock('@/auth', () => ({ auth }));
 vi.mock('@/lib/db/prisma', () => ({
   prisma: {
     user: { findMany: userFindMany, upsert: userUpsert },
-    userOrgMembership: { delete: membershipDelete },
+    userOrgMembership: { delete: membershipDelete, findUnique: membershipFindUnique },
+    $transaction: transaction,
   },
 }));
 
@@ -21,6 +29,7 @@ const administrator = {
   user: {
     userId: 'afiq-rahman',
     email: 'afiq@arusacademy.org.my',
+    organizationId: 'beta-arus-org',
     isAdministrator: true,
   },
 };
@@ -29,8 +38,21 @@ describe('employee access administration API', () => {
   beforeEach(() => {
     auth.mockReset();
     membershipDelete.mockReset();
+    membershipFindUnique.mockReset();
+    auditCreateMany.mockReset();
+    transaction.mockReset();
+    transaction.mockImplementation(async (callback) => callback({
+      user: { upsert: userUpsert, update: userUpdate },
+      userOrgMembership: { delete: membershipDelete, update: membershipUpdate },
+      userOrgRole: { deleteMany: roleDeleteMany, create: roleCreate },
+      auditEvent: { createMany: auditCreateMany },
+    }));
     userFindMany.mockReset();
     userUpsert.mockReset();
+    userUpdate.mockReset();
+    membershipUpdate.mockReset();
+    roleDeleteMany.mockReset();
+    roleCreate.mockReset();
   });
 
   it('requires an authenticated administrator', async () => {
@@ -54,6 +76,7 @@ describe('employee access administration API', () => {
           email: 'outside@gmail.com',
           role: 'staff',
           active: true,
+          employmentStartDate: null,
         }),
       })
     );
@@ -75,11 +98,32 @@ describe('employee access administration API', () => {
           email: 'afiq@arusacademy.org.my',
           role: 'staff',
           active: false,
+          employmentStartDate: null,
         }),
       })
     );
 
     expect(response.status).toBe(400);
+  });
+
+  it('records the administrator when creating an employee', async () => {
+    auth.mockResolvedValue(administrator);
+    userUpsert.mockResolvedValue({ id: 'new-staff' });
+    userFindMany.mockResolvedValue([]);
+    const response = await POST(new Request('http://localhost/api/v1/administration/employees', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'New Staff', email: 'new@arusacademy.org.my', role: 'staff', active: true, employmentStartDate: '2026-07-01' }),
+    }));
+    expect(response.status).toBe(201);
+    expect(auditCreateMany).toHaveBeenCalledWith({ data: [expect.objectContaining({
+      event_type: 'administration.employee.created', actor_user_id: 'afiq-rahman',
+    })] });
+    expect(userUpsert).toHaveBeenCalledWith(expect.objectContaining({
+      create: expect.objectContaining({
+        memberships: { create: expect.objectContaining({ employment_start_date: new Date('2026-07-01T00:00:00Z') }) },
+      }),
+    }));
   });
 
   it('prevents an administrator from removing their own account', async () => {
@@ -97,9 +141,39 @@ describe('employee access administration API', () => {
     expect(membershipDelete).not.toHaveBeenCalled();
   });
 
+  it('saves an edited employment start date and records the change', async () => {
+    auth.mockResolvedValue(administrator);
+    membershipFindUnique.mockResolvedValue({
+      id: 'member-one', is_active: true, employment_start_date: null,
+      user: { name: 'New Staff', email: 'new@arusacademy.org.my' },
+      roles: [{ role: 'STAFF' }],
+    });
+    userFindMany.mockResolvedValue([]);
+    const response = await PATCH(new Request('http://localhost/api/v1/administration/employees', {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: 'new-staff', name: 'New Staff', email: 'new@arusacademy.org.my', role: 'staff', active: true, employmentStartDate: '2026-07-01' }),
+    }));
+    expect(response.status).toBe(200);
+    expect(membershipUpdate).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ employment_start_date: new Date('2026-07-01T00:00:00Z') }),
+    }));
+    expect(auditCreateMany).toHaveBeenCalledWith({ data: [expect.objectContaining({
+      event_type: 'administration.employee.updated',
+      payload_json: expect.objectContaining({ changes: [
+        { field: 'employmentStartDate', before: null, after: '2026-07-01' },
+      ] }),
+    })] });
+  });
+
   it('removes organization access while keeping the user record', async () => {
     auth.mockResolvedValue(administrator);
     membershipDelete.mockResolvedValue({ id: 'membership-siti' });
+    membershipFindUnique.mockResolvedValue({
+      id: 'membership-siti',
+      is_active: true,
+      user: { name: 'Siti Farhana', email: 'siti@arusacademy.org.my' },
+      roles: [{ role: 'FINANCE_ADMIN' }],
+    });
     userFindMany.mockResolvedValue([]);
 
     const response = await DELETE(
@@ -112,12 +186,11 @@ describe('employee access administration API', () => {
 
     expect(response.status).toBe(200);
     expect(membershipDelete).toHaveBeenCalledWith({
-      where: {
-        user_id_organization_id: {
-          user_id: 'siti-farhana',
-          organization_id: 'beta-arus-org',
-        },
-      },
+      where: { id: 'membership-siti' },
     });
+    expect(auditCreateMany).toHaveBeenCalledWith({ data: [expect.objectContaining({
+      event_type: 'administration.employee.removed',
+      actor_user_id: 'afiq-rahman',
+    })] });
   });
 });

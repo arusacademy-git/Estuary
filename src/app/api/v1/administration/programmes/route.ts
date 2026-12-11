@@ -6,6 +6,7 @@ import {
   type AdminProgramme,
 } from "@/features/administration/admin-settings";
 import { dataResponse } from "@/lib/api/response";
+import { adminAuditRow, changedFields, writeAdminAudit } from '@/lib/administration/audit';
 import { prisma } from "@/lib/db/prisma";
 
 export const dynamic = "force-dynamic";
@@ -91,7 +92,8 @@ export async function PUT(request: Request) {
     );
   }
   const { programmes } = parsed.data;
-  if (!(await auth())?.user?.isAdministrator) {
+  const actor = (await auth())?.user;
+  if (!actor?.isAdministrator || actor.organizationId !== betaOrganizationId) {
     return Response.json(
       { message: "Administrator access required." },
       { status: 403 },
@@ -139,6 +141,17 @@ export async function PUT(request: Request) {
     ]);
     if (!organization) throw new Error("The beta organization was not found.");
 
+    const managerUsers = await prisma.user.findMany({
+      where: { id: { in: [
+        ...new Set([
+          ...managerIds,
+          ...existingProjects.flatMap((project) => project.manager_assignments.map((assignment) => assignment.membership.user_id)),
+        ]),
+      ] } },
+      select: { id: true, name: true },
+    });
+    const managerName = new Map(managerUsers.map((user) => [user.id, user.name]));
+
     const membershipByUser = new Map(
       memberships.filter((membership) => membership.roles.length > 0).map((membership) => [membership.user_id, membership.id]),
     );
@@ -183,6 +196,52 @@ export async function PUT(request: Request) {
             currentManagerIds[0] !== item.managerId
         : currentManagerIds.length > 0;
     });
+    const beforeValues = (project: (typeof existingProjects)[number] | undefined) => ({
+      code: project?.code ?? null,
+      name: project?.name ?? null,
+      manager: project?.manager_assignments[0]?.membership.user_id
+        ? managerName.get(project.manager_assignments[0].membership.user_id) ?? project.manager_assignments[0].membership.user_id
+        : null,
+      active: project?.is_active ?? null,
+      archived: project?.is_archived ?? null,
+    });
+    const defaultByCode = new Map(createDefaultAdminSettings().programmes.map((item) => [item.code, item]));
+    const auditRows = normalized.flatMap((item) => {
+      const defaultItem = defaultByCode.get(item.code);
+      const before = item.existing
+        ? beforeValues(item.existing)
+        : defaultItem
+          ? { code: defaultItem.code, name: defaultItem.name, manager: null, active: defaultItem.active, archived: false }
+          : beforeValues(undefined);
+      const after = {
+        code: item.code,
+        name: item.name,
+        manager: item.managerId ? managerName.get(item.managerId) ?? item.managerId : null,
+        active: item.active,
+        archived: false,
+      };
+      const changes = changedFields(before, after);
+      return changes.length ? [adminAuditRow({
+        actor,
+        action: item.existing || defaultItem ? 'programme.updated' : 'programme.created',
+        subjectId: item.projectId,
+        subject: `${item.code} — ${item.name}`,
+        changes,
+      })] : [];
+    });
+    for (const project of existingProjects) {
+      if (project.is_archived || hiddenSeedCodes.has(project.code) || codes.has(project.code.toUpperCase())) continue;
+      const before = beforeValues(project);
+      const after = { ...before, active: false, archived: true };
+      const changes = changedFields(before, after);
+      if (changes.length) auditRows.push(adminAuditRow({
+        actor,
+        action: 'programme.removed',
+        subjectId: project.id,
+        subject: `${project.code} — ${project.name}`,
+        changes,
+      }));
+    }
     const now = new Date();
 
     await prisma.$transaction(async (transaction) => {
@@ -268,6 +327,7 @@ export async function PUT(request: Request) {
           },
         });
       }
+      await writeAdminAudit(transaction, auditRows);
     });
 
     return dataResponse(await directory());

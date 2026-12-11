@@ -9,6 +9,7 @@ import type {
 import { dataResponse } from '@/lib/api/response';
 import { emailMatchesGoogleDomain } from '@/lib/auth/google-profile';
 import { prisma } from '@/lib/db/prisma';
+import { adminAuditRow, changedFields, writeAdminAudit } from '@/lib/administration/audit';
 
 export const dynamic = 'force-dynamic';
 
@@ -31,6 +32,10 @@ const employeeSchema = z.object({
   email: z.string().trim().email().max(320),
   role: z.enum(['staff', 'director', 'finance']),
   active: z.boolean(),
+  employmentStartDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((value) =>
+    !Number.isNaN(Date.parse(`${value}T00:00:00Z`)) &&
+    new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value,
+  ).nullable(),
 });
 
 const deleteEmployeeSchema = z.object({
@@ -49,7 +54,9 @@ function allowedDomain() {
 
 async function administrator() {
   const session = await auth();
-  return session?.user?.isAdministrator ? session.user : null;
+  return session?.user?.isAdministrator && session.user.organizationId === organizationId()
+    ? session.user
+    : null;
 }
 
 function accessRole(roles: OrgRole[]): EmployeeAccessRole {
@@ -77,6 +84,7 @@ async function directory(): Promise<EmployeeAccessRecord[]> {
           membership_status: true,
           is_active: true,
           created_at: true,
+          employment_start_date: true,
           slack_user_id: true,
           roles: { select: { role: true } },
         },
@@ -99,6 +107,7 @@ async function directory(): Promise<EmployeeAccessRecord[]> {
           membership.is_active &&
           membership.membership_status === MembershipStatus.ACTIVE,
         joinedAt: membership.created_at.toISOString().slice(0, 10),
+        employmentStartDate: membership.employment_start_date?.toISOString().slice(0, 10) ?? null,
         slackUserId: membership.slack_user_id,
       },
     ];
@@ -162,7 +171,8 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  if (!(await administrator())) {
+  const actor = await administrator();
+  if (!actor) {
     return Response.json(
       { message: 'Administrator access required.' },
       { status: 403 }
@@ -186,13 +196,15 @@ export async function POST(request: Request) {
   }
 
   try {
-    await prisma.user.upsert({
+    await prisma.$transaction(async (tx) => {
+    const created = await tx.user.upsert({
       where: { email },
       update: {
         name: input.name,
         memberships: {
           create: {
             organization_id: organizationId(),
+            employment_start_date: input.employmentStartDate ? new Date(`${input.employmentStartDate}T00:00:00Z`) : null,
             is_active: input.active,
             membership_status: input.active
               ? MembershipStatus.ACTIVE
@@ -209,6 +221,7 @@ export async function POST(request: Request) {
         memberships: {
           create: {
             organization_id: organizationId(),
+            employment_start_date: input.employmentStartDate ? new Date(`${input.employmentStartDate}T00:00:00Z`) : null,
             is_active: input.active,
             membership_status: input.active
               ? MembershipStatus.ACTIVE
@@ -219,6 +232,17 @@ export async function POST(request: Request) {
           },
         },
       },
+    });
+    await writeAdminAudit(tx, [adminAuditRow({
+      actor,
+      action: 'employee.created',
+      subjectId: created.id,
+      subject: `${input.name} (${email})`,
+      changes: changedFields(
+        { name: null, email: null, role: null, active: null, employmentStartDate: null },
+        { name: input.name, email, role: input.role, active: input.active, employmentStartDate: input.employmentStartDate },
+      ),
+    })]);
     });
 
     return dataResponse(await directory(), { status: 201 });
@@ -275,7 +299,13 @@ export async function PATCH(request: Request) {
           organization_id: organizationId(),
         },
       },
-      select: { id: true },
+      select: {
+        id: true,
+        is_active: true,
+        employment_start_date: true,
+        user: { select: { name: true, email: true } },
+        roles: { select: { role: true } },
+      },
     });
     if (!membership) {
       return Response.json(
@@ -284,30 +314,43 @@ export async function PATCH(request: Request) {
       );
     }
 
-    await prisma.$transaction([
-      prisma.user.update({
+    const oldRole = accessRole(membership.roles.map(({ role }) => role));
+    const changes = changedFields(
+      { name: membership.user.name, email: membership.user.email, role: oldRole, active: membership.is_active, employmentStartDate: membership.employment_start_date?.toISOString().slice(0, 10) ?? null },
+      { name: input.name, email, role: input.role, active: input.active, employmentStartDate: input.employmentStartDate },
+    );
+    await prisma.$transaction(async (tx) => {
+      await tx.user.update({
         where: { id: input.id },
         data: { name: input.name, email },
-      }),
-      prisma.userOrgMembership.update({
+      });
+      await tx.userOrgMembership.update({
         where: { id: membership.id },
         data: {
           is_active: input.active,
+          employment_start_date: input.employmentStartDate ? new Date(`${input.employmentStartDate}T00:00:00Z`) : null,
           membership_status: input.active
             ? MembershipStatus.ACTIVE
             : MembershipStatus.SUSPENDED,
         },
-      }),
-      prisma.userOrgRole.deleteMany({
+      });
+      await tx.userOrgRole.deleteMany({
         where: { membership_id: membership.id, role: { in: managedRoles } },
-      }),
-      prisma.userOrgRole.create({
+      });
+      await tx.userOrgRole.create({
         data: {
           membership_id: membership.id,
           role: roleByAccessRole[input.role],
         },
-      }),
-    ]);
+      });
+      if (changes.length) await writeAdminAudit(tx, [adminAuditRow({
+        actor,
+        action: 'employee.updated',
+        subjectId: input.id,
+        subject: `${input.name} (${email})`,
+        changes,
+      })]);
+    });
 
     return dataResponse(await directory());
   } catch (error) {
@@ -342,13 +385,28 @@ export async function DELETE(request: Request) {
   }
 
   try {
-    await prisma.userOrgMembership.delete({
+    const membership = await prisma.userOrgMembership.findUnique({
       where: {
         user_id_organization_id: {
           user_id: parsed.data.id,
           organization_id: organizationId(),
         },
       },
+      select: { id: true, user: { select: { name: true, email: true } }, roles: { select: { role: true } }, is_active: true },
+    });
+    if (!membership) return Response.json({ message: 'Employee membership was not found.' }, { status: 404 });
+    await prisma.$transaction(async (tx) => {
+      await tx.userOrgMembership.delete({ where: { id: membership.id } });
+      await writeAdminAudit(tx, [adminAuditRow({
+        actor,
+        action: 'employee.removed',
+        subjectId: parsed.data.id,
+        subject: `${membership.user.name} (${membership.user.email})`,
+        changes: changedFields(
+          { active: membership.is_active, role: accessRole(membership.roles.map(({ role }) => role)) },
+          { active: false, role: null },
+        ),
+      })]);
     });
 
     return dataResponse(await directory());

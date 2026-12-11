@@ -15,6 +15,7 @@ type Editor = {
   email: string;
   role: EmployeeAccessRole;
   active: boolean;
+  employmentStartDate: string | null;
 };
 
 const blankEditor = (): Editor => ({
@@ -22,6 +23,7 @@ const blankEditor = (): Editor => ({
   email: '',
   role: 'staff',
   active: true,
+  employmentStartDate: null,
 });
 
 export function EmployeeAccessDirectory() {
@@ -280,6 +282,7 @@ export function EmployeeAccessDirectory() {
                 <th>Role</th>
                 <th>Status</th>
                 <th>Added</th>
+                <th>Employment start</th>
                 <th>Action</th>
               </tr>
             </thead>
@@ -301,6 +304,7 @@ export function EmployeeAccessDirectory() {
                     </span>
                   </td>
                   <td>{employee.joinedAt}</td>
+                  <td>{employee.employmentStartDate ?? 'Not set'}</td>
                   <td className={styles.rowActions}>
                     <button
                       disabled={linkingId === employee.id}
@@ -331,6 +335,7 @@ export function EmployeeAccessDirectory() {
                           email: employee.email,
                           role: employee.role,
                           active: employee.active,
+                          employmentStartDate: employee.employmentStartDate,
                         })
                       }
                       type="button"
@@ -350,7 +355,7 @@ export function EmployeeAccessDirectory() {
               ))}
               {!filtered.length && (
                 <tr>
-                  <td colSpan={7}>No employees match this filter.</td>
+                  <td colSpan={8}>No employees match this filter.</td>
                 </tr>
               )}
             </tbody>
@@ -421,6 +426,14 @@ export function EmployeeAccessDirectory() {
                   <option value="director">Director</option>
                   <option value="finance">Finance</option>
                 </select>
+              </label>
+              <label className={styles.field}>
+                <span>Employment start date</span>
+                <input
+                  onChange={(event) => setEditor({ ...editor, employmentStartDate: event.target.value || null })}
+                  type="date"
+                  value={editor.employmentStartDate ?? ''}
+                />
               </label>
               <label className={styles.check}>
                 <input
