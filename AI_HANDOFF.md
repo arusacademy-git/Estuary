@@ -6897,3 +6897,11 @@ obligations` and `Field disbursement`; each card now ends only with its
   edits, shared Claim settings, and Claim policy. Prisma validation, TypeScript,
   ESLint and the production build pass. Penang migration/deployment and live UI
   checks remain pending after PR merge.
+
+# Session update - 11 Dec 2026 (Administration Project wording)
+
+- Issue #276: the Administration directory, forms, overview, bulk import, and
+  activity labels use Project / Project Name, matching the Claim form.
+- Existing `programmes` API paths, audit event names, database fields, URLs,
+  and saved values remain compatible. Spreadsheet import accepts both legacy
+  Programme Code/Name and new Project Code/Name headers.

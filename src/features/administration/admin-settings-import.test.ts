@@ -7,7 +7,7 @@ import {
 } from './admin-settings-import';
 
 describe('administration spreadsheet imports', () => {
-  it('updates matching programmes and creates new programmes by code', () => {
+  it('keeps the existing spreadsheet headers compatible', () => {
     const settings = createDefaultAdminSettings();
     settings.programmes = [{ id: 'existing', code: 'ALPHA', name: 'Old', managerId: '', active: true }];
     const manager = settings.employees.find((employee) => employee.role === 'staff')!;
@@ -22,11 +22,20 @@ describe('administration spreadsheet imports', () => {
     ]);
   });
 
+  it('accepts Project Code and Project Name spreadsheet headers', () => {
+    const result = upsertProgrammesFromCsv(
+      'Project Code,Project Name,Manager Email,Active\nPROJECT-A,Project A,,Yes',
+      [],
+      [],
+    );
+    expect(result.items[0]).toMatchObject({ code: 'PROJECT-A', name: 'Project A', active: true });
+  });
+
   it('rejects missing headers and unknown manager emails', () => {
     const settings = createDefaultAdminSettings();
     expect(() => upsertProgrammesFromCsv('Programme Code,Programme Name\nA,Alpha', [], settings.employees)).toThrow('Manager Email, Active');
     expect(() => upsertProgrammesFromCsv('Programme Code,Programme Name,Manager Email,Active\nA,Alpha,nobody@example.com,Yes', [], settings.employees)).toThrow('no active staff employee');
-    expect(() => upsertProgrammesFromCsv('Programme Code,Programme Name,Manager Email,Active\nA,Alpha,,Yes\nA,Again,,Yes', [], settings.employees)).toThrow('duplicate Programme Code');
+    expect(() => upsertProgrammesFromCsv('Programme Code,Programme Name,Manager Email,Active\nA,Alpha,,Yes\nA,Again,,Yes', [], settings.employees)).toThrow('duplicate Project Code');
   });
 
   it('updates and creates accounting codes without deleting omitted codes', () => {

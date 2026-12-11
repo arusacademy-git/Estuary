@@ -196,7 +196,7 @@ export function AdminOverviewWorkspace() {
       .filter((item) => !item.managerId)
       .map((item) => ({
         action: "link" as const,
-        description: "Requests for this programme have no first approver.",
+        description: "Requests for this project have no first approver.",
         href: "/beta/administration?section=programmes",
         key: `programme-${item.id}`,
         label: "Assign",
@@ -208,7 +208,7 @@ export function AdminOverviewWorkspace() {
       .map((item) => ({
         action: "link" as const,
         description:
-          "Still assigned to a programme. Review or reactivate them.",
+          "Still assigned to a project. Review or reactivate them.",
         href: "/beta/administration?section=employees",
         key: `employee-${item.id}`,
         label: "Review",
@@ -319,10 +319,10 @@ export function AdminOverviewWorkspace() {
             value: settings.employees.length,
           },
           {
-            action: "Manage programmes →",
+            action: "Manage projects →",
             href: "/beta/administration?section=programmes",
             icon: "/assets/icons/programmes-tile.png",
-            label: "Programmes",
+            label: "Projects",
             note: `${activeProjects.filter((item) => !item.managerId).length} without a manager`,
             tone: "orange",
             value: activeProjects.length,
@@ -388,7 +388,7 @@ export function AdminOverviewWorkspace() {
             [
               "Total budget",
               totalBudget,
-              `${budgets.length} active programmes`,
+              `${budgets.length} active projects`,
               "total",
             ],
             [
@@ -432,7 +432,7 @@ export function AdminOverviewWorkspace() {
         </div>
         <div className={styles.projectTable}>
           <div>
-            <b>Programme</b>
+            <b>Project Name</b>
             <b>Budget</b>
             <b>Spent</b>
             <b>Committed</b>
@@ -569,7 +569,7 @@ export function AdminOverviewWorkspace() {
                 <div>
                   <strong>Everything looks up to date</strong>
                   <span>
-                    No budget, programme, employee or accounting-code issues
+                    No budget, project, employee or accounting-code issues
                     need attention.
                   </span>
                 </div>

@@ -168,7 +168,7 @@ export default function AdministrationPage() {
           ...settings,
           programmes: settings.programmes.filter((x) => x.id !== id),
         },
-        "Programme deactivated.",
+        "Project deactivated.",
       );
     if (kind === "account")
       void commit(
@@ -222,7 +222,7 @@ export default function AdministrationPage() {
           <p>Restricted workspace</p>
           <h1>Administration</h1>
           <span>
-            Maintain programme ownership, employees, claim entitlements and
+            Maintain project ownership, employees, claim entitlements and
             accounting reference data.
           </span>
         </div>
@@ -236,7 +236,7 @@ export default function AdministrationPage() {
       <section className={styles.notice}>
         <strong>Administrative changes affect future access and selections.</strong>
         <span>
-          Employee access, programmes, Manager assignments, accounting codes,
+          Employee access, projects, Manager assignments, accounting codes,
           budgets and Claim entitlements are stored in the shared database.
           Existing payment records retain their saved information.
         </span>
@@ -245,7 +245,7 @@ export default function AdministrationPage() {
       <div className={styles.tabs} role="tablist">
         {(
           [
-            ["programmes", "Programmes & managers"],
+            ["programmes", "Projects & managers"],
             ["accounting", "Accounting codes"],
             ["employees", "Employees"],
             ["claims", "Claim entitlements"],
@@ -275,14 +275,14 @@ export default function AdministrationPage() {
       )}
       {section === "programmes" && (
         <Directory
-          title="Programme directory"
+          title="Project directory"
           count={programmes.length}
-          noun="programmes"
-          action="+ Add programme"
+          noun="projects"
+          action="+ Add project"
           add={() => setModal({ kind: "programme", item: blankProgramme() })}
           query={query}
           setQuery={setQuery}
-          placeholder="Search code or programme"
+          placeholder="Search code or project name"
           status={status}
           setStatus={setStatus}
           filter={
@@ -300,7 +300,7 @@ export default function AdministrationPage() {
           setPage={setPage}
         >
           <Table
-            headers={["Code", "Programme", "Manager", "Status", "Actions"]}
+            headers={["Code", "Project Name", "Manager", "Status", "Actions"]}
           >
             {slice(programmes).map((x) => (
               <tr key={x.id}>
@@ -317,7 +317,7 @@ export default function AdministrationPage() {
                 <Actions
                   edit={() => setModal({ kind: "programme", item: x })}
                   remove={() =>
-                    remove("programme", x.id, `programme ${x.code}`)
+                    remove("programme", x.id, `project ${x.code}`)
                   }
                 />
               </tr>
@@ -668,7 +668,7 @@ function ModalOverlay({
             ? settings.programmes.map((x) => (x.id === item.id ? item : x))
             : [...settings.programmes, item],
         },
-        "Programme saved.",
+        "Project saved.",
       );
     }
     if (modal.kind === "account") {
@@ -723,7 +723,7 @@ function ModalOverlay({
   };
   const title =
     modal.kind === "programme"
-      ? `${programme.id ? "Edit" : "Add"} programme`
+      ? `${programme.id ? "Edit" : "Add"} project`
       : modal.kind === "account"
         ? `${account.id ? "Edit" : "Add"} accounting code`
         : modal.kind === "employee"
@@ -750,7 +750,7 @@ function ModalOverlay({
         <div className={styles.modalBody}>
           {modal.kind === "programme" && (
             <>
-              <Field label="Programme code *">
+              <Field label="Project code *">
                 <input
                   value={programme.code}
                   onChange={(e) =>
@@ -758,7 +758,7 @@ function ModalOverlay({
                   }
                 />
               </Field>
-              <Field label="Programme name *">
+              <Field label="Project Name *">
                 <input
                   value={programme.name}
                   onChange={(e) =>
@@ -785,7 +785,7 @@ function ModalOverlay({
                 checked={programme.active}
                 set={(active) => setProgramme({ ...programme, active })}
               >
-                Programme is active
+                Project is active
               </Check>
             </>
           )}
@@ -870,7 +870,7 @@ function ModalOverlay({
                   />
                 </Field>
               </div>
-              <Field label="Programme">
+              <Field label="Project Name">
                 <select
                   value={employee.programmeId}
                   onChange={(e) =>

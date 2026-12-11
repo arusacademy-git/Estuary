@@ -126,7 +126,7 @@ export async function loadSharedProgrammes() {
   const programmeBody = await programmeResponse.json() as { data?: AdminProgramme[]; message?: string };
   const accountBody = await accountResponse.json() as { data?: AdminAccountingCode[]; message?: string };
   const claimBody = await claimResponse.json() as { data?: AdminClaimPolicy; message?: string };
-  if (!programmeResponse.ok || !Array.isArray(programmeBody.data)) throw new Error(programmeBody.message ?? 'Programme settings are unavailable.');
+  if (!programmeResponse.ok || !Array.isArray(programmeBody.data)) throw new Error(programmeBody.message ?? 'Project settings are unavailable.');
   if (!accountResponse.ok || !Array.isArray(accountBody.data)) throw new Error(accountBody.message ?? 'Accounting codes are unavailable.');
   if (!claimResponse.ok || !claimBody.data) throw new Error(claimBody.message ?? 'Claim entitlements are unavailable.');
   const settings = { ...readAdminSettings(), programmes: programmeBody.data, accountingCodes: accountBody.data, claimPolicy: claimBody.data };
@@ -144,7 +144,7 @@ export async function saveAdminSettings(settings: AdminSettings) {
       body: JSON.stringify({ programmes: settings.programmes }),
     });
     const body = await response.json().catch(() => null) as { data?: AdminProgramme[]; message?: string } | null;
-    if (!response.ok || !body?.data) throw new Error(body?.message ?? 'Programme settings could not be saved.');
+    if (!response.ok || !body?.data) throw new Error(body?.message ?? 'Project settings could not be saved.');
     saved = { ...saved, programmes: body.data };
   }
   if (JSON.stringify(settings.accountingCodes) !== JSON.stringify(previous.accountingCodes)) {
