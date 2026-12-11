@@ -191,11 +191,13 @@ function SelectField({
 
 function VoucherEditor({
   row,
+  developerMode,
   onUpdate,
   onSupportingDocumentsChange,
   fieldErrors = {},
 }: {
   row: BulkPaymentVoucherRow;
+  developerMode: boolean;
   onUpdate: RowUpdateFunction;
 
   onSupportingDocumentsChange: (fileNames: string[]) => void;
@@ -312,6 +314,7 @@ function VoucherEditor({
               label: "Select Director",
             },
             ...directors,
+            ...(developerMode ? [{ value: 'estuary-developer-director@estuary.invalid', label: 'Developer Test Director — Director' }] : []),
           ]}
           required
           value={row.directorEmail}
@@ -1025,6 +1028,7 @@ export function BulkManualEntryPanel({
               {isExpanded && (
                 <div id={`bulk-voucher-content-${row.rowId}`}>
                   <VoucherEditor
+                    developerMode={Boolean(account?.developer)}
                     fieldErrors={inlineFieldErrors}
                     row={row}
                     onUpdate={(field, value) =>

@@ -13,6 +13,7 @@ export type BetaAccount = {
   department: string;
   role: BetaRole;
   isAdministrator?: boolean;
+  developer?: EstuarySessionUser['developer'];
 };
 
 export const BETA_SESSION_KEY = 'estuary-beta-account';
@@ -79,12 +80,23 @@ export const betaAccounts: BetaAccount[] = [
   },
 ];
 
+const developerTestAccounts: BetaAccount[] = [
+  { id: 'estuary-developer-staff', name: 'Developer Test Staff', email: 'estuary-developer-staff@estuary.invalid', position: 'Programme Staff', department: 'Programme', role: 'staff' },
+  { id: 'estuary-developer-manager', name: 'Developer Test Manager', email: 'estuary-developer-manager@estuary.invalid', position: 'Project Manager', department: 'Programme', role: 'manager' },
+  { id: 'estuary-developer-director', name: 'Developer Test Director', email: 'estuary-developer-director@estuary.invalid', position: 'Director', department: 'Management', role: 'director' },
+  { id: 'estuary-developer-finance', name: 'Developer Test Finance', email: 'estuary-developer-finance@estuary.invalid', position: 'Finance Administrator', department: 'Finance', role: 'finance' },
+];
+
+export function availableBetaAccounts(account: BetaAccount | null | undefined) {
+  return account?.developer ? [...betaAccounts, ...developerTestAccounts] : betaAccounts;
+}
+
 export function getBetaAccount(accountId: string | null) {
   if (!accountId) {
     return null;
   }
 
-  return betaAccounts.find((account) => account.id === accountId) ?? null;
+  return [...betaAccounts, ...developerTestAccounts].find((account) => account.id === accountId) ?? null;
 }
 
 export function betaAccountFromSessionUser(
@@ -98,6 +110,7 @@ export function betaAccountFromSessionUser(
     department: user.department,
     role: user.primaryRole,
     isAdministrator: user.isAdministrator,
+    developer: user.developer,
   };
 }
 

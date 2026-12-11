@@ -28,7 +28,7 @@ import {
   type PettyCashRecord,
   type PettyCashRequestLine,
 } from "@/domain/payment-requests/petty-cash/types";
-import { betaAccounts, readBetaSession } from "@/lib/auth/beta-accounts";
+import { availableBetaAccounts, readBetaSession } from "@/lib/auth/beta-accounts";
 import { isProjectManagerAccount } from "@/features/administration/admin-settings";
 import { notifyPettyCashSubmitted } from "@/features/payment-request/notifications/petty-cash-notifications";
 import { ManualDraftConfirmation } from "../../shared/manual-draft-confirmation";
@@ -92,11 +92,11 @@ export function PettyCashForm({
   const [stage, setStage] = useState<"FORM" | "REVIEW">("FORM");
 
   useEffect(() => setAccount(readBetaSession()), []);
-  const managers = betaAccounts.filter(
+  const managers = availableBetaAccounts(account).filter(
     (item) => item.role === "manager" || isProjectManagerAccount(item),
   );
-  const directors = betaAccounts.filter((item) => item.role === "director");
-  const financeReviewers = betaAccounts.filter(
+  const directors = availableBetaAccounts(account).filter((item) => item.role === "director");
+  const financeReviewers = availableBetaAccounts(account).filter(
     (item) =>
       ["manager", "director"].includes(item.role) ||
       isProjectManagerAccount(item) ||

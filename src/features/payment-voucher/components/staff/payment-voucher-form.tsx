@@ -78,7 +78,7 @@ const draftFieldNames = [
   "purpose",
 ] as const;
 
-const directors = [
+const standardDirectors = [
   {
     id: "amir-iskandar",
     name: "Amir Iskandar",
@@ -99,6 +99,10 @@ const directors = [
     name: "Daniel Lee",
     position: "Director",
   },
+];
+const developerDirectors = [
+  ...standardDirectors,
+  { id: 'estuary-developer-director', name: 'Developer Test Director', position: 'Director' },
 ];
 
 function createVoucherLine(id: string): VoucherLine {
@@ -154,6 +158,7 @@ export function PaymentVoucherForm({
 }: PaymentVoucherFormProps) {
   const paymentVoucherAccountOptions = useAdminAccountingOptions();
   const [account] = useState(() => readBetaSession());
+  const directors = account?.developer ? developerDirectors : standardDirectors;
   const [division, setDivision] = useState(initialVoucher?.division ?? "");
   const formRef = useRef<HTMLFormElement>(null);
   const isAmendment = initialVoucher?.status === "REJECTED";
@@ -242,7 +247,7 @@ export function PaymentVoucherForm({
       directors.find((director) => director.id === initialVoucher.directorId)
         ?.name ?? initialVoucher.directorId
     );
-  }, [initialVoucher]);
+  }, [initialVoucher, directors]);
 
   function updateVoucherLine(lineId: string, changes: Partial<VoucherLine>) {
     setVoucherLines((currentLines) =>
