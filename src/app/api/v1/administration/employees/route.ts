@@ -85,6 +85,7 @@ async function directory(): Promise<EmployeeAccessRecord[]> {
   });
 
   return rows.flatMap((row) => {
+    if (row.email.toLowerCase().endsWith('@estuary.invalid')) return [];
     const membership = row.memberships[0];
     if (!membership) return [];
 

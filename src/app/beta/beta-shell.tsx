@@ -58,6 +58,8 @@ export default function BetaShell({
   const currentPaymentContext = paymentContext(pathname);
   const [legacySessionReady, setLegacySessionReady] = useState(false);
   const [programmeState, setProgrammeState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [switchingPersona, setSwitchingPersona] = useState(false);
+  const [personaError, setPersonaError] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -87,6 +89,24 @@ export default function BetaShell({
     await signOut({ redirectTo: '/' });
   }
 
+  async function switchPersona(persona: string) {
+    setSwitchingPersona(true);
+    setPersonaError('');
+    try {
+      const response = await fetch('/api/v1/developer/persona', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ persona }),
+      });
+      if (!response.ok) throw new Error('Could not switch test role. Reload and try again.');
+      clearAuthenticatedBetaAccount();
+      window.location.assign('/beta/dashboard');
+    } catch (error) {
+      setPersonaError(error instanceof Error ? error.message : 'Could not switch test role.');
+      setSwitchingPersona(false);
+    }
+  }
+
   if (isPublicPage) {
     return children;
   }
@@ -104,6 +124,28 @@ export default function BetaShell({
       <RoleSidebar account={account} />
 
       <main className={styles.main} data-payment-context={currentPaymentContext?.type}>
+        {account.developer && (
+          <div className={styles.developerBar}>
+            <strong>Developer test access</strong>
+            <span>Actions use the selected test account and are saved in this environment.</span>
+            <label>
+              Test role{' '}
+              <select
+                aria-label="Developer test role"
+                value={account.developer.persona}
+                disabled={switchingPersona}
+                onChange={(event) => void switchPersona(event.target.value)}
+              >
+                <option value="staff">Staff</option>
+                <option value="manager">Programme Manager</option>
+                <option value="director">Director</option>
+                <option value="finance">Finance</option>
+                <option value="admin">Administrator</option>
+              </select>
+            </label>
+            {personaError && <span role="alert">{personaError}</span>}
+          </div>
+        )}
         <header className={styles.header}>
           <strong className={styles.headerBrand}>
             Estuary Beta

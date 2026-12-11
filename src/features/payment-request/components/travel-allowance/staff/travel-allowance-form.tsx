@@ -31,7 +31,7 @@ import {
   travelLineMealSubtotal,
   travelLineTotal,
 } from "@/domain/payment-requests/travel-allowance/types";
-import { betaAccounts, readBetaSession } from "@/lib/auth/beta-accounts";
+import { availableBetaAccounts, readBetaSession } from "@/lib/auth/beta-accounts";
 import {
   isProjectManagerAccount,
   projectManagerFor,
@@ -158,7 +158,7 @@ export function TravelAllowanceForm({
     }
   }, [initialRecord, requestMode]);
 
-  const directors = betaAccounts.filter((item) => item.role === "director");
+  const directors = availableBetaAccounts(account).filter((item) => item.role === "director");
   const isDirector = account?.role === "director";
   const availableProjects = travelProjectCodesFor(account);
   const assignedManagerIds = useMemo(
@@ -171,7 +171,7 @@ export function TravelAllowanceForm({
     ],
     [lines],
   );
-  const managers = betaAccounts.filter((item) =>
+  const managers = availableBetaAccounts(account).filter((item) =>
     assignedManagerIds.includes(item.id),
   );
   const employees = EMPLOYEE_OPTIONS;

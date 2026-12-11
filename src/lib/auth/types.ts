@@ -21,6 +21,11 @@ export type EstuaryIdentity = {
   isAdministrator: boolean;
   position: string;
   department: string;
+  developer?: {
+    signedInUserId: string;
+    signedInEmail: string;
+    persona: 'staff' | 'manager' | 'director' | 'finance' | 'admin';
+  };
 };
 
 export type EstuarySessionUser = EstuaryIdentity;

@@ -6845,3 +6845,22 @@ obligations` and `Field disbursement`; each card now ends only with its
 - Focused TypeScript and targeted ESLint passed; fifteen mocked repository and
   server-rendered UI regression checks passed. Visually inspected headless
   fixture screenshot of the two-card combined-ledger layout. No live DB changes.
+
+# Session update - 11 Dec 2026 (Developer test access)
+
+- Issue #269: prepared Google SSO developer access for
+  `estuarydev@arusacademy.org.my` on `agent/developer-test-access`.
+- A server allowlist plus signed HttpOnly persona cookie selects distinct Staff,
+  programme Manager, Director, Finance, and Admin test identities. Ordinary
+  account sessions remain on their assigned identities. The UI shows a yellow
+  test banner and role selector only for the developer account.
+- Added an idempotent provisioning script for the base account, five non-login
+  test users, and a dedicated `DEV-TEST` programme Manager assignment. It
+  refuses to relink existing email/project records. Switching roles records
+  an AuditEvent with the real developer account as actor.
+- Added `docs/DEVELOPER_TEST_ACCESS.md` for Penang setup. Production database
+  provisioning and live workflow tests remain to be done after PR merge.
+- TypeScript, targeted ESLint, five focused tests, and production
+  Next.js build pass. Existing API actor authorization gap remains issue #254;
+  developer test actions should use test data because they write to the live
+  environment and may send notifications.
