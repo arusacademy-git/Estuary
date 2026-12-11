@@ -12,13 +12,13 @@ import {
   signDeveloperPersona,
 } from '@/lib/auth/developer-personas';
 import { findEstuaryIdentityByEmail } from '@/lib/auth/estuary-identity';
+import { hasMatchingRequestOrigin } from '@/lib/auth/request-origin';
 import { prisma } from '@/lib/db/prisma';
 
 const selection = z.object({ persona: z.enum(developerPersonas) });
 
 export async function POST(request: Request) {
-  const origin = request.headers.get('origin');
-  if (!origin || origin !== new URL(request.url).origin) {
+  if (!hasMatchingRequestOrigin(request)) {
     return NextResponse.json({ message: 'Invalid request origin.' }, { status: 403 });
   }
   const user = (await auth())?.user;
