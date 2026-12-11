@@ -15,9 +15,9 @@ type Item = {
 };
 
 const actionLabels: Record<string, string> = {
-  'programme.created': 'Added programme',
-  'programme.updated': 'Edited programme',
-  'programme.removed': 'Removed programme',
+  'programme.created': 'Added project',
+  'programme.updated': 'Edited project',
+  'programme.removed': 'Removed project',
   'accounting_code.created': 'Added accounting code',
   'accounting_code.updated': 'Edited accounting code',
   'accounting_code.deactivated': 'Deactivated accounting code',

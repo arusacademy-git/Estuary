@@ -77,7 +77,7 @@ export async function GET() {
     return dataResponse(await directory());
   } catch {
     return Response.json(
-      { message: "Programme settings could not be loaded." },
+      { message: "Project settings could not be loaded." },
       { status: 503 },
     );
   }
@@ -87,7 +87,7 @@ export async function PUT(request: Request) {
   const parsed = updateSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
     return Response.json(
-      { message: "The programme directory is invalid." },
+      { message: "The project directory is invalid." },
       { status: 400 },
     );
   }
@@ -110,7 +110,7 @@ export async function PUT(request: Request) {
     return Response.json(
       {
         message:
-          "Programme codes, IDs and Manager accounts must be valid and unique.",
+          "Project codes, IDs and Manager accounts must be valid and unique.",
       },
       { status: 400 },
     );
@@ -337,7 +337,7 @@ export async function PUT(request: Request) {
         message:
           error instanceof Error
             ? error.message
-            : "The programme directory could not be saved.",
+            : "The project directory could not be saved.",
       },
       { status: 503 },
     );

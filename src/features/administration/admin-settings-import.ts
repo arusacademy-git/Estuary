@@ -11,6 +11,13 @@ export const PROGRAMME_IMPORT_HEADERS = [
   'Active',
 ] as const;
 
+export const PROJECT_IMPORT_HEADERS = [
+  'Project Code',
+  'Project Name',
+  'Manager Email',
+  'Active',
+] as const;
+
 export const ACCOUNTING_IMPORT_HEADERS = [
   'Accounting Code',
   'Account Name',
@@ -91,12 +98,17 @@ export function upsertProgrammesFromCsv(
   const seen = new Set<string>();
   let created = 0;
   let updated = 0;
-  for (const row of table(csv, PROGRAMME_IMPORT_HEADERS)) {
-    const code = row.get('Programme Code').toUpperCase();
-    const name = row.get('Programme Name');
+  const headerRow = parseCsv(csv)[0]?.map(normalizedHeader) ?? [];
+  const codeHeader = headerRow.includes(normalizedHeader('Programme Code')) && !headerRow.includes(normalizedHeader('Project Code'))
+    ? PROGRAMME_IMPORT_HEADERS[0] : PROJECT_IMPORT_HEADERS[0];
+  const nameHeader = headerRow.includes(normalizedHeader('Programme Name')) && !headerRow.includes(normalizedHeader('Project Name'))
+    ? PROGRAMME_IMPORT_HEADERS[1] : PROJECT_IMPORT_HEADERS[1];
+  for (const row of table(csv, [codeHeader, nameHeader, 'Manager Email', 'Active'])) {
+    const code = row.get(codeHeader).toUpperCase();
+    const name = row.get(nameHeader);
     const managerEmail = row.get('Manager Email').toLocaleLowerCase();
-    if (!code || !name) throw new Error(`Row ${row.rowNumber}: Programme Code and Programme Name are required.`);
-    if (seen.has(code)) throw new Error(`Row ${row.rowNumber}: duplicate Programme Code ${code}.`);
+    if (!code || !name) throw new Error(`Row ${row.rowNumber}: Project Code and Project Name are required.`);
+    if (seen.has(code)) throw new Error(`Row ${row.rowNumber}: duplicate Project Code ${code}.`);
     seen.add(code);
     const manager = managerEmail
       ? employees.find((employee) => employee.email.toLocaleLowerCase() === managerEmail && employee.active && employee.role === 'staff')

@@ -71,7 +71,7 @@ export function BulkSheetImport({
     try {
       await apply(
         preview.next,
-        `Sheet applied: ${preview.programmes.created} programmes and ${preview.accounts.created} accounting codes created; ${preview.programmes.updated} programmes and ${preview.accounts.updated} accounting codes updated.`,
+        `Sheet applied: ${preview.programmes.created} projects and ${preview.accounts.created} accounting codes created; ${preview.programmes.updated} projects and ${preview.accounts.updated} accounting codes updated.`,
       );
       setPreview(null);
     } catch (caught) {
@@ -86,12 +86,12 @@ export function BulkSheetImport({
     <section className={styles.sheetImport} aria-label="Bulk edit from Google Sheets">
       <div>
         <p>Bulk edit</p>
-        <h2>Programmes, managers and accounting codes</h2>
+        <h2>Projects, managers and accounting codes</h2>
         <span>Make a new copy of the two-tab template. Add only the rows you want to create or update. Existing codes not listed stay as they are.</span>
       </div>
       <div className={styles.sheetImportSteps}>
         <a href={templateCopyUrl} target="_blank" rel="noopener noreferrer">1. Create a Google Sheet with headers ↗</a>
-        <span>Set Active to Yes or No. Use a staff work email for Manager Email; leave it blank to remove that assignment. Then share your copy as “Anyone with the link can view” so Estuary can read it.</span>
+        <span>Set Active to Yes or No. Use a staff work email for Manager Email; leave it blank to remove that assignment. The existing template headings remain supported, and you can also use Project Code and Project Name. Share your copy as “Anyone with the link can view” so Estuary can read it.</span>
       </div>
       <form className={styles.sheetImportForm} onSubmit={(event) => { event.preventDefault(); void load(); }}>
         <input
@@ -108,7 +108,7 @@ export function BulkSheetImport({
       {preview && (
         <div className={styles.sheetPreview}>
           <strong>Ready to apply</strong>
-          <span>Programmes & managers: {preview.programmes.created} new, {preview.programmes.updated} matching codes to update.</span>
+          <span>Projects & managers: {preview.programmes.created} new, {preview.programmes.updated} matching codes to update.</span>
           <span>Accounting codes: {preview.accounts.created} new, {preview.accounts.updated} matching codes to update.</span>
           <button disabled={busy} onClick={() => void confirm()} type="button">3. Apply changes</button>
         </div>
