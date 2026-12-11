@@ -6864,3 +6864,14 @@ obligations` and `Field disbursement`; each card now ends only with its
   Next.js build pass. Existing API actor authorization gap remains issue #254;
   developer test actions should use test data because they write to the live
   environment and may send notifications.
+
+# Session update - 11 Dec 2026 (Developer role switch repair)
+
+- Issue #272: Penang Developer Staff workspace loads, but selecting another
+  role returns HTTP 403 at estuary.arus.cc through Caddy. The current route
+  compares browser Origin to the internal request URL, which can differ behind
+  the reverse proxy. Permit a browser-confirmed same-origin request or a matching
+  public forwarded host; keep cross-origin requests rejected.
+- Show the API's response message in the Developer banner so a future denial
+  identifies its cause. Added proxy-origin regression tests. Penang retest
+  pending after this branch is merged and redeployed.

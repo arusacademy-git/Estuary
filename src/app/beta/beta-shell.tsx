@@ -98,7 +98,10 @@ export default function BetaShell({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ persona }),
       });
-      if (!response.ok) throw new Error('Could not switch test role. Reload and try again.');
+      if (!response.ok) {
+        const body = await response.json().catch(() => null) as { message?: string } | null;
+        throw new Error(body?.message ?? 'Could not switch test role. Reload and try again.');
+      }
       clearAuthenticatedBetaAccount();
       window.location.assign('/beta/dashboard');
     } catch (error) {
