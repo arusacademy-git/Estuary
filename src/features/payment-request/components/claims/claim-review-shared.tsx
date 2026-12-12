@@ -79,8 +79,8 @@ export function ClaimReviewDetails({
           />
           <Value label="Project" value={projects.join(", ") || "—"} />
           <Value label="Contact" value={record.requesterContact} />
-          <Value label="Manager" value={managerName} />
-          <Value label="Director (notified)" value={directorName} />
+          <Value label="Manager (notified)" value={managerName} />
+          <Value label="Director (payment approval)" value={directorName} />
           <Value
             label="Next payment run"
             value={claimDate(record.paymentRunAt ?? "")}
@@ -240,20 +240,12 @@ export function ClaimReviewModal({
   userId,
   mode,
   position,
-  saving = false,
-  rejectOpen = false,
-  rejectReason = "",
   error,
   previousDisabled,
   nextDisabled,
   onClose,
   onPrevious,
   onNext,
-  onApprove,
-  onOpenReject,
-  onCancelReject,
-  onRejectReasonChange,
-  onReject,
 }: ClaimReviewModalProps) {
   const managerName = record.managerApproverId
     ? (getBetaAccount(record.managerApproverId)?.name ??
@@ -267,7 +259,6 @@ export function ClaimReviewModal({
     ...new Set(record.lines.map((line) => line.division).filter(Boolean)),
   ];
   const formHref = `/api/v1/payment-requests/claims/${encodeURIComponent(record.claimNumber)}?form=1`;
-  const actionable = mode === "manager";
 
   return (
     <div className={modalStyles.backdrop} role="presentation">
@@ -280,9 +271,7 @@ export function ClaimReviewModal({
             <div>
               <h2>{record.claimNumber}</h2>
               <span className={modalStyles.statusBadge}>
-                {actionable
-                  ? "Pending Manager approval"
-                  : "Manager approval recorded"}
+                {standardPaymentStatusLabel(record.status)}
               </span>
             </div>
             <p>
@@ -351,11 +340,11 @@ export function ClaimReviewModal({
                     <dd>{record.requesterContact}</dd>
                   </div>
                   <div>
-                    <dt>Manager</dt>
+                    <dt>Manager (notified)</dt>
                     <dd>{managerName}</dd>
                   </div>
                   <div>
-                    <dt>Director (notified)</dt>
+                    <dt>Director (payment approval)</dt>
                     <dd>{directorName}</dd>
                   </div>
                   <div>
@@ -474,79 +463,20 @@ export function ClaimReviewModal({
             </article>
 
             <aside className={modalStyles.rail}>
-              {actionable ? (
-                <section className={modalStyles.actionCard}>
-                  <p>Manager action</p>
-                  <h3>
-                    {rejectOpen ? "Return or reject" : "Approve or reject"}
-                  </h3>
-                  <span>
-                    {rejectOpen
-                      ? "Explain what needs correction. The requester will see these remarks."
-                      : "Check the expenses and receipts. Approval sends this Claim directly to Finance and notifies the Director."}
-                  </span>
-                  {rejectOpen ? (
-                    <div className={modalStyles.rejectPanel}>
-                      <label>
-                        <span>Reason for returning / rejecting *</span>
-                        <textarea
-                          autoFocus
-                          rows={4}
-                          value={rejectReason}
-                          onChange={(event) =>
-                            onRejectReasonChange?.(event.target.value)
-                          }
-                        />
-                      </label>
-                      <button
-                        className={modalStyles.confirmRejectButton}
-                        disabled={saving || !rejectReason.trim()}
-                        onClick={onReject}
-                        type="button"
-                      >
-                        Confirm return / reject
-                      </button>
-                      <button
-                        className={modalStyles.cancelRejectButton}
-                        disabled={saving}
-                        onClick={onCancelReject}
-                        type="button"
-                      >
-                        Back to approval
-                      </button>
-                    </div>
-                  ) : (
-                    <>
-                      <button
-                        className={modalStyles.primaryButton}
-                        disabled={saving}
-                        onClick={onApprove}
-                        type="button"
-                      >
-                        {saving ? "Saving…" : "Approve"}
-                      </button>
-                      <button
-                        className={modalStyles.rejectButton}
-                        disabled={saving}
-                        onClick={onOpenReject}
-                        type="button"
-                      >
-                        Return / reject
-                      </button>
-                    </>
-                  )}
-                  {error && <p className={modalStyles.error}>{error}</p>}
-                </section>
-              ) : (
-                <section className={modalStyles.actionCard}>
-                  <p>Director · for information</p>
-                  <h3>With Finance</h3>
-                  <span>
-                    The Manager approved this Claim and Finance is processing
-                    it. No Director action is required.
-                  </span>
-                </section>
-              )}
+              <section className={modalStyles.actionCard}>
+                <p>
+                  {mode === "manager"
+                    ? "Manager � for information"
+                    : "Director � payment approval"}
+                </p>
+                <h3>For information only</h3>
+                <span>
+                  Finance verifies and processes this Claim. The Director
+                  approves the processed payment through the existing Slack
+                  flow. No Manager approval or rejection is required.
+                </span>
+                {error && <p className={modalStyles.error}>{error}</p>}
+              </section>
               <ClaimApprovalTracker record={record} />
             </aside>
           </div>
@@ -565,7 +495,6 @@ function ClaimApprovalTracker({ record }: { record: ClaimRecord }) {
     ? (getBetaAccount(record.directorApproverId)?.name ??
       record.directorApproverId)
     : "Director";
-  const managerDone = Boolean(record.managerApprovedAt);
   const financeDone =
     Boolean(record.financeProcessedAt) &&
     !["PENDING_FINANCE_VERIFICATION", "APPROVED_FOR_PAYMENT"].includes(
@@ -585,36 +514,15 @@ function ClaimApprovalTracker({ record }: { record: ClaimRecord }) {
       completedAt: record.createdAt,
     },
     {
-      id: "manager",
-      title: "Manager approval",
-      description: managerDone
-        ? "Approved and sent directly to Finance."
-        : "Waiting for review and approval.",
+      id: "manager-info",
+      title: "Manager notified (for info)",
+      description: "No Manager approval or rejection is required.",
       actorName: managerName,
       actorRole: "Manager",
-      state:
-        returned && !managerDone
-          ? "returned"
-          : managerDone
-            ? "complete"
-            : record.status === "PENDING_MANAGER_APPROVAL"
-              ? "current"
-              : "pending",
-      receivedAt: record.createdAt,
-      completedAt: record.managerApprovedAt,
-    },
-    {
-      id: "director",
-      title: "Director notified (for info)",
-      description: managerDone
-        ? "Notified automatically when the Manager approved."
-        : "The Director will be notified after Manager approval.",
-      actorName: directorName,
-      actorRole: "Director",
       informational: true,
-      state: managerDone ? "complete" : "pending",
-      receivedAt: record.managerApprovedAt,
-      completedAt: record.managerApprovedAt,
+      state: "complete",
+      receivedAt: record.createdAt,
+      completedAt: record.createdAt,
     },
     {
       id: "finance",
@@ -622,15 +530,15 @@ function ClaimApprovalTracker({ record }: { record: ClaimRecord }) {
       description:
         "Finance verifies the receipts and processes the next payment run.",
       actorRole: "Finance team",
-      state: financeDone ? "complete" : managerDone ? "current" : "pending",
-      receivedAt: record.managerApprovedAt,
+      state: financeDone ? "complete" : returned ? "returned" : "current",
+      receivedAt: record.createdAt,
       completedAt: record.financeProcessedAt,
     },
     {
       id: "bank-approval",
-      title: "Director bank approval",
+      title: "Director payment approval",
       description:
-        "The Director confirms approval in the bank or returns the payment to Finance.",
+        "The Director approves the processed payment or returns it to Finance through the existing Slack flow.",
       actorName: directorName,
       actorRole: "Director",
       state: record.bankApprovedAt
@@ -693,16 +601,19 @@ function ClaimApprovalTracker({ record }: { record: ClaimRecord }) {
       receivedAt: record.returnedAt,
     });
   }
-  const waitingSince = record.managerApprovedAt ?? record.createdAt;
+  const waitingSince =
+    record.status === "PAYMENT_PROCESSED"
+      ? (record.financeProcessedAt ?? record.createdAt)
+      : record.createdAt;
   const summaries: PaymentProgressSummary[] = [
     {
       label: "Waiting with",
       value:
         record.status === "PAYMENT_PROCESSED"
           ? "Director (bank approval)"
-          : managerDone
-            ? "Finance"
-            : "Manager",
+          : returned
+            ? "Requester"
+            : "Finance",
     },
     {
       label: "Waiting for",
@@ -721,42 +632,42 @@ function ClaimApprovalTracker({ record }: { record: ClaimRecord }) {
       deadlines={
         !completed && run
           ? [
-              {
-                label: "Next payment run",
-                dueAt: run,
-                achievedAt: record.bankApprovedAt ?? null,
-                startedAt: record.createdAt,
-                targetMinutes: targetMinutes,
-                note:
-                  record.paymentRunCalendarWarning ??
-                  "Runs are on the 15th and 30th (February: month-end). Weekends and public holidays do not shift the run dates.",
-              },
-            ]
+            {
+              label: "Next payment run",
+              dueAt: run,
+              achievedAt: record.bankApprovedAt ?? null,
+              startedAt: record.createdAt,
+              targetMinutes: targetMinutes,
+              note:
+                record.paymentRunCalendarWarning ??
+                "Runs are on the 15th and 30th (February: month-end). Weekends and public holidays do not shift the run dates.",
+            },
+          ]
           : []
       }
       stages={stages}
       summaries={
         completed
           ? [
-              { label: "Current status", value: "Completed" },
-              {
-                label: "Total lifecycle time",
-                value: formatElapsedDuration(
-                  elapsedMinutesBetween(
-                    record.createdAt,
-                    record.financeProofUploadedAt ?? record.updatedAt,
-                  ),
+            { label: "Current status", value: "Completed" },
+            {
+              label: "Total lifecycle time",
+              value: formatElapsedDuration(
+                elapsedMinutesBetween(
+                  record.createdAt,
+                  record.financeProofUploadedAt ?? record.updatedAt,
                 ),
-              },
-            ]
+              ),
+            },
+          ]
           : record.paymentRunCalendarWarning
             ? [
-                ...summaries,
-                { label: "Calendar", value: record.paymentRunCalendarWarning },
-              ]
+              ...summaries,
+              { label: "Calendar", value: record.paymentRunCalendarWarning },
+            ]
             : summaries
       }
-      title={completed ? "Payment progress" : "Approval progress"}
+      title="Payment progress"
       variant="approval"
     />
   );

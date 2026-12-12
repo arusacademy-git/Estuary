@@ -59,7 +59,7 @@
     margin: 0;
     color: #081b34;
     font-size: clamp(23px, 3vw, 30px);
-    letter-spacing: -.035em;
+    letter-spacing: -0.035em;
 }
 
 .referenceRow {
@@ -86,7 +86,7 @@
     color: #8191a6;
     font-size: 10px;
     font-weight: 800;
-    letter-spacing: .06em;
+    letter-spacing: 0.06em;
 }
 
 .referenceBox strong {
@@ -148,7 +148,7 @@
     color: #607995;
     font-size: 10px;
     font-weight: 800;
-    letter-spacing: .09em;
+    letter-spacing: 0.09em;
     text-transform: uppercase;
 }
 
@@ -218,7 +218,7 @@
     left: -50%;
     height: 2px;
     background: #e2e8f0;
-    content: '';
+    content: "";
 }
 
 .workflowStep:first-child::before {
@@ -420,4 +420,20 @@
         border: 0;
         box-shadow: none;
     }
+}
+
+/* Manager receives information only; this is not an approval/completed action. */
+.workflowStep.informational>span {
+    color: #31577f;
+    background: #edf4ff;
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.workflowStep.informational strong {
+    color: #10213a;
+}
+
+.workflowStep.informational::before {
+    background: #a7f3d0;
 }

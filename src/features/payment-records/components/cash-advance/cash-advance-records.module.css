@@ -664,8 +664,27 @@
 }
 
 /* Completed CA uses the existing Invoice/PV record layout. */
+/* Keep the CA badge self-contained when embedded in shared record overlays. */
 .caType.caType {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    align-self: center;
+    flex: 0 0 48px;
+    box-sizing: border-box;
+    width: 48px;
+    min-width: 48px;
+    height: 48px;
+    margin: 0;
+    padding: 0;
+    border-radius: 12px;
+    color: #fff;
     background: #e51b48;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1;
+    text-align: center;
+    white-space: nowrap;
 }
 
 .reconciledBadge {

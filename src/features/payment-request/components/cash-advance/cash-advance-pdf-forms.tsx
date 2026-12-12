@@ -25,7 +25,7 @@ export function availableCashAdvanceForms(record: CashAdvanceRecord) {
     {
       key: "request",
       title: "Cash Advance Request Form",
-      note: "Signed Staff, Manager and Director request",
+      note: "Signed by Staff and Director; Manager acknowledgement optional",
     },
   ];
   if (record.reconciliation && !record.reconciliation.isDraft)

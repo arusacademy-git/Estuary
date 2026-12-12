@@ -68,12 +68,12 @@ function readFile(file: File): Promise<CashAdvanceDocument> {
     reader.onload = () =>
       typeof reader.result === "string"
         ? resolve({
-            id: `${file.name}-${file.size}-${file.lastModified}`,
-            fileName: file.name,
-            mimeType: file.type,
-            size: file.size,
-            dataUrl: reader.result,
-          })
+          id: `${file.name}-${file.size}-${file.lastModified}`,
+          fileName: file.name,
+          mimeType: file.type,
+          size: file.size,
+          dataUrl: reader.result,
+        })
         : reject(new Error(`${file.name} could not be read.`));
     reader.onerror = () => reject(new Error(`${file.name} could not be read.`));
     reader.readAsDataURL(file);
@@ -193,7 +193,9 @@ export function CashAdvanceForm({
 
   const { signature: activeSignature } = useUserSignature(account?.id);
   const managers = betaAccounts.filter(
-    (item) => item.role === "manager" || isProjectManagerAccount(item),
+    (item) =>
+      item.role !== "director" &&
+      (item.role === "manager" || isProjectManagerAccount(item)),
   );
   const directors = betaAccounts.filter((item) => item.role === "director");
   const total = useMemo(() => cashAdvanceRequestedTotal(lines), [lines]);
@@ -252,7 +254,7 @@ export function CashAdvanceForm({
   }
 
   function validate() {
-    return validateCashAdvance({
+    const errors = validateCashAdvance({
       requestDate,
       contact,
       projectName,
@@ -266,6 +268,12 @@ export function CashAdvanceForm({
       bankAccountNumber,
       lines,
     });
+    // Revalidate restored drafts too: a former Manager may now be a Director.
+    if (managerId && !managers.some((item) => item.id === managerId)) {
+      errors.managerId =
+        "Choose a notified Manager. Directors cannot be selected here.";
+    }
+    return errors;
   }
 
   function review(event: FormEvent) {
@@ -559,7 +567,8 @@ export function CashAdvanceForm({
                 )}
                 <div className={styles.field}>
                   <label>
-                    Manager approver <em className={styles.requiredMark}>*</em>
+                    Manager (notified){" "}
+                    <em className={styles.requiredMark}>*</em>
                   </label>
                   <select
                     {...invalidFieldProps(

@@ -1,12 +1,12 @@
-'use client';
+"use client";
 
-import Link from 'next/link';
-import { useState } from 'react';
+import Link from "next/link";
+import { useState } from "react";
 
-import type { InvoicePaymentRequestRecord } from '@/domain/payment-requests/invoice-payment/types';
-import { getBetaAccount } from '@/lib/auth/beta-accounts';
+import type { InvoicePaymentRequestRecord } from "@/domain/payment-requests/invoice-payment/types";
+import { getBetaAccount } from "@/lib/auth/beta-accounts";
 
-import styles from './invoice-payment-confirmation.module.css';
+import styles from "./invoice-payment-confirmation.module.css";
 
 type InvoicePaymentConfirmationProps = {
   request: InvoicePaymentRequestRecord;
@@ -14,19 +14,19 @@ type InvoicePaymentConfirmationProps = {
 };
 
 const PAYMENT_PORTION_LABELS: Record<
-  InvoicePaymentRequestRecord['paymentPortion'],
+  InvoicePaymentRequestRecord["paymentPortion"],
   string
 > = {
-  UPFRONT_50: '50% upfront payment',
-  BALANCE_50: '50% balance payment',
-  FULL: 'Full payment',
-  OTHER: 'Custom payment portion',
+  UPFRONT_50: "50% upfront payment",
+  BALANCE_50: "50% balance payment",
+  FULL: "Full payment",
+  OTHER: "Custom payment portion",
 };
 
 function formatCurrency(value: number) {
-  return new Intl.NumberFormat('en-MY', {
-    style: 'currency',
-    currency: 'MYR',
+  return new Intl.NumberFormat("en-MY", {
+    style: "currency",
+    currency: "MYR",
     minimumFractionDigits: 2,
   }).format(value);
 }
@@ -35,11 +35,11 @@ function formatDate(value: string) {
   const parsed = new Date(`${value}T00:00:00`);
   return Number.isNaN(parsed.getTime())
     ? value
-    : new Intl.DateTimeFormat('en-MY', {
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric',
-    }).format(parsed);
+    : new Intl.DateTimeFormat("en-MY", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+      }).format(parsed);
 }
 
 export function InvoicePaymentConfirmation({
@@ -50,7 +50,7 @@ export function InvoicePaymentConfirmation({
   const manager = getBetaAccount(request.managerApproverId);
   const director = getBetaAccount(request.directorApproverId);
   const portionLabel =
-    request.paymentPortion === 'OTHER' && request.paymentPortionOther
+    request.paymentPortion === "OTHER" && request.paymentPortionOther
       ? request.paymentPortionOther
       : PAYMENT_PORTION_LABELS[request.paymentPortion];
 
@@ -76,7 +76,9 @@ export function InvoicePaymentConfirmation({
 
       <section className={styles.card}>
         <header className={styles.successHeader}>
-          <span aria-hidden="true" className={styles.successIcon}>✓</span>
+          <span aria-hidden="true" className={styles.successIcon}>
+            ✓
+          </span>
           <h1>Invoice Payment request submitted</h1>
           <div className={styles.referenceRow}>
             <span className={styles.referenceBox}>
@@ -87,17 +89,17 @@ export function InvoicePaymentConfirmation({
                 type="button"
                 onClick={copyReference}
               >
-                {copied ? 'Copied' : 'Copy'}
+                {copied ? "Copied" : "Copy"}
               </button>
             </span>
             <span className={styles.statusBadge}>
-              <i aria-hidden="true" /> Pending Manager Approval
+              <i aria-hidden="true" /> Pending Director Approval
             </span>
           </div>
           <p>
-            Your request was sent to {manager?.name ?? 'the assigned Manager'} for approval.
-            After approval it goes directly to Finance, while {director?.name ?? 'the Director'}
-            {' '}is notified for information.
+            Your request was sent to {director?.name ?? "the assigned Director"}{" "}
+            for approval. After approval it goes to Finance, while{" "}
+            {manager?.name ?? "the Manager"} is notified for information.
           </p>
         </header>
 
@@ -106,13 +108,21 @@ export function InvoicePaymentConfirmation({
           <dl className={styles.summaryGrid}>
             <div>
               <dt>Amount requested</dt>
-              <dd className={styles.amount}>{formatCurrency(request.requestedAmount)}</dd>
-              <small>{portionLabel} of {formatCurrency(request.invoiceTotal)}</small>
+              <dd className={styles.amount}>
+                {formatCurrency(request.requestedAmount)}
+              </dd>
+              <small>
+                {portionLabel} of {formatCurrency(request.invoiceTotal)}
+              </small>
             </div>
             <div>
               <dt>Vendor / Payee</dt>
               <dd>{request.vendorName}</dd>
-              <small>{request.transferType === 'GIRO' ? 'GIRO transfer' : 'Instant transfer'}</small>
+              <small>
+                {request.transferType === "GIRO"
+                  ? "GIRO transfer"
+                  : "Instant transfer"}
+              </small>
             </div>
             <div>
               <dt>Project</dt>
@@ -121,8 +131,8 @@ export function InvoicePaymentConfirmation({
             </div>
             <div>
               <dt>Assigned reviewer</dt>
-              <dd>{manager?.name ?? request.managerApproverId}</dd>
-              <small>{manager?.position ?? 'Manager reviewer'}</small>
+              <dd>{director?.name ?? request.directorApproverId}</dd>
+              <small>{director?.position ?? "Director reviewer"}</small>
             </div>
           </dl>
         </section>
@@ -130,42 +140,81 @@ export function InvoicePaymentConfirmation({
         <section className={styles.workflowSection}>
           <h2>Workflow progress</h2>
           <ol className={styles.workflow}>
-            <WorkflowStep state="complete" number="✓" title="Invoice submitted" copy={request.staffName} />
-            <WorkflowStep state="active" number="2" title="Manager approval" copy={`Assigned to ${manager?.name ?? 'Manager'}`} />
-            <WorkflowStep number="3" title="Director notified" copy={`${director?.name ?? 'Director'} · for information only`} />
-            <WorkflowStep number="4" title="Finance processing" copy="Finance checks the invoice and processes payment" />
-            <WorkflowStep number="5" title="Director bank approval" copy="Waiting for approval in the bank" />
-            <WorkflowStep number="6" title="Finance closes payment" copy="Finance uploads the transaction proof" />
-            <WorkflowStep number="7" title="Completed" copy="Receipt sent, archived and locked" />
+            <WorkflowStep
+              state="complete"
+              number="✓"
+              title="Invoice submitted"
+              copy={request.staffName}
+            />
+            <WorkflowStep
+              state="informational"
+              number="i"
+              title="Manager notified"
+              copy={`${manager?.name ?? "Manager"} · for information only`}
+            />
+            <WorkflowStep
+              state="active"
+              number="3"
+              title="Director approval"
+              copy={`Assigned to ${director?.name ?? "Director"}`}
+            />
+            <WorkflowStep
+              number="4"
+              title="Finance processing"
+              copy="Finance checks the invoice and processes payment"
+            />
+            <WorkflowStep
+              number="5"
+              title="Director bank approval"
+              copy="Waiting for approval in the bank"
+            />
+            <WorkflowStep
+              number="6"
+              title="Finance closes payment"
+              copy="Finance uploads the transaction proof"
+            />
+            <WorkflowStep
+              number="7"
+              title="Completed"
+              copy="Receipt sent, archived and locked"
+            />
           </ol>
         </section>
 
         <footer className={styles.actions}>
           <div>
-            <button className={styles.secondaryButton} type="button" onClick={onCreateAnother}>
+            <button
+              className={styles.secondaryButton}
+              type="button"
+              onClick={onCreateAnother}
+            >
               Create another Invoice Payment
             </button>
-            <Link className={styles.primaryButton} href="/beta/payment-records">
-              Track in Payment Records
+            <Link
+              className={styles.primaryButton}
+              href="/beta/payment-records?scope=mine"
+            >
+              View in My Requests
             </Link>
           </div>
         </footer>
       </section>
 
       <p className={styles.note}>
-        The Manager approves this request, the Director is kept informed, and Finance processes and closes the payment after bank approval.
+        The Director approves this request, the Manager is kept informed, and
+        Finance processes and closes the payment after bank approval.
       </p>
     </main>
   );
 }
 
 function WorkflowStep({
-  state = 'pending',
+  state = "pending",
   number,
   title,
   copy,
 }: {
-  state?: 'complete' | 'active' | 'pending';
+  state?: "complete" | "active" | "pending" | "informational";
   number: string;
   title: string;
   copy: string;

@@ -1,13 +1,11 @@
-'use client';
-
+"use client";
 import type {
   InvoicePaymentPortion,
   InvoiceTransferType,
   PaymentRequestDocument,
-} from '@/domain/payment-requests/invoice-payment/types';
-import { amountToMalayWords } from '@/lib/currency/amount-words';
-import styles from './invoice-payment-review.module.css';
-
+} from "@/domain/payment-requests/invoice-payment/types";
+import { amountToMalayWords } from "@/lib/currency/amount-words";
+import styles from "./invoice-payment-review.module.css";
 type Props = {
   staffName: string;
   requestDate: string;
@@ -15,8 +13,8 @@ type Props = {
   purpose: string;
   vendorName: string;
   eInvoiceLink: string;
-  transferType: InvoiceTransferType | '';
-  paymentPortion: InvoicePaymentPortion | '';
+  transferType: InvoiceTransferType | "";
+  paymentPortion: InvoicePaymentPortion | "";
   paymentPortionOther: string;
   invoiceTotal: number;
   requestedAmount: number;
@@ -26,23 +24,20 @@ type Props = {
   onBack: () => void;
   onSubmit: () => void;
 };
-
 const dateLabel = (value: string) =>
-  new Intl.DateTimeFormat('en-MY', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
+  new Intl.DateTimeFormat("en-MY", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
   }).format(new Date(`${value}T00:00:00`));
-
-const portionLabel = (value: InvoicePaymentPortion | '', other: string) =>
-  value === 'UPFRONT_50'
-    ? '50% upfront payment'
-    : value === 'BALANCE_50'
-      ? '50% balance payment'
-      : value === 'FULL'
-        ? 'Full payment'
-        : other || 'Other payment';
-
+const portionLabel = (value: InvoicePaymentPortion | "", other: string) =>
+  value === "UPFRONT_50"
+    ? "50% upfront payment"
+    : value === "BALANCE_50"
+      ? "50% balance payment"
+      : value === "FULL"
+        ? "Full payment"
+        : other || "Other payment";
 function Value({ label, value }: { label: string; value: string }) {
   return (
     <div>
@@ -51,16 +46,14 @@ function Value({ label, value }: { label: string; value: string }) {
     </div>
   );
 }
-
 export function InvoicePaymentReview(p: Props) {
   const payment = portionLabel(p.paymentPortion, p.paymentPortionOther);
   const initials = p.staffName
     .split(/\s+/)
     .map((x) => x[0])
-    .join('')
+    .join("")
     .slice(0, 2)
     .toUpperCase();
-
   return (
     <main className={styles.page}>
       {p.error && (
@@ -68,7 +61,6 @@ export function InvoicePaymentReview(p: Props) {
           {p.error}
         </div>
       )}
-
       <section className={styles.reviewCard}>
         <div className={styles.detailPane}>
           <header className={styles.titleBlock}>
@@ -82,14 +74,10 @@ export function InvoicePaymentReview(p: Props) {
               approval.
             </small>
           </header>
-
           <section className={styles.section}>
             <h2>Request details</h2>
             <dl className={styles.grid}>
-              <Value
-                label="Request date"
-                value={dateLabel(p.requestDate)}
-              />
+              <Value label="Request date" value={dateLabel(p.requestDate)} />
               <div>
                 <dt>Requester</dt>
                 <dd className={styles.person}>
@@ -101,16 +89,15 @@ export function InvoicePaymentReview(p: Props) {
               <Value label="Vendor / Payee" value={p.vendorName} />
             </dl>
           </section>
-
           <section className={styles.section}>
             <h2>Payment terms</h2>
             <dl className={styles.terms}>
               <Value
                 label="Transfer method"
                 value={
-                  p.transferType === 'GIRO'
-                    ? 'GIRO transfer — next working day'
-                    : 'Instant transfer'
+                  p.transferType === "GIRO"
+                    ? "GIRO transfer"
+                    : "Instant transfer"
                 }
               />
               <Value label="Payment portion" value={payment} />
@@ -120,7 +107,6 @@ export function InvoicePaymentReview(p: Props) {
               />
             </dl>
           </section>
-
           <section className={styles.section}>
             <h2>Documents</h2>
             <div className={styles.documentRow}>
@@ -143,7 +129,6 @@ export function InvoicePaymentReview(p: Props) {
             ))}
           </section>
         </div>
-
         <aside className={styles.actionPane}>
           <div>
             <small>Amount requested now</small>
@@ -153,8 +138,9 @@ export function InvoicePaymentReview(p: Props) {
           <div className={styles.next}>
             <small>What happens next</small>
             <p>
-              Your Manager reviews this request, then it moves to Director
-              approval and Finance verification.
+              Your Director reviews this request; the Manager is notified for
+              information. It then moves to Finance after Director approval and
+              Finance verification.
             </p>
           </div>
           <div className={styles.actions}>
@@ -164,7 +150,7 @@ export function InvoicePaymentReview(p: Props) {
               type="button"
               onClick={p.onSubmit}
             >
-              {p.isSaving ? 'Submitting…' : 'Submit for Manager review →'}
+              {p.isSaving ? "Submitting…" : "Submit for Director approval →"}
             </button>
             <button
               className={styles.secondaryButton}

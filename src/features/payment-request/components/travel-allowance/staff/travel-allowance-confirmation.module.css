@@ -59,7 +59,7 @@
   margin: 0;
   color: #081b34;
   font-size: clamp(23px, 3vw, 30px);
-  letter-spacing: -.035em;
+  letter-spacing: -0.035em;
 }
 
 .referenceRow {
@@ -86,7 +86,7 @@
   color: #8191a6;
   font-size: 10px;
   font-weight: 800;
-  letter-spacing: .06em;
+  letter-spacing: 0.06em;
 }
 
 .referenceBox strong {
@@ -148,7 +148,7 @@
   color: #607995;
   font-size: 10px;
   font-weight: 800;
-  letter-spacing: .09em;
+  letter-spacing: 0.09em;
   text-transform: uppercase;
 }
 
@@ -195,7 +195,10 @@
 
 .workflow {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(128px, 1fr);
+  align-items: start;
+  overflow-x: auto;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -218,7 +221,7 @@
   left: -50%;
   height: 2px;
   background: #e2e8f0;
-  content: '';
+  content: "";
 }
 
 .workflowStep:first-child::before {
@@ -337,39 +340,6 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .workflow {
-    grid-template-columns: 1fr;
-    gap: 15px;
-  }
-
-  .workflowStep {
-    grid-template-columns: 34px minmax(0, 1fr);
-    justify-items: start;
-    padding: 0;
-    text-align: left;
-  }
-
-  .workflowStep::before {
-    top: -15px;
-    right: auto;
-    bottom: 30px;
-    left: 15px;
-    width: 2px;
-    height: auto;
-  }
-
-  .workflowStep>span {
-    grid-row: 1 / span 2;
-  }
-
-  .workflowStep strong {
-    margin-top: 1px;
-  }
-
-  .workflowStep small {
-    grid-column: 2;
-  }
-
   .actions {
     align-items: stretch;
     flex-direction: column;
@@ -422,20 +392,17 @@
   }
 }
 
-.workflow[data-count='5'] {
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+.workflowStep.informational>span {
+  color: #31577f;
+  background: #edf4ff;
+  font-size: 13px;
+  font-weight: 700;
 }
 
-.workflow[data-count='7'] {
-  grid-template-columns: repeat(7, minmax(0, 1fr));
+.workflowStep.informational strong {
+  color: #10213a;
 }
 
-@media (max-width: 800px) {
-  .workflow[data-count='5'] {
-    grid-template-columns: 1fr;
-  }
-
-  .workflow[data-count='7'] {
-    grid-template-columns: 1fr;
-  }
+.workflowStep.informational::before {
+  background: #a7f3d0;
 }
