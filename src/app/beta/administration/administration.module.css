@@ -15,6 +15,12 @@
 .sheetImportForm button, .inlineEdit { border: 1px solid #173a64; border-radius: 9px; background: #173a64; padding: 9px 13px; color: #fff; font-size: 12px; font-weight: 800; cursor: pointer; }
 .sheetImportForm button:disabled { opacity: .55; cursor: not-allowed; }
 .sheetImport .importError { margin: 0; color: #a12424; font-size: 12px; font-weight: 700; letter-spacing: 0; text-transform: none; }
+.sheetImportSteps { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; }
+.sheetImportSteps a { width: fit-content; border: 1px solid #173a64; border-radius: 9px; background: #fff; padding: 9px 13px; color: #173a64; font-size: 12px; font-weight: 800; text-decoration: none; }
+.sheetPreview { display: grid; justify-items: start; gap: 6px; border: 1px solid #b9e6cd; border-radius: 10px; background: #effbf4; padding: 14px; }
+.sheetPreview strong { color: #0c6f50; }
+.sheetPreview button { margin-top: 6px; border: 1px solid #0c6f50; border-radius: 9px; background: #0c6f50; padding: 9px 13px; color: #fff; font-size: 12px; font-weight: 800; cursor: pointer; }
+.sheetPreview button:disabled { opacity: .55; cursor: not-allowed; }
 .inlineEdit { white-space: nowrap; background: #fff; color: #173a64; }
 .workspace { display: grid; grid-template-columns: minmax(280px, 340px) minmax(0, 1fr); gap: 20px; align-items: start; }.editor, .list { border: 1px solid #d9e3ef; border-radius: 17px; background: #fff; padding: 22px; }.editor { display: grid; gap: 15px; position: sticky; top: 18px; }.editor h2, .list h2 { margin: 0; color: #0f2f55; }.editor label { display: grid; gap: 7px; color: #284766; font-size: 12px; font-weight: 700; }.editor input, .editor select, .editor textarea { width: 100%; box-sizing: border-box; border: 1px solid #cbd8e6; border-radius: 10px; background: #fff; padding: 11px 12px; color: #102f52; font: inherit; }.editor textarea { resize: vertical; }.editor .check { display: flex; align-items: center; gap: 9px; }.editor .check input { width: auto; }
 .formActions { display: flex; gap: 9px; }.formActions button { flex: 1; border: 1px solid #174a7c; border-radius: 10px; background: #174a7c; padding: 11px; color: #fff; font-weight: 800; cursor: pointer; }.formActions .secondary { background: #fff; color: #174a7c; }
@@ -28,6 +34,9 @@
 .directoryTitle p { margin: 0 0 4px; color: #2563eb; font-size: 10px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
 .directoryTitle h2 { margin: 0; color: #0f2f55; font-size: 17px; }
 .directoryTitle > button { border: 1px solid #173a64; border-radius: 8px; background: #173a64; padding: 8px 12px; color: #fff; font-size: 12px; font-weight: 800; cursor: pointer; }
+.directoryActions { display: flex; gap: 8px; flex-wrap: wrap; }
+.directoryActions button { border: 1px solid #173a64; border-radius: 8px; background: #173a64; padding: 8px 12px; color: #fff; font-size: 12px; font-weight: 800; cursor: pointer; }
+.directoryActions button:first-child { background: #fff; color: #173a64; }
 .modal footer > button:last-child { border: 1px solid #173a64; border-radius: 9px; background: #173a64; padding: 10px 14px; color: #fff; font-weight: 800; cursor: pointer; }
 .filters { display: flex; align-items: center; gap: 8px; padding: 0 22px 14px; }
 .filters input, .filters select { min-height: 36px; border: 1px solid #ccd9e7; border-radius: 8px; background: #fff; padding: 7px 10px; color: #284766; font-size: 12px; }
@@ -38,7 +47,16 @@
 .directory .tableWrap th { color: #64748b; background: #f8fafc; font-size: 10px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; }
 .directory .tableWrap td { color: #334155; font-size: 12px; }.directory .tableWrap td strong { color: #1e293b; }.directory .tableWrap tbody tr:last-child td { border-bottom: 0; }.directory .tableWrap tbody tr:hover { background: #f8fbff; }
 .directory .rowActions button { border-radius: 7px; padding: 6px 9px; font-size: 12px; }
+.directory .rowActions { flex-wrap: wrap; }
+.directory .tableWrap table { min-width: 920px; }
+.directory .rowActions button:disabled { opacity: .55; cursor: not-allowed; }
+.directory .rowActions .danger { border-color: #fecaca; color: #b4233d; }
 .pagination { display: flex; align-items: center; justify-content: space-between; padding: 12px 22px; color: #71839d; font-size: 11px; }.pagination div { display: flex; gap: 7px; }.pagination button { border: 1px solid #ccd9e7; border-radius: 7px; background: #fff; padding: 6px 10px; color: #173a64; cursor: pointer; }.pagination button:disabled { color: #a9b6c6; cursor: not-allowed; }
+.accessExplanation { margin: 0 22px 14px; border: 1px solid #c8d9eb; border-radius: 11px; background: #f8fbff; padding: 12px 14px; color: #52708e; font-size: 12px; line-height: 1.55; }
+.accessMessage, .accessError { margin: 0 22px 14px; border-radius: 9px; padding: 10px 12px; font-size: 12px; font-weight: 700; }
+.accessMessage { border: 1px solid #b9e6cd; background: #effbf4; color: #0c6f50; }
+.accessError { border: 1px solid #fecaca; background: #fff1f2; color: #a12424; }
+.accessState { margin: 0 22px 20px; color: #64748b; }
 .policyCards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; padding: 10px 22px 20px; }.policyCards article { display: grid; gap: 6px; border: 1px solid #d9e3ef; border-radius: 13px; background: #f8fbff; padding: 15px; }.policyCards span, .policyCards small { color: #64748b; }.policyCards span { font-size: 12px; }.policyCards small { font-size: 11px; }.policyCards strong { color: #0f2f55; font-size: 20px; }.claimExplanation { margin: 0 22px 20px; border: 1px solid #f5d383; border-radius: 11px; background: #fff9e9; padding: 12px 14px; color: #7c5200; font-size: 12px; }.claimExplanation p { margin: 5px 0 0; color: #8a6a29; }
 .backdrop { position: fixed; z-index: 100; inset: 0; display: grid; place-items: center; overflow-y: auto; background: rgb(15 39 71 / 48%); padding: 24px; }
 .modal { width: min(500px, 100%); overflow: hidden; border-radius: 16px; background: #fff; box-shadow: 0 24px 70px rgb(15 39 71 / 25%); }
@@ -48,3 +66,20 @@
 .modal .check { display: flex; align-items: center; gap: 9px; color: #284766; font-size: 12px; font-weight: 700; cursor: pointer; }.modal .check input { width: 15px; height: 15px; flex: 0 0 auto; margin: 0; }
 .modal footer { display: flex; justify-content: flex-end; gap: 9px; border-top: 1px solid #e2e8f0; padding: 16px 22px; }.modal footer button { min-width: 100px; }.modal .cancel { border: 1px solid #cbd8e6; border-radius: 9px; background: #fff; padding: 10px 14px; color: #173a64; font-weight: 800; cursor: pointer; }
 @media (max-width: 760px) { .filters, .sheetImportForm { align-items: stretch; flex-direction: column; }.filters input, .filters select, .filters .clear { width: 100%; }.policyCards { grid-template-columns: 1fr; }.twoFields { grid-template-columns: 1fr; } }
+.activitySection {
+  margin-top: 1.5rem;
+  padding: 1.5rem;
+  border: 1px solid #d7e2ef;
+  border-radius: 1rem;
+  background: #fff;
+}
+
+.activitySection h2 { margin: 0 0 0.4rem; }
+.activitySection p { margin: 0 0 1rem; color: #52647c; }
+.activitySection td { vertical-align: top; }
+.activitySection td small { display: block; color: #64748b; }
+.activitySection td ul { margin: 0.4rem 0 0; padding-left: 1.2rem; }
+.activitySection td li { margin: 0.2rem 0; }
+.activityPagination { display: flex; align-items: center; justify-content: flex-end; gap: 0.75rem; margin-top: 1rem; }
+.activityPagination button { padding: 0.45rem 0.8rem; border: 1px solid #c6d6e7; border-radius: 0.4rem; background: #fff; }
+.activityPagination button:disabled { opacity: 0.5; cursor: not-allowed; }

@@ -38,7 +38,7 @@ import {
   type ClaimType,
   type CreateClaimInput,
 } from "@/domain/payment-requests/claims/types";
-import { betaAccounts, readBetaSession } from "@/lib/auth/beta-accounts";
+import { availableBetaAccounts, readBetaSession } from "@/lib/auth/beta-accounts";
 
 import { ClaimConfirmation } from "./claim-confirmation";
 import { ManualDraftConfirmation } from "../shared/manual-draft-confirmation";
@@ -775,7 +775,7 @@ export function ClaimForm({
                       }}
                     >
                       <option value="">Choose a Manager</option>
-                      {betaAccounts
+                      {availableBetaAccounts(account)
                         .filter(
                           (item) =>
                             (item.role === "manager" ||

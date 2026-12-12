@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { auth } from '@/auth';
 
 import {
     listProjectBudgetsFromDatabase,
@@ -50,6 +51,11 @@ export async function GET(request: Request) {
         );
     }
 
+    const actor = (await auth())?.user;
+    if (!actor?.isAdministrator || actor.organizationId !== parsed.data.organizationId || actor.userId !== parsed.data.actorId) {
+        return Response.json({ message: 'Administrator access required.' }, { status: 403 });
+    }
+
     try {
         return dataResponse(
             await listProjectBudgetsFromDatabase(
@@ -77,8 +83,12 @@ export async function PUT(request: Request) {
         );
     }
 
+    const actor = (await auth())?.user;
+    if (!actor?.isAdministrator || actor.organizationId !== parsed.data.organizationId || actor.userId !== parsed.data.actorId) {
+        return Response.json({ message: 'Administrator access required.' }, { status: 403 });
+    }
     try {
-        return dataResponse(await replaceProjectBudgetsInDatabase(parsed.data));
+        return dataResponse(await replaceProjectBudgetsInDatabase(parsed.data, actor));
     } catch (error) {
         return failure(error);
     }

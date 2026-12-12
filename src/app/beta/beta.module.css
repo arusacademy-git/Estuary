@@ -730,3 +730,23 @@
     grid-template-columns: 1fr;
   }
 }
+.developerBar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  padding: 0.65rem 1rem;
+  background: #fff1d2;
+  color: #4b2f00;
+  border-bottom: 1px solid #d8aa55;
+  font-size: 0.85rem;
+}
+
+.developerBar select {
+  margin-left: 0.4rem;
+  padding: 0.3rem;
+  border: 1px solid #a2752d;
+  border-radius: 0.35rem;
+  background: white;
+  color: #262626;
+}

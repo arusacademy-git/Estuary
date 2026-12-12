@@ -1,30 +1,54 @@
-"use client";
+import Image from 'next/image';
+import { redirect } from 'next/navigation';
 
-import Image from "next/image";
-import { useState } from "react";
-import type { FormEvent } from "react";
-import { useRouter } from "next/navigation";
+import { auth, signIn } from '@/auth';
 
-import { BETA_SESSION_KEY, betaAccounts } from "@/lib/auth/beta-accounts";
+import styles from './login-page.module.css';
 
-import styles from "./login-page.module.css";
+type LoginPageProps = {
+  searchParams: Promise<{
+    callbackUrl?: string;
+    error?: string;
+  }>;
+};
 
-export default function BetaLoginPage() {
-  const router = useRouter();
-  const [selectedAccountId, setSelectedAccountId] = useState(
-    betaAccounts[0]?.id ?? "",
-  );
-
-  function handleLogin(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const selectedAccount = betaAccounts.find(
-      (account) => account.id === selectedAccountId,
-    );
-    if (!selectedAccount) return;
-
-    window.localStorage.setItem(BETA_SESSION_KEY, selectedAccount.id);
-    router.push("/beta/dashboard");
+function safeRedirectTarget(value: string | undefined) {
+  if (
+    !value ||
+    !value.startsWith('/') ||
+    value.startsWith('//') ||
+    value === '/beta' ||
+    value.startsWith('/beta/') ||
+    value.startsWith('/api/')
+  ) {
+    return '/dashboard';
   }
+  return value;
+}
+
+function loginErrorMessage(error: string | undefined) {
+  if (error === 'AccessDenied') {
+    return 'This Google account is not linked to an active Estuary employee account.';
+  }
+  if (error === 'SessionRequired') {
+    return 'Sign in with your approved Google account to continue.';
+  }
+  if (error) {
+    return 'Google sign-in could not be completed. Please try again or contact an Estuary administrator.';
+  }
+  return null;
+}
+
+export default async function BetaLoginPage({ searchParams }: LoginPageProps) {
+  const session = await auth();
+  const parameters = await searchParams;
+
+  if (session?.user?.userId) {
+    redirect(safeRedirectTarget(parameters.callbackUrl));
+  }
+
+  const redirectTo = safeRedirectTarget(parameters.callbackUrl);
+  const errorMessage = loginErrorMessage(parameters.error);
 
   return (
     <main className={styles.page}>
@@ -97,38 +121,35 @@ export default function BetaLoginPage() {
 
       <section className={styles.loginArea}>
         <div className={styles.loginCard}>
-          <p className={styles.accessLabel}>Beta Version access</p>
+          <p className={styles.accessLabel}>Secure workspace access</p>
           <h2>Welcome to Estuary</h2>
           <p className={styles.loginDescription}>
-            Choose a demo account, then continue using the simulated Google
-            sign-in.
+            Continue with the verified Google account registered to your active
+            Estuary employee profile.
           </p>
 
-          <form onSubmit={handleLogin}>
-            <label className={styles.field}>
-              <span>Demo account</span>
-              <select
-                value={selectedAccountId}
-                onChange={(event) => setSelectedAccountId(event.target.value)}
-              >
-                {betaAccounts.map((account) => (
-                  <option key={account.id} value={account.id}>
-                    {account.name} — {account.position}
-                  </option>
-                ))}
-              </select>
-            </label>
+          {errorMessage ? (
+            <p className={styles.loginError} role="alert">
+              {errorMessage}
+            </p>
+          ) : null}
 
+          <form
+            action={async () => {
+              'use server';
+              await signIn('google', { redirectTo });
+            }}
+          >
             <button className={styles.googleButton} type="submit">
               <span className={styles.googleIcon}>G</span>
-              Continue with Google — Demo
+              Continue with Google
             </button>
           </form>
 
           <aside className={styles.notice}>
-            <strong>Beta Version only:</strong> Google authentication is
-            currently simulated. The production version can use Google Workspace
-            OAuth and load permissions from the authenticated Estuary account.
+            Access is limited to verified Google accounts that an Estuary
+            administrator has activated. Contact your administrator if your
+            work account is not recognised.
           </aside>
         </div>
       </section>

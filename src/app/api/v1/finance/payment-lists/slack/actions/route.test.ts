@@ -57,6 +57,7 @@ describe('Slack payment-list actions', () => {
       })
     );
     expect(response.status).toBe(200);
+    expect(mocks.director).toHaveBeenCalledWith('U123', 'PL-one');
     expect(mocks.decide).not.toHaveBeenCalled();
     expect(mocks.after).toHaveBeenCalledTimes(1);
     await mocks.after.mock.calls[0][0]();

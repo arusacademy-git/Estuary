@@ -1,5 +1,37 @@
 # AI_HANDOFF.md
 
+## Session update - 11 Dec 2026 (Administration bulk Google Sheet edits)
+
+- Issue #268 is owned by `afiq-work` on branch `agent/admin-google-sheet-bulk-edit`. No open PR covered the scope when work started.
+- The Administration page now offers a Google Sheets template copy link with two tabs: `Programmes & Managers` and `Accounting Codes`. Row 1 contains the required headers. Staff fill only rows they want to create or update, set their copy to anyone-with-link Viewer, paste its link into Administration, preview counts, and apply.
+- The template is https://docs.google.com/spreadsheets/d/1uYaiQwOGfCnInhlxEhgvihR2sI6GZtEfkkFjxSYe6BI/edit. It is shared read-only within Arus Academy; app code opens its `/copy` URL.
+- A new administrator-only Google Sheet reader downloads the workbook export and parses both tabs. Accounting codes now load/save via the shared `GlAccount` table; single edits and imports use the same database-backed directory. Programme edits now use the Auth.js administrator session and accept active staff memberships as manager assignments.
+- Bulk import uses the existing row-header upsert parser, with duplicate-code detection. Omitted rows remain in place. There is no new Prisma migration. Each directory is saved through its own API, so an error during the second save can leave the first saved; reload and retry. A combined transaction endpoint is a possible follow-up.
+- Focused tests, typecheck, and production build passed locally. The existing Turbopack tracing warning about `next.config.ts` still appears; it did not fail the build.
+
+## Session update - 08 Dec 2026 (Google SSO foundation)
+
+- Issue #253 on branch `agent/google-sso` replaces the beta demo-account picker
+  with Auth.js Google OAuth and a signed server session.
+- Google email must be verified, belong to `ESTUARY_GOOGLE_ALLOWED_DOMAIN`, and
+  match an existing active Estuary `User` with an active membership in an active
+  organization. Unknown accounts are denied; no automatic user provisioning was
+  added.
+- Session identity contains the database user, organization roles and active
+  project-manager assignment. Project Manager workspace access is assignment-
+  based; no organization-wide Manager role is required.
+- Beta pages are protected by the Next.js 16 `proxy.ts`. The legacy synchronous
+  client account helpers receive a compatibility copy of the authenticated
+  account so existing screens continue to function while APIs are migrated.
+- `.env.server.example` and `docs/GOOGLE_SSO.md` document the Google callback,
+  Auth.js secret, organization choice and optional beta administrator emails.
+- Administration > Employees is database-backed for Google email, Staff/
+  Director/Finance role and active/suspended access. A guarded one-time bootstrap
+  can link the first administrator to an existing `.example` placeholder user.
+- Important: existing `/api/v1` routes that trust caller-supplied actor IDs are
+  not made secure merely by page login. Keep Penang port forwarding disabled
+  until the separate API authorization pass and Caddy setup are complete.
+
 ## Project Handoff Baseline
 
 - Project: Estuary
@@ -6813,3 +6845,63 @@ obligations` and `Field disbursement`; each card now ends only with its
 - Focused TypeScript and targeted ESLint passed; fifteen mocked repository and
   server-rendered UI regression checks passed. Visually inspected headless
   fixture screenshot of the two-card combined-ledger layout. No live DB changes.
+
+# Session update - 11 Dec 2026 (Developer test access)
+
+- Issue #269: prepared Google SSO developer access for
+  `estuarydev@arusacademy.org.my` on `agent/developer-test-access`.
+- A server allowlist plus signed HttpOnly persona cookie selects distinct Staff,
+  programme Manager, Director, Finance, and Admin test identities. Ordinary
+  account sessions remain on their assigned identities. The UI shows a yellow
+  test banner and role selector only for the developer account.
+- Added an idempotent provisioning script for the base account, five non-login
+  test users, and a dedicated `DEV-TEST` programme Manager assignment. It
+  refuses to relink existing email/project records. Switching roles records
+  an AuditEvent with the real developer account as actor.
+- Added `docs/DEVELOPER_TEST_ACCESS.md` for Penang setup. Production database
+  provisioning and live workflow tests remain to be done after PR merge.
+- TypeScript, targeted ESLint, five focused tests, and production
+  Next.js build pass. Existing API actor authorization gap remains issue #254;
+  developer test actions should use test data because they write to the live
+  environment and may send notifications.
+
+# Session update - 11 Dec 2026 (Developer role switch repair)
+
+- Issue #272: Penang Developer Staff workspace loads, but selecting another
+  role returns HTTP 403 at estuary.arus.cc through Caddy. The current route
+  compares browser Origin to the internal request URL, which can differ behind
+  the reverse proxy. Permit a browser-confirmed same-origin request or a matching
+  public forwarded host; keep cross-origin requests rejected.
+- Show the API's response message in the Developer banner so a future denial
+  identifies its cause. Added proxy-origin regression tests. Penang retest
+  pending after this branch is merged and redeployed.
+
+# Session update - 11 Dec 2026 (Administrator activity log)
+
+- Issue #274: added an Administrator-only Activity log tab backed by the
+  existing AuditEvent table. New events record server-resolved admin identity,
+  organization, action, subject, and changed before/after fields.
+- Programme/Manager, accounting, employee, Slack link, and project budget writes
+  now create audit entries in their database transactions. The log starts with
+  this release; `.env.server` administrator grants remain outside the app.
+- Claim entitlements move from browser-local settings to an optional
+  `organizations.claim_policy` JSONB field via migration
+  `20261211090000_organization_claim_policy`. Future Claim context reads the
+  shared policy and preserves default values where none is saved.
+- Added nullable `user_org_memberships.employment_start_date` via migration
+  `20261211093000_employment_start_date`. Administrators edit it in Employees;
+  changes appear in the Activity log. Medical and PD Claim validation prorates
+  from the saved date when enabled. A missing date keeps the full allowance;
+  membership creation time is never substituted.
+- Targeted tests cover activity authorization, employee audit including date
+  edits, shared Claim settings, and Claim policy. Prisma validation, TypeScript,
+  ESLint and the production build pass. Penang migration/deployment and live UI
+  checks remain pending after PR merge.
+
+# Session update - 11 Dec 2026 (Administration Project wording)
+
+- Issue #276: the Administration directory, forms, overview, bulk import, and
+  activity labels use Project / Project Name, matching the Claim form.
+- Existing `programmes` API paths, audit event names, database fields, URLs,
+  and saved values remain compatible. Spreadsheet import accepts both legacy
+  Programme Code/Name and new Project Code/Name headers.

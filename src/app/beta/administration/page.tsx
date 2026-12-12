@@ -6,16 +6,19 @@ import { readBetaSession } from "@/lib/auth/beta-accounts";
 import {
   canAccessAdministration,
   createDefaultAdminSettings,
-  readAdminSettings,
+  loadSharedProgrammes,
   saveAdminSettings,
   type AdminAccountingCode,
   type AdminEmployee,
   type AdminProgramme,
   type AdminSettings,
 } from "@/features/administration/admin-settings";
+import { EmployeeAccessDirectory } from "./employee-access-directory";
+import { BulkSheetImport } from "./bulk-sheet-import";
+import { AdminActivityLog } from './admin-activity-log';
 import styles from "./administration.module.css";
 
-type Section = "programmes" | "accounting" | "employees" | "claims";
+type Section = "programmes" | "accounting" | "employees" | "claims" | "activity";
 type Modal =
   | { kind: "programme"; item: AdminProgramme }
   | { kind: "account"; item: AdminAccountingCode }
@@ -78,8 +81,15 @@ export default function AdministrationPage() {
       setAllowed(access);
       if (access) {
         try {
-          const loaded = await readAdminSettings();
-          if (active) setSettings(loaded);
+          const loaded = await loadSharedProgrammes();
+          const employeeResponse = await fetch('/api/v1/administration/employees', { cache: 'no-store' });
+          const employeeBody = await employeeResponse.json() as { data?: Array<{ id: string; name: string; email: string; role: AdminEmployee['role']; joinedAt: string; employmentStartDate: string | null; active: boolean }> };
+          if (active) setSettings({
+            ...loaded,
+            employees: employeeResponse.ok && employeeBody.data
+              ? employeeBody.data.map((employee) => ({ ...employee, programmeId: '' }))
+              : loaded.employees,
+          });
         } catch (caught) {
           if (active)
             setMessage(
@@ -107,6 +117,21 @@ export default function AdministrationPage() {
           ? caught.message
           : "Administration changes could not be saved.",
       );
+    }
+  };
+  const applyBulk = async (next: AdminSettings, text: string) => {
+    try {
+      const saved = await saveAdminSettings(next);
+      setSettings(saved);
+      setMessage(text);
+    } catch (caught) {
+      try {
+        setSettings(await loadSharedProgrammes());
+      } catch { /* Keep the current view if the database is unavailable. */ }
+      const detail = caught instanceof Error ? caught.message : 'Bulk changes could not be saved.';
+      const explanation = `${detail} One directory may have saved; review the current rows before retrying.`;
+      setMessage(explanation);
+      throw new Error(explanation);
     }
   };
   const matches = <T extends { active: boolean }>(
@@ -143,7 +168,7 @@ export default function AdministrationPage() {
           ...settings,
           programmes: settings.programmes.filter((x) => x.id !== id),
         },
-        "Programme deactivated.",
+        "Project deactivated.",
       );
     if (kind === "account")
       void commit(
@@ -190,10 +215,6 @@ export default function AdministrationPage() {
     settings.accountingCodes,
     (x) => `${x.code} ${x.name} ${x.description}`,
   );
-  const employees = matches(
-    settings.employees.filter((x) => filter === "all" || x.role === filter),
-    (x) => `${x.name} ${x.email} ${x.role}`,
-  );
   return (
     <main className={styles.page}>
       <header className={styles.header}>
@@ -201,7 +222,7 @@ export default function AdministrationPage() {
           <p>Restricted workspace</p>
           <h1>Administration</h1>
           <span>
-            Maintain programme ownership, employees, claim entitlements and
+            Maintain project ownership, employees, claim entitlements and
             accounting reference data.
           </span>
         </div>
@@ -213,16 +234,22 @@ export default function AdministrationPage() {
         </aside>
       </header>
       <section className={styles.notice}>
-        <strong>Administrative changes affect future selections.</strong>
-        <span>Existing payment records retain their saved information.</span>
+        <strong>Administrative changes affect future access and selections.</strong>
+        <span>
+          Employee access, projects, Manager assignments, accounting codes,
+          budgets and Claim entitlements are stored in the shared database.
+          Existing payment records retain their saved information.
+        </span>
       </section>
+      <BulkSheetImport settings={settings} apply={applyBulk} />
       <div className={styles.tabs} role="tablist">
         {(
           [
-            ["programmes", "Programmes & managers"],
+            ["programmes", "Projects & managers"],
             ["accounting", "Accounting codes"],
             ["employees", "Employees"],
             ["claims", "Claim entitlements"],
+            ["activity", "Activity log"],
           ] as const
         ).map(([key, label]) => (
           <button
@@ -248,14 +275,14 @@ export default function AdministrationPage() {
       )}
       {section === "programmes" && (
         <Directory
-          title="Programme directory"
+          title="Project directory"
           count={programmes.length}
-          noun="programmes"
-          action="+ Add programme"
+          noun="projects"
+          action="+ Add project"
           add={() => setModal({ kind: "programme", item: blankProgramme() })}
           query={query}
           setQuery={setQuery}
-          placeholder="Search code or programme"
+          placeholder="Search code or project name"
           status={status}
           setStatus={setStatus}
           filter={
@@ -273,7 +300,7 @@ export default function AdministrationPage() {
           setPage={setPage}
         >
           <Table
-            headers={["Code", "Programme", "Manager", "Status", "Actions"]}
+            headers={["Code", "Project Name", "Manager", "Status", "Actions"]}
           >
             {slice(programmes).map((x) => (
               <tr key={x.id}>
@@ -290,7 +317,7 @@ export default function AdministrationPage() {
                 <Actions
                   edit={() => setModal({ kind: "programme", item: x })}
                   remove={() =>
-                    remove("programme", x.id, `programme ${x.code}`)
+                    remove("programme", x.id, `project ${x.code}`)
                   }
                 />
               </tr>
@@ -335,66 +362,11 @@ export default function AdministrationPage() {
           </Table>
         </Directory>
       )}
-      {section === "employees" && (
-        <Directory
-          title="Employee directory"
-          count={employees.length}
-          noun="employees"
-          action="+ Add employee"
-          add={() => setModal({ kind: "employee", item: blankEmployee() })}
-          query={query}
-          setQuery={setQuery}
-          placeholder="Search name or email"
-          status={status}
-          setStatus={setStatus}
-          filter={
-            <select value={filter} onChange={(e) => setFilter(e.target.value)}>
-              <option value="all">Role: All</option>
-              <option value="staff">Staff</option>
-              <option value="manager">Manager</option>
-              <option value="director">Director</option>
-              <option value="finance">Finance</option>
-            </select>
-          }
-          page={page}
-          setPage={setPage}
-        >
-          <Table
-            headers={[
-              "Employee",
-              "Email",
-              "Role",
-              "Programme",
-              "Status",
-              "Joined",
-              "Actions",
-            ]}
-          >
-            {slice(employees).map((x) => (
-              <tr key={x.id}>
-                <td>
-                  <strong>{x.name}</strong>
-                </td>
-                <td>{x.email}</td>
-                <td>{x.role}</td>
-                <td>
-                  {settings.programmes.find((p) => p.id === x.programmeId)
-                    ?.code ?? "—"}
-                </td>
-                <Status active={x.active} />
-                <td>{x.joinedAt}</td>
-                <Actions
-                  edit={() => setModal({ kind: "employee", item: x })}
-                  remove={() => remove("employee", x.id, x.name)}
-                />
-              </tr>
-            ))}
-          </Table>
-        </Directory>
-      )}
+      {section === "employees" && <EmployeeAccessDirectory />}
       {section === "claims" && (
         <Claims settings={settings} edit={() => setModal({ kind: "claims" })} />
       )}
+      {section === 'activity' && <AdminActivityLog />}
       {modal && (
         <ModalOverlay
           modal={modal}
@@ -589,41 +561,41 @@ function Claims({
           <small>Per employee, per year</small>
         </article>
         <article>
-          <span>Proration</span>
+          <span>Proration preview</span>
           <strong>
             {settings.claimPolicy.prorateByEmploymentDate
               ? "Enabled"
               : "Disabled"}
           </strong>
-          <small>Based on joining month</small>
+          <small>Uses stored employment start dates</small>
         </article>
       </div>
       <div className={styles.claimExplanation}>
         <strong>Employee-based proration</strong>
         <p>
-          A new employee receives the eligible months remaining in {year},
-          including the joining month. Joining in July provides 6/12 of each
-          annual allowance.
+          An Administrator can set each employee’s employment start date in
+          Employees. Medical and PD Claims use this date when proration is
+          enabled. Employees without a start date receive the full annual limit.
         </p>
       </div>
       <Table
         headers={[
           "Employee",
-          "Joined",
+          "Employment start",
           "Medical entitlement",
           "PD entitlement",
         ]}
       >
         {employees.map((x) => {
           const factor = settings.claimPolicy.prorateByEmploymentDate
-            ? prorata(x.joinedAt, year)
+            ? prorata(x.employmentStartDate ?? '', year)
             : 1;
           return (
             <tr key={x.id}>
               <td>
                 <strong>{x.name}</strong>
               </td>
-              <td>{x.joinedAt}</td>
+              <td>{x.employmentStartDate ?? 'Not set'}</td>
               <td>
                 RM{" "}
                 {(settings.claimPolicy.medicalAnnualLimit * factor).toFixed(2)}
@@ -696,7 +668,7 @@ function ModalOverlay({
             ? settings.programmes.map((x) => (x.id === item.id ? item : x))
             : [...settings.programmes, item],
         },
-        "Programme saved.",
+        "Project saved.",
       );
     }
     if (modal.kind === "account") {
@@ -751,7 +723,7 @@ function ModalOverlay({
   };
   const title =
     modal.kind === "programme"
-      ? `${programme.id ? "Edit" : "Add"} programme`
+      ? `${programme.id ? "Edit" : "Add"} project`
       : modal.kind === "account"
         ? `${account.id ? "Edit" : "Add"} accounting code`
         : modal.kind === "employee"
@@ -778,7 +750,7 @@ function ModalOverlay({
         <div className={styles.modalBody}>
           {modal.kind === "programme" && (
             <>
-              <Field label="Programme code *">
+              <Field label="Project code *">
                 <input
                   value={programme.code}
                   onChange={(e) =>
@@ -786,7 +758,7 @@ function ModalOverlay({
                   }
                 />
               </Field>
-              <Field label="Programme name *">
+              <Field label="Project Name *">
                 <input
                   value={programme.name}
                   onChange={(e) =>
@@ -813,7 +785,7 @@ function ModalOverlay({
                 checked={programme.active}
                 set={(active) => setProgramme({ ...programme, active })}
               >
-                Programme is active
+                Project is active
               </Check>
             </>
           )}
@@ -898,7 +870,7 @@ function ModalOverlay({
                   />
                 </Field>
               </div>
-              <Field label="Programme">
+              <Field label="Project Name">
                 <select
                   value={employee.programmeId}
                   onChange={(e) =>
@@ -940,10 +912,11 @@ function ModalOverlay({
                 />
               </Field>
               <Check checked={prorate} set={setProrate}>
-                Prorate both entitlements using the employee joining month
+                Prorate Medical and PD entitlements by employment start month
               </Check>
               <div className={styles.modalNote}>
-                Default: RM500 Medical and RM500 PD per employee.
+                Default: RM500 Medical and RM500 PD per employee. Employees
+                without an employment start date use the full annual limit.
               </div>
             </>
           )}

@@ -3,29 +3,24 @@
 import {
   useEffect,
   useState,
-  useSyncExternalStore,
 } from 'react';
 
 import type { ReactNode } from 'react';
 
-import {
-  usePathname,
-  useRouter,
-} from 'next/navigation';
+import { usePathname } from 'next/navigation';
+import { signOut } from 'next-auth/react';
 
 import RoleSidebar from './role-sidebar';
 import { BetaHeaderIcons } from './beta-header-icons';
 
 import {
-  BETA_SESSION_KEY,
-  betaAccounts,
+  clearAuthenticatedBetaAccount,
+  storeAuthenticatedBetaAccount,
   type BetaAccount,
 } from '@/lib/auth/beta-accounts';
 
 import styles from './beta.module.css';
 import { loadSharedProgrammes } from '@/features/administration/admin-settings';
-
-const BETA_SESSION_EVENT = 'estuary-beta-session-change';
 
 type PaymentContext = {
   type: 'payment-voucher' | 'invoice' | 'travel' | 'cash-advance' | 'petty-cash' | 'claim';
@@ -34,7 +29,7 @@ type PaymentContext = {
 function paymentContext(pathname: string): PaymentContext | null {
   const detailRoute = pathname.includes('/payment-records/')
     || pathname.includes('/payment-requests/')
-    || /^\/beta\/payment-vouchers\/[^/]+/.test(pathname);
+    || /^(?:\/beta)?\/payment-vouchers\/[^/]+/.test(pathname);
   if (!detailRoute || pathname.endsWith('/new') || pathname.endsWith('/bulk')) return null;
   if (pathname.includes('/petty-cash/')) return { type: 'petty-cash' };
   if (pathname.includes('/cash-advance/')) return { type: 'cash-advance' };
@@ -45,78 +40,81 @@ function paymentContext(pathname: string): PaymentContext | null {
   return null;
 }
 
-function subscribeToBetaSession(onStoreChange: () => void) {
-  function handleStorage(event: StorageEvent) {
-    if (event.key === BETA_SESSION_KEY) onStoreChange();
-  }
-
-  window.addEventListener('storage', handleStorage);
-  window.addEventListener(BETA_SESSION_EVENT, onStoreChange);
-
-  return () => {
-    window.removeEventListener('storage', handleStorage);
-    window.removeEventListener(BETA_SESSION_EVENT, onStoreChange);
-  };
-}
-
-function getBetaSessionId(): string | null | undefined {
-  return window.localStorage.getItem(BETA_SESSION_KEY);
-}
-
-function getServerBetaSessionId(): undefined {
-  return undefined;
-}
-
 export default function BetaShell({
   children,
+  authenticatedAccount,
 }: Readonly<{
   children: ReactNode;
+  authenticatedAccount: BetaAccount | null;
 }>) {
   const pathname = usePathname();
-  const router = useRouter();
 
   const isPublicPage =
+    pathname === '/' ||
     pathname === '/beta' ||
+    pathname.startsWith('/recipient/') ||
     pathname.startsWith('/beta/recipient/');
-  const accountId = useSyncExternalStore(
-    subscribeToBetaSession,
-    getBetaSessionId,
-    getServerBetaSessionId,
-  );
-  const account: BetaAccount | null =
-    betaAccounts.find((candidate) => candidate.id === accountId) ?? null;
-  const isSessionHydrated = accountId !== undefined;
+  const account = authenticatedAccount;
   const currentPaymentContext = paymentContext(pathname);
+  const [legacySessionReady, setLegacySessionReady] = useState(false);
   const [programmeState, setProgrammeState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [switchingPersona, setSwitchingPersona] = useState(false);
+  const [personaError, setPersonaError] = useState('');
 
   useEffect(() => {
-    if (!accountId) return;
+    let active = true;
+    if (account) {
+      storeAuthenticatedBetaAccount(account);
+    } else {
+      clearAuthenticatedBetaAccount();
+    }
+    queueMicrotask(() => {
+      if (active) setLegacySessionReady(true);
+    });
+    return () => {
+      active = false;
+    };
+  }, [account]);
+
+  useEffect(() => {
+    if (!account) return;
     let active = true;
     loadSharedProgrammes().then(() => { if (active) setProgrammeState('ready'); })
       .catch(() => { if (active) setProgrammeState('error'); });
     return () => { active = false; };
-  }, [accountId]);
+  }, [account]);
 
-  useEffect(() => {
-    if (isSessionHydrated && !isPublicPage && !account) {
-      router.replace('/beta');
+  async function handleSignOut() {
+    clearAuthenticatedBetaAccount();
+    await signOut({ redirectTo: '/' });
+  }
+
+  async function switchPersona(persona: string) {
+    setSwitchingPersona(true);
+    setPersonaError('');
+    try {
+      const response = await fetch('/api/v1/developer/persona', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ persona }),
+      });
+      if (!response.ok) {
+        const body = await response.json().catch(() => null) as { message?: string } | null;
+        throw new Error(body?.message ?? 'Could not switch test role. Reload and try again.');
+      }
+      clearAuthenticatedBetaAccount();
+      window.location.assign('/beta/dashboard');
+    } catch (error) {
+      setPersonaError(error instanceof Error ? error.message : 'Could not switch test role.');
+      setSwitchingPersona(false);
     }
-  }, [account, isPublicPage, isSessionHydrated, router]);
-
-  function handleSignOut() {
-    window.localStorage.removeItem(
-      BETA_SESSION_KEY,
-    );
-    window.dispatchEvent(new Event(BETA_SESSION_EVENT));
-
-    router.push('/beta');
   }
 
   if (isPublicPage) {
     return children;
   }
 
-  if (!isSessionHydrated || !account || programmeState !== 'ready') {
+  if (!legacySessionReady || !account || programmeState !== 'ready') {
     return (
       <main className={styles.sessionLoading}>
         {programmeState === 'error' ? 'Shared programme settings are unavailable. Reload to try again.' : 'Loading your Estuary workspace…'}
@@ -129,6 +127,28 @@ export default function BetaShell({
       <RoleSidebar account={account} />
 
       <main className={styles.main} data-payment-context={currentPaymentContext?.type}>
+        {account.developer && (
+          <div className={styles.developerBar}>
+            <strong>Developer test access</strong>
+            <span>Actions use the selected test account and are saved in this environment.</span>
+            <label>
+              Test role{' '}
+              <select
+                aria-label="Developer test role"
+                value={account.developer.persona}
+                disabled={switchingPersona}
+                onChange={(event) => void switchPersona(event.target.value)}
+              >
+                <option value="staff">Staff</option>
+                <option value="manager">Programme Manager</option>
+                <option value="director">Director</option>
+                <option value="finance">Finance</option>
+                <option value="admin">Administrator</option>
+              </select>
+            </label>
+            {personaError && <span role="alert">{personaError}</span>}
+          </div>
+        )}
         <header className={styles.header}>
           <strong className={styles.headerBrand}>
             Estuary Beta

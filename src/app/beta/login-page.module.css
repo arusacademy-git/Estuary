@@ -211,6 +211,17 @@
   line-height: 1.7;
 }
 
+.loginError {
+  margin: 0 0 18px;
+  padding: 14px 16px;
+  border: 1px solid #fecaca;
+  border-radius: 10px;
+  color: #991b1b;
+  background: #fef2f2;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
 .field {
   display: grid;
   gap: 9px;
@@ -260,7 +271,7 @@
   justify-content: center;
   align-items: center;
   gap: 12px;
-  margin-top: 16px;
+  margin-top: 4px;
   border: 1px solid #1e3a5f;
   color: #ffffff;
   background: #1e3a5f;

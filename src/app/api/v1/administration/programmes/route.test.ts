@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { findMany } = vi.hoisted(() => ({ findMany: vi.fn() }));
 vi.mock('@/lib/db/prisma', () => ({ prisma: { project: { findMany } } }));
+vi.mock('@/auth', () => ({ auth: vi.fn().mockResolvedValue(null) }));
 
 import { GET, PUT } from './route';
 

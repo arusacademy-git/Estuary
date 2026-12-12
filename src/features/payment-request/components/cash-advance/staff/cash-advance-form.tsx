@@ -33,7 +33,7 @@ import {
   type CashAdvanceRecord,
   type CashAdvanceRequestLine,
 } from "@/domain/payment-requests/cash-advance/types";
-import { betaAccounts, readBetaSession } from "@/lib/auth/beta-accounts";
+import { availableBetaAccounts, readBetaSession } from "@/lib/auth/beta-accounts";
 import { isProjectManagerAccount } from "@/features/administration/admin-settings";
 import { useUserSignature } from "@/features/signatures/hooks/use-user-signature";
 import { BANK_NAME_SELECT_OPTIONS } from "@/shared/constants/payment-options";
@@ -197,7 +197,7 @@ export function CashAdvanceForm({
       item.role !== "director" &&
       (item.role === "manager" || isProjectManagerAccount(item)),
   );
-  const directors = betaAccounts.filter((item) => item.role === "director");
+  const directors = availableBetaAccounts(account).filter((item) => item.role === "director");
   const total = useMemo(() => cashAdvanceRequestedTotal(lines), [lines]);
 
   function updateLine(id: string, patch: Partial<CashAdvanceRequestLine>) {

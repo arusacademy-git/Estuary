@@ -1,11 +1,12 @@
 import { z } from "zod";
+import { auth } from "@/auth";
 
 import {
   createDefaultAdminSettings,
   type AdminProgramme,
 } from "@/features/administration/admin-settings";
 import { dataResponse } from "@/lib/api/response";
-import { betaAccounts } from "@/lib/auth/beta-accounts";
+import { adminAuditRow, changedFields, writeAdminAudit } from '@/lib/administration/audit';
 import { prisma } from "@/lib/db/prisma";
 
 export const dynamic = "force-dynamic";
@@ -20,7 +21,6 @@ const programmeSchema = z.object({
   active: z.boolean(),
 });
 const updateSchema = z.object({
-  actorId: z.string().trim().min(1),
   programmes: z.array(programmeSchema).min(1).max(200),
 });
 
@@ -77,7 +77,7 @@ export async function GET() {
     return dataResponse(await directory());
   } catch {
     return Response.json(
-      { message: "Programme settings could not be loaded." },
+      { message: "Project settings could not be loaded." },
       { status: 503 },
     );
   }
@@ -87,16 +87,13 @@ export async function PUT(request: Request) {
   const parsed = updateSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
     return Response.json(
-      { message: "The programme directory is invalid." },
+      { message: "The project directory is invalid." },
       { status: 400 },
     );
   }
-  const { actorId, programmes } = parsed.data;
-  if (
-    !betaAccounts.some(
-      (account) => account.id === actorId && account.isAdministrator,
-    )
-  ) {
+  const { programmes } = parsed.data;
+  const actor = (await auth())?.user;
+  if (!actor?.isAdministrator || actor.organizationId !== betaOrganizationId) {
     return Response.json(
       { message: "Administrator access required." },
       { status: 403 },
@@ -108,17 +105,12 @@ export async function PUT(request: Request) {
   const invalidDirectory =
     ids.size !== programmes.length ||
     codes.size !== programmes.length ||
-    programmes.some(
-      (item) =>
-        hiddenSeedCodes.has(item.code.toUpperCase()) ||
-        (item.managerId &&
-          !betaAccounts.some((account) => account.id === item.managerId)),
-    );
+    programmes.some((item) => hiddenSeedCodes.has(item.code.toUpperCase()));
   if (invalidDirectory) {
     return Response.json(
       {
         message:
-          "Programme codes, IDs and Manager accounts must be valid and unique.",
+          "Project codes, IDs and Manager accounts must be valid and unique.",
       },
       { status: 400 },
     );
@@ -140,7 +132,7 @@ export async function PUT(request: Request) {
           is_active: true,
           membership_status: "ACTIVE",
         },
-        select: { id: true, user_id: true },
+        select: { id: true, user_id: true, roles: { where: { role: 'STAFF' }, select: { id: true } } },
       }),
       prisma.project.findMany({
         where: { organization_id: betaOrganizationId },
@@ -149,12 +141,23 @@ export async function PUT(request: Request) {
     ]);
     if (!organization) throw new Error("The beta organization was not found.");
 
+    const managerUsers = await prisma.user.findMany({
+      where: { id: { in: [
+        ...new Set([
+          ...managerIds,
+          ...existingProjects.flatMap((project) => project.manager_assignments.map((assignment) => assignment.membership.user_id)),
+        ]),
+      ] } },
+      select: { id: true, name: true },
+    });
+    const managerName = new Map(managerUsers.map((user) => [user.id, user.name]));
+
     const membershipByUser = new Map(
-      memberships.map((membership) => [membership.user_id, membership.id]),
+      memberships.filter((membership) => membership.roles.length > 0).map((membership) => [membership.user_id, membership.id]),
     );
     if (managerIds.some((id) => !membershipByUser.has(id))) {
       throw new Error(
-        "A selected Manager is not an active member of this organization.",
+        "A selected Manager must be active staff in this organization.",
       );
     }
 
@@ -193,9 +196,70 @@ export async function PUT(request: Request) {
             currentManagerIds[0] !== item.managerId
         : currentManagerIds.length > 0;
     });
+    const beforeValues = (project: (typeof existingProjects)[number] | undefined) => ({
+      code: project?.code ?? null,
+      name: project?.name ?? null,
+      manager: project?.manager_assignments[0]?.membership.user_id
+        ? managerName.get(project.manager_assignments[0].membership.user_id) ?? project.manager_assignments[0].membership.user_id
+        : null,
+      active: project?.is_active ?? null,
+      archived: project?.is_archived ?? null,
+    });
+    const defaultByCode = new Map(createDefaultAdminSettings().programmes.map((item) => [item.code, item]));
+    const auditRows = normalized.flatMap((item) => {
+      const defaultItem = defaultByCode.get(item.code);
+      const before = item.existing
+        ? beforeValues(item.existing)
+        : defaultItem
+          ? { code: defaultItem.code, name: defaultItem.name, manager: null, active: defaultItem.active, archived: false }
+          : beforeValues(undefined);
+      const after = {
+        code: item.code,
+        name: item.name,
+        manager: item.managerId ? managerName.get(item.managerId) ?? item.managerId : null,
+        active: item.active,
+        archived: false,
+      };
+      const changes = changedFields(before, after);
+      return changes.length ? [adminAuditRow({
+        actor,
+        action: item.existing || defaultItem ? 'programme.updated' : 'programme.created',
+        subjectId: item.projectId,
+        subject: `${item.code} — ${item.name}`,
+        changes,
+      })] : [];
+    });
+    for (const project of existingProjects) {
+      if (project.is_archived || hiddenSeedCodes.has(project.code) || codes.has(project.code.toUpperCase())) continue;
+      const before = beforeValues(project);
+      const after = { ...before, active: false, archived: true };
+      const changes = changedFields(before, after);
+      if (changes.length) auditRows.push(adminAuditRow({
+        actor,
+        action: 'programme.removed',
+        subjectId: project.id,
+        subject: `${project.code} — ${project.name}`,
+        changes,
+      }));
+    }
     const now = new Date();
 
     await prisma.$transaction(async (transaction) => {
+      const omittedDefaults = createDefaultAdminSettings().programmes.filter(
+        (item) => !codes.has(item.code.toUpperCase()),
+      );
+      if (omittedDefaults.length) {
+        await transaction.project.createMany({
+          data: omittedDefaults.map((item) => ({
+            organization_id: betaOrganizationId,
+            code: item.code,
+            name: item.name,
+            is_active: false,
+            is_archived: true,
+          })),
+          skipDuplicates: true,
+        });
+      }
       await transaction.project.updateMany({
         where: {
           organization_id: betaOrganizationId,
@@ -263,6 +327,7 @@ export async function PUT(request: Request) {
           },
         });
       }
+      await writeAdminAudit(transaction, auditRows);
     });
 
     return dataResponse(await directory());
@@ -272,7 +337,7 @@ export async function PUT(request: Request) {
         message:
           error instanceof Error
             ? error.message
-            : "The programme directory could not be saved.",
+            : "The project directory could not be saved.",
       },
       { status: 503 },
     );
