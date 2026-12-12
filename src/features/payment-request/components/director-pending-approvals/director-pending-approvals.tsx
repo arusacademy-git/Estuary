@@ -2,6 +2,18 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import {
+  notifyFinanceInvoicePaymentApprovedByDirector,
+  notifyStaffInvoicePaymentReturned,
+} from "@/features/payment-request/notifications/invoice-payment-notifications";
+import {
+  notifyCashAdvanceDirectorApproved,
+  notifyCashAdvanceReturned,
+} from "@/features/payment-request/notifications/cash-advance-notifications";
+import {
+  notifyClaimDirectorForwarded,
+  notifyClaimReturned,
+} from "@/features/payment-request/notifications/claim-notifications";
 
 import {
   fetchInvoicePayments,
@@ -94,10 +106,10 @@ function displayDate(value: string) {
   return Number.isNaN(parsed.getTime())
     ? value
     : parsed.toLocaleDateString("en-MY", {
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
-      });
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+    });
 }
 
 function monthLabel(value: string) {
@@ -109,7 +121,7 @@ function monthLabel(value: string) {
 }
 
 function requiresDirectorApproval(row: Row) {
-  return row.type !== "INV" && row.type !== "CL";
+  return ["PV", "PC", "INV", "TA", "CA"].includes(row.type);
 }
 
 function paymentTypeSummary(rows: Row[]) {
@@ -218,9 +230,7 @@ export function DirectorPendingApprovals() {
           ...invoices
             .filter(
               (r) =>
-                ["PENDING_FINANCE_REVIEW", "PENDING_DIRECTOR_REVIEW"].includes(
-                  r.status,
-                ) &&
+                ["PENDING_DIRECTOR_REVIEW"].includes(r.status) &&
                 r.directorApproverId === account.id &&
                 !r.directorReviewedAt,
             )
@@ -386,9 +396,7 @@ export function DirectorPendingApprovals() {
             ),
           ...claims
             .filter(
-              (r) =>
-                r.directorApproverId === account.id &&
-                r.status === "PENDING_DIRECTOR_APPROVAL",
+              () => false, // Claims use bank payment approval via the existing Slack flow.
             )
             .map(
               (r): Row => ({
@@ -458,35 +466,35 @@ export function DirectorPendingApprovals() {
       !account
         ? []
         : vouchers
-            .filter(
-              (v) =>
-                v.directorId === account.id &&
-                v.status === "PENDING_DIRECTOR_APPROVAL",
-            )
-            .map((v) => ({
-              key: `PV:${v.id}`,
-              id: v.id,
-              type: "PV",
-              reference: v.voucherNumber,
-              requester: v.recipientName,
-              programme: v.division,
-              amount: v.amount,
-              submittedAt: v.createdAt,
-              status: v.status,
-              details: [
-                { label: "PV date", value: displayDate(v.pvDate) },
-                { label: "Purpose", value: v.purpose },
-                { label: "Recipient email", value: v.recipientEmail },
-                { label: "Payment method", value: v.paymentMethod },
-              ],
-              lines: v.lines.map((line) => ({
-                label: line.accountCode,
-                description: line.description,
-                amount: line.quantity * line.unitAmount + line.taxAmount,
-              })),
-              documents: [],
-              voucher: v,
+          .filter(
+            (v) =>
+              v.directorId === account.id &&
+              v.status === "PENDING_DIRECTOR_APPROVAL",
+          )
+          .map((v) => ({
+            key: `PV:${v.id}`,
+            id: v.id,
+            type: "PV",
+            reference: v.voucherNumber,
+            requester: v.recipientName,
+            programme: v.division,
+            amount: v.amount,
+            submittedAt: v.createdAt,
+            status: v.status,
+            details: [
+              { label: "PV date", value: displayDate(v.pvDate) },
+              { label: "Purpose", value: v.purpose },
+              { label: "Recipient email", value: v.recipientEmail },
+              { label: "Payment method", value: v.paymentMethod },
+            ],
+            lines: v.lines.map((line) => ({
+              label: line.accountCode,
+              description: line.description,
+              amount: line.quantity * line.unitAmount + line.taxAmount,
             })),
+            documents: [],
+            voucher: v,
+          })),
     [account, vouchers],
   );
   const allRows = useMemo(
@@ -673,6 +681,50 @@ export function DirectorPendingApprovals() {
       setReviewIndex(reviewIndex + 1);
     else setReviewIndex(null);
   }
+  async function approveInvoice(id: string) {
+    if (!account) throw new Error("Director access required.");
+    const updated = await reviewInvoicePaymentByDirector(id, account.id);
+    notifyFinanceInvoicePaymentApprovedByDirector(updated, account);
+    return updated;
+  }
+  async function approveAdvance(id: string) {
+    if (!account || !signature) throw new Error("Director signature required.");
+    const updated = await approveCashAdvanceByDirector(
+      id,
+      account.id,
+      signature.id,
+    );
+    notifyCashAdvanceDirectorApproved(updated, account);
+    return updated;
+  }
+  async function approveClaim(id: string) {
+    if (!account) throw new Error("Director access required.");
+    const updated = await forwardClaimByDirector(id, account.id);
+    notifyClaimDirectorForwarded(updated, account);
+    return updated;
+  }
+  async function returnInvoice(id: string, reason: string) {
+    if (!account) throw new Error("Director access required.");
+    const updated = await returnInvoicePaymentByDirector(
+      id,
+      account.id,
+      reason,
+    );
+    notifyStaffInvoicePaymentReturned(updated, account, "Director");
+    return updated;
+  }
+  async function returnAdvance(id: string, reason: string) {
+    if (!account) throw new Error("Director access required.");
+    const updated = await returnCashAdvanceByDirector(id, account.id, reason);
+    notifyCashAdvanceReturned(updated, account, "Director");
+    return updated;
+  }
+  async function returnClaim(id: string, reason: string) {
+    if (!account) throw new Error("Director access required.");
+    const updated = await returnClaimByDirector(id, account.id, reason);
+    notifyClaimReturned(updated, account, "Director");
+    return updated;
+  }
   async function approveSelected() {
     if (
       !account ||
@@ -693,34 +745,24 @@ export function DirectorPendingApprovals() {
           const remarks = rejectionRemarks[row.key];
           if (row.type === "PV")
             await rejectPaymentVoucher(row.id, account.id, remarks);
-          if (row.type === "INV")
-            await returnInvoicePaymentByDirector(row.id, account.id, remarks);
+          if (row.type === "INV") await returnInvoice(row.id, remarks);
           if (row.type === "TA")
             await returnTravelAllowanceByDirector(row.id, account.id, remarks);
-          if (row.type === "CA")
-            await returnCashAdvanceByDirector(row.id, account.id, remarks);
+          if (row.type === "CA") await returnAdvance(row.id, remarks);
           if (row.type === "PC")
             await returnPettyCashByDirector(row.id, account.id, remarks);
-          if (row.type === "CL")
-            await returnClaimByDirector(row.id, account.id, remarks);
+          if (row.type === "CL") await returnClaim(row.id, remarks);
           rejectedCount += 1;
         } else {
           if (row.type === "PV")
             await approvePaymentVoucher(row.id, account.id, signature!.id);
-          if (row.type === "INV")
-            await reviewInvoicePaymentByDirector(row.id, account.id);
+          if (row.type === "INV") await approveInvoice(row.id);
           if (row.type === "TA")
             await approveTravelAllowanceByDirector(row.id, account.id);
-          if (row.type === "CA")
-            await approveCashAdvanceByDirector(
-              row.id,
-              account.id,
-              signature!.id,
-            );
+          if (row.type === "CA") await approveAdvance(row.id);
           if (row.type === "PC")
             await approvePettyCashByDirector(row.id, account.id);
-          if (row.type === "CL")
-            await forwardClaimByDirector(row.id, account.id);
+          if (row.type === "CL") await approveClaim(row.id);
           approvedCount += 1;
         }
         succeeded.push(row.key);
@@ -758,18 +800,18 @@ export function DirectorPendingApprovals() {
       title:
         failedCount === 0
           ? [
-              approvedCount > 0 ? `${approvedCount} approved` : "",
-              rejectedCount > 0 ? `${rejectedCount} returned/rejected` : "",
-            ]
-              .filter(Boolean)
-              .join("; ")
+            approvedCount > 0 ? `${approvedCount} approved` : "",
+            rejectedCount > 0 ? `${rejectedCount} returned/rejected` : "",
+          ]
+            .filter(Boolean)
+            .join("; ")
           : [
-              approvedCount > 0 ? `${approvedCount} approved` : "",
-              rejectedCount > 0 ? `${rejectedCount} returned/rejected` : "",
-              `${failedCount} failed`,
-            ]
-              .filter(Boolean)
-              .join("; "),
+            approvedCount > 0 ? `${approvedCount} approved` : "",
+            rejectedCount > 0 ? `${rejectedCount} returned/rejected` : "",
+            `${failedCount} failed`,
+          ]
+            .filter(Boolean)
+            .join("; "),
       detail:
         failedCount === 0
           ? "All selected decisions were recorded successfully."
@@ -806,30 +848,19 @@ export function DirectorPendingApprovals() {
             account.id,
             signature!.id,
           );
-        if (activeReview.type === "INV")
-          await reviewInvoicePaymentByDirector(activeReview.id, account.id);
+        if (activeReview.type === "INV") await approveInvoice(activeReview.id);
         if (activeReview.type === "TA")
           await approveTravelAllowanceByDirector(activeReview.id, account.id);
-        if (activeReview.type === "CA")
-          await approveCashAdvanceByDirector(
-            activeReview.id,
-            account.id,
-            signature!.id,
-          );
+        if (activeReview.type === "CA") await approveAdvance(activeReview.id);
         if (activeReview.type === "PC")
           await approvePettyCashByDirector(activeReview.id, account.id);
-        if (activeReview.type === "CL")
-          await forwardClaimByDirector(activeReview.id, account.id);
+        if (activeReview.type === "CL") await approveClaim(activeReview.id);
       } else {
         const remarks = rejectReason.trim();
         if (activeReview.type === "PV")
           await rejectPaymentVoucher(activeReview.id, account.id, remarks);
         if (activeReview.type === "INV")
-          await returnInvoicePaymentByDirector(
-            activeReview.id,
-            account.id,
-            remarks,
-          );
+          await returnInvoice(activeReview.id, remarks);
         if (activeReview.type === "TA")
           await returnTravelAllowanceByDirector(
             activeReview.id,
@@ -837,15 +868,11 @@ export function DirectorPendingApprovals() {
             remarks,
           );
         if (activeReview.type === "CA")
-          await returnCashAdvanceByDirector(
-            activeReview.id,
-            account.id,
-            remarks,
-          );
+          await returnAdvance(activeReview.id, remarks);
         if (activeReview.type === "PC")
           await returnPettyCashByDirector(activeReview.id, account.id, remarks);
         if (activeReview.type === "CL")
-          await returnClaimByDirector(activeReview.id, account.id, remarks);
+          await returnClaim(activeReview.id, remarks);
       }
       const completedKey = activeReview.key;
       if (activeReview.type === "PV") await refreshVouchers();
@@ -1363,7 +1390,7 @@ export function DirectorPendingApprovals() {
             if (standalone)
               setStandalone(
                 visible[Math.min(visible.length - 1, standaloneIndex + 1)] ??
-                  null,
+                null,
               );
             else
               setReviewIndex((value) =>
@@ -1427,7 +1454,7 @@ export function DirectorPendingApprovals() {
             if (standalone)
               setStandalone(
                 visible[Math.min(visible.length - 1, standaloneIndex + 1)] ??
-                  null,
+                null,
               );
             else
               setReviewIndex((value) =>
@@ -1481,21 +1508,21 @@ export function DirectorPendingApprovals() {
           onNext={() =>
             standalone
               ? setStandalone(
-                  visible[Math.min(visible.length - 1, standaloneIndex + 1)] ??
-                    null,
-                )
+                visible[Math.min(visible.length - 1, standaloneIndex + 1)] ??
+                null,
+              )
               : setReviewIndex((value) =>
-                  value === null
-                    ? null
-                    : Math.min(selected.length - 1, value + 1),
-                )
+                value === null
+                  ? null
+                  : Math.min(selected.length - 1, value + 1),
+              )
           }
           onPrevious={() =>
             standalone
               ? setStandalone(visible[Math.max(0, standaloneIndex - 1)] ?? null)
               : setReviewIndex((value) =>
-                  value === null ? null : Math.max(0, value - 1),
-                )
+                value === null ? null : Math.max(0, value - 1),
+              )
           }
           position={`${standalone ? standaloneIndex + 1 : (reviewIndex ?? 0) + 1} of ${standalone ? visible.length : selected.length}`}
           previousDisabled={
@@ -1534,7 +1561,7 @@ export function DirectorPendingApprovals() {
             if (standalone)
               setStandalone(
                 visible[Math.min(visible.length - 1, standaloneIndex + 1)] ??
-                  null,
+                null,
               );
             else
               setReviewIndex((value) =>
@@ -1597,7 +1624,7 @@ export function DirectorPendingApprovals() {
             if (standalone)
               setStandalone(
                 visible[Math.min(visible.length - 1, standaloneIndex + 1)] ??
-                  null,
+                null,
               );
             else
               setReviewIndex((value) =>
@@ -1879,7 +1906,7 @@ export function DirectorPendingApprovals() {
                     if (standalone)
                       setStandalone(
                         visible[
-                          Math.min(visible.length - 1, standaloneIndex + 1)
+                        Math.min(visible.length - 1, standaloneIndex + 1)
                         ] ?? null,
                       );
                     else

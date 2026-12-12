@@ -1,11 +1,11 @@
-import Image from 'next/image';
-import type { CashAdvanceRequestLine } from '@/domain/payment-requests/cash-advance/types';
-import type { UserSignatureRecord } from '@/domain/signatures/types';
-import styles from '../cash-advance.module.css';
-
+import Image from "next/image";
+import type { CashAdvanceRequestLine } from "@/domain/payment-requests/cash-advance/types";
+import type { UserSignatureRecord } from "@/domain/signatures/types";
+import styles from "../cash-advance.module.css";
 const money = (value: number) =>
-  new Intl.NumberFormat('en-MY', { style: 'currency', currency: 'MYR' }).format(value);
-
+  new Intl.NumberFormat("en-MY", { style: "currency", currency: "MYR" }).format(
+    value,
+  );
 type Props = {
   requesterName: string;
   requestDate: string;
@@ -27,7 +27,6 @@ type Props = {
   onBack: () => void;
   onSubmit: () => void;
 };
-
 function Value({ label, value }: { label: string; value: string }) {
   return (
     <div>
@@ -36,15 +35,13 @@ function Value({ label, value }: { label: string; value: string }) {
     </div>
   );
 }
-
 export function CashAdvanceReview(p: Props) {
   const initials = p.requesterName
     .split(/\s+/)
     .map((x) => x[0])
-    .join('')
+    .join("")
     .slice(0, 2)
     .toUpperCase();
-
   return (
     <main className={styles.cashReviewPage}>
       {p.error && <div className={styles.error}>{p.error}</div>}
@@ -55,9 +52,11 @@ export function CashAdvanceReview(p: Props) {
               <span>CA</span>Cash Advance Request
             </p>
             <h1>Review and sign your request</h1>
-            <small>Confirm the entries before forwarding the request to the Manager.</small>
+            <small>
+              Confirm the entries before sending the request to the Director.
+              The Manager is notified; acknowledgement is optional.
+            </small>
           </header>
-
           <section className={styles.cashReviewSection}>
             <h2>Request details</h2>
             <dl className={styles.cashReviewGrid}>
@@ -73,15 +72,16 @@ export function CashAdvanceReview(p: Props) {
               <Value label="Purpose" value={p.purpose} />
             </dl>
           </section>
-
           <section className={styles.cashReviewSection}>
-            <h2>Approval</h2>
+            <h2>Approval and notification</h2>
             <dl className={styles.cashReviewGrid}>
-              <Value label="Manager" value={p.managerName} />
+              <Value
+                label="Manager (notified · optional acknowledgement)"
+                value={p.managerName}
+              />
               <Value label="Director" value={p.directorName} />
             </dl>
           </section>
-
           <section className={styles.cashReviewSection}>
             <h2>Payment account</h2>
             <small>Requester bank account receiving the Cash Advance</small>
@@ -91,12 +91,11 @@ export function CashAdvanceReview(p: Props) {
               <Value label="Account number" value={p.bankAccountNumber} />
             </dl>
           </section>
-
           <section className={styles.cashReviewSection}>
             <h2>
-              Expense entries{' '}
+              Expense entries{" "}
               <small>
-                {p.lines.length} {p.lines.length === 1 ? 'entry' : 'entries'}
+                {p.lines.length} {p.lines.length === 1 ? "entry" : "entries"}
               </small>
             </h2>
             <div className={styles.tableShell}>
@@ -127,19 +126,20 @@ export function CashAdvanceReview(p: Props) {
             </div>
           </section>
         </div>
-
         <aside className={styles.cashReviewAside}>
           <div>
             <small>Total amount requested</small>
             <strong>{money(p.total)}</strong>
             <p>
-              {p.lines.length} expense {p.lines.length === 1 ? 'entry' : 'entries'}
+              {p.lines.length} expense{" "}
+              {p.lines.length === 1 ? "entry" : "entries"}
             </p>
           </div>
-
           <section>
             <h2>Requester declaration</h2>
-            <small>Your saved signature will be attached to this submission.</small>
+            <small>
+              Your saved signature will be attached to this submission.
+            </small>
             {p.signature ? (
               <div className={styles.cashReviewSignature}>
                 <div>
@@ -160,21 +160,29 @@ export function CashAdvanceReview(p: Props) {
                   <i aria-hidden="true" /> Action required
                 </span>
                 <strong>Upload your signature</strong>
-                <p>No active signature found. Add one in Settings before you can sign and submit this request.</p>
+                <p>
+                  No active signature found. Add one in Settings before you can
+                  sign and submit this request.
+                </p>
                 <a href="/beta/settings/signature">Go to Settings</a>
               </div>
             )}
-            <label className={styles.cashReviewConfirm} data-disabled={!p.signature || undefined}>
+            <label
+              className={styles.cashReviewConfirm}
+              data-disabled={!p.signature || undefined}
+            >
               <input
                 checked={p.confirmed}
                 disabled={!p.signature}
                 onChange={(e) => p.onConfirmedChange(e.target.checked)}
                 type="checkbox"
               />
-              <span>I confirm this request is for approved work-related expenses and all information is accurate.</span>
+              <span>
+                I confirm this request is for approved work-related expenses and
+                all information is accurate.
+              </span>
             </label>
           </section>
-
           <div className={styles.cashReviewActions}>
             <button
               className={styles.primary}
@@ -182,10 +190,22 @@ export function CashAdvanceReview(p: Props) {
               onClick={p.onSubmit}
               type="button"
             >
-              {p.saving ? 'Submitting…' : p.amendment ? 'Sign and resubmit' : 'Sign and submit to Manager →'}
+              {p.saving
+                ? "Submitting…"
+                : p.amendment
+                  ? "Sign and resubmit"
+                  : "Sign and submit to Director →"}
             </button>
-            {!p.signature && <small className={styles.cashReviewSubmitHint}>Upload your signature to enable submitting</small>}
-            <button className={styles.secondary} onClick={p.onBack} type="button">
+            {!p.signature && (
+              <small className={styles.cashReviewSubmitHint}>
+                Upload your signature to enable submitting
+              </small>
+            )}
+            <button
+              className={styles.secondary}
+              onClick={p.onBack}
+              type="button"
+            >
               Back to edit
             </button>
           </div>

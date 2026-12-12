@@ -38,10 +38,10 @@ function date(value: string) {
   return Number.isNaN(parsed.getTime())
     ? value
     : new Intl.DateTimeFormat("en-MY", {
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
-    }).format(parsed);
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+      }).format(parsed);
 }
 function downloadDocument(document: PaymentRequestDocument) {
   const link = window.document.createElement("a");
@@ -191,8 +191,8 @@ export function InvoicePaymentDirectorReview({
   return (
     <main className={styles.page}>
       <div className={styles.backRow}>
-        <Link href="/beta/director/payment-requests/invoice-payments">
-          ← Back to Invoice Payments
+        <Link href="/beta/director/pending-approvals?type=INV">
+          ← Back to Pending Approvals
         </Link>
       </div>
       {error && (
@@ -231,7 +231,7 @@ export function InvoicePaymentDirectorReview({
               <Value label="Request date" value={date(record.requestDate)} />
               <Value label="Staff" value={record.staffName} />
               <Value label="Project" value={record.projectName} />
-              <Value label="Manager reviewer" value={managerName} />
+              <Value label="Manager (notified)" value={managerName} />
             </dl>
           </DetailSection>
           <DetailSection title="Invoice Details">
@@ -434,8 +434,8 @@ function StatePage({ title, copy }: { title: string; copy: string }) {
     <main className={styles.statePage}>
       <h1>{title}</h1>
       <p>{copy}</p>
-      <Link href="/beta/director/payment-requests/invoice-payments">
-        Back to Invoice Payments
+      <Link href="/beta/director/pending-approvals?type=INV">
+        Back to Pending Approvals
       </Link>
     </main>
   );

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 
+import { CashAdvanceManagerAcknowledgement } from "@/features/payment-request/components/cash-advance/shared/cash-advance-manager-acknowledgement";
 import { fetchCashAdvance } from "@/data/payment-requests/cash-advance/cash-advance-api";
 import type {
   CashAdvanceRecord,
@@ -30,6 +31,7 @@ import {
 } from "../shared/payment-progress-duration";
 
 function canView(record: CashAdvanceRecord, account: BetaAccount) {
+  if (record.managerApproverId === account.id) return true;
   if (record.requesterId === account.id) return true;
   if (account.role === "staff") return record.requesterId === account.id;
   if (account.role === "manager")
@@ -46,11 +48,11 @@ const money = (value: number) =>
 const date = (value?: string) =>
   value
     ? new Date(value).toLocaleDateString("en-MY", {
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
-        timeZone: "Asia/Kuala_Lumpur",
-      })
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+      timeZone: "Asia/Kuala_Lumpur",
+    })
     : "Not recorded";
 const person = (id?: string) =>
   id ? (getBetaAccount(id)?.name ?? id) : "Not recorded";
@@ -246,8 +248,16 @@ export function CompletedCashAdvanceRecordDetails({
                 <Value label="Project" value={record.projectName} />
                 <Value label="Contact" value={record.requesterContact} />
                 <Value
-                  label="Manager approver"
+                  label="Manager (notified)"
                   value={person(record.managerApproverId)}
+                />
+                <Value
+                  label="Manager acknowledgement (optional)"
+                  value={
+                    record.managerAcknowledgedAt
+                      ? `Signed ${date(record.managerAcknowledgedAt)}`
+                      : "Not signed · not required"
+                  }
                 />
                 <Value
                   label="Director"
@@ -549,8 +559,8 @@ export function CompletedCashAdvanceRecordDetails({
                     <strong>
                       {paid
                         ? formatElapsedDuration(
-                            elapsedMinutesBetween(start, paid),
-                          )
+                          elapsedMinutesBetween(start, paid),
+                        )
                         : "Not recorded"}
                     </strong>
                     <small>
@@ -567,8 +577,8 @@ export function CompletedCashAdvanceRecordDetails({
                     <strong>
                       {paid && completed
                         ? formatElapsedDuration(
-                            elapsedMinutesBetween(paid, completed),
-                          )
+                          elapsedMinutesBetween(paid, completed),
+                        )
                         : "Not recorded"}
                     </strong>
                     <small>
@@ -704,6 +714,11 @@ export function CashAdvancePaymentRecordDetail({
     : "Start corrections →";
   const actions = (
     <>
+      <CashAdvanceManagerAcknowledgement
+        record={record}
+        userId={account.id}
+        onAcknowledged={setRecord}
+      />
       <PaymentRecordActionCard
         account={account}
         directorApproverId={record.directorApproverId}

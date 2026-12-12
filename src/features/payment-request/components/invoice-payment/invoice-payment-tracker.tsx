@@ -27,7 +27,7 @@ export function InvoicePaymentTracker({
   const submittedAt = record.submittedAt ?? record.createdAt;
   const managerName = personName(record.managerApproverId);
   const directorName = personName(record.directorApproverId);
-  const managerDone = Boolean(record.managerReviewedAt);
+  const managerDone = Boolean(record.directorReviewedAt);
   const financeDone =
     Boolean(record.financePaymentDate) &&
     record.status !== "PENDING_FINANCE_REVIEW";
@@ -45,37 +45,34 @@ export function InvoicePaymentTracker({
       completedAt: submittedAt,
     },
     {
-      id: "manager-approval",
-      title: "Manager approval",
-      description: returned
-        ? "Returned to the requester with correction remarks."
-        : managerDone
-          ? "Approved and sent directly to Finance."
-          : "Waiting for the Manager to review and approve.",
+      id: "manager-notified",
+      title: "Manager notified (for info)",
+      description: "No Manager approval or rejection is required.",
       actorName: managerName,
       actorRole: "Manager",
-      state: returned
-        ? "returned"
-        : managerDone
-          ? "complete"
-          : record.status === "PENDING_MANAGER_REVIEW"
-            ? "current"
-            : "pending",
+      informational: true,
+      state: "complete",
       receivedAt: submittedAt,
-      completedAt: record.managerReviewedAt ?? record.managerReturnedAt,
+      completedAt: submittedAt,
     },
     {
-      id: "director-notified",
-      title: "Director notified (for info)",
+      id: "director-approval",
+      title: "Director approval",
       description: managerDone
-        ? "Notified automatically when the Manager approved."
-        : "Will be notified when the Manager approves.",
+        ? "Approved and sent to Finance."
+        : "The assigned Director reviews the request.",
       actorName: directorName,
       actorRole: "Director",
-      informational: true,
-      state: managerDone ? "complete" : "pending",
-      receivedAt: record.managerReviewedAt,
-      completedAt: record.managerReviewedAt,
+      state:
+        record.directorReturnedAt && returned
+          ? "returned"
+          : managerDone
+            ? "complete"
+            : record.status === "PENDING_DIRECTOR_REVIEW"
+              ? "current"
+              : "pending",
+      receivedAt: submittedAt,
+      completedAt: record.directorReviewedAt ?? record.directorReturnedAt,
     },
     {
       id: "finance-payment",
@@ -88,7 +85,7 @@ export function InvoicePaymentTracker({
         : managerDone || record.status === "PENDING_FINANCE_REVIEW"
           ? "current"
           : "pending",
-      receivedAt: record.managerReviewedAt,
+      receivedAt: record.directorReviewedAt,
       completedAt: record.financePaymentDate,
     },
     {
@@ -140,7 +137,7 @@ export function InvoicePaymentTracker({
           ? "Director (bank approval)"
           : managerDone
             ? "Finance"
-            : "Manager",
+            : "Director",
     },
     {
       label: record.paymentProofUploadedAt

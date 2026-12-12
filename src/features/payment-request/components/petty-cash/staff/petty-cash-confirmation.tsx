@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type CSSProperties } from "react";
+import { useState } from "react";
 
 import type { PettyCashRecord } from "@/domain/payment-requests/petty-cash/types";
 import { getBetaAccount } from "@/lib/auth/beta-accounts";
@@ -53,48 +53,15 @@ export function PettyCashConfirmation({
   const workflow: Array<{
     title: string;
     copy: string;
-    state: "complete" | "active" | "pending";
+    state: "complete" | "active" | "pending" | "informational";
   }> =
     requesterRole === "staff"
       ? [
-        {
-          title: "Manager notified",
-          copy: `${manager?.name ?? "Manager"} · for information only`,
-          state: "complete",
-        },
-        {
-          title: "Director approval",
-          copy: `Assigned to ${director?.name ?? "Director"}`,
-          state: "active",
-        },
-        {
-          title: "Finance processing",
-          copy: "Finance checks the request and processes payment",
-          state: "pending",
-        },
-        {
-          title: "Director bank approval",
-          copy: "Waiting for approval in the bank",
-          state: "pending",
-        },
-        {
-          title: "Finance closes payment",
-          copy: "Finance uploads the transaction proof",
-          state: "pending",
-        },
-        {
-          title: "Reconciliation",
-          copy: "Requester submits receipts and returned-balance information",
-          state: "pending",
-        },
-        {
-          title: "Completed",
-          copy: "Finance verifies the reconciliation and closes the request",
-          state: "pending",
-        },
-      ]
-      : requesterRole === "manager"
-        ? [
+          {
+            title: "Manager notified",
+            copy: `${manager?.name ?? "Manager"} · for information only`,
+            state: "informational",
+          },
           {
             title: "Director approval",
             copy: `Assigned to ${director?.name ?? "Director"}`,
@@ -111,7 +78,7 @@ export function PettyCashConfirmation({
             state: "pending",
           },
           {
-            title: "Finance closes payment",
+            title: "Transaction proof uploaded",
             copy: "Finance uploads the transaction proof",
             state: "pending",
           },
@@ -126,12 +93,17 @@ export function PettyCashConfirmation({
             state: "pending",
           },
         ]
-        : requesterRole === "director"
-          ? [
+      : requesterRole === "manager"
+        ? [
+            {
+              title: "Director approval",
+              copy: `Assigned to ${director?.name ?? "Director"}`,
+              state: "active",
+            },
             {
               title: "Finance processing",
-              copy: "Sent directly to Finance",
-              state: "active",
+              copy: "Finance checks the request and processes payment",
+              state: "pending",
             },
             {
               title: "Director bank approval",
@@ -139,7 +111,7 @@ export function PettyCashConfirmation({
               state: "pending",
             },
             {
-              title: "Finance closes payment",
+              title: "Transaction proof uploaded",
               copy: "Finance uploads the transaction proof",
               state: "pending",
             },
@@ -154,38 +126,66 @@ export function PettyCashConfirmation({
               state: "pending",
             },
           ]
+        : requesterRole === "director"
+          ? [
+              {
+                title: "Finance processing",
+                copy: "Sent directly to Finance",
+                state: "active",
+              },
+              {
+                title: "Director bank approval",
+                copy: "Waiting for approval in the bank",
+                state: "pending",
+              },
+              {
+                title: "Transaction proof uploaded",
+                copy: "Finance uploads the transaction proof",
+                state: "pending",
+              },
+              {
+                title: "Reconciliation",
+                copy: "Requester submits receipts and returned-balance information",
+                state: "pending",
+              },
+              {
+                title: "Completed",
+                copy: "Finance verifies the reconciliation and closes the request",
+                state: "pending",
+              },
+            ]
           : [
-            {
-              title: "Independent preview (for info)",
-              copy: `${independentReviewer?.name ?? "Reviewer"} is notified; Finance processing can continue`,
-              state: "pending",
-            },
-            {
-              title: "Finance processing",
-              copy: "Available immediately; independent preview does not block processing",
-              state: "active",
-            },
-            {
-              title: "Director bank approval",
-              copy: "Waiting for approval in the bank",
-              state: "pending",
-            },
-            {
-              title: "Finance closes payment",
-              copy: "Finance uploads the transaction proof",
-              state: "pending",
-            },
-            {
-              title: "Reconciliation",
-              copy: "Requester submits receipts and returned-balance information",
-              state: "pending",
-            },
-            {
-              title: "Completed",
-              copy: "Finance verifies the reconciliation and closes the request",
-              state: "pending",
-            },
-          ];
+              {
+                title: "Independent preview (for info)",
+                copy: `${independentReviewer?.name ?? "Reviewer"} is notified; Finance processing can continue`,
+                state: "pending",
+              },
+              {
+                title: "Finance processing",
+                copy: "Available immediately; independent preview does not block processing",
+                state: "active",
+              },
+              {
+                title: "Director bank approval",
+                copy: "Waiting for approval in the bank",
+                state: "pending",
+              },
+              {
+                title: "Transaction proof uploaded",
+                copy: "Finance uploads the transaction proof",
+                state: "pending",
+              },
+              {
+                title: "Reconciliation",
+                copy: "Requester submits receipts and returned-balance information",
+                state: "pending",
+              },
+              {
+                title: "Completed",
+                copy: "Finance verifies the reconciliation and closes the request",
+                state: "pending",
+              },
+            ];
 
   async function copyReference() {
     try {
@@ -272,10 +272,7 @@ export function PettyCashConfirmation({
 
         <section className={styles.confirmationSection}>
           <h2>Workflow progress</h2>
-          <ol
-            className={styles.confirmationWorkflow}
-            style={{ "--stage-count": workflow.length + 1 } as CSSProperties}
-          >
+          <ol className={styles.confirmationWorkflow}>
             <ConfirmationStep
               state="complete"
               number="✓"
@@ -300,13 +297,13 @@ export function PettyCashConfirmation({
             type="button"
             onClick={onCreateAnother}
           >
-            Create another Petty Cash request
+            Create another Petty Cash
           </button>
           <Link
             className={styles.primaryButton}
-            href="/beta/payment-records/petty-cash?scope=mine"
+            href="/beta/payment-records?scope=mine"
           >
-            Track in Payment Records
+            View in My Requests
           </Link>
         </footer>
       </section>
@@ -326,14 +323,14 @@ function ConfirmationStep({
   title,
   copy,
 }: {
-  state?: "complete" | "active" | "pending";
+  state?: "complete" | "active" | "pending" | "informational";
   number: string;
   title: string;
   copy: string;
 }) {
   return (
     <li className={styles.confirmationStep} data-state={state}>
-      <span>{number}</span>
+      <span aria-hidden="true">{state === "informational" ? "i" : number}</span>
       <strong>{title}</strong>
       <small>{copy}</small>
     </li>

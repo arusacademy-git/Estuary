@@ -14,8 +14,7 @@ import styles from "./claim-confirmation.module.css";
 
 type WorkflowStage =
   | "submitted"
-  | "managerApproval"
-  | "directorNotified"
+  | "managerNotified"
   | "financeProcessing"
   | "directorBankApproval"
   | "financeClose"
@@ -32,10 +31,10 @@ function formatDate(value: string) {
   return Number.isNaN(parsed.getTime())
     ? value
     : new Intl.DateTimeFormat("en-MY", {
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
-      }).format(parsed);
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+    }).format(parsed);
 }
 
 function formatCurrency(value: number) {
@@ -49,8 +48,7 @@ function formatCurrency(value: number) {
 function workflowStages(): WorkflowStage[] {
   return [
     "submitted",
-    "managerApproval",
-    "directorNotified",
+    "managerNotified",
     "financeProcessing",
     "directorBankApproval",
     "financeClose",
@@ -59,7 +57,12 @@ function workflowStages(): WorkflowStage[] {
 }
 
 function currentStage(record: ClaimRecord): WorkflowStage {
-  if (record.status === "PENDING_MANAGER_APPROVAL") return "managerApproval";
+  if (
+    ["PENDING_MANAGER_APPROVAL", "PENDING_DIRECTOR_APPROVAL"].includes(
+      record.status,
+    )
+  )
+    return "financeProcessing";
   if (
     ["PENDING_FINANCE_VERIFICATION", "APPROVED_FOR_PAYMENT"].includes(
       record.status,
@@ -67,11 +70,14 @@ function currentStage(record: ClaimRecord): WorkflowStage {
   )
     return "financeProcessing";
   if (record.status === "PAYMENT_PROCESSED") return "directorBankApproval";
-  if (record.status === "TRANSACTION_PROOF_UPLOADED") return "financeClose";
+  if (
+    ["APPROVED_IN_BANK", "TRANSACTION_PROOF_UPLOADED"].includes(record.status)
+  )
+    return "financeClose";
   if (record.status === "COMPLETED") return "completed";
   if (record.status === "RETURNED_TO_CLAIMANT") {
     if (record.returnedFromStage === "FINANCE") return "financeProcessing";
-    return "managerApproval";
+    return "financeProcessing";
   }
   return "submitted";
 }
@@ -81,7 +87,9 @@ function stageState(
   stages: WorkflowStage[],
   stage: WorkflowStage,
 ): WorkflowState {
-  if (stage === "managerApproval" && record.status === "PAYMENT_REJECTED")
+  if (stage === "managerNotified" && record.status !== "DRAFT")
+    return "informational";
+  if (stage === "directorBankApproval" && record.status === "PAYMENT_REJECTED")
     return "returned";
   const selectedStage = currentStage(record);
   const selectedIndex = stages.indexOf(selectedStage);
@@ -116,30 +124,36 @@ export function ClaimConfirmation({
     ? getBetaAccount(record.managerApproverId)
     : null;
   const claimType = claimTypeDetails(record.claimType).label;
-  const nextReviewer =
-    record.status === "PENDING_MANAGER_APPROVAL"
-      ? (manager?.name ?? "Assigned Manager")
-      : record.status === "PENDING_FINANCE_VERIFICATION"
-        ? "Finance team"
-        : record.status === "PAYMENT_PROCESSED"
-          ? (director?.name ?? "Assigned Director")
-          : record.status === "APPROVED_FOR_PAYMENT"
+  const nextReviewer = [
+    "PENDING_MANAGER_APPROVAL",
+    "PENDING_DIRECTOR_APPROVAL",
+  ].includes(record.status)
+    ? "Finance team"
+    : record.status === "PENDING_FINANCE_VERIFICATION"
+      ? "Finance team"
+      : record.status === "PAYMENT_PROCESSED"
+        ? (director?.name ?? "Assigned Director")
+        : record.status === "APPROVED_FOR_PAYMENT"
+          ? "Finance team"
+          : ["APPROVED_IN_BANK", "TRANSACTION_PROOF_UPLOADED"].includes(
+            record.status,
+          )
             ? "Finance team"
-            : record.status === "TRANSACTION_PROOF_UPLOADED"
-              ? "Finance team"
-              : record.status === "COMPLETED"
-                ? "Completed by Finance"
-                : isDraft
-                  ? "Not submitted"
-                  : "Claim workflow";
+            : record.status === "COMPLETED"
+              ? "Completed by Finance"
+              : isDraft
+                ? "Not submitted"
+                : "Claim workflow";
   const headerMessage = isDraft
     ? `Your ${claimType.toLowerCase()} has been saved without entering the approval workflow.`
-    : record.status === "PENDING_MANAGER_APPROVAL"
-      ? `Your claim was sent to ${manager?.name ?? "the assigned Manager"} for approval. After approval it goes directly to Finance; ${director?.name ?? "the Director"} is notified for information.`
+    : ["PENDING_MANAGER_APPROVAL", "PENDING_DIRECTOR_APPROVAL"].includes(
+      record.status,
+    )
+      ? `Your claim was sent directly to Finance. ${manager?.name ?? "The Manager"} is notified for information only; Director payment approval follows Finance processing.`
       : record.status === "PENDING_FINANCE_VERIFICATION"
-        ? "Your Manager approved the claim. Finance is now verifying and processing it; the Director was notified for information."
+        ? "Your claim was sent directly to Finance for verification and payment processing. The Manager is notified for information only."
         : record.status === "APPROVED_FOR_PAYMENT"
-          ? "Finance verified your approved claim and is preparing its payment."
+          ? "Finance has verified your claim and prepares its payment."
           : record.status === "PAYMENT_PROCESSED"
             ? `Finance processed the payment. It is waiting for ${director?.name ?? "the Director"} to confirm approval in the bank.`
             : record.status === "TRANSACTION_PROOF_UPLOADED"
@@ -193,7 +207,7 @@ export function ClaimConfirmation({
               {statusLabel(record)}
             </span>
           </div>
-          <p>{headerMessage} You can follow it from Claims Payment Records.</p>
+          <p>{headerMessage} You can follow it from My Requests.</p>
           {!isDraft && (
             <p>
               Payment runs are on the 15th and 30th (February: month-end).
@@ -234,7 +248,7 @@ export function ClaimConfirmation({
               <dd>{nextReviewer}</dd>
               <small>
                 {isDraft
-                  ? "Continue this Draft from Payment Records"
+                  ? "Continue this Draft from My Requests"
                   : statusLabel(record)}
               </small>
             </div>
@@ -270,11 +284,9 @@ export function ClaimConfirmation({
             </button>
             <Link
               className={styles.primaryButton}
-              href="/beta/payment-records/claims?scope=mine"
+              href="/beta/payment-records?scope=mine"
             >
-              {isDraft
-                ? "Continue in Payment Records"
-                : "Track in Payment Records"}
+              View in My Requests
             </Link>
           </div>
         </footer>
@@ -283,7 +295,7 @@ export function ClaimConfirmation({
       <p className={styles.note}>
         {isDraft
           ? "This Draft is private to your role and can be edited before submission."
-          : "The Manager approves the Claim, the Director is notified for information, Finance processes payment, and the Director confirms it in the bank before Finance closes the Claim."}
+          : "The Manager is notified for information. Finance processes payment, the Director confirms payment through the existing Slack flow, then Finance uploads transaction proof and completes the Claim."}
       </p>
     </main>
   );
@@ -291,8 +303,7 @@ export function ClaimConfirmation({
 
 function stageTitle(stage: WorkflowStage, isDraft: boolean) {
   if (stage === "submitted") return isDraft ? "Draft Saved" : "Claim Submitted";
-  if (stage === "managerApproval") return "Manager Approval";
-  if (stage === "directorNotified") return "Director Notified";
+  if (stage === "managerNotified") return "Manager Notified";
   if (stage === "financeProcessing") return "Finance Processing";
   if (stage === "directorBankApproval") return "Director Bank Approval";
   if (stage === "financeClose") return "Finance Closes Payment";
@@ -307,10 +318,8 @@ function stageCopy(
 ) {
   if (stage === "submitted")
     return `${record.requesterName} · ${formatDate(record.createdAt)}`;
-  if (stage === "managerApproval")
-    return `Approval or return by ${managerName ?? "the assigned Manager"}`;
-  if (stage === "directorNotified")
-    return `${directorName ?? "The Director"} is informed after Manager approval; no action is required`;
+  if (stage === "managerNotified")
+    return `${managerName ?? "The Manager"} is notified for information only; no approval or rejection is required`;
   if (stage === "financeProcessing")
     return "Finance verifies the form, receipts and policy, then processes payment";
   if (stage === "directorBankApproval")
@@ -334,7 +343,13 @@ function WorkflowStep({
   return (
     <li className={`${styles.workflowStep} ${styles[state]}`}>
       <span aria-hidden="true">
-        {state === "complete" ? "✓" : state === "returned" ? "!" : number}
+        {state === "complete"
+          ? "✓"
+          : state === "informational"
+            ? "i"
+            : state === "returned"
+              ? "!"
+              : number}
       </span>
       <strong>{title}</strong>
       <small>{state === "returned" ? "Returned for correction" : copy}</small>

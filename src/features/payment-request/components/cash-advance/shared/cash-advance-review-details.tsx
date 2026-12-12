@@ -61,13 +61,10 @@ export function CashAdvanceReviewDetails({
         void Promise.all([
             loadSignature(record.staffSignatureKey, record.requesterId),
             loadSignature(
-                record.managerSignatureKey,
+                record.managerAcknowledgementSignatureKey ?? record.managerSignatureKey,
                 record.managerApproverId,
             ),
-            loadSignature(
-                record.directorSignatureKey,
-                record.directorApproverId,
-            ),
+            loadSignature(record.directorSignatureKey, record.directorApproverId),
         ]).then(([requester, manager, director]) => {
             if (!cancelled) {
                 setHistoricalSignatures({
@@ -87,6 +84,7 @@ export function CashAdvanceReviewDetails({
         record.id,
         record.managerApproverId,
         record.managerSignatureKey,
+        record.managerAcknowledgementSignatureKey,
         record.requesterId,
         record.staffSignatureKey,
     ]);
@@ -116,8 +114,8 @@ export function CashAdvanceReviewDetails({
                         <dd>{record.projectName}</dd>
                     </div>
                     <div>
-                        <dt>Manager</dt>
-                        <dd>{managerName} (signs)</dd>
+                        <dt>Manager (notified)</dt>
+                        <dd>{managerName} · for information</dd>
                     </div>
                     <div>
                         <dt>Director</dt>
@@ -205,10 +203,9 @@ export function CashAdvanceReviewDetails({
                 <div className={styles.sectionHeading}>
                     <h3>Signatures on the Cash Advance form</h3>
                     <span>
-                        {1 +
-                            Number(Boolean(record.managerApprovedAt)) +
+                        {Number(Boolean(record.staffSignedAt)) +
                             Number(Boolean(record.directorApprovedAt))}{" "}
-                        of 3 signed
+                        of 2 required signatures
                     </span>
                 </div>
                 <div className={styles.signatureGrid}>
@@ -219,17 +216,17 @@ export function CashAdvanceReviewDetails({
                         signedAt={record.staffSignedAt}
                     />
                     <SignatureCard
-                        active={mode === "manager" && !record.managerApprovedAt}
-                        imageUrl={
-                            record.managerApprovedAt
-                                ? visibleSignatures.manager
-                                : mode === "manager"
-                                    ? signatureUrl
-                                    : undefined
+                        imageUrl={visibleSignatures.manager}
+                        label={
+                            record.managerAcknowledgedAt
+                                ? "Manager acknowledgement (optional)"
+                                : record.managerApprovedAt
+                                    ? "Historical Manager signature"
+                                    : "Manager acknowledgement (optional)"
                         }
-                        label="Signature of project manager"
                         name={managerName}
-                        signedAt={record.managerApprovedAt}
+                        signedAt={record.managerAcknowledgedAt ?? record.managerApprovedAt}
+                        optional
                     />
                     <SignatureCard
                         active={mode === "director" && !record.directorApprovedAt}
@@ -256,12 +253,14 @@ function SignatureCard({
     signedAt,
     imageUrl,
     active = false,
+    optional = false,
 }: {
     label: string;
     name: string;
     signedAt?: string;
     imageUrl?: string;
     active?: boolean;
+    optional?: boolean;
 }) {
     return (
         <div className={styles.signatureCard} data-active={active}>
@@ -272,7 +271,13 @@ function SignatureCard({
                     <img alt={`${signerName} signature`} src={imageUrl} />
                 ) : (
                     <em>
-                        {signedAt ? "Signed" : active ? "Signs when approved" : "Next"}
+                        {signedAt
+                            ? "Signed"
+                            : optional
+                                ? "Optional · not signed"
+                                : active
+                                    ? "Signs when approved"
+                                    : "Next"}
                     </em>
                 )}
             </div>
@@ -282,7 +287,9 @@ function SignatureCard({
                     ? `Signed ${date(signedAt)}`
                     : active
                         ? "Waiting for you"
-                        : "Pending"}
+                        : optional
+                            ? "Not required to continue"
+                            : "Pending"}
             </small>
         </div>
     );

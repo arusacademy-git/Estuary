@@ -48,6 +48,7 @@ import { StaffSignedPvConfirmationPanel } from "@/features/payment-voucher/compo
 import styles from "@/features/payment-voucher/components/payment-voucher.module.css";
 import detailOverrides from "./payment-voucher-detail-overrides.module.css";
 import detailStateStyles from "@/features/payment-records/components/shared/my-request-action.module.css";
+import confirmationStyles from "@/features/payment-request/components/cash-advance/cash-advance.module.css";
 
 type PaymentVoucherDetailProps = {
   voucherId: string;
@@ -685,6 +686,17 @@ export function PaymentVoucherDetail({
     }
   }
 
+  // Only the submitter's explicit submission landing view uses confirmation.
+  // Normal records, approval views and embedded details retain their existing UI.
+  if (
+    !embedded &&
+    account?.id === voucher.submitterId &&
+    (wasSubmitted || Boolean(draftSubmissionSuccess)) &&
+    voucher.status === "PENDING_DIRECTOR_APPROVAL"
+  ) {
+    return <PaymentVoucherSubmissionConfirmation voucher={voucher} />;
+  }
+
   return (
     <div
       className={`${styles.pvDetailPage} ${detailOverrides.recordDetails} ${embedded ? detailOverrides.embedded : ""}`}
@@ -692,20 +704,6 @@ export function PaymentVoucherDetail({
       <Link className={detailOverrides.recordBackLink} href={backHref}>
         ← {backLabel}
       </Link>
-
-      {wasSubmitted && (
-        <div className={styles.pvDetailSuccess} role="status">
-          <span aria-hidden="true" className={styles.pvDetailSuccessIcon}>
-            ✓
-          </span>
-
-          <div>
-            <strong>Payment Voucher submitted.</strong>
-
-            <p>It has been sent to {directorName} for approval.</p>
-          </div>
-        </div>
-      )}
 
       <header className={detailOverrides.header}>
         <span className={detailOverrides.typeIcon}>PV</span>
@@ -1224,9 +1222,13 @@ export function PaymentVoucherDetail({
                           </button>
                         </header>
                         {proofPreview.mime.startsWith("image/") ? (
-                          <img
+                          <Image
                             src={proofPreview.url}
                             alt="Payment transaction proof"
+                            width={1200}
+                            height={900}
+                            unoptimized
+                            style={{ width: "100%", height: "auto" }}
                           />
                         ) : (
                           <iframe
@@ -1325,5 +1327,195 @@ export function PaymentVoucherDetail({
         </aside>
       </div>
     </div>
+  );
+}
+
+/** Single-PV confirmation, using the existing shared confirmation presentation. */
+export function PaymentVoucherSubmissionConfirmation({
+  voucher,
+}: {
+  voucher: PaymentVoucherRecord;
+}) {
+  const [copied, setCopied] = useState(false);
+  const directorName = getAccountName(voucher.directorId);
+  const managerName = getAccountName(voucher.projectManagerId);
+  const steps = [
+    {
+      title: "Request submitted",
+      copy: getAccountName(voucher.submitterId),
+      state: "complete",
+    },
+    {
+      title: "Director approval",
+      copy: `Assigned to ${directorName}`,
+      state: "active",
+    },
+    {
+      title: "Manager notified",
+      copy: voucher.projectManagerId
+        ? `${managerName} · for information only`
+        : "For information only; no Manager approval required",
+      state: "informational",
+    },
+    {
+      title: "Finance processing",
+      copy: "Finance verifies and marks payment processed",
+      state: "pending",
+    },
+    {
+      title: "Director payment approval",
+      copy: "Director approves the processed payment through Slack",
+      state: "pending",
+    },
+    {
+      title: "Finance generates PV",
+      copy: "After bank approval; Finance uploads transaction proof",
+      state: "pending",
+    },
+    {
+      title: "Recipient signs PV",
+      copy: "Requester sends the generated PV to the external recipient",
+      state: "pending",
+    },
+    {
+      title: "Requester returns signed PV",
+      copy: "Confirm receipt or upload the signed PV",
+      state: "pending",
+    },
+    {
+      title: "Finance archive verification",
+      copy: "Finance checks the signed PV",
+      state: "pending",
+    },
+    {
+      title: "Completed",
+      copy: "Verified, archived and locked",
+      state: "pending",
+    },
+  ];
+  async function copyReference() {
+    try {
+      await navigator.clipboard.writeText(voucher.voucherNumber);
+      setCopied(true);
+    } catch {
+      setCopied(false);
+    }
+  }
+  return (
+    <main className={confirmationStyles.confirmationPage}>
+      <nav
+        className={confirmationStyles.confirmationBreadcrumb}
+        aria-label="Breadcrumb"
+      >
+        <span>Payment Requests</span>
+        <i aria-hidden="true">›</i>
+        <span>Payment Voucher</span>
+        <i aria-hidden="true">›</i>
+        <strong>Confirmation</strong>
+      </nav>
+      <section className={confirmationStyles.confirmationReceipt}>
+        <header className={confirmationStyles.confirmationHeader}>
+          <span
+            className={confirmationStyles.confirmationSuccess}
+            aria-hidden="true"
+          >
+            ✓
+          </span>
+          <h1>Payment Voucher request submitted</h1>
+          <div className={confirmationStyles.confirmationReferenceRow}>
+            <span className={confirmationStyles.confirmationReference}>
+              <small>REF ID</small>
+              <strong>{voucher.voucherNumber}</strong>
+              <button
+                type="button"
+                aria-label="Copy Payment Voucher reference"
+                onClick={copyReference}
+              >
+                {copied ? "Copied" : "Copy"}
+              </button>
+            </span>
+            <span className={confirmationStyles.confirmationStatus}>
+              <i aria-hidden="true" />
+              Pending Director Approval
+            </span>
+          </div>
+          <p>
+            Your request was sent to {directorName} for approval and signature.
+            The Manager is kept informed; no Manager approval is required.
+          </p>
+        </header>
+        <section className={confirmationStyles.confirmationSection}>
+          <h2>Request summary</h2>
+          <dl className={confirmationStyles.confirmationGrid}>
+            <div>
+              <dt>Amount requested</dt>
+              <dd className={confirmationStyles.confirmationAmount}>
+                {formatCurrency(voucher.amount)}
+              </dd>
+              <small>
+                {voucher.lines.length} line{" "}
+                {voucher.lines.length === 1 ? "item" : "items"}
+              </small>
+            </div>
+            <div>
+              <dt>Recipient</dt>
+              <dd>{voucher.recipientName}</dd>
+              <small>{voucher.recipientEmail}</small>
+            </div>
+            <div>
+              <dt>Project / division</dt>
+              <dd>{voucher.division}</dd>
+              <small>PV date: {formatDate(voucher.pvDate)}</small>
+            </div>
+            <div>
+              <dt>Next reviewer</dt>
+              <dd>{directorName}</dd>
+              <small>Director approval and signature</small>
+            </div>
+          </dl>
+        </section>
+        <section className={confirmationStyles.confirmationSection}>
+          <h2>Workflow progress</h2>
+          <ol className={confirmationStyles.confirmationWorkflow}>
+            {steps.map((step, index) => (
+              <li
+                key={step.title}
+                className={confirmationStyles.confirmationStep}
+                data-state={step.state}
+              >
+                <span aria-hidden="true">
+                  {step.state === "complete"
+                    ? "✓"
+                    : step.state === "informational"
+                      ? "i"
+                      : index + 1}
+                </span>
+                <strong>{step.title}</strong>
+                <small>{step.copy}</small>
+              </li>
+            ))}
+          </ol>
+        </section>
+        <footer className={confirmationStyles.confirmationActions}>
+          <Link
+            className={confirmationStyles.secondary}
+            href="/beta/payment-vouchers/new"
+          >
+            Create another Payment Voucher
+          </Link>
+          <Link
+            className={confirmationStyles.primary}
+            href="/beta/payment-records?scope=mine"
+          >
+            View in My Requests
+          </Link>
+        </footer>
+      </section>
+      <p className={confirmationStyles.confirmationNote}>
+        Payment transaction proof is due within 24 elapsed hours from
+        submission. Recipient signing and Finance archive verification follow
+        the payment stages.
+      </p>
+    </main>
   );
 }

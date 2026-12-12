@@ -1340,7 +1340,10 @@
 
 .confirmationWorkflow {
   display: grid;
-  grid-template-columns: repeat(var(--stage-count), minmax(0, 1fr));
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(128px, 1fr);
+  align-items: start;
+  overflow-x: auto;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -4911,39 +4914,6 @@
     grid-template-columns: 1fr;
   }
 
-  .confirmationWorkflow {
-    grid-template-columns: 1fr;
-    gap: 15px;
-  }
-
-  .confirmationStep {
-    grid-template-columns: 34px minmax(0, 1fr);
-    justify-items: start;
-    padding: 0;
-    text-align: left;
-  }
-
-  .confirmationStep::before {
-    top: -15px;
-    right: auto;
-    bottom: 30px;
-    left: 15px;
-    width: 2px;
-    height: auto;
-  }
-
-  .confirmationStep>span {
-    grid-row: 1 / span 2;
-  }
-
-  .confirmationStep strong {
-    margin-top: 1px;
-  }
-
-  .confirmationStep small {
-    grid-column: 2;
-  }
-
   .detailGrid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -6264,4 +6234,49 @@
 
 .completedPcTable tfoot td:first-child {
   text-align: left;
+}
+
+/* Confirmation actions match Invoice/CA/Claims without changing form buttons. */
+.confirmationActions .secondaryButton,
+.confirmationActions .primaryButton {
+  display: inline-flex;
+  min-height: 40px;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 14px;
+  border-radius: 8px;
+  font-size: 11px;
+  font-weight: 750;
+  text-decoration: none;
+}
+
+.confirmationActions .secondaryButton {
+  border: 1px solid #c8d5e5;
+  color: #173a64;
+  background: #fff;
+}
+
+.confirmationActions .primaryButton {
+  border: 1px solid #173a64;
+  color: #fff;
+  background: #173a64;
+}
+
+.confirmationActions .primaryButton:hover {
+  background: #102e52;
+}
+
+.confirmationStep[data-state="informational"]>span {
+  color: #31577f;
+  background: #edf4ff;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.confirmationStep[data-state="informational"]::before {
+  background: #a7f3d0;
+}
+
+.confirmationStep[data-state="informational"] strong {
+  color: #10213a;
 }

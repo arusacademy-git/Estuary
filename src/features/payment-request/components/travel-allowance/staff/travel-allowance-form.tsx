@@ -95,12 +95,12 @@ function readDocument(file: File): Promise<PaymentRequestDocument> {
     reader.onload = () =>
       typeof reader.result === "string"
         ? resolve({
-            id: `${file.name}-${file.size}-${file.lastModified}`,
-            fileName: file.name,
-            mimeType: file.type,
-            size: file.size,
-            dataUrl: reader.result,
-          })
+          id: `${file.name}-${file.size}-${file.lastModified}`,
+          fileName: file.name,
+          mimeType: file.type,
+          size: file.size,
+          dataUrl: reader.result,
+        })
         : reject(new Error(`${file.name} could not be read.`));
     reader.onerror = () => reject(new Error(`${file.name} could not be read.`));
     reader.readAsDataURL(file);
@@ -469,9 +469,7 @@ export function TravelAllowanceForm({
       <TravelAllowanceConfirmation
         request={record}
         onCreateAnother={() =>
-          initialRecord
-            ? window.location.assign("/beta/payment-records/travel-allowances")
-            : window.location.reload()
+          window.location.assign("/beta/payment-requests/travel-allowance/new")
         }
       />
     );
@@ -900,9 +898,9 @@ export function TravelAllowanceForm({
                                 value === "OTHER"
                                   ? { isOtherProject: true, projectName: "" }
                                   : {
-                                      isOtherProject: false,
-                                      projectName: value,
-                                    },
+                                    isOtherProject: false,
+                                    projectName: value,
+                                  },
                               );
                             }}
                           >

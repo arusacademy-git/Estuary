@@ -173,7 +173,7 @@ export function PettyCashForm({
 
   function validate() {
     if (!account) return {};
-    return validatePettyCash({
+    const errors = validatePettyCash({
       requesterRole: account.role,
       requestDate,
       contact,
@@ -183,6 +183,15 @@ export function PettyCashForm({
       lines,
       confirmed,
     });
+    if (
+      account.role === "staff" &&
+      managerId &&
+      !managers.some((item) => item.id === managerId)
+    ) {
+      errors.managerId =
+        "Choose a notified Manager. Directors cannot be selected here.";
+    }
+    return errors;
   }
 
   function buildInput(
@@ -201,14 +210,14 @@ export function PettyCashForm({
         currentAccount.role === "staff"
           ? managerId
           : currentAccount.role === "finance" &&
-              financeReviewerRole === "manager"
+            financeReviewerRole === "manager"
             ? financeReviewerId
             : currentAccount.id,
       directorApproverId:
         currentAccount.role === "staff" || currentAccount.role === "manager"
           ? directorId
           : currentAccount.role === "finance" &&
-              financeReviewerRole === "director"
+            financeReviewerRole === "director"
             ? financeReviewerId
             : currentAccount.id,
       financeReviewerId:
@@ -287,7 +296,15 @@ export function PettyCashForm({
       <PettyCashConfirmation
         request={created}
         onCreateAnother={() => {
+          if (initialRecord) {
+            window.location.assign("/beta/payment-requests/petty-cash/new");
+            return;
+          }
           setCreated(null);
+          setStage("FORM");
+          setRequestDate(today());
+          setError("");
+          setFieldErrors({});
           setLines([makeLine()]);
           setNotes("");
           setConfirmed(false);
@@ -393,9 +410,9 @@ export function PettyCashForm({
             <div className={styles.compactNextStep}>
               <span>What happens next</span>
               <p>
-                After submission, the request enters its role-aware approval
-                workflow. Receipts and any unused balance are recorded during
-                reconciliation.
+                For staff requests, the Manager is notified and the Director
+                approves before Finance processing. Receipts and any unused
+                balance are recorded during reconciliation.
               </p>
             </div>
             <div className={styles.compactReviewActions}>
@@ -556,11 +573,10 @@ export function PettyCashForm({
                 </label>
                 {(account?.role === "staff" || account?.role === "manager") && (
                   <label
-                    className={`${styles.reviewerField} ${
-                      account?.role === "manager"
+                    className={`${styles.reviewerField} ${account?.role === "manager"
                         ? styles.reviewerFieldFull
                         : ""
-                    }`}
+                      }`}
                   >
                     <span>
                       Director previewer{" "}
@@ -592,7 +608,7 @@ export function PettyCashForm({
                 {account?.role === "staff" && (
                   <label className={styles.reviewerField}>
                     <span>
-                      Manager reviewer{" "}
+                      Manager (notified){" "}
                       <em className={styles.requiredMark}>*</em>
                     </span>
                     <select

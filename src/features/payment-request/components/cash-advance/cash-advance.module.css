@@ -2842,9 +2842,12 @@
 
 .confirmationWorkflow {
   display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(128px, 1fr);
+  align-items: start;
+  overflow-x: auto;
   margin: 0;
-  padding: 0;
+  padding: 0 0 8px;
   list-style: none;
 }
 
@@ -2931,8 +2934,15 @@
 }
 
 .confirmationStep[data-state="informational"]>span {
-  border-color: #9ab8ef;
+  border-color: #edf4ff;
+  color: #31577f;
   background: #edf4ff;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.confirmationStep[data-state="informational"]::before {
+  background: #a7f3d0;
 }
 
 .confirmationStep[data-state="informational"] strong {
@@ -3100,39 +3110,6 @@
 @media (max-width: 800px) {
   .confirmationGrid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .confirmationWorkflow {
-    grid-template-columns: 1fr;
-    gap: 15px;
-  }
-
-  .confirmationStep {
-    grid-template-columns: 34px minmax(0, 1fr);
-    justify-items: start;
-    padding: 0;
-    text-align: left;
-  }
-
-  .confirmationStep::before {
-    top: -15px;
-    right: auto;
-    bottom: 28px;
-    left: 14px;
-    width: 2px;
-    height: auto;
-  }
-
-  .confirmationStep>span {
-    grid-row: 1 / span 2;
-  }
-
-  .confirmationStep strong {
-    margin-top: 1px;
-  }
-
-  .confirmationStep small {
-    grid-column: 2;
   }
 
   .confirmationActions {
@@ -4649,6 +4626,11 @@
 
 .cashAdvanceForm {
   display: block;
+}
+
+/* Space the budget/notice banner away from both form columns; no empty gap without a banner. */
+.cashAdvanceForm>*+.cashAdvanceLayout {
+  margin-top: 20px;
 }
 
 .cashAdvanceForm>.returnNotice,

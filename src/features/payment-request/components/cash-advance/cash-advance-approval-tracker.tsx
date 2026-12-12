@@ -26,7 +26,6 @@ export function CashAdvanceApprovalTracker({
 }) {
   const managerName = name(record.managerApproverId);
   const directorName = name(record.directorApproverId);
-  const managerDone = Boolean(record.managerApprovedAt);
   const directorDone = Boolean(record.directorApprovedAt);
   const financeDone =
     Boolean(record.financePaidAt) &&
@@ -49,40 +48,34 @@ export function CashAdvanceApprovalTracker({
     },
     {
       id: "manager",
-      title: "Manager review and signature",
-      description: managerDone
-        ? "Signed and forwarded to the Director."
-        : "Waiting for review and signature.",
+      title: "Manager notified (for info)",
+      description: record.managerAcknowledgedAt
+        ? "Manager signed an optional acknowledgement. This did not approve or advance the request."
+        : "Manager acknowledgement is optional. The process continues without it; no Manager approval or rejection is required.",
       actorName: managerName,
       actorRole: "Manager",
-      state:
-        returned && !managerDone
-          ? "returned"
-          : managerDone
-            ? "complete"
-            : record.status === "PENDING_MANAGER_APPROVAL"
-              ? "current"
-              : "pending",
+      informational: true,
+      state: "complete",
       receivedAt: record.staffSignedAt,
-      completedAt: record.managerApprovedAt,
+      completedAt: record.managerAcknowledgedAt ?? record.staffSignedAt,
     },
     {
       id: "director",
       title: "Director approval and signature",
       description: directorDone
         ? "Signed and sent to Finance."
-        : "Signs after the Manager.",
+        : "Reviews and signs the submitted request.",
       actorName: directorName,
       actorRole: "Director",
       state:
-        returned && managerDone
+        returned && !directorDone
           ? "returned"
           : directorDone
             ? "complete"
             : record.status === "PENDING_DIRECTOR_APPROVAL"
               ? "current"
               : "pending",
-      receivedAt: record.managerApprovedAt,
+      receivedAt: record.staffSignedAt,
       completedAt: record.directorApprovedAt,
     },
     {
@@ -171,12 +164,8 @@ export function CashAdvanceApprovalTracker({
       completedAt: record.completedAt,
     },
   ];
-  const currentRole = managerDone
-    ? directorDone
-      ? "Finance"
-      : "Director"
-    : "Manager";
-  const waitingSince = record.managerApprovedAt ?? record.staffSignedAt;
+  const currentRole = directorDone ? "Finance" : "Director";
+  const waitingSince = record.directorApprovedAt ?? record.staffSignedAt;
   const summaries: PaymentProgressSummary[] = [
     {
       label: "Waiting with",

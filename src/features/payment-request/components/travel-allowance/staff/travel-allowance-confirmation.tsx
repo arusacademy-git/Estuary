@@ -148,9 +148,9 @@ export function TravelAllowanceConfirmation({
             />
             {!isManagerRequest && (
               <Step
-                state="complete"
-                number="2"
-                title="Manager Notified"
+                state="informational"
+                number="i"
+                title="Manager notified"
                 copy={`${manager?.name ?? "Manager"} · for information only`}
               />
             )}
@@ -194,9 +194,9 @@ export function TravelAllowanceConfirmation({
             </button>
             <Link
               className={styles.primaryButton}
-              href="/beta/payment-records/travel-allowances"
+              href="/beta/payment-records?scope=mine"
             >
-              Track in Payment Records
+              View in My Requests
             </Link>
           </div>
         </footer>
@@ -216,7 +216,7 @@ function Step({
   title,
   copy,
 }: {
-  state?: "complete" | "active" | "pending";
+  state?: "complete" | "active" | "pending" | "informational";
   number: string;
   title: string;
   copy: string;

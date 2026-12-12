@@ -55,6 +55,7 @@ function download(document: PaymentRequestDocument) {
   link.click();
 }
 function canView(record: InvoicePaymentRequestRecord, account: BetaAccount) {
+  if (record.managerApproverId === account.id) return true;
   return account.role === "staff"
     ? record.staffId === account.id
     : account.role === "manager"
@@ -413,8 +414,8 @@ export function CompletedInvoiceRecordDetails({
                 <Value label="Submitted by" value={record.staffName} />
                 <Value label="Project" value={record.projectName} />
                 <Value label="Vendor" value={record.vendorName} />
-                <Value label="Manager" value={manager} />
-                <Value label="Director (notified)" value={director} />
+                <Value label="Manager (notified)" value={manager} />
+                <Value label="Director" value={director} />
               </dl>
             </Section>
             <Section title="Invoice and payment">
@@ -655,12 +656,8 @@ function Progress({
     financeProcessedAt?: string;
     financeProcessedById?: string;
   };
-  const managerReturned =
-    record.status === "RETURNED_TO_STAFF" && Boolean(record.managerReturnedAt);
   const financeReturned =
     record.status === "RETURNED_TO_STAFF" && Boolean(record.financeReturnedAt);
-  const managerComplete =
-    record.status === "COMPLETED" || Boolean(record.managerReviewedAt);
   const financeComplete =
     record.status === "COMPLETED" ||
     (Boolean(record.financePaymentDate) &&
@@ -685,38 +682,32 @@ function Progress({
           : (record.submittedAt ?? record.createdAt),
     },
     {
-      id: "manager-review",
-      kind: "approval",
-      title: "Manager Review",
-      description: managerReturned
-        ? "The Manager returned this request for correction."
-        : managerComplete
-          ? "The Manager reviewed and approved this request."
-          : "Waiting for Manager review and approval.",
+      id: "manager-info",
+      title: "Manager notified (for info)",
+      description: "No Manager approval or rejection is required.",
       actorName: manager,
       actorRole: "Manager",
-      state: managerReturned
-        ? "returned"
-        : record.status === "PENDING_MANAGER_REVIEW"
-          ? "current"
-          : managerComplete
-            ? "complete"
-            : "pending",
-      receivedAt: record.createdAt,
-      completedAt: record.managerReturnedAt ?? record.managerReviewedAt,
+      informational: true,
+      state: "complete",
+      receivedAt: record.submittedAt ?? record.createdAt,
+      completedAt: record.submittedAt ?? record.createdAt,
     },
     {
       id: "director-review",
-      kind: "approval",
-      title: "Director informed (for info)",
-      description:
-        "The Director can refer to team activity. No request approval is required.",
-      informational: true,
+      title: "Director approval",
+      description: record.directorReviewedAt
+        ? "The Director approved and sent the request to Finance."
+        : "This historical approval timestamp is not recorded.",
       actorName: director,
       actorRole: "Director",
-      state: managerComplete ? "complete" : "pending",
-      receivedAt: record.managerReviewedAt,
-      completedAt: record.managerReviewedAt,
+      state:
+        record.status === "COMPLETED" || record.directorReviewedAt
+          ? "complete"
+          : record.status === "PENDING_DIRECTOR_REVIEW"
+            ? "current"
+            : "pending",
+      receivedAt: record.submittedAt ?? record.createdAt,
+      completedAt: record.directorReviewedAt,
     },
     {
       id: "finance-verification",
@@ -739,7 +730,7 @@ function Progress({
           : financeComplete
             ? "complete"
             : "pending",
-      receivedAt: record.managerReviewedAt,
+      receivedAt: record.directorReviewedAt,
       completedAt: record.financeReturnedAt ?? processing.financeProcessedAt,
     },
     {
