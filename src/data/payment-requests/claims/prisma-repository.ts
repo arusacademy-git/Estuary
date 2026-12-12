@@ -39,9 +39,9 @@ import {
  */
 const PRIVATE_ROOT = path.resolve(
   process.env.ESTUARY_PRIVATE_STORAGE_ROOT ??
-    (process.env.NODE_ENV === "production"
-      ? path.join(tmpdir(), "estuary-private")
-      : path.join(process.cwd(), "runtime", "private")),
+  (process.env.NODE_ENV === "production"
+    ? path.join(tmpdir(), "estuary-private")
+    : path.join(process.cwd(), "runtime", "private")),
 );
 const RECEIPT_MAX_SIZE = 10 * 1024 * 1024;
 const receiptExtensions: Record<ClaimReceiptUpload["mimeType"], string> = {
@@ -111,15 +111,17 @@ function readSnapshot(record: StoredClaim): CreateClaimInput {
 }
 
 function normalizedClaimStatus(status: string): ClaimStatus {
+  if (
+    ["PENDING_MANAGER_APPROVAL", "PENDING_DIRECTOR_APPROVAL"].includes(status)
+  )
+    return "PENDING_FINANCE_VERIFICATION";
   if (status === "PENDING_FINANCE_PROCESSING")
     return "PENDING_FINANCE_VERIFICATION";
   if (status === "PAID") return "PAYMENT_PROCESSED";
   return status as ClaimStatus;
 }
 
-async function mapClaim(
-  record: StoredClaim,
-): Promise<
+async function mapClaim(record: StoredClaim): Promise<
   ClaimRecord & {
     financeProofDocumentId?: string;
     financeProofFileName?: string;
@@ -150,12 +152,10 @@ async function mapClaim(
   const financeMetadata = financeProcessing?.metadata_json;
   const runReference =
     financeProcessing &&
-    isRecord(financeMetadata) &&
-    typeof financeMetadata.paymentDate === "string"
+      isRecord(financeMetadata) &&
+      typeof financeMetadata.paymentDate === "string"
       ? financeMetadata.paymentDate
-      : (managerApproval?.created_at ??
-        record.submitted_at ??
-        record.created_at);
+      : (record.submitted_at ?? record.created_at);
   let paymentRunCalendarWarning: string | undefined;
   let calculatedRun: string | undefined;
   try {
@@ -166,8 +166,8 @@ async function mapClaim(
   }
   const paymentRunAt =
     financeProcessing &&
-    isRecord(financeMetadata) &&
-    typeof financeMetadata.paymentDate === "string"
+      isRecord(financeMetadata) &&
+      typeof financeMetadata.paymentDate === "string"
       ? `${financeMetadata.paymentDate}T17:00:00+08:00`
       : calculatedRun;
   return {
@@ -209,12 +209,12 @@ async function mapClaim(
     financeProcessedById: financeProcessing?.actor_user_id ?? undefined,
     paymentDate:
       isRecord(financeMetadata) &&
-      typeof financeMetadata.paymentDate === "string"
+        typeof financeMetadata.paymentDate === "string"
         ? financeMetadata.paymentDate
         : undefined,
     paymentReference:
       isRecord(financeMetadata) &&
-      typeof financeMetadata.paymentReference === "string"
+        typeof financeMetadata.paymentReference === "string"
         ? financeMetadata.paymentReference
         : undefined,
     paymentNotes:
@@ -264,6 +264,7 @@ async function requireActiveMembership(
   tx: Prisma.TransactionClient,
   organizationId: string,
   userId: string,
+  memberLabel = "The claimant",
 ) {
   const membership = await tx.userOrgMembership.findFirst({
     where: {
@@ -276,7 +277,7 @@ async function requireActiveMembership(
   });
   if (!membership)
     throw new Error(
-      "The claimant is not an active member of this organization.",
+      `${memberLabel} is not an active member of this organization.`,
     );
   return membership;
 }
@@ -433,14 +434,29 @@ export async function createClaimInDatabase(
         input.requesterId,
       );
       if (mode === "submit") {
+        // Manager recipients are information-only; project Managers may hold STAFF membership.
+        for (const managerId of new Set(
+          [input.managerApproverId, ...(input.managerApproverIds ?? [])].filter(
+            (id): id is string => Boolean(id?.trim()),
+          ),
+        )) {
+          await requireActiveMembership(
+            tx,
+            input.organizationId,
+            managerId,
+            "The notified Manager",
+          );
+        }
         await requireRole(
           tx,
           input.organizationId,
-          input.managerApproverId ?? "",
-          OrgRole.MANAGER,
+          input.directorApproverId ?? "",
+          OrgRole.DIRECTOR,
         );
-        if (input.managerApproverId === input.requesterId)
-          throw new Error("Select a different Manager to approve this Claim.");
+        if (input.directorApproverId === input.requesterId)
+          throw new Error(
+            "Choose another Director to approve the bank payment.",
+          );
       }
       const context = await policyContextInTransaction(
         tx,
@@ -504,19 +520,28 @@ export async function createClaimInDatabase(
         Math.max(...lineDates.map((value) => value.getTime())),
       );
 
+      if (mode === "submit" && !input.directorApproverId)
+        throw new Error(
+          "Select the Director who will approve the bank payment.",
+        );
       const managerId = input.managerApproverId;
       if (mode === "submit" && !managerId)
-        throw new Error("Select the Manager who will approve this Claim.");
+        throw new Error("Select the Manager to notify about this Claim.");
       const firstState =
-        mode === "draft" ? "DRAFT" : "PENDING_MANAGER_APPROVAL";
-      const firstAssignee = mode === "draft" ? undefined : managerId;
+        mode === "draft" ? "DRAFT" : "PENDING_FINANCE_VERIFICATION";
+      const firstAssignee =
+        mode === "draft"
+          ? undefined
+          : await activeFinanceUser(tx, input.organizationId);
       const submission = await tx.submission.create({
         data: {
           organization_id: input.organizationId,
           payment_type: paymentTypeForClaim(storedInput.claimType),
           current_state_code: firstState,
           current_state_group:
-            mode === "draft" ? StateGroup.DRAFT : StateGroup.IN_REVIEW,
+            mode === "draft"
+              ? StateGroup.DRAFT
+              : StateGroup.PENDING_VERIFICATION,
           current_assignee_id: firstAssignee,
           submission_number: claimNumber,
           submitted_by_id: input.requesterId,
@@ -538,7 +563,7 @@ export async function createClaimInDatabase(
               amount: new Prisma.Decimal(
                 (storedInput.claimType === "MILEAGE"
                   ? Number(line.kilometers) *
-                    (Number(line.kilometers) <= 500 ? 0.5 : 0.3)
+                  (Number(line.kilometers) <= 500 ? 0.5 : 0.3)
                   : Number(line.amount)
                 ).toFixed(2),
               ),
@@ -556,19 +581,7 @@ export async function createClaimInDatabase(
               } as unknown as Prisma.InputJsonValue,
             },
           },
-          approval_steps:
-            mode === "draft"
-              ? undefined
-              : {
-                  create: [
-                    {
-                      step_number: 1,
-                      required_role: OrgRole.MANAGER,
-                      assigned_user_id: managerId,
-                      status_code: "ACTIVE",
-                    },
-                  ],
-                },
+          approval_steps: undefined,
           evidence: {
             create: [...receiptDocuments.values()].map((documentId) => ({
               document_id: documentId,
@@ -656,14 +669,29 @@ export async function updateClaimDraftInDatabase(
         input.requesterId,
       );
       if (mode === "submit") {
+        // Manager recipients are information-only; project Managers may hold STAFF membership.
+        for (const managerId of new Set(
+          [input.managerApproverId, ...(input.managerApproverIds ?? [])].filter(
+            (id): id is string => Boolean(id?.trim()),
+          ),
+        )) {
+          await requireActiveMembership(
+            tx,
+            input.organizationId,
+            managerId,
+            "The notified Manager",
+          );
+        }
         await requireRole(
           tx,
           input.organizationId,
-          input.managerApproverId ?? "",
-          OrgRole.MANAGER,
+          input.directorApproverId ?? "",
+          OrgRole.DIRECTOR,
         );
-        if (input.managerApproverId === input.requesterId)
-          throw new Error("Select a different Manager to approve this Claim.");
+        if (input.directorApproverId === input.requesterId)
+          throw new Error(
+            "Choose another Director to approve the bank payment.",
+          );
       }
 
       const receiptDocuments = new Map<string, string>();
@@ -691,12 +719,12 @@ export async function updateClaimDraftInDatabase(
           const upload = prepared.find((item) => item.lineId === line.id);
           return upload
             ? {
-                ...line,
-                receiptDocumentId: receiptDocuments.get(line.id),
-                receiptFileName: upload.fileName,
-                receiptMimeType: upload.mimeType,
-                receiptFileSize: upload.bytes.length,
-              }
+              ...line,
+              receiptDocumentId: receiptDocuments.get(line.id),
+              receiptFileName: upload.fileName,
+              receiptMimeType: upload.mimeType,
+              receiptFileSize: upload.bytes.length,
+            }
             : line;
         }),
       };
@@ -721,11 +749,19 @@ export async function updateClaimDraftInDatabase(
         mode === "submit" ? validateClaimInput(storedInput, context) : "";
       if (validation) throw new Error(validation);
 
+      if (mode === "submit" && !input.directorApproverId)
+        throw new Error(
+          "Select the Director who will approve the bank payment.",
+        );
       const managerId = input.managerApproverId;
       if (mode === "submit" && !managerId)
-        throw new Error("Select the Manager who will approve this Claim.");
-      const nextState = mode === "draft" ? "DRAFT" : "PENDING_MANAGER_APPROVAL";
-      const assignee = mode === "draft" ? undefined : managerId;
+        throw new Error("Select the Manager to notify about this Claim.");
+      const nextState =
+        mode === "draft" ? "DRAFT" : "PENDING_FINANCE_VERIFICATION";
+      const assignee =
+        mode === "draft"
+          ? undefined
+          : await activeFinanceUser(tx, input.organizationId);
       const total = claimTotal(storedInput.claimType, storedInput.lines);
       const lineDates = storedInput.lines.map(
         (line) => new Date(`${line.expenseDate || input.claimDate}T12:00:00`),
@@ -753,7 +789,9 @@ export async function updateClaimDraftInDatabase(
             payment_type: paymentTypeForClaim(storedInput.claimType),
             current_state_code: nextState,
             current_state_group:
-              mode === "draft" ? StateGroup.DRAFT : StateGroup.IN_REVIEW,
+              mode === "draft"
+                ? StateGroup.DRAFT
+                : StateGroup.PENDING_VERIFICATION,
             current_assignee_id: assignee,
             submitted_at: mode === "submit" ? new Date() : null,
             total_amount: new Prisma.Decimal(total.toFixed(2)),
@@ -772,25 +810,13 @@ export async function updateClaimDraftInDatabase(
                 amount: new Prisma.Decimal(
                   (storedInput.claimType === "MILEAGE"
                     ? Number(line.kilometers) *
-                      (Number(line.kilometers) <= 500 ? 0.5 : 0.3)
+                    (Number(line.kilometers) <= 500 ? 0.5 : 0.3)
                     : Number(line.amount)
                   ).toFixed(2),
                 ),
               })),
             },
-            approval_steps:
-              mode === "draft"
-                ? undefined
-                : {
-                    create: [
-                      {
-                        step_number: 1,
-                        required_role: OrgRole.MANAGER,
-                        assigned_user_id: managerId,
-                        status_code: "ACTIVE",
-                      },
-                    ],
-                  },
+            approval_steps: undefined,
             transitions: {
               create: {
                 from_state_code: existing.current_state_code,
@@ -805,11 +831,11 @@ export async function updateClaimDraftInDatabase(
             },
             evidence: receiptDocuments.size
               ? {
-                  create: [...receiptDocuments.values()].map((documentId) => ({
-                    document_id: documentId,
-                    evidence_type_code: "SUPPORTING_DOC",
-                  })),
-                }
+                create: [...receiptDocuments.values()].map((documentId) => ({
+                  document_id: documentId,
+                  evidence_type_code: "SUPPORTING_DOC",
+                })),
+              }
               : undefined,
           },
           include,
@@ -833,61 +859,82 @@ export async function listClaimsFromDatabase(scope: {
       payment_type: { in: CLAIM_PAYMENT_TYPES },
       ...(scope.role === "manager"
         ? {
+          OR: [
+            {
+              transitions: {
+                some: {
+                  metadata_json: {
+                    path: ["snapshot", "managerApproverId"],
+                    equals: scope.userId,
+                  },
+                },
+              },
+            },
+            {
+              transitions: {
+                some: {
+                  metadata_json: {
+                    path: ["snapshot", "managerApproverIds"],
+                    array_contains: [scope.userId],
+                  },
+                },
+              },
+            },
+            { current_assignee_id: scope.userId },
+            { approval_steps: { some: { assigned_user_id: scope.userId } } },
+            { submitted_by_id: scope.userId },
+          ],
+        }
+        : scope.role === "director"
+          ? {
             OR: [
+              {
+                transitions: {
+                  some: {
+                    metadata_json: {
+                      path: ["snapshot", "directorApproverId"],
+                      equals: scope.userId,
+                    },
+                  },
+                },
+              },
               { current_assignee_id: scope.userId },
-              { approval_steps: { some: { assigned_user_id: scope.userId } } },
+              {
+                approval_steps: { some: { assigned_user_id: scope.userId } },
+              },
               { submitted_by_id: scope.userId },
             ],
           }
-        : scope.role === "director"
-          ? {
+          : scope.role === "finance"
+            ? {
               OR: [
+                { current_assignee_id: scope.userId },
+                {
+                  current_state_code: {
+                    in: [
+                      "PENDING_MANAGER_APPROVAL",
+                      "PENDING_DIRECTOR_APPROVAL",
+                      "PENDING_FINANCE_PROCESSING",
+                      "PENDING_FINANCE_VERIFICATION",
+                      "APPROVED_FOR_PAYMENT",
+                      "PAYMENT_PROCESSED",
+                      "APPROVED_IN_BANK",
+                    ],
+                  },
+                },
+                { submitted_by_id: scope.userId },
                 {
                   transitions: {
                     some: {
-                      metadata_json: {
-                        path: ["snapshot", "directorApproverId"],
-                        equals: scope.userId,
+                      actor_user_id: scope.userId,
+                      action_code: {
+                        in: ["VERIFY_BY_FINANCE", "PROCESS_BY_FINANCE"],
                       },
                     },
                   },
                 },
-                { current_assignee_id: scope.userId },
-                {
-                  approval_steps: { some: { assigned_user_id: scope.userId } },
-                },
-                { submitted_by_id: scope.userId },
               ],
             }
-          : scope.role === "finance"
-            ? {
-                OR: [
-                  { current_assignee_id: scope.userId },
-                  {
-                    current_state_code: {
-                      in: [
-                        "PENDING_MANAGER_APPROVAL",
-                        "PENDING_FINANCE_PROCESSING",
-                        "PENDING_FINANCE_VERIFICATION",
-                        "APPROVED_FOR_PAYMENT",
-                        "PAYMENT_PROCESSED",
-                        "APPROVED_IN_BANK",
-                      ],
-                    },
-                  },
-                  { submitted_by_id: scope.userId },
-                  {
-                    transitions: {
-                      some: {
-                        actor_user_id: scope.userId,
-                        action_code: {
-                          in: ["VERIFY_BY_FINANCE", "PROCESS_BY_FINANCE"],
-                        },
-                      },
-                    },
-                  },
-                ],
-              }
             : scope.role === "staff"
               ? { submitted_by_id: scope.userId }
               : {}),
@@ -935,90 +982,24 @@ async function getStoredClaim(tx: Prisma.TransactionClient, id: string) {
 export async function approveClaimByManagerInDatabase(
   id: string,
   managerId: string,
-) {
-  return prisma.$transaction(async (tx) => {
-    const record = await getStoredClaim(tx, id);
-    const snapshot = readSnapshot(record);
-    if (snapshot.managerApproverId !== managerId)
-      throw new Error("This Claim is assigned to another Manager.");
-    if (record.current_state_code !== "PENDING_MANAGER_APPROVAL")
-      throw new Error("Only a Claim pending Manager approval can be approved.");
-    if (record.current_assignee_id !== managerId)
-      throw new Error("This Claim is assigned to another Manager.");
-    await requireRole(tx, record.organization_id, managerId, OrgRole.MANAGER);
-    const managerStep = record.approval_steps.find(
-      (step) => step.required_role === OrgRole.MANAGER,
-    );
-    if (!managerStep) throw new Error("The Manager approval step is missing.");
-    await tx.approvalStep.update({
-      where: { id: managerStep.id },
-      data: {
-        status_code: "COMPLETE",
-        decision: {
-          create: { decision_code: "APPROVED", decided_by_user_id: managerId },
-        },
-      },
-    });
-    const financeId = await activeFinanceUser(tx, record.organization_id);
-    return mapClaim(
-      await tx.submission.update({
-        where: { id: record.id },
-        data: {
-          current_state_code: "PENDING_FINANCE_VERIFICATION",
-          current_state_group: StateGroup.PENDING_VERIFICATION,
-          current_assignee_id: financeId,
-          transitions: {
-            create: {
-              from_state_code: record.current_state_code,
-              to_state_code: "PENDING_FINANCE_VERIFICATION",
-              action_code: "APPROVE_BY_MANAGER",
-              actor_type: ActorType.INTERNAL_USER,
-              actor_user_id: managerId,
-            },
-          },
-        },
-        include,
-      }),
-    );
-  });
+): Promise<ClaimRecord> {
+  void id;
+  void managerId;
+  throw new Error(
+    "Managers are notified for information only and cannot approve Claims.",
+  );
 }
-
 export async function returnClaimByManagerInDatabase(
   id: string,
   managerId: string,
   reason: string,
-) {
-  if (reason.trim().length < 3)
-    throw new Error("Enter correction remarks before returning the Claim.");
-  return prisma.$transaction(async (tx) => {
-    const record = await getStoredClaim(tx, id);
-    if (record.current_state_code !== "PENDING_MANAGER_APPROVAL")
-      throw new Error("Only a Claim pending Manager review can be returned.");
-    if (record.current_assignee_id !== managerId)
-      throw new Error("This Claim is assigned to another Manager.");
-    await requireRole(tx, record.organization_id, managerId, OrgRole.MANAGER);
-    return mapClaim(
-      await tx.submission.update({
-        where: { id: record.id },
-        data: {
-          current_state_code: "RETURNED_TO_CLAIMANT",
-          current_state_group: StateGroup.REJECTED,
-          current_assignee_id: record.submitted_by_id,
-          transitions: {
-            create: {
-              from_state_code: record.current_state_code,
-              to_state_code: "RETURNED_TO_CLAIMANT",
-              action_code: "RETURN_BY_MANAGER",
-              actor_type: ActorType.INTERNAL_USER,
-              actor_user_id: managerId,
-              reason_text: reason.trim(),
-            },
-          },
-        },
-        include,
-      }),
-    );
-  });
+): Promise<ClaimRecord> {
+  void id;
+  void managerId;
+  void reason;
+  throw new Error(
+    "Managers are notified for information only and cannot return Claims.",
+  );
 }
 
 export async function verifyClaimByFinanceInDatabase(
@@ -1028,9 +1009,10 @@ export async function verifyClaimByFinanceInDatabase(
   return prisma.$transaction(async (tx) => {
     const record = await getStoredClaim(tx, id);
     const financeVerificationStates = [
+      "PENDING_MANAGER_APPROVAL",
+      "PENDING_DIRECTOR_APPROVAL",
       "PENDING_FINANCE_VERIFICATION",
       "PENDING_FINANCE_PROCESSING",
-      "PENDING_MANAGER_APPROVAL",
     ];
     if (!financeVerificationStates.includes(record.current_state_code))
       throw new Error(
@@ -1065,119 +1047,30 @@ export async function verifyClaimByFinanceInDatabase(
   });
 }
 
+/** Compatibility endpoints: request-stage Director decisions are retired.
+ * Bank decisions remain in decideClaimInBankInDatabase (also used by Slack).
+ */
 export async function forwardClaimByDirectorInDatabase(
   id: string,
   directorId: string,
 ) {
-  return prisma.$transaction(async (tx) => {
-    const record = await getStoredClaim(tx, id);
-    const snapshot = readSnapshot(record);
-    if (snapshot.directorApproverId !== directorId)
-      throw new Error("This Claim is assigned to another Director.");
-    if (record.current_state_code !== "PENDING_DIRECTOR_APPROVAL")
-      throw new Error(
-        "Only a Claim pending Director approval can be approved.",
-      );
-    if (record.current_assignee_id !== directorId)
-      throw new Error("This Claim is assigned to another Director.");
-    await requireRole(tx, record.organization_id, directorId, OrgRole.DIRECTOR);
-    const directorStep = record.approval_steps.find(
-      (step) => step.required_role === OrgRole.DIRECTOR,
-    );
-    if (!directorStep) throw new Error("The Director review step is missing.");
-    await tx.approvalStep.update({
-      where: { id: directorStep.id },
-      data: {
-        status_code: "COMPLETE",
-        decision: {
-          create: { decision_code: "APPROVED", decided_by_user_id: directorId },
-        },
-      },
-    });
-    const financeId =
-      snapshot.requesterRole === "finance" &&
-      snapshot.requesterId !== directorId
-        ? snapshot.requesterId
-        : await activeFinanceUser(tx, record.organization_id);
-    return mapClaim(
-      await tx.submission.update({
-        where: { id: record.id },
-        data: {
-          current_state_code: "APPROVED_FOR_PAYMENT",
-          current_state_group: StateGroup.PENDING_VERIFICATION,
-          current_assignee_id: financeId,
-          transitions: {
-            create: {
-              from_state_code: record.current_state_code,
-              to_state_code: "APPROVED_FOR_PAYMENT",
-              action_code: "FORWARD_BY_DIRECTOR",
-              actor_type: ActorType.INTERNAL_USER,
-              actor_user_id: directorId,
-            },
-          },
-        },
-        include,
-      }),
-    );
-  });
+  void id;
+  void directorId;
+  throw new Error(
+    "Claims go directly to Finance. Director approval is available only after Finance processes the payment.",
+  );
 }
-
 export async function returnClaimByDirectorInDatabase(
   id: string,
   directorId: string,
   reason: string,
 ) {
-  if (reason.trim().length < 3)
-    throw new Error("Enter correction remarks before returning the Claim.");
-  return prisma.$transaction(async (tx) => {
-    const record = await getStoredClaim(tx, id);
-    if (record.current_state_code !== "PENDING_DIRECTOR_APPROVAL")
-      throw new Error(
-        "Only a Claim pending Director approval can be rejected.",
-      );
-    if (record.current_assignee_id !== directorId)
-      throw new Error("This Claim is assigned to another Director.");
-    await requireRole(tx, record.organization_id, directorId, OrgRole.DIRECTOR);
-    const directorStep = record.approval_steps.find(
-      (step) => step.required_role === OrgRole.DIRECTOR,
-    );
-    if (!directorStep) throw new Error("The Director review step is missing.");
-    await tx.approvalStep.update({
-      where: { id: directorStep.id },
-      data: {
-        status_code: "COMPLETE",
-        decision: {
-          create: {
-            decision_code: "REJECTED",
-            decided_by_user_id: directorId,
-            reason_text: reason.trim(),
-          },
-        },
-      },
-    });
-    return mapClaim(
-      await tx.submission.update({
-        where: { id: record.id },
-        data: {
-          current_state_code: "PAYMENT_REJECTED",
-          current_state_group: StateGroup.REJECTED,
-          current_assignee_id: null,
-          closed_at: new Date(),
-          transitions: {
-            create: {
-              from_state_code: record.current_state_code,
-              to_state_code: "PAYMENT_REJECTED",
-              action_code: "RETURN_BY_DIRECTOR",
-              actor_type: ActorType.INTERNAL_USER,
-              actor_user_id: directorId,
-              reason_text: reason.trim(),
-            },
-          },
-        },
-        include,
-      }),
-    );
-  });
+  void id;
+  void directorId;
+  void reason;
+  throw new Error(
+    "Claims go directly to Finance. Use the existing bank payment decision to return a processed payment to Finance.",
+  );
 }
 
 export async function processClaimByFinanceInDatabase(
@@ -1194,9 +1087,13 @@ export async function processClaimByFinanceInDatabase(
   return prisma.$transaction(async (tx) => {
     const record = await getStoredClaim(tx, id);
     if (
-      !["PENDING_FINANCE_VERIFICATION", "APPROVED_FOR_PAYMENT"].includes(
-        record.current_state_code,
-      )
+      ![
+        "PENDING_MANAGER_APPROVAL",
+        "PENDING_DIRECTOR_APPROVAL",
+        "PENDING_FINANCE_PROCESSING",
+        "PENDING_FINANCE_VERIFICATION",
+        "APPROVED_FOR_PAYMENT",
+      ].includes(record.current_state_code)
     )
       throw new Error(
         "This Claim is not ready for Finance payment processing.",
@@ -1430,9 +1327,13 @@ export async function returnClaimByFinanceInDatabase(
   return prisma.$transaction(async (tx) => {
     const record = await getStoredClaim(tx, id);
     if (
-      !["PENDING_FINANCE_VERIFICATION", "APPROVED_FOR_PAYMENT"].includes(
-        record.current_state_code,
-      )
+      ![
+        "PENDING_MANAGER_APPROVAL",
+        "PENDING_DIRECTOR_APPROVAL",
+        "PENDING_FINANCE_PROCESSING",
+        "PENDING_FINANCE_VERIFICATION",
+        "APPROVED_FOR_PAYMENT",
+      ].includes(record.current_state_code)
     )
       throw new Error("Only a Claim awaiting Finance action can be returned.");
     await requireRole(

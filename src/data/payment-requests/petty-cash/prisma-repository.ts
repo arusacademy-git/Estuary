@@ -133,9 +133,7 @@ function locationFromFloatName(name: string): PettyCashLocation {
   return name.toLowerCase().includes("kuala") ? "KUALA_LUMPUR" : "PENANG";
 }
 
-function mapPettyCash(
-  record: StoredPettyCash,
-): PettyCashRecord & {
+function mapPettyCash(record: StoredPettyCash): PettyCashRecord & {
   financeProcessedAt?: string;
   financeProcessedById?: string;
 } {
@@ -264,6 +262,7 @@ async function requireActiveMembership(
   tx: Prisma.TransactionClient,
   organizationId: string,
   userId: string,
+  memberLabel = "The requester",
 ) {
   const membership = await tx.userOrgMembership.findFirst({
     where: {
@@ -276,7 +275,7 @@ async function requireActiveMembership(
   });
   if (!membership)
     throw new Error(
-      "The requester is not an active member of this organization.",
+      `${memberLabel} is not an active member of this organization.`,
     );
   return membership;
 }
@@ -324,11 +323,13 @@ async function prepareRouting(
   }> = [];
 
   if (input.requesterRole === "staff") {
-    await requireRole(
+    // The selected Manager is an informational recipient, not an approver.
+    // Project Managers can hold active STAFF membership at organisation level.
+    await requireActiveMembership(
       tx,
       input.organizationId,
       input.managerApproverId,
-      OrgRole.MANAGER,
+      "The notified Manager",
     );
     await requireRole(
       tx,

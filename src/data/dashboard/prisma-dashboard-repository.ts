@@ -65,6 +65,8 @@ const select = {
           "RETURN_SIGNED_PV",
           "CREATE",
           "RESUBMIT",
+          "SAVE_DRAFT",
+          "SUBMIT_DRAFT",
         ],
       },
     },
@@ -128,6 +130,35 @@ function roleWhere(scope: DashboardScope): Prisma.SubmissionWhereInput {
       { current_assignee_id: scope.userId },
       { approval_steps: { some: { assigned_user_id: scope.userId } } },
       { submitted_by_id: scope.userId },
+      ...(scope.role === "manager"
+        ? [
+            {
+              transitions: {
+                some: {
+                  metadata_json: {
+                    path: ["snapshot", "managerApproverIds"],
+                    array_contains: [scope.userId],
+                  },
+                },
+              },
+            },
+          ]
+        : []),
+      {
+        transitions: {
+          some: {
+            metadata_json: {
+              path: [
+                "snapshot",
+                scope.role === "manager"
+                  ? "managerApproverId"
+                  : "directorApproverId",
+              ],
+              equals: scope.userId,
+            },
+          },
+        },
+      },
     ],
   };
 }
@@ -191,25 +222,74 @@ export async function listDashboardSummaryFromDatabase(scope: DashboardScope) {
         )
       : undefined;
 
+    const metadata = [...record.transitions]
+      .reverse()
+      .find(
+        (item) =>
+          isRecord(item.metadata_json) && isRecord(item.metadata_json.snapshot),
+      )?.metadata_json;
+    const requestSnapshot =
+      isRecord(metadata) && isRecord(metadata.snapshot)
+        ? metadata.snapshot
+        : {};
+    const routedType = [
+      "INVOICE_PAYMENT",
+      "CASH_ADVANCE",
+      "EXPENSE_CLAIM",
+    ].includes(normalizedType(record.payment_type));
+    const legacyManagerHeld =
+      routedType &&
+      ["PENDING_MANAGER_APPROVAL", "PENDING_MANAGER_REVIEW"].includes(
+        record.current_state_code,
+      );
+    const claimFinanceHeld =
+      normalizedType(record.payment_type) === "EXPENSE_CLAIM" &&
+      ["PENDING_MANAGER_APPROVAL", "PENDING_DIRECTOR_APPROVAL"].includes(
+        record.current_state_code,
+      );
+    const status = claimFinanceHeld
+      ? "PENDING_FINANCE_VERIFICATION"
+      : legacyManagerHeld
+        ? record.payment_type === PaymentType.INVOICE_PAYMENT
+          ? "PENDING_DIRECTOR_REVIEW"
+          : "PENDING_DIRECTOR_APPROVAL"
+        : record.current_state_code;
+    const directorId =
+      typeof requestSnapshot.directorApproverId === "string"
+        ? requestSnapshot.directorApproverId
+        : undefined;
     return {
       id: record.id,
       reference: record.submission_number ?? fallbackReference(record),
       paymentType: normalizedType(record.payment_type),
       requesterId: record.submitted_by_id,
       requesterName: record.submitted_by.name,
-      status: record.current_state_code,
+      status,
       amount: Number(record.total_amount),
       purpose: record.description ?? "",
       submittedAt: record.created_at.toISOString(),
       updatedAt: record.updated_at.toISOString(),
       projectCode: linkedProject?.code ?? fallbackProject?.code,
       projectName: linkedProject?.name ?? fallbackProject?.name,
-      currentAssigneeId: record.current_assignee_id ?? undefined,
+      currentAssigneeId: claimFinanceHeld
+        ? undefined
+        : legacyManagerHeld
+          ? directorId
+          : (record.current_assignee_id ?? undefined),
       approverIds: [
         ...new Set(
-          record.approval_steps
-            .map((step) => step.assigned_user_id)
-            .filter((id): id is string => Boolean(id)),
+          [
+            ...record.approval_steps.map((step) => step.assigned_user_id),
+            ...(routedType
+              ? [
+                  requestSnapshot.managerApproverId,
+                  ...(Array.isArray(requestSnapshot.managerApproverIds)
+                    ? requestSnapshot.managerApproverIds
+                    : []),
+                  directorId,
+                ].filter((id): id is string => typeof id === "string")
+              : []),
+          ].filter((id): id is string => Boolean(id)),
         ),
       ],
       managerViewed,

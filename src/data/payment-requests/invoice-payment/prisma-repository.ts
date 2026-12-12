@@ -45,9 +45,7 @@ function snapshot(record: Stored): Snapshot {
   return metadata.snapshot as unknown as Snapshot;
 }
 
-function map(
-  record: Stored,
-): InvoicePaymentRequestRecord & {
+function map(record: Stored): InvoicePaymentRequestRecord & {
   financeProcessedAt?: string;
   financeProcessedById?: string;
 } {
@@ -87,7 +85,9 @@ function map(
     requestNumber:
       record.submission_number ?? `IV-DRAFT-${record.id.slice(-6)}`,
     requestType: "INVOICE_PAYMENT",
-    status: record.current_state_code as PaymentRequestStatus,
+    status: (record.current_state_code === "PENDING_MANAGER_REVIEW"
+      ? "PENDING_DIRECTOR_REVIEW"
+      : record.current_state_code) as PaymentRequestStatus,
     totalAmount: Number(record.total_amount),
     managerReviewedAt:
       managerDecision?.decision_code === "APPROVED"
@@ -194,8 +194,7 @@ export async function listInvoicePaymentsFromDatabase(scope?: {
   if (scope.role === "director")
     return mapped.filter(
       (item) =>
-        item.directorApproverId === scope.userId &&
-        item.status !== "PENDING_MANAGER_REVIEW",
+        item.directorApproverId === scope.userId && item.status !== "DRAFT",
     );
   if (scope.includeAll) return mapped;
   return mapped.filter(
@@ -268,9 +267,9 @@ export async function createInvoicePaymentInDatabase(
         data: {
           organization_id: input.organizationId,
           payment_type: PaymentType.INVOICE_PAYMENT,
-          current_state_code: "PENDING_MANAGER_REVIEW",
+          current_state_code: "PENDING_DIRECTOR_REVIEW",
           current_state_group: StateGroup.IN_REVIEW,
-          current_assignee_id: input.managerApproverId,
+          current_assignee_id: input.directorApproverId,
           submission_number: requestNumber,
           submitted_by_id: input.staffId,
           submitted_at: now,
@@ -298,15 +297,9 @@ export async function createInvoicePaymentInDatabase(
             create: [
               {
                 step_number: 1,
-                required_role: "MANAGER",
-                assigned_user_id: input.managerApproverId,
-                status_code: "ACTIVE",
-              },
-              {
-                step_number: 2,
                 required_role: "DIRECTOR",
                 assigned_user_id: input.directorApproverId,
-                status_code: "PENDING",
+                status_code: "ACTIVE",
               },
             ],
           },
@@ -314,7 +307,7 @@ export async function createInvoicePaymentInDatabase(
             create: {
               from_state_code: "NONE",
               action_code: "CREATE",
-              to_state_code: "PENDING_MANAGER_REVIEW",
+              to_state_code: "PENDING_DIRECTOR_REVIEW",
               actor_type: ActorType.INTERNAL_USER,
               actor_user_id: input.staffId,
               metadata_json: { snapshot: input } as Prisma.InputJsonValue,
@@ -390,26 +383,14 @@ export async function resubmitInvoicePaymentInDatabase(
       await tx.approvalDecision.deleteMany({
         where: { approval_step_id: { in: stepIds } },
       });
-      const managerStep = current.approval_steps.find(
-        (step) => step.required_role === "MANAGER",
-      );
-      const directorStep = current.approval_steps.find(
-        (step) => step.required_role === "DIRECTOR",
-      );
-      if (!managerStep || !directorStep)
-        throw new Error("Invoice Payment approval steps are incomplete.");
-      await tx.approvalStep.update({
-        where: { id: managerStep.id },
+      await tx.approvalStep.deleteMany({ where: { submission_id: id } });
+      await tx.approvalStep.create({
         data: {
-          assigned_user_id: input.managerApproverId,
-          status_code: "ACTIVE",
-        },
-      });
-      await tx.approvalStep.update({
-        where: { id: directorStep.id },
-        data: {
+          submission_id: id,
+          step_number: 1,
+          required_role: "DIRECTOR",
           assigned_user_id: input.directorApproverId,
-          status_code: "PENDING",
+          status_code: "ACTIVE",
         },
       });
 
@@ -440,7 +421,7 @@ export async function resubmitInvoicePaymentInDatabase(
           submission_id: id,
           from_state_code: "RETURNED_TO_STAFF",
           action_code: "RESUBMIT",
-          to_state_code: "PENDING_MANAGER_REVIEW",
+          to_state_code: "PENDING_DIRECTOR_REVIEW",
           actor_type: ActorType.INTERNAL_USER,
           actor_user_id: input.staffId,
           metadata_json: { snapshot: input } as Prisma.InputJsonValue,
@@ -449,9 +430,9 @@ export async function resubmitInvoicePaymentInDatabase(
       await tx.submission.update({
         where: { id },
         data: {
-          current_state_code: "PENDING_MANAGER_REVIEW",
+          current_state_code: "PENDING_DIRECTOR_REVIEW",
           current_state_group: StateGroup.IN_REVIEW,
-          current_assignee_id: input.managerApproverId,
+          current_assignee_id: input.directorApproverId,
           total_amount: new Prisma.Decimal(input.requestedAmount.toFixed(2)),
           description: input.purpose,
           submitted_at: new Date(),
@@ -486,20 +467,13 @@ async function approvalAction(
   approved: boolean,
   reason?: string,
 ) {
-  const from =
-    role === "MANAGER" ? "PENDING_MANAGER_REVIEW" : "PENDING_FINANCE_REVIEW";
-  const to = approved
-    ? role === "MANAGER"
-      ? "PENDING_FINANCE_REVIEW"
-      : from
-    : "RETURNED_TO_STAFF";
-  const actionCode = approved
-    ? role === "MANAGER"
-      ? "REVIEW_BY_MANAGER"
-      : "REVIEW_BY_DIRECTOR"
-    : role === "MANAGER"
-      ? "RETURN_BY_MANAGER"
-      : "RETURN_BY_DIRECTOR";
+  if (role === "MANAGER")
+    throw new Error(
+      "Managers are notified for information only and cannot approve or return Invoice Payments.",
+    );
+  const from = "PENDING_DIRECTOR_REVIEW";
+  const to = approved ? "PENDING_FINANCE_REVIEW" : "RETURNED_TO_STAFF";
+  const actionCode = approved ? "REVIEW_BY_DIRECTOR" : "RETURN_BY_DIRECTOR";
   const cleanReason = reason?.trim();
   if (!approved && (!cleanReason || cleanReason.length < 5))
     throw new Error("Enter a clear reason for returning the request.");
@@ -510,12 +484,28 @@ async function approvalAction(
         include: { approval_steps: true },
       });
       if (!current) throw new Error("Invoice Payment could not be found.");
-      if (current.current_state_code !== from)
+      if (
+        ![from, "PENDING_MANAGER_REVIEW"].includes(current.current_state_code)
+      )
         throw new Error(
-          `This Invoice Payment is no longer awaiting ${role === "MANAGER" ? "Manager approval" : "Director acknowledgement"}.`,
+          `This Invoice Payment is no longer awaiting Director approval.`,
         );
+      const membership = await tx.userOrgMembership.findFirst({
+        where: {
+          organization_id: current.organization_id,
+          user_id: actorId,
+          is_active: true,
+          membership_status: "ACTIVE",
+          roles: { some: { role: "DIRECTOR" } },
+        },
+        select: { id: true },
+      });
+      if (!membership)
+        throw new Error("An active Director membership is required.");
       const step = current.approval_steps.find(
-        (item) => item.required_role === role && item.status_code === "ACTIVE",
+        (item) =>
+          item.required_role === role &&
+          ["ACTIVE", "PENDING"].includes(item.status_code),
       );
       if (!step) throw new Error(`Active ${role} workflow step is missing.`);
       if (step.assigned_user_id !== actorId)
@@ -534,23 +524,11 @@ async function approvalAction(
         where: { id: step.id },
         data: { status_code: "COMPLETE" },
       });
-      let nextAssignee: string | null = current.submitted_by_id;
-      if (approved && role === "MANAGER") {
-        const director = current.approval_steps.find(
-          (item) => item.required_role === "DIRECTOR",
-        );
-        if (!director?.assigned_user_id)
-          throw new Error("Assigned Director is missing.");
-        await tx.approvalStep.update({
-          where: { id: director.id },
-          data: { status_code: "ACTIVE" },
-        });
-        nextAssignee = null;
-      } else if (approved) nextAssignee = null;
+      const nextAssignee = approved ? null : current.submitted_by_id;
       await tx.submissionTransition.create({
         data: {
           submission_id: id,
-          from_state_code: from,
+          from_state_code: current.current_state_code,
           action_code: actionCode,
           to_state_code: to,
           actor_type: ActorType.INTERNAL_USER,
