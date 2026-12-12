@@ -2,7 +2,6 @@ import { fetchDashboardSummary } from "@/data/dashboard/api";
 import { fetchManualFormDrafts } from "@/data/payment-requests/manual-drafts/api";
 import type { DashboardSummaryRecord } from "@/domain/dashboard/types";
 import type { BetaAccount } from "@/lib/auth/beta-accounts";
-import { isProjectManagerAccount } from "@/features/administration/admin-settings";
 
 export type SidebarPaymentType =
   | "PAYMENT_VOUCHER"
@@ -84,8 +83,7 @@ function needsRequesterAction(
 }
 
 function needsRoleAction(record: DashboardSummaryRecord, account: BetaAccount) {
-  const projectManager = isProjectManagerAccount(account);
-  if (account.role === "staff" && !projectManager) {
+  if (account.role === "staff") {
     return [
       "DRAFT",
       "REJECTED",
@@ -100,49 +98,10 @@ function needsRoleAction(record: DashboardSummaryRecord, account: BetaAccount) {
     ].includes(record.status);
   }
 
-  if (account.role === "manager" || projectManager) {
-    if (record.paymentType === "TRAVEL_ALLOWANCE") {
-      return false;
-    }
-    if (record.paymentType === "PAYMENT_VOUCHER") {
-      return (
-        record.status === "APPROVED_FOR_PAYMENT" &&
-        record.approverIds.includes(account.id) &&
-        !record.managerViewed
-      );
-    }
-    if (record.paymentType === "EXPENSE_CLAIM") {
-      return false;
-    }
-    if (record.paymentType === "PETTY_CASH") {
-      return (
-        record.approverIds.includes(account.id) &&
-        !record.claimManagerPreviewed &&
-        !["DRAFT", "RETURNED_TO_STAFF"].includes(record.status)
-      );
-    }
-    if (record.paymentType === "CASH_ADVANCE") {
-      return (
-        record.approverIds.includes(account.id) &&
-        !record.managerViewed &&
-        !["DRAFT", "RETURNED_TO_STAFF"].includes(record.status)
-      );
-    }
-    return (
-      ["PENDING_MANAGER_APPROVAL", "PENDING_MANAGER_REVIEW"].includes(
-        record.status,
-      ) && record.currentAssigneeId === account.id
-    );
-  }
+  if (account.role === "manager") return false;
 
   if (account.role === "director") {
-    if (record.paymentType === "EXPENSE_CLAIM") {
-      return (
-        record.approverIds.includes(account.id) &&
-        record.status === "PENDING_DIRECTOR_APPROVAL" &&
-        record.currentAssigneeId === account.id
-      );
-    }
+    if (record.paymentType === "EXPENSE_CLAIM") return false; // Bank approval is handled by the existing Slack payment flow.
     if (record.paymentType === "PETTY_CASH") {
       return (
         record.approverIds.includes(account.id) &&
@@ -158,7 +117,7 @@ function needsRoleAction(record: DashboardSummaryRecord, account: BetaAccount) {
   }
 
   if (record.status === "PENDING_FINANCE_REVIEW")
-    return record.currentAssigneeId === account.id;
+    return !record.currentAssigneeId || record.currentAssigneeId === account.id;
 
   return [
     "APPROVED_FOR_PAYMENT",
@@ -179,9 +138,8 @@ function needsRoleAction(record: DashboardSummaryRecord, account: BetaAccount) {
 export async function fetchSidebarActionCounts(
   account: BetaAccount,
 ): Promise<SidebarActionCounts> {
-  const projectManager = isProjectManagerAccount(account);
   const records = await fetchDashboardSummary({
-    role: projectManager ? "manager" : account.role,
+    role: account.role,
     userId: account.id,
   });
   const counts = records.reduce<SidebarActionCounts>(

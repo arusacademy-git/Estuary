@@ -103,7 +103,7 @@ export async function GET(request: Request, context: RouteContext) {
     const signatures = {
       staff: await signature(record.staffSignatureKey, record.requesterId),
       manager: await signature(
-        record.managerSignatureKey,
+        record.managerAcknowledgementSignatureKey ?? record.managerSignatureKey,
         record.managerApproverId,
       ),
       director: await signature(
