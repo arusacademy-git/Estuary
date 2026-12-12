@@ -25,6 +25,7 @@ export type ClaimValidationErrors = {
   claimDate?: string;
   contact?: string;
   managerId?: string;
+  directorId?: string;
   entries?: string;
   total?: string;
   confirmed?: string;
@@ -72,6 +73,7 @@ export function validateClaimRequest(input: {
   claimDate: string;
   contact: string;
   managerId: string;
+  directorId?: string;
   requesterId: string;
   claimType: ClaimType;
   techExtended: boolean;
@@ -82,10 +84,14 @@ export function validateClaimRequest(input: {
   const errors: ClaimValidationErrors = {
     claimDate: validDate(input.claimDate, "Claim date"),
     contact: requiredText(input.contact, "Contact details"),
-    managerId:
-      requiredText(input.managerId, "Assigned Manager") ??
-      (input.managerId === input.requesterId
-        ? "Choose a Manager other than the claimant."
+    managerId: requiredText(input.managerId, "Manager to notify"),
+    directorId:
+      requiredText(
+        input.directorId ?? "",
+        "Director (bank payment approval)",
+      ) ??
+      (input.directorId === input.requesterId
+        ? "Choose another Director to approve the bank payment."
         : undefined),
     entries: input.lines.length ? undefined : "Add at least one claim item.",
     confirmed: input.confirmed
