@@ -52,7 +52,6 @@ type ClaimDraftSnapshot = {
   claimDate: string;
   contact: string;
   managerId: string;
-  directorId?: string;
   techExtended: boolean;
   lines: ClaimLine[];
   notes: string;
@@ -114,13 +113,6 @@ export function ClaimForm({
   const [managerId, setManagerId] = useState(
     initialRecord?.managerApproverId ?? "",
   );
-  const [directorId, setDirectorId] = useState(
-    initialRecord?.directorApproverId ??
-      betaAccounts.find(
-        (item) => item.role === "director" && item.id !== account?.id,
-      )?.id ??
-      "",
-  );
   const [techExtended, setTechExtended] = useState(
     initialRecord?.techExtended ?? false,
   );
@@ -152,7 +144,6 @@ export function ClaimForm({
       claimDate,
       contact,
       managerId,
-      directorId,
       techExtended,
       lines: lines.map((line) => ({ ...line })),
       notes,
@@ -162,14 +153,6 @@ export function ClaimForm({
       setClaimDate(snapshot.claimDate ?? today());
       setContact(snapshot.contact ?? "");
       setManagerId(snapshot.managerId ?? "");
-      setDirectorId(
-        snapshot.directorId ??
-          initialRecord?.directorApproverId ??
-          betaAccounts.find(
-            (item) => item.role === "director" && item.id !== account?.id,
-          )?.id ??
-          "",
-      );
       setTechExtended(Boolean(snapshot.techExtended));
       setLines(
         snapshot.lines?.length
@@ -226,7 +209,10 @@ export function ClaimForm({
       requesterRole: currentAccount.role,
       requesterContact: contact.trim(),
       managerApproverId: managerId,
-      directorApproverId: directorId,
+      directorApproverId:
+        initialRecord?.directorApproverId ??
+        availableBetaAccounts(currentAccount).find((item) => item.role === "director" && item.id === 'estuary-developer-director')?.id ??
+        availableBetaAccounts(currentAccount).find((item) => item.role === "director")?.id,
       claimDate,
       claimType,
       techExtended: claimType === "TECH" && techExtended,
@@ -328,7 +314,6 @@ export function ClaimForm({
       claimDate,
       contact,
       managerId,
-      directorId,
       requesterId: account.id,
       claimType,
       techExtended,
@@ -356,7 +341,6 @@ export function ClaimForm({
       claimDate,
       contact,
       managerId,
-      directorId,
       requesterId: account.id,
       claimType,
       techExtended,
@@ -461,8 +445,8 @@ export function ClaimForm({
               <span>Claim request</span>
               <h1>Review Claim Request</h1>
               <p>
-                Check the request before sending it to Finance. The Manager is
-                notified for information only.
+                Check the request before submitting it into the approval
+                workflow.
               </p>
             </header>
             <section className={styles.compactReviewSection}>
@@ -547,11 +531,7 @@ export function ClaimForm({
             </small>
             <div className={styles.compactNextStep}>
               <span>What happens next</span>
-              <p>
-                Finance verifies and processes your claim. The Manager is
-                notified; the Director approves the processed payment through
-                the existing Slack flow.
-              </p>
+              <p>After you submit, the claim enters the approval workflow.</p>
             </div>
             <div className={styles.compactReviewActions}>
               <button
@@ -590,7 +570,7 @@ export function ClaimForm({
           <h1>{resumeDraft ? "Continue Claim draft" : "New claim request"}</h1>
           <p>
             {resumeDraft
-              ? "Review and complete your saved information before sending it to Finance."
+              ? "Review and complete your saved information before submitting it into the approval workflow."
               : "Submit claims and itemized expenses with automatic policy checks."}
           </p>
         </div>
@@ -690,7 +670,7 @@ export function ClaimForm({
 
             <section className={styles.section}>
               <div className={styles.headingRow}>
-                <SectionHeading number="2" title="Claimant & notifications" />
+                <SectionHeading number="2" title="Claimant & approver" />
                 <span>Signed-in profile verified</span>
               </div>
               <div className={styles.fieldGrid}>
@@ -757,7 +737,7 @@ export function ClaimForm({
                 {account && (
                   <label className={styles.halfField}>
                     <span>
-                      Manager (notified){" "}
+                      Assigned Manager{" "}
                       <em className={styles.requiredMark}>*</em>
                     </span>
                     <select
@@ -792,43 +772,6 @@ export function ClaimForm({
                     </select>
                     <FieldError id="claim-manager-error">
                       {fieldErrors.managerId}
-                    </FieldError>
-                  </label>
-                )}
-                {account && (
-                  <label className={styles.halfField}>
-                    <span>
-                      Director (bank payment approval){" "}
-                      <em className={styles.requiredMark}>*</em>
-                    </span>
-                    <select
-                      {...invalidFieldProps(
-                        "claim-director-error",
-                        fieldErrors.directorId,
-                      )}
-                      value={directorId}
-                      onChange={(event) => {
-                        setDirectorId(event.target.value);
-                        setFieldErrors((current) => ({
-                          ...current,
-                          directorId: undefined,
-                        }));
-                      }}
-                    >
-                      <option value="">Choose a Director</option>
-                      {betaAccounts
-                        .filter(
-                          (item) =>
-                            item.role === "director" && item.id !== account.id,
-                        )
-                        .map((director) => (
-                          <option key={director.id} value={director.id}>
-                            {director.name} — {director.position}
-                          </option>
-                        ))}
-                    </select>
-                    <FieldError id="claim-director-error">
-                      {fieldErrors.directorId}
                     </FieldError>
                   </label>
                 )}
@@ -916,8 +859,8 @@ export function ClaimForm({
                   placeholder="Add clear operational context that will help the reviewer understand this claim"
                 />
                 <small>
-                  Explain the business purpose to support Finance verification
-                  and Finance verification.
+                  Explain the business purpose to support Manager approval and
+                  Finance verification.
                 </small>
               </label>
             </section>
@@ -1002,11 +945,11 @@ export function ClaimForm({
                   {claimType === "MILEAGE"
                     ? 0
                     : lines.filter(
-                        (line) =>
-                          !line.receiptFileName &&
-                          !line.receiptLink &&
-                          !line.receiptDocumentId,
-                      ).length}
+                      (line) =>
+                        !line.receiptFileName &&
+                        !line.receiptLink &&
+                        !line.receiptDocumentId,
+                    ).length}
                 </dd>
               </div>
               <div>
@@ -1070,15 +1013,15 @@ export function ClaimForm({
               setEntryModal((current) =>
                 current
                   ? {
-                      ...current,
-                      line: {
-                        ...current.line,
-                        receiptDocumentId: undefined,
-                        receiptFileName: "",
-                        receiptMimeType: "",
-                        receiptFileSize: 0,
-                      },
-                    }
+                    ...current,
+                    line: {
+                      ...current.line,
+                      receiptDocumentId: undefined,
+                      receiptFileName: "",
+                      receiptMimeType: "",
+                      receiptFileSize: 0,
+                    },
+                  }
                   : current,
               );
               return;
@@ -1097,15 +1040,15 @@ export function ClaimForm({
             setEntryModal((current) =>
               current
                 ? {
-                    ...current,
-                    line: {
-                      ...current.line,
-                      receiptLink: undefined,
-                      receiptFileName: file.name,
-                      receiptMimeType: file.type,
-                      receiptFileSize: file.size,
-                    },
-                  }
+                  ...current,
+                  line: {
+                    ...current.line,
+                    receiptLink: undefined,
+                    receiptFileName: file.name,
+                    receiptMimeType: file.type,
+                    receiptFileSize: file.size,
+                  },
+                }
                 : current,
             );
           }}
