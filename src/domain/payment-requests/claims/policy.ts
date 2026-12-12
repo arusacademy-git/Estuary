@@ -59,7 +59,7 @@ export function claimLimit(
     return Math.max(
       0,
       (context.medicalAnnualEntitlement ?? MEDICAL_ANNUAL_LIMIT) -
-        context.medicalUsedThisYear,
+      context.medicalUsedThisYear,
     );
   if (input.claimType === "PD")
     return Math.max(
@@ -84,9 +84,11 @@ export function validateClaimInput(
     !options.legacyApproval &&
     !(input.managerApproverIds?.length || input.managerApproverId?.trim())
   )
-    return "Choose the Manager who will approve this Claim.";
-  if (input.managerApproverId === input.requesterId)
-    return "A claimant cannot approve their own Claim. Choose another Manager.";
+    return "Choose the Manager to notify about this Claim.";
+  if (!input.directorApproverId?.trim())
+    return "Choose the Director who will approve the bank payment.";
+  if (input.directorApproverId === input.requesterId)
+    return "Choose another Director to approve the bank payment.";
   if (!input.lines.length) return "Add at least one claim item.";
   if (input.claimType === "TECH" && context.techExtendedLockedUntil) {
     const extendedLimit = context.techExtendedLimit ?? TECH_EXTENDED_LIMIT;
