@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import type { AdminClaimOverride, AdminClaimPolicy, AdminEmployee } from '@/features/administration/admin-settings';
 import { claimPolicyOverrideSchema } from '@/features/administration/claim-policy-settings';
@@ -16,36 +16,59 @@ const amountFields = [
 ] as const;
 
 export function EmployeeClaimOverride({
-  employees, policy, overrides, onSaved,
+  employees, policy, overrides, onSaved, onClose,
 }: {
   employees: AdminEmployee[];
   policy: AdminClaimPolicy;
   overrides: Record<string, AdminClaimOverride>;
   onSaved: (userId: string, override: AdminClaimOverride) => void;
+  onClose: () => void;
 }) {
   const [selectedId, setSelectedId] = useState('');
+  const employeeSelect = useRef<HTMLSelectElement>(null);
+  useEffect(() => { employeeSelect.current?.focus(); }, []);
   const employee = employees.find((item) => item.id === selectedId);
   return (
-    <section className={styles.claimOverrideEditor}>
-      <h3>Employee-specific entitlements</h3>
-      <p>Set an exception for one employee. Leave a field blank to use the organization policy. Changes apply to future Claim validation.</p>
-      <label>
-        Employee
-        <select value={selectedId} onChange={(event) => setSelectedId(event.target.value)}>
-          <option value="">Choose an employee</option>
-          {employees.map((item) => <option key={item.id} value={item.id}>{item.name} ({item.email})</option>)}
-        </select>
-      </label>
-      {employee && (
-        <OverrideForm
-          key={employee.id}
-          employee={employee}
-          policy={policy}
-          initial={overrides[employee.id] ?? {}}
-          onSaved={onSaved}
-        />
-      )}
-    </section>
+    <div
+      className={styles.backdrop}
+      onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}
+      role="presentation"
+    >
+      <section
+        aria-label="Employee-specific Claim entitlements"
+        aria-modal="true"
+        className={`${styles.modal} ${styles.claimOverrideDialog}`}
+        onKeyDown={(event) => { if (event.key === 'Escape') onClose(); }}
+        role="dialog"
+      >
+        <header>
+          <div>
+            <p>Claim entitlements</p>
+            <h2>Employee-specific entitlement</h2>
+          </div>
+          <button aria-label="Close" onClick={onClose} type="button">×</button>
+        </header>
+        <div className={styles.claimOverrideEditor}>
+          <p>Set an exception for one employee. Leave a field blank to use the organization policy. Changes apply to future Claim validation.</p>
+          <label>
+            Employee
+            <select ref={employeeSelect} value={selectedId} onChange={(event) => setSelectedId(event.target.value)}>
+              <option value="">Choose an employee</option>
+              {employees.map((item) => <option key={item.id} value={item.id}>{item.name} ({item.email})</option>)}
+            </select>
+          </label>
+          {employee && (
+            <OverrideForm
+              key={employee.id}
+              employee={employee}
+              policy={policy}
+              initial={overrides[employee.id] ?? {}}
+              onSaved={onSaved}
+            />
+          )}
+        </div>
+      </section>
+    </div>
   );
 }
 

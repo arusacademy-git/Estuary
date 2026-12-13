@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { readBetaSession } from "@/lib/auth/beta-accounts";
 import {
   canAccessAdministration,
@@ -546,6 +546,8 @@ function Claims({
   edit: () => void;
   onOverrideSaved: (userId: string, override: AdminSettings['claimOverrides'][string]) => void;
 }) {
+  const policyMenu = useRef<HTMLDetailsElement>(null);
+  const [employeeEditorOpen, setEmployeeEditorOpen] = useState(false);
   const year = new Date().getFullYear();
   const employees = settings.employees.filter((x) => x.active);
   return (
@@ -555,9 +557,23 @@ function Claims({
           <p>Claim entitlements</p>
           <h2>Annual employee allowances</h2>
         </div>
-        <button onClick={edit} type="button">
-          Edit claim policy
-        </button>
+        <details
+          className={styles.policyActionMenu}
+          onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget)) policyMenu.current?.removeAttribute('open');
+          }}
+          ref={policyMenu}
+        >
+          <summary>Edit claim policy</summary>
+          <div>
+            <button onClick={() => { policyMenu.current?.removeAttribute('open'); edit(); }} type="button">
+              Organization policy
+            </button>
+            <button onClick={() => { policyMenu.current?.removeAttribute('open'); setEmployeeEditorOpen(true); }} type="button">
+              Employee-specific entitlement
+            </button>
+          </div>
+        </details>
       </div>
       <div className={styles.policyCards}>
         <article>
@@ -628,12 +644,18 @@ function Claims({
           {employees.length}
         </span>
       </footer>
-      <EmployeeClaimOverride
-        employees={employees}
-        policy={settings.claimPolicy}
-        overrides={settings.claimOverrides}
-        onSaved={onOverrideSaved}
-      />
+      {employeeEditorOpen && (
+        <EmployeeClaimOverride
+          employees={employees}
+          policy={settings.claimPolicy}
+          overrides={settings.claimOverrides}
+          onSaved={onOverrideSaved}
+          onClose={() => {
+            setEmployeeEditorOpen(false);
+            policyMenu.current?.querySelector('summary')?.focus();
+          }}
+        />
+      )}
     </section>
   );
 }

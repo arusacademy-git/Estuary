@@ -6918,3 +6918,12 @@ obligations` and `Field disbursement`; each card now ends only with its
   may edit one. Saves and audit events share a transaction. The Claim repository
   merges the saved exception with organization policy before validation.
 - Browser-only historical exceptions cannot be migrated automatically.
+
+# Session update - 13 Dec 2026 (Claim policy action menu)
+
+- Issue #285: move employee-specific Claim entitlement editor into the existing
+  Edit claim policy action in Administration. The action offers organization
+  policy and employee-specific entitlement choices. The employee editor opens
+  in a dialog; the always-visible editor below the table is removed.
+- This is a UI-only change. Claim saving, validation, audit, and schema remain
+  unchanged.
