@@ -27,6 +27,7 @@ const actionLabels: Record<string, string> = {
   'employee.slack_link_updated': 'Changed Slack link',
   'project_budget.updated': 'Changed project budget',
   'claim_policy.updated': 'Changed claim entitlements',
+  'claim_override.updated': 'Changed employee Claim entitlements',
 };
 
 const fieldLabels: Record<string, string> = {

@@ -25,8 +25,19 @@ audited. Medical and PD annual limits are prorated from that date when the
 proration switch is enabled. A missing date uses the full annual limit;
 membership creation time is not used as a substitute.
 
+Administration → Claim entitlements now supports employee-specific exceptions.
+Each field left blank inherits the organization policy. Exceptions are stored
+on `user_org_memberships.claim_policy_override` and applied before Medical/PD
+proration and the other Claim limit checks. Saving or clearing an exception
+records the changed fields in the Activity log. Existing browser-only values
+are not imported; an Administrator must re-enter any intended exceptions.
+
 Deployment requires applying
 `prisma/migrations/20261211090000_organization_claim_policy/migration.sql`
 and `prisma/migrations/20261211093000_employment_start_date/migration.sql`
 before building or starting the new app image. No existing financial rows are
 rewritten by this migration.
+
+For the employee exception release, also apply
+`prisma/migrations/20261213090000_employee_claim_policy_override/migration.sql`
+before starting the new app image. Existing memberships default to no exception.

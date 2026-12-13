@@ -160,6 +160,8 @@ model UserOrgMembership {
   agent_id          String?          // FK → Agent: default SQL Account agent for this user in this org
   default_area_id   String?          // FK → Area: pre-fills Area on new submissions
   signature_url     String?          // S3 key of approver's signature image (renders on PV PDF)
+  employment_start_date DateTime?    @db.Date // Set by an administrator for Claim proration
+  claim_policy_override Json?        // Per-employee Claim entitlement exceptions
   is_active         Boolean          @default(true)
   created_at        DateTime         @default(now())
   updated_at        DateTime         @updatedAt

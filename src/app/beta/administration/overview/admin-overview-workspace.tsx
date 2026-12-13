@@ -9,10 +9,12 @@ import {
   replaceProjectBudgets,
 } from "@/data/projects/project-budget-api";
 import type { DashboardSummaryRecord } from "@/domain/dashboard/types";
+import { proratedAnnualEntitlement } from "@/domain/payment-requests/claims/policy";
 import type { ProjectBudgetPosition } from "@/domain/projects/project-budget-types";
 import {
   readAdminSettings,
   saveAdminSettings,
+  effectiveClaimPolicy,
   type AdminSettings,
 } from "@/features/administration/admin-settings";
 import { readBetaSession } from "@/lib/auth/beta-accounts";
@@ -170,8 +172,13 @@ export function AdminOverviewWorkspace() {
         record.paymentType === "EXPENSE_CLAIM" && completed.has(record.status),
     )
     .reduce((sum, record) => sum + record.amount, 0);
-  const claimLimit =
-    settings.claimPolicy.medicalAnnualLimit * activeEmployees.length;
+  const employeeLimit = (employee: AdminSettings['employees'][number], field: 'medicalAnnualLimit' | 'pdAnnualLimit') => {
+    const policy = effectiveClaimPolicy(employee.id, settings);
+    return policy.prorateByEmploymentDate && employee.employmentStartDate
+      ? proratedAnnualEntitlement(policy[field], employee.employmentStartDate, `${year}-12-31`)
+      : policy[field];
+  };
+  const claimLimit = activeEmployees.reduce((sum, employee) => sum + employeeLimit(employee, 'medicalAnnualLimit'), 0);
   const attention: AttentionItem[] = [
     ...budgets
       .filter((row) => {
@@ -504,14 +511,14 @@ export function AdminOverviewWorkspace() {
             [
               "Professional development (PD)",
               0,
-              settings.claimPolicy.pdAnnualLimit * activeEmployees.length,
+              activeEmployees.reduce((sum, employee) => sum + employeeLimit(employee, 'pdAnnualLimit'), 0),
               "blue",
               "Organisation allowance",
             ],
             [
               "Tech",
               0,
-              settings.claimPolicy.techStandardLimit * activeEmployees.length,
+              activeEmployees.reduce((sum, employee) => sum + effectiveClaimPolicy(employee.id, settings).techStandardLimit, 0),
               "teal",
               "Standard and extended limits apply",
             ],
@@ -520,7 +527,7 @@ export function AdminOverviewWorkspace() {
               0,
               settings.claimPolicy.internetCommuteLimit,
               "orange",
-              "Per-claim policy limit",
+              "Per-claim limit; employee exceptions may apply",
             ],
           ].map(([label, used, limit, tone, note]) => (
             <a
