@@ -13,6 +13,8 @@ export const claimPolicySchema = z.object({
 });
 
 export type AdminClaimPolicy = z.infer<typeof claimPolicySchema>;
+export const claimPolicyOverrideSchema = claimPolicySchema.partial().strict();
+export type AdminClaimOverride = z.infer<typeof claimPolicyOverrideSchema>;
 
 export function defaultClaimPolicy(): AdminClaimPolicy {
   return { ...DEFAULT_CLAIM_RULES };
@@ -23,4 +25,10 @@ export function parseClaimPolicy(value: unknown): AdminClaimPolicy {
     ...defaultClaimPolicy(),
     ...(value && typeof value === 'object' && !Array.isArray(value) ? value : {}),
   });
+}
+
+export function parseClaimPolicyOverride(value: unknown): AdminClaimOverride {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  const parsed = claimPolicyOverrideSchema.safeParse(value);
+  return parsed.success ? parsed.data : {};
 }

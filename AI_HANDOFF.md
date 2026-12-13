@@ -6905,3 +6905,16 @@ obligations` and `Field disbursement`; each card now ends only with its
 - Existing `programmes` API paths, audit event names, database fields, URLs,
   and saved values remain compatible. Spreadsheet import accepts both legacy
   Programme Code/Name and new Project Code/Name headers.
+
+# Session update - 13 Dec 2026 (Per-employee Claim entitlements)
+
+- Issue #283: add nullable `user_org_memberships.claim_policy_override` JSONB,
+  with migration `20261213090000_employee_claim_policy_override`.
+- Administration → Claim entitlements has an employee selector and editable
+  exceptions for Medical, PD, Internet/Commute, Tech limits, lock years and
+  proration. Blank fields inherit the organization policy. Clearing exceptions
+  restores organization values.
+- Authenticated staff may read only their own exception; only Administrators
+  may edit one. Saves and audit events share a transaction. The Claim repository
+  merges the saved exception with organization policy before validation.
+- Browser-only historical exceptions cannot be migrated automatically.

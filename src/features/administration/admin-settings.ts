@@ -71,6 +71,16 @@ export function effectiveClaimPolicy(employeeId: string, settings = readAdminSet
   return { ...settings.claimPolicy, ...(settings.claimOverrides[employeeId] ?? {}) };
 }
 
+export function cacheClaimOverride(userId: string, override: AdminClaimOverride) {
+  const settings = readAdminSettings();
+  const claimOverrides = { ...settings.claimOverrides };
+  if (Object.keys(override).length) claimOverrides[userId] = override;
+  else delete claimOverrides[userId];
+  window.localStorage.setItem(ADMIN_SETTINGS_KEY, JSON.stringify({ ...settings, claimOverrides }));
+  window.dispatchEvent(new Event(ADMIN_SETTINGS_EVENT));
+  return claimOverrides;
+}
+
 export function managedProgrammesFor(accountId: string, settings = readAdminSettings()) {
   return settings.programmes.filter(
     (programme) => programme.active && programme.managerId === accountId,
@@ -118,18 +128,21 @@ export function activeProjectManagerAccounts(settings = readAdminSettings()) {
 }
 
 export async function loadSharedProgrammes() {
-  const [programmeResponse, accountResponse, claimResponse] = await Promise.all([
+  const [programmeResponse, accountResponse, claimResponse, overrideResponse] = await Promise.all([
     fetch('/api/v1/administration/programmes', { cache: 'no-store' }),
     fetch('/api/v1/administration/accounting-codes', { cache: 'no-store' }),
     fetch('/api/v1/administration/claim-policy', { cache: 'no-store' }),
+    fetch('/api/v1/administration/claim-overrides', { cache: 'no-store' }),
   ]);
   const programmeBody = await programmeResponse.json() as { data?: AdminProgramme[]; message?: string };
   const accountBody = await accountResponse.json() as { data?: AdminAccountingCode[]; message?: string };
   const claimBody = await claimResponse.json() as { data?: AdminClaimPolicy; message?: string };
+  const overrideBody = await overrideResponse.json() as { data?: Record<string, AdminClaimOverride>; message?: string };
   if (!programmeResponse.ok || !Array.isArray(programmeBody.data)) throw new Error(programmeBody.message ?? 'Project settings are unavailable.');
   if (!accountResponse.ok || !Array.isArray(accountBody.data)) throw new Error(accountBody.message ?? 'Accounting codes are unavailable.');
   if (!claimResponse.ok || !claimBody.data) throw new Error(claimBody.message ?? 'Claim entitlements are unavailable.');
-  const settings = { ...readAdminSettings(), programmes: programmeBody.data, accountingCodes: accountBody.data, claimPolicy: claimBody.data };
+  if (!overrideResponse.ok || !overrideBody.data) throw new Error(overrideBody.message ?? 'Employee Claim entitlements are unavailable.');
+  const settings = { ...readAdminSettings(), programmes: programmeBody.data, accountingCodes: accountBody.data, claimPolicy: claimBody.data, claimOverrides: overrideBody.data };
   window.localStorage.setItem(ADMIN_SETTINGS_KEY, JSON.stringify(settings));
   window.dispatchEvent(new Event(ADMIN_SETTINGS_EVENT));
   return settings;

@@ -26,7 +26,7 @@ import type {
   CreateClaimInput,
 } from "@/domain/payment-requests/claims/types";
 import { prisma } from "@/lib/db/prisma";
-import { parseClaimPolicy } from "@/features/administration/claim-policy-settings";
+import { parseClaimPolicy, parseClaimPolicyOverride } from "@/features/administration/claim-policy-settings";
 import {
   nextClaimPaymentRun,
   isClaimPaymentRunDate,
@@ -370,14 +370,17 @@ async function policyContextInTransaction(
   });
   const membership = await tx.userOrgMembership.findUnique({
     where: { user_id_organization_id: { user_id: requesterId, organization_id: organizationId } },
-    select: { employment_start_date: true },
+    select: { employment_start_date: true, claim_policy_override: true },
   });
   return claimPolicyContext(
     compatibleRecords,
     requesterId,
     claimDate,
     membership?.employment_start_date?.toISOString().slice(0, 10),
-    parseClaimPolicy(organization.claim_policy),
+    parseClaimPolicy({
+      ...parseClaimPolicy(organization.claim_policy),
+      ...parseClaimPolicyOverride(membership?.claim_policy_override),
+    }),
   );
 }
 

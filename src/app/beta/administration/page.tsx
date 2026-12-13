@@ -5,7 +5,9 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { readBetaSession } from "@/lib/auth/beta-accounts";
 import {
   canAccessAdministration,
+  cacheClaimOverride,
   createDefaultAdminSettings,
+  effectiveClaimPolicy,
   loadSharedProgrammes,
   saveAdminSettings,
   type AdminAccountingCode,
@@ -16,6 +18,7 @@ import {
 import { EmployeeAccessDirectory } from "./employee-access-directory";
 import { BulkSheetImport } from "./bulk-sheet-import";
 import { AdminActivityLog } from './admin-activity-log';
+import { EmployeeClaimOverride } from './employee-claim-override';
 import styles from "./administration.module.css";
 
 type Section = "programmes" | "accounting" | "employees" | "claims" | "activity";
@@ -364,7 +367,14 @@ export default function AdministrationPage() {
       )}
       {section === "employees" && <EmployeeAccessDirectory />}
       {section === "claims" && (
-        <Claims settings={settings} edit={() => setModal({ kind: "claims" })} />
+        <Claims
+          settings={settings}
+          edit={() => setModal({ kind: "claims" })}
+          onOverrideSaved={(userId, override) => {
+            const claimOverrides = cacheClaimOverride(userId, override);
+            setSettings((current) => ({ ...current, claimOverrides }));
+          }}
+        />
       )}
       {section === 'activity' && <AdminActivityLog />}
       {modal && (
@@ -530,9 +540,11 @@ function Actions({ edit, remove }: { edit: () => void; remove: () => void }) {
 function Claims({
   settings,
   edit,
+  onOverrideSaved,
 }: {
   settings: AdminSettings;
   edit: () => void;
+  onOverrideSaved: (userId: string, override: AdminSettings['claimOverrides'][string]) => void;
 }) {
   const year = new Date().getFullYear();
   const employees = settings.employees.filter((x) => x.active);
@@ -584,10 +596,12 @@ function Claims({
           "Employment start",
           "Medical entitlement",
           "PD entitlement",
+          "Policy",
         ]}
       >
         {employees.map((x) => {
-          const factor = settings.claimPolicy.prorateByEmploymentDate
+          const policy = effectiveClaimPolicy(x.id, settings);
+          const factor = policy.prorateByEmploymentDate
             ? prorata(x.employmentStartDate ?? '', year)
             : 1;
           return (
@@ -598,11 +612,12 @@ function Claims({
               <td>{x.employmentStartDate ?? 'Not set'}</td>
               <td>
                 RM{" "}
-                {(settings.claimPolicy.medicalAnnualLimit * factor).toFixed(2)}
+                {(policy.medicalAnnualLimit * factor).toFixed(2)}
               </td>
               <td>
-                RM {(settings.claimPolicy.pdAnnualLimit * factor).toFixed(2)}
+                RM {(policy.pdAnnualLimit * factor).toFixed(2)}
               </td>
+              <td>{Object.keys(settings.claimOverrides[x.id] ?? {}).length ? 'Employee exception' : 'Organization'}</td>
             </tr>
           );
         })}
@@ -613,6 +628,12 @@ function Claims({
           {employees.length}
         </span>
       </footer>
+      <EmployeeClaimOverride
+        employees={employees}
+        policy={settings.claimPolicy}
+        overrides={settings.claimOverrides}
+        onSaved={onOverrideSaved}
+      />
     </section>
   );
 }

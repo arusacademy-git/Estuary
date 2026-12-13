@@ -83,3 +83,15 @@
 .activityPagination { display: flex; align-items: center; justify-content: flex-end; gap: 0.75rem; margin-top: 1rem; }
 .activityPagination button { padding: 0.45rem 0.8rem; border: 1px solid #c6d6e7; border-radius: 0.4rem; background: #fff; }
 .activityPagination button:disabled { opacity: 0.5; cursor: not-allowed; }
+.claimOverrideEditor { display: grid; gap: 12px; margin: 14px 22px 22px; border: 1px solid #d9e3ef; border-radius: 12px; background: #f8fbff; padding: 18px; }
+.claimOverrideEditor h3, .claimOverrideEditor p { margin: 0; }
+.claimOverrideEditor h3 { color: #0f2f55; }
+.claimOverrideEditor p { color: #52647c; line-height: 1.5; }
+.claimOverrideEditor label { display: grid; gap: 6px; color: #284766; font-weight: 700; }
+.claimOverrideEditor input, .claimOverrideEditor select { width: 100%; min-width: 0; box-sizing: border-box; border: 1px solid #b8cce0; border-radius: 8px; background: #fff; padding: 9px 11px; color: #102f52; font: inherit; }
+.claimOverrideFields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.claimOverrideActions { display: flex; flex-wrap: wrap; gap: 9px; grid-column: 1 / -1; }
+.claimOverrideActions button { border: 1px solid #173a64; border-radius: 8px; background: #173a64; padding: 9px 12px; color: #fff; font-weight: 700; cursor: pointer; }
+.claimOverrideActions button + button { background: #fff; color: #173a64; }
+.claimOverrideActions button:disabled { opacity: .55; cursor: not-allowed; }
+@media (max-width: 600px) { .claimOverrideFields { grid-template-columns: 1fr; } }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { claimLimit, claimPolicyContext } from '@/domain/payment-requests/claims/policy';
-import { defaultClaimPolicy, parseClaimPolicy } from './claim-policy-settings';
+import { defaultClaimPolicy, parseClaimPolicy, parseClaimPolicyOverride } from './claim-policy-settings';
 
 describe('shared Claim entitlement rules', () => {
   it('uses defaults for an organization without a saved policy', () => {
@@ -39,5 +39,14 @@ describe('shared Claim entitlement rules', () => {
     const policy = parseClaimPolicy({ medicalAnnualLimit: 1200 });
     const context = claimPolicyContext([], 'staff-1', '2026-06-30', '2026-07-01', policy);
     expect(context.medicalAnnualEntitlement).toBe(0);
+  });
+
+  it('applies a personal annual limit before proration and inherits other limits', () => {
+    const organization = parseClaimPolicy({ medicalAnnualLimit: 1200, pdAnnualLimit: 600 });
+    const override = parseClaimPolicyOverride({ medicalAnnualLimit: 900 });
+    const context = claimPolicyContext([], 'staff-1', '2026-10-01', '2026-07-01',
+      parseClaimPolicy({ ...organization, ...override }));
+    expect(context.medicalAnnualEntitlement).toBe(450);
+    expect(context.pdAnnualEntitlement).toBe(300);
   });
 });
