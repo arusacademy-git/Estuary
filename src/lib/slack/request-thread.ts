@@ -1,0 +1,271 @@
+import { after } from 'next/server';
+import { PaymentType } from '@prisma/client';
+
+import { prisma } from '@/lib/db/prisma';
+
+type Notice = 'submitted' | 'status' | 'payment' | 'completed';
+
+const statusText: Record<string, string> = {
+  APPROVE: 'approved by Director',
+  REJECT: 'returned by Director for correction',
+  APPROVE_BY_DIRECTOR: 'approved by Director',
+  APPROVE_BY_MANAGER: 'approved by Manager',
+  REVIEW_BY_DIRECTOR: 'approved by Director',
+  RETURN_BY_DIRECTOR: 'returned by Director for correction',
+  RETURN_BY_MANAGER: 'returned by Manager for correction',
+  RETURN_BY_FINANCE: 'returned by Finance for correction',
+  RETURN_RECONCILIATION: 'reconciliation returned by Finance for correction',
+  RETURN_FROM_BANK: 'returned to Finance from bank approval',
+  RETURN_SIGNED_PV: 'returned by Finance for correction',
+  APPROVE_IN_BANK: 'approved in bank by Director',
+  APPROVED_IN_BANK: 'approved in bank by Director',
+  RETURN_TO_FINANCE: 'returned to Finance from bank approval',
+};
+
+const names: Record<PaymentType, string> = {
+  PAYMENT_VOUCHER: 'Payment Voucher',
+  INVOICE_PAYMENT: 'Invoice Payment',
+  CASH_ADVANCE: 'Cash Advance',
+  TRAVEL_ALLOWANCE: 'Travel Allowance',
+  EXPENSE_CLAIM: 'Expense Claim',
+  INTERNET_COMMUTE_CLAIM: 'Internet/Commute Claim',
+  MEDICAL_CLAIM: 'Medical Claim',
+  MILEAGE_CLAIM: 'Mileage Claim',
+  PD_CLAIM: 'PD Claim',
+  TECH_CLAIM: 'Tech Claim',
+  PETTY_CASH_TOPUP: 'Petty Cash top-up',
+};
+
+function requestPath(type: PaymentType, reference: string, id: string) {
+  switch (type) {
+    case 'PAYMENT_VOUCHER':
+      return `/beta/payment-vouchers/${encodeURIComponent(id)}`;
+    case 'INVOICE_PAYMENT':
+      return `/beta/payment-records/invoice-payments/${encodeURIComponent(id)}`;
+    case 'CASH_ADVANCE':
+      return `/beta/payment-records/cash-advances/${encodeURIComponent(reference)}`;
+    case 'TRAVEL_ALLOWANCE':
+      return `/beta/payment-records/travel-allowances/${encodeURIComponent(id)}`;
+    case 'PETTY_CASH_TOPUP':
+      return `/beta/payment-records/petty-cash/${encodeURIComponent(reference)}`;
+    default:
+      return `/beta/payment-records/claims/${encodeURIComponent(reference)}`;
+  }
+}
+
+function slackText(value: string) {
+  return value
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;');
+}
+
+function elapsed(start: Date, end: Date) {
+  const minutes = Math.max(
+    0,
+    Math.round((end.getTime() - start.getTime()) / 60_000)
+  );
+  if (minutes < 60) return `${minutes} minute${minutes === 1 ? '' : 's'}`;
+  const hours = Math.floor(minutes / 60);
+  const remainder = minutes % 60;
+  return `${hours} hour${hours === 1 ? '' : 's'}${remainder ? ` ${remainder} minutes` : ''}`;
+}
+
+async function postMessage(
+  token: string,
+  channel: string,
+  text: string,
+  threadTs?: string
+) {
+  const response = await fetch('https://slack.com/api/chat.postMessage', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json; charset=utf-8',
+    },
+    body: JSON.stringify({
+      channel,
+      text,
+      thread_ts: threadTs,
+      unfurl_links: false,
+      unfurl_media: false,
+    }),
+    signal: AbortSignal.timeout(5_000),
+  });
+  const result = (await response.json()) as {
+    ok?: boolean;
+    error?: string;
+    ts?: string;
+  };
+  if (!response.ok || !result.ok || !result.ts)
+    throw new Error(result.error ?? `Slack HTTP ${response.status}`);
+  return result.ts;
+}
+
+/** Call after the database action succeeds. Slack delivery never changes its API result. */
+export function scheduleSlackRequestNotice(
+  submissionId: string,
+  notice: Notice
+) {
+  if (!process.env.SLACK_BOT_TOKEN || !process.env.SLACK_TEST_CHANNEL_ID)
+    return;
+  after(async () => {
+    try {
+      await deliverSlackRequestNotice(submissionId, notice);
+    } catch (error) {
+      console.error(`Slack ${notice} notice failed for ${submissionId}`, error);
+    }
+  });
+}
+
+export async function deliverSlackRequestNotice(
+  submissionId: string,
+  notice: Notice
+) {
+  const token = process.env.SLACK_BOT_TOKEN?.trim();
+  const channel = process.env.SLACK_TEST_CHANNEL_ID?.trim();
+  if (!token || !channel) return;
+
+  const submission = await prisma.submission.findUnique({
+    where: { id: submissionId },
+    select: {
+      id: true,
+      organization_id: true,
+      payment_type: true,
+      submission_number: true,
+      submitted_at: true,
+      submitted_by_id: true,
+      submitted_by: { select: { name: true } },
+    },
+  });
+  if (!submission?.submitted_at) return;
+
+  const reference = submission.submission_number ?? submission.id;
+  const base = new URL(
+    process.env.ESTUARY_SLACK_BASE_URL || 'https://estuary.arus.cc'
+  );
+  if (base.protocol !== 'https:')
+    throw new Error('Estuary Slack links require HTTPS.');
+  const link = new URL(
+    requestPath(submission.payment_type, reference, submission.id),
+    base
+  ).toString();
+  let thread = await prisma.slackRequestThread.findUnique({
+    where: { submission_id: submissionId },
+  });
+
+  // Existing requests have no Slack thread; only a new submission starts one.
+  if (!thread && notice !== 'submitted') return;
+  if (!thread) {
+    thread = await prisma.slackRequestThread.create({
+      data: { submission_id: submissionId, channel_id: channel },
+    });
+  }
+
+  if (!thread?.message_ts) {
+    const membership = await prisma.userOrgMembership.findFirst({
+      where: {
+        organization_id: submission.organization_id,
+        user_id: submission.submitted_by_id,
+      },
+      select: { slack_user_id: true },
+    });
+    const requester =
+      membership?.slack_user_id &&
+      /^[UW][A-Z0-9]+$/.test(membership.slack_user_id)
+        ? `<@${membership.slack_user_id}>`
+        : slackText(submission.submitted_by.name);
+    const text = `New ${names[submission.payment_type]} request *${slackText(reference)}* from ${requester}. <${link}|View in Estuary>`;
+    const ts = await postMessage(token, channel, text);
+    thread = await prisma.slackRequestThread.update({
+      where: { submission_id: submissionId },
+      data: { message_ts: ts },
+    });
+  }
+
+  if (notice === 'submitted') return;
+
+  if (notice === 'status') {
+    const transitions = await prisma.submissionTransition.findMany({
+      where: {
+        submission_id: submissionId,
+        action_code: { in: Object.keys(statusText) },
+        created_at: { gte: submission.submitted_at },
+      },
+      orderBy: { created_at: 'asc' },
+      select: { id: true, action_code: true },
+    });
+    for (const transition of transitions) {
+      const delivered = await prisma.slackRequestStatusDelivery.findUnique({
+        where: { transition_id: transition.id },
+        select: { transition_id: true },
+      });
+      if (delivered) continue;
+      await postMessage(
+        token,
+        thread.channel_id,
+        `*${slackText(reference)}* ${statusText[transition.action_code]}. <${link}|View in Estuary>`,
+        thread.message_ts ?? undefined
+      );
+      await prisma.slackRequestStatusDelivery.create({
+        data: { transition_id: transition.id, submission_id: submissionId },
+      });
+    }
+    return;
+  }
+
+  if (notice === 'payment' && !thread.payment_notified_at) {
+    const proof = await prisma.submissionTransition.findFirst({
+      where: {
+        submission_id: submissionId,
+        action_code: { in: ['UPLOAD_TRANSACTION_PROOF', 'MARK_PAID'] },
+      },
+      orderBy: { created_at: 'asc' },
+      select: { created_at: true },
+    });
+    const paidAt = proof?.created_at;
+    if (paidAt) {
+      const ongoing =
+        submission.payment_type === 'CASH_ADVANCE' ||
+        submission.payment_type === 'PETTY_CASH_TOPUP';
+      const text = `Payment ${ongoing ? 'made' : 'processed'} for *${slackText(reference)}*. Time from submission to payment: ${elapsed(submission.submitted_at, paidAt)}. <${link}|View payment proof in Estuary>${ongoing ? ' Reconciliation is still required.' : ''}`;
+      await postMessage(
+        token,
+        thread.channel_id,
+        text,
+        thread.message_ts ?? undefined
+      );
+      thread = await prisma.slackRequestThread.update({
+        where: { submission_id: submissionId },
+        data: { payment_notified_at: new Date() },
+      });
+    }
+  }
+
+  if (
+    notice === 'completed' &&
+    !thread.completion_notified_at &&
+    (submission.payment_type === 'CASH_ADVANCE' ||
+      submission.payment_type === 'PETTY_CASH_TOPUP')
+  ) {
+    const completed = await prisma.submissionTransition.findFirst({
+      where: {
+        submission_id: submissionId,
+        action_code: { in: ['COMPLETE', 'VERIFY_RECONCILIATION'] },
+      },
+      orderBy: { created_at: 'desc' },
+      select: { created_at: true },
+    });
+    if (!completed) return;
+    await postMessage(
+      token,
+      thread.channel_id,
+      `Reconciliation completed for *${slackText(reference)}*. <${link}|View in Estuary>`,
+      thread.message_ts ?? undefined
+    );
+    await prisma.slackRequestThread.update({
+      where: { submission_id: submissionId },
+      data: { completion_notified_at: new Date() },
+    });
+  }
+}

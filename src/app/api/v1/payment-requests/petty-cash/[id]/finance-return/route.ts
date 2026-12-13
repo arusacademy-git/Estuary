@@ -6,6 +6,7 @@ import {
 import {
   dataResponse,
 } from '@/lib/api/response';
+import { scheduleSlackRequestNotice } from '@/lib/slack/request-thread';
 
 type Context = {
   params: Promise<{
@@ -53,6 +54,8 @@ export async function POST(
         parsed.data.financeId,
         parsed.data.reason,
       );
+
+    scheduleSlackRequestNotice(updated.id, 'status');
 
     return dataResponse(updated);
   } catch (error) {

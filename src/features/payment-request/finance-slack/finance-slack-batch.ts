@@ -1,6 +1,7 @@
 import { PaymentType, Prisma } from '@prisma/client';
 
 import { prisma } from '@/lib/db/prisma';
+import { scheduleSlackRequestNotice } from '@/lib/slack/request-thread';
 import type { FinancePaymentListItem } from './finance-payment-list';
 import {
   approvePaymentVoucherInBankInDatabase,
@@ -405,6 +406,7 @@ export async function decideFinanceSlackBatch(
           },
         },
       });
+      scheduleSlackRequestNotice(item.submission_id, 'status');
     }
     await prisma.exportBatch.update({
       where: { id },

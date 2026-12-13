@@ -8,6 +8,7 @@ import {
 } from '@/data/payment-requests/claims/prisma-repository';
 import type { ClaimReceiptUpload, CreateClaimInput } from '@/domain/payment-requests/claims/types';
 import { dataResponse } from '@/lib/api/response';
+import { scheduleSlackRequestNotice } from '@/lib/slack/request-thread';
 
 export const dynamic = 'force-dynamic';
 
@@ -103,8 +104,10 @@ export async function POST(request: Request) {
         bytes: new Uint8Array(await value.arrayBuffer()),
       });
     }
-    return dataResponse(claimId
+    const record = claimId
       ? await updateClaimDraftInDatabase(claimId, input, uploads, mode)
-      : await createClaimInDatabase(input, uploads, mode), { status: claimId ? 200 : 201 });
+      : await createClaimInDatabase(input, uploads, mode);
+    if (mode === 'submit') scheduleSlackRequestNotice(record.id, 'submitted');
+    return dataResponse(record, { status: claimId ? 200 : 201 });
   } catch (error) { return failure(error); }
 }

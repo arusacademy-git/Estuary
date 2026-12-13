@@ -3,6 +3,7 @@ import {
   uploadPaymentVoucherProofInDatabase,
 } from "@/data/payment-vouchers/prisma-payment-voucher-repository";
 import { dataResponse } from "@/lib/api/response";
+import { scheduleSlackRequestNotice } from "@/lib/slack/request-thread";
 
 export async function GET(
   request: Request,
@@ -61,8 +62,7 @@ export async function POST(
         { status: 400 },
       );
     const { id } = await context.params;
-    return dataResponse(
-      await uploadPaymentVoucherProofInDatabase(
+    const voucher = await uploadPaymentVoucherProofInDatabase(
         decodeURIComponent(id),
         financeId,
         {
@@ -70,8 +70,9 @@ export async function POST(
           mimeType: proof.type,
           bytes: new Uint8Array(await proof.arrayBuffer()),
         },
-      ),
-    );
+      );
+    scheduleSlackRequestNotice(voucher.id, "payment");
+    return dataResponse(voucher);
   } catch (error) {
     return Response.json(
       {

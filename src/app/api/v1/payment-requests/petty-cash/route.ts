@@ -7,6 +7,7 @@ import type {
   PettyCashRole,
 } from '@/domain/payment-requests/petty-cash/types';
 import { dataResponse } from '@/lib/api/response';
+import { scheduleSlackRequestNotice } from '@/lib/slack/request-thread';
 
 import { pettyCashInputSchema } from './schema';
 
@@ -55,10 +56,9 @@ export async function POST(request: Request) {
       { status: 400 }
     );
   try {
-    return dataResponse(
-      await createPettyCashInDatabase(parsed.data as CreatePettyCashInput),
-      { status: 201 }
-    );
+    const record = await createPettyCashInDatabase(parsed.data as CreatePettyCashInput);
+    scheduleSlackRequestNotice(record.id, 'submitted');
+    return dataResponse(record, { status: 201 });
   } catch (error) {
     return failure(error);
   }

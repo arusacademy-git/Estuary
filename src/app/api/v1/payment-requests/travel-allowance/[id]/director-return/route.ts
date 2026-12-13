@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { returnTravelAllowanceByDirectorInDatabase } from '@/data/payment-requests/travel-allowance/prisma-repository';
 import { dataResponse } from '@/lib/api/response';
+import { scheduleSlackRequestNotice } from '@/lib/slack/request-thread';
 
 type RouteContext = { params: Promise<{ id: string }> };
 const bodySchema = z.object({ directorId: z.string().min(1), reason: z.string().trim().min(5) });
@@ -13,7 +14,9 @@ export async function POST(request: Request, context: RouteContext) {
     }
     try {
         const { id } = await context.params;
-        return dataResponse(await returnTravelAllowanceByDirectorInDatabase(decodeURIComponent(id), parsed.data.directorId, parsed.data.reason));
+        const record = await returnTravelAllowanceByDirectorInDatabase(decodeURIComponent(id), parsed.data.directorId, parsed.data.reason);
+        scheduleSlackRequestNotice(record.id, 'status');
+        return dataResponse(record);
     } catch (error) {
         return Response.json({ error: 'DIRECTOR_RETURN_FAILED', message: error instanceof Error ? error.message : 'Returning the request failed.' }, { status: 409 });
     }

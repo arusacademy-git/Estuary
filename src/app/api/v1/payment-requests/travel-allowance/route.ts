@@ -5,6 +5,7 @@ import {
   listTravelAllowancesFromDatabase,
 } from '@/data/payment-requests/travel-allowance/prisma-repository';
 import { dataResponse } from '@/lib/api/response';
+import { scheduleSlackRequestNotice } from '@/lib/slack/request-thread';
 
 export const dynamic = 'force-dynamic';
 
@@ -92,10 +93,9 @@ export async function POST(request: Request) {
   }
 
   try {
-    return dataResponse(
-      await createTravelAllowanceInDatabase(parsed.data),
-      { status: 201 },
-    );
+    const record = await createTravelAllowanceInDatabase(parsed.data);
+    scheduleSlackRequestNotice(record.id, 'submitted');
+    return dataResponse(record, { status: 201 });
   } catch (error) {
     return databaseError(error);
   }
