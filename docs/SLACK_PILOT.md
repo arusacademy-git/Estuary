@@ -1,5 +1,13 @@
 # Slack notification pilot
 
+## Request threads (issue #287)
+
+After migration `20261213090000_slack_request_threads`, new submitted requests of every payment type create one root message in `SLACK_TEST_CHANNEL_ID`. Drafts do not post. If the submitter's organization membership has a linked Slack ID, the root mentions that person; otherwise it shows their name. The bot includes the request reference and a link to the signed-in Estuary record, without payment amounts, bank details, or proof attachments.
+
+Director approval, Director return, Finance return, and bank decisions add status replies without publishing private remarks. Finance proof upload adds a reply with the actual elapsed time from submission. Cash Advance and Petty Cash say payment was made and reconciliation remains; Finance's final reconciliation adds a separate completion reply. Slack message timestamps and notification flags are stored in `slack_request_threads`; `slack_request_status_deliveries` suppresses repeated status replies. The payment transaction succeeds even if Slack fails. A later lifecycle notice can retry a failed root message, but automatic retries of an isolated failed Slack call are not yet available.
+
+`ESTUARY_SLACK_BASE_URL` defaults to `https://estuary.arus.cc`. Set it to another stable HTTPS host only if Penang uses a different canonical address. Apply the migration before restarting the app. The Finance payment-list approval channel and actions remain separate from these request threads.
+
 Issue: [#215](https://github.com/arusacademy-git/Estuary/issues/215)
 
 The first pilot sends an internal message to Arus's Estuary test channel after a Payment Voucher is submitted for Director approval. It covers both direct submission and submission of an existing draft. Creating a draft does not send a message. The message contains only the voucher reference and approval status. Approvals remain in Estuary.

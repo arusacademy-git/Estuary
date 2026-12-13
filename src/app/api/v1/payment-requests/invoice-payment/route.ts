@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { createInvoicePaymentInDatabase, listInvoicePaymentsFromDatabase } from '@/data/payment-requests/invoice-payment/prisma-repository';
 import { dataResponse } from '@/lib/api/response';
+import { scheduleSlackRequestNotice } from '@/lib/slack/request-thread';
 
 export const dynamic = 'force-dynamic';
 const document = z.object({ id: z.string().min(1), fileName: z.string().min(1), mimeType: z.string(), size: z.number().int().nonnegative(), dataUrl: z.string().min(1) });
@@ -13,5 +14,5 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const parsed = createSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return Response.json({ error: 'INVALID_INVOICE_PAYMENT', message: 'Complete all required Invoice Payment fields.', details: parsed.error.flatten() }, { status: 400 });
-  try { return dataResponse(await createInvoicePaymentInDatabase(parsed.data), { status: 201 }); } catch (error) { return failure(error); }
+  try { const record = await createInvoicePaymentInDatabase(parsed.data); scheduleSlackRequestNotice(record.id, 'submitted'); return dataResponse(record, { status: 201 }); } catch (error) { return failure(error); }
 }

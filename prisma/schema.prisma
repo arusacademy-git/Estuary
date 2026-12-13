@@ -459,6 +459,7 @@ model Submission {
   approval_steps      ApprovalStep[]
   external_tokens     ExternalActionToken[]
   sql_entry_tracking  SqlEntryTracking?
+  slack_request_thread SlackRequestThread?
 
   // Type-specific detail (at most one per payment type)
   pv_detail         PaymentVoucherDetail?
@@ -1005,6 +1006,31 @@ model NotificationDelivery {
   @@index([submission_id])
   @@index([status, created_at])
   @@map("notification_deliveries")
+}
+
+// One Slack conversation per submitted request. Payment and reconciliation
+// notices are recorded separately because some requests close after payment.
+model SlackRequestThread {
+  submission_id          String    @id
+  channel_id             String
+  message_ts             String?
+  payment_notified_at    DateTime?
+  completion_notified_at DateTime?
+  created_at             DateTime  @default(now())
+  updated_at             DateTime  @updatedAt
+
+  submission Submission @relation(fields: [submission_id], references: [id], onDelete: Cascade)
+
+  @@map("slack_request_threads")
+}
+
+model SlackRequestStatusDelivery {
+  transition_id String   @id
+  submission_id String
+  created_at    DateTime @default(now())
+
+  @@index([submission_id])
+  @@map("slack_request_status_deliveries")
 }
 
 // In-app messages use beta account IDs, which are not User table IDs yet.

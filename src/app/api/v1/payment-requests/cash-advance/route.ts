@@ -1,6 +1,7 @@
 import { createCashAdvanceSchema, cashAdvanceError } from '@/data/payment-requests/cash-advance/cash-advance-validation';
 import { createCashAdvanceInDatabase, listCashAdvancesFromDatabase } from '@/data/payment-requests/cash-advance/prisma-cash-advance-repository';
 import { dataResponse } from '@/lib/api/response';
+import { scheduleSlackRequestNotice } from '@/lib/slack/request-thread';
 
 export const dynamic = 'force-dynamic';
 
@@ -27,7 +28,9 @@ export async function POST(request: Request) {
   const parsed = createCashAdvanceSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return Response.json({ error: 'INVALID_CASH_ADVANCE', message: 'Check the highlighted Cash Advance information.', details: parsed.error.flatten() }, { status: 400 });
   try {
-    return dataResponse(await createCashAdvanceInDatabase(parsed.data), { status: 201 });
+    const record = await createCashAdvanceInDatabase(parsed.data);
+    scheduleSlackRequestNotice(record.id, 'submitted');
+    return dataResponse(record, { status: 201 });
   } catch (error) {
     return cashAdvanceError(error, 'The Cash Advance could not be created.');
   }

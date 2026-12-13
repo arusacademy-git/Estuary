@@ -6927,3 +6927,21 @@ obligations` and `Field disbursement`; each card now ends only with its
   in a dialog; the always-visible editor below the table is removed.
 - This is a UI-only change. Claim saving, validation, audit, and schema remain
   unchanged.
+
+# Session update - 13 Dec 2026 (Slack request threads)
+
+- Issue #287: submitted PV, Invoice, Cash Advance, Travel Allowance, Petty Cash,
+  and all Claim types now schedule a Slack root message with requester mention
+  (when linked), reference, type, and authenticated Estuary record link.
+- Finance proof upload schedules a reply with elapsed time from submission.
+  Director approval, Director return, Finance return and bank decisions also add replies;
+  return remarks remain inside Estuary.
+  Cash Advance and Petty Cash payment replies keep reconciliation distinct;
+  Finance reconciliation adds a final reply.
+- Added `slack_request_threads` via migration
+  `20261213090000_slack_request_threads` to store Slack root timestamp and
+  payment/completion notice flags; `slack_request_status_deliveries` records
+  replied approval/return transitions. Existing Finance payment-list Slack actions
+  are unchanged. Run the migration before deploying the application.
+- Slack failures are logged and do not block payment actions. The successful
+  unit tests mock Slack; a live request flow on Penang still needs verification.

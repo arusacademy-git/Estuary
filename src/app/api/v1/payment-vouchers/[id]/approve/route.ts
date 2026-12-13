@@ -4,6 +4,7 @@ import {
   approvePaymentVoucherInDatabase,
 } from '@/data/payment-vouchers/prisma-payment-voucher-repository';
 import { dataResponse } from '@/lib/api/response';
+import { scheduleSlackRequestNotice } from '@/lib/slack/request-thread';
 import { readSignatureDocument } from '@/data/signatures/prisma-signature-repository';
 
 export const dynamic = 'force-dynamic';
@@ -41,6 +42,8 @@ export async function POST(request: Request, context: RouteContext) {
       parsed.data.directorId,
       parsed.data.signatureKey,
     );
+
+    scheduleSlackRequestNotice(voucher.id, 'status');
 
     return dataResponse(voucher);
   } catch (error) {

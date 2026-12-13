@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { returnPettyCashByDirectorInDatabase } from '@/data/payment-requests/petty-cash/prisma-repository';
 import { dataResponse } from '@/lib/api/response';
+import { scheduleSlackRequestNotice } from '@/lib/slack/request-thread';
 
 type Context = { params: Promise<{ id: string }> };
 
@@ -21,13 +22,13 @@ export async function POST(request: Request, context: Context) {
 
   try {
     const { id } = await context.params;
-    return dataResponse(
-      await returnPettyCashByDirectorInDatabase(
-        decodeURIComponent(id),
-        parsed.data.directorId,
-        parsed.data.reason,
-      ),
+    const record = await returnPettyCashByDirectorInDatabase(
+      decodeURIComponent(id),
+      parsed.data.directorId,
+      parsed.data.reason,
     );
+    scheduleSlackRequestNotice(record.id, 'status');
+    return dataResponse(record);
   } catch (error) {
     return Response.json(
       { message: error instanceof Error ? error.message : 'The request could not be returned.' },

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { completeInvoicePaymentByFinanceInDatabase, processInvoicePaymentByFinanceInDatabase, uploadInvoicePaymentProofByFinanceInDatabase } from '@/data/payment-requests/invoice-payment/prisma-repository';
 import { dataResponse } from '@/lib/api/response';
+import { scheduleSlackRequestNotice } from '@/lib/slack/request-thread';
 type Context = { params: Promise<{ id: string }> };
 const proof = z.object({ id: z.string().min(1), fileName: z.string().min(1), mimeType: z.string().min(1), size: z.number().int().positive().max(10 * 1024 * 1024), dataUrl: z.string().min(1) });
 const schema = z.discriminatedUnion('action', [
@@ -15,7 +16,7 @@ export async function POST(request: Request, context: Context) {
     const { id } = await context.params;
     const requestId = decodeURIComponent(id);
     if (body.data.action === 'PROCESS_PAYMENT') return dataResponse(await processInvoicePaymentByFinanceInDatabase(requestId, body.data.financeId, body.data.paymentDate, body.data.paymentReference));
-    if (body.data.action === 'UPLOAD_PROOF') return dataResponse(await uploadInvoicePaymentProofByFinanceInDatabase(requestId, body.data.financeId, body.data.transactionProof));
+    if (body.data.action === 'UPLOAD_PROOF') { const record = await uploadInvoicePaymentProofByFinanceInDatabase(requestId, body.data.financeId, body.data.transactionProof); scheduleSlackRequestNotice(record.id, 'payment'); return dataResponse(record); }
     return dataResponse(await completeInvoicePaymentByFinanceInDatabase(requestId, body.data.financeId));
   } catch (error) { return Response.json({ message: error instanceof Error ? error.message : 'Finance verification failed.' }, { status: 409 }); }
 }
