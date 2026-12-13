@@ -34,6 +34,13 @@
 .directoryTitle p { margin: 0 0 4px; color: #2563eb; font-size: 10px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
 .directoryTitle h2 { margin: 0; color: #0f2f55; font-size: 17px; }
 .directoryTitle > button { border: 1px solid #173a64; border-radius: 8px; background: #173a64; padding: 8px 12px; color: #fff; font-size: 12px; font-weight: 800; cursor: pointer; }
+.policyActionMenu { position: relative; flex: 0 0 auto; }
+.policyActionMenu summary { list-style: none; border: 1px solid #173a64; border-radius: 8px; background: #173a64; padding: 8px 12px; color: #fff; font-size: 12px; font-weight: 800; cursor: pointer; }
+.policyActionMenu summary::-webkit-details-marker { display: none; }
+.policyActionMenu summary::after { content: ' ▾'; }
+.policyActionMenu > div { position: absolute; z-index: 5; right: 0; top: calc(100% + 5px); display: grid; min-width: 220px; border: 1px solid #d9e3ef; border-radius: 9px; background: #fff; padding: 5px; box-shadow: 0 12px 24px rgb(15 39 71 / 14%); }
+.policyActionMenu > div button { border: 0; border-radius: 6px; background: transparent; padding: 10px; color: #173a64; font: inherit; font-weight: 700; text-align: left; cursor: pointer; }
+.policyActionMenu > div button:hover, .policyActionMenu > div button:focus-visible { background: #eef5ff; }
 .directoryActions { display: flex; gap: 8px; flex-wrap: wrap; }
 .directoryActions button { border: 1px solid #173a64; border-radius: 8px; background: #173a64; padding: 8px 12px; color: #fff; font-size: 12px; font-weight: 800; cursor: pointer; }
 .directoryActions button:first-child { background: #fff; color: #173a64; }
@@ -84,6 +91,8 @@
 .activityPagination button { padding: 0.45rem 0.8rem; border: 1px solid #c6d6e7; border-radius: 0.4rem; background: #fff; }
 .activityPagination button:disabled { opacity: 0.5; cursor: not-allowed; }
 .claimOverrideEditor { display: grid; gap: 12px; margin: 14px 22px 22px; border: 1px solid #d9e3ef; border-radius: 12px; background: #f8fbff; padding: 18px; }
+.claimOverrideDialog { width: min(720px, 100%); max-height: calc(100vh - 48px); overflow-y: auto; }
+.claimOverrideDialog .claimOverrideEditor { margin: 0; border: 0; border-radius: 0; background: #fff; }
 .claimOverrideEditor h3, .claimOverrideEditor p { margin: 0; }
 .claimOverrideEditor h3 { color: #0f2f55; }
 .claimOverrideEditor p { color: #52647c; line-height: 1.5; }
