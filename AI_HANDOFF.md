@@ -1,5 +1,12 @@
 # AI_HANDOFF.md
 
+## Session update - 14 Dec 2026 (Slack Director approval replies)
+
+- Issue #293 is owned by `afiq-work` on branch `agent/skip-director-approval-slack`. No overlapping open issue or PR was found.
+- The shared Slack request thread now skips normal Director approval transitions (`APPROVE`, `APPROVE_BY_DIRECTOR`, `REVIEW_BY_DIRECTOR`). Other status, payment, completion, and submission messages remain enabled; bank approval messages are unchanged.
+- The previously reported `ENOENT` on Maryam Iskandar's signature is independent of Slack: a database signature document points to a PNG missing from private storage. The affected historical voucher requires that file restored or a new request with an active Director signature.
+- Focused Slack tests, typecheck, and lint passed. No migration is needed.
+
 ## Session update - 14 Dec 2026 (current Director choices in payment forms)
 
 - Issue #291 is owned by `afiq-work` on branch `agent/live-director-options`. No overlapping open issue or PR was found when work started.
