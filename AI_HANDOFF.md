@@ -1,5 +1,14 @@
 # AI_HANDOFF.md
 
+## Session update - 14 Dec 2026 (current Director choices in payment forms)
+
+- Issue #291 is owned by `afiq-work` on branch `agent/live-director-options`. No overlapping open issue or PR was found when work started.
+- Added an authenticated, organization-scoped read endpoint for active Director and Owner memberships. It excludes developer test accounts and disables response caching.
+- Payment Voucher, Invoice, Cash Advance, Travel Allowance, Petty Cash, and every Claim type now use the live Director directory instead of fixed beta names. New selections must match the current directory; amendments retain the Director recorded on the existing request.
+- Bulk PV manual entry, spreadsheet validation, preview, and conversion use the same live list. The developer test Director is shown only to the developer account.
+- This change does not require a database migration. The Penang app must be rebuilt after the PR is merged. Verify the Director dropdown using an employee role edited in Administration.
+- Focused Director endpoint and bulk validation tests, typecheck, lint, and the production build passed locally.
+
 ## Session update - 11 Dec 2026 (Administration bulk Google Sheet edits)
 
 - Issue #268 is owned by `afiq-work` on branch `agent/admin-google-sheet-bulk-edit`. No open PR covered the scope when work started.

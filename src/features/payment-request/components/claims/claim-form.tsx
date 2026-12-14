@@ -39,6 +39,7 @@ import {
   type CreateClaimInput,
 } from "@/domain/payment-requests/claims/types";
 import { availableBetaAccounts, readBetaSession } from "@/lib/auth/beta-accounts";
+import { useActiveDirectors } from "@/features/payment-request/components/shared/use-active-directors";
 
 import { ClaimConfirmation } from "./claim-confirmation";
 import { ManualDraftConfirmation } from "../shared/manual-draft-confirmation";
@@ -99,6 +100,7 @@ export function ClaimForm({
   const [account] = useState<ReturnType<typeof readBetaSession>>(() =>
     readBetaSession(),
   );
+  const { directors, directorDirectoryError } = useActiveDirectors(account);
   const [context, setContext] = useState<ClaimPolicyContext>({
     medicalUsedThisYear: 0,
   });
@@ -211,8 +213,7 @@ export function ClaimForm({
       managerApproverId: managerId,
       directorApproverId:
         initialRecord?.directorApproverId ??
-        availableBetaAccounts(currentAccount).find((item) => item.role === "director" && item.id === 'estuary-developer-director')?.id ??
-        availableBetaAccounts(currentAccount).find((item) => item.role === "director")?.id,
+        directors[0]?.id,
       claimDate,
       claimType,
       techExtended: claimType === "TECH" && techExtended,
@@ -309,6 +310,7 @@ export function ClaimForm({
   function review(event: FormEvent) {
     event.preventDefault();
     if (!account) return setError("Sign in before creating a claim.");
+    if (!initialRecord && !directors.length) return setError(directorDirectoryError || "No active Director is assigned in Administration.");
     setError("");
     const nextFieldErrors = validateClaimRequest({
       claimDate,
@@ -337,6 +339,7 @@ export function ClaimForm({
 
   async function submit() {
     if (!account) return setError("Sign in before creating a claim.");
+    if (!initialRecord && !directors.length) return setError(directorDirectoryError || "No active Director is assigned in Administration.");
     const nextFieldErrors = validateClaimRequest({
       claimDate,
       contact,

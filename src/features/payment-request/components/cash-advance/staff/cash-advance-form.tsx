@@ -34,6 +34,7 @@ import {
   type CashAdvanceRequestLine,
 } from "@/domain/payment-requests/cash-advance/types";
 import { availableBetaAccounts, readBetaSession } from "@/lib/auth/beta-accounts";
+import { useActiveDirectors } from "@/features/payment-request/components/shared/use-active-directors";
 import { isProjectManagerAccount } from "@/features/administration/admin-settings";
 import { useUserSignature } from "@/features/signatures/hooks/use-user-signature";
 import { BANK_NAME_SELECT_OPTIONS } from "@/shared/constants/payment-options";
@@ -195,7 +196,7 @@ export function CashAdvanceForm({
   const managers = availableBetaAccounts(account).filter(
     (item) => item.role === "manager" || isProjectManagerAccount(item),
   );
-  const directors = availableBetaAccounts(account).filter((item) => item.role === "director");
+  const { directors, directorDirectoryError } = useActiveDirectors(account);
   const total = useMemo(() => cashAdvanceRequestedTotal(lines), [lines]);
 
   function updateLine(id: string, patch: Partial<CashAdvanceRequestLine>) {
@@ -252,7 +253,7 @@ export function CashAdvanceForm({
   }
 
   function validate() {
-    return validateCashAdvance({
+    const errors = validateCashAdvance({
       requestDate,
       contact,
       projectName,
@@ -266,6 +267,10 @@ export function CashAdvanceForm({
       bankAccountNumber,
       lines,
     });
+    if (!initialRecord && directorId && !directors.some((director) => director.id === directorId)) {
+      errors.directorId = 'Choose an active Director from Administration.';
+    }
+    return errors;
   }
 
   function review(event: FormEvent) {
@@ -599,6 +604,9 @@ export function CashAdvanceForm({
                     }}
                   >
                     <option value="">Choose Director</option>
+                    {initialRecord?.directorApproverId && !directors.some((item) => item.id === initialRecord.directorApproverId) && (
+                      <option value={initialRecord.directorApproverId}>{initialRecord.directorApproverId} (previously assigned)</option>
+                    )}
                     {directors.map((item) => (
                       <option key={item.id} value={item.id}>
                         {item.name}
@@ -608,6 +616,7 @@ export function CashAdvanceForm({
                   <FieldError id="cash-director-error">
                     {fieldErrors.directorId}
                   </FieldError>
+                  {directorDirectoryError && <small role="alert">{directorDirectoryError}</small>}
                 </div>
                 <div className={`${styles.field} ${styles.full}`}>
                   <label>

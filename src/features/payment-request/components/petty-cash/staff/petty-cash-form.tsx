@@ -29,6 +29,7 @@ import {
   type PettyCashRequestLine,
 } from "@/domain/payment-requests/petty-cash/types";
 import { availableBetaAccounts, readBetaSession } from "@/lib/auth/beta-accounts";
+import { useActiveDirectors } from "@/features/payment-request/components/shared/use-active-directors";
 import { isProjectManagerAccount } from "@/features/administration/admin-settings";
 import { notifyPettyCashSubmitted } from "@/features/payment-request/notifications/petty-cash-notifications";
 import { ManualDraftConfirmation } from "../../shared/manual-draft-confirmation";
@@ -95,7 +96,7 @@ export function PettyCashForm({
   const managers = availableBetaAccounts(account).filter(
     (item) => item.role === "manager" || isProjectManagerAccount(item),
   );
-  const directors = availableBetaAccounts(account).filter((item) => item.role === "director");
+  const { directors, directorDirectoryError } = useActiveDirectors(account);
   const financeReviewers = availableBetaAccounts(account).filter(
     (item) =>
       ["manager", "director"].includes(item.role) ||
@@ -190,6 +191,9 @@ export function PettyCashForm({
     ) {
       errors.managerId =
         "Choose a notified Manager. Directors cannot be selected here.";
+    }
+    if (!initialRecord && directorId && !directors.some((director) => director.id === directorId)) {
+      errors.directorId = 'Choose an active Director from Administration.';
     }
     return errors;
   }
@@ -594,12 +598,16 @@ export function PettyCashForm({
                       }}
                     >
                       <option value="">Choose Director</option>
+                      {initialRecord?.directorApproverId && !directors.some((item) => item.id === initialRecord.directorApproverId) && (
+                        <option value={initialRecord.directorApproverId}>{initialRecord.directorApproverId} (previously assigned)</option>
+                      )}
                       {directors.map((item) => (
                         <option key={item.id} value={item.id}>
                           {item.name}
                         </option>
                       ))}
                     </select>
+                    {directorDirectoryError && <small role="alert">{directorDirectoryError}</small>}
                     <FieldError id="petty-director-error">
                       {fieldErrors.directorId}
                     </FieldError>

@@ -31,6 +31,7 @@ import {
   invalidFieldProps,
 } from "@/features/validation/field-error";
 import { useManualFormDraft } from "@/features/payment-request/components/shared/use-manual-form-draft";
+import { useActiveDirectors } from "@/features/payment-request/components/shared/use-active-directors";
 import { ManualDraftConfirmation } from "../../../payment-request/components/shared/manual-draft-confirmation";
 import { ManualDraftStatus } from "../../../payment-request/components/shared/manual-draft-status";
 import { ProjectBudgetWarning } from "../../../payment-request/components/shared/project-budget-warning";
@@ -77,33 +78,6 @@ const draftFieldNames = [
   "bankAccountNumber",
   "purpose",
 ] as const;
-
-const standardDirectors = [
-  {
-    id: "amir-iskandar",
-    name: "Amir Iskandar",
-    position: "School Director",
-  },
-  {
-    id: "farid-hakim",
-    name: "Farid Hakim",
-    position: "Group Director",
-  },
-  {
-    id: "maryam-iskandar",
-    name: "Maryam Iskandar",
-    position: "Director",
-  },
-  {
-    id: "daniel-lee",
-    name: "Daniel Lee",
-    position: "Director",
-  },
-];
-const developerDirectors = [
-  ...standardDirectors,
-  { id: 'estuary-developer-director', name: 'Developer Test Director', position: 'Director' },
-];
 
 function createVoucherLine(id: string): VoucherLine {
   return {
@@ -158,7 +132,7 @@ export function PaymentVoucherForm({
 }: PaymentVoucherFormProps) {
   const paymentVoucherAccountOptions = useAdminAccountingOptions();
   const [account] = useState(() => readBetaSession());
-  const directors = account?.developer ? developerDirectors : standardDirectors;
+  const { directors, directorDirectoryError } = useActiveDirectors(account);
   const [division, setDivision] = useState(initialVoucher?.division ?? "");
   const formRef = useRef<HTMLFormElement>(null);
   const isAmendment = initialVoucher?.status === "REJECTED";
@@ -310,6 +284,10 @@ export function PaymentVoucherForm({
     const paymentMethodValue = String(formData.get("paymentMethod") ?? "");
 
     const directorId = String(formData.get("assignedDirector") ?? "");
+    if (!isAmendment && directorId && !directors.some((director) => director.id === directorId)) {
+      setFieldErrors({ assignedDirector: 'Choose an active Director from Administration.' });
+      return;
+    }
 
     const recipientIdentity = String(
       formData.get("recipientIdentity") ?? "",
@@ -686,6 +664,7 @@ export function PaymentVoucherForm({
                 <FieldError id="assigned-director-error">
                   {fieldErrors.assignedDirector}
                 </FieldError>
+                {directorDirectoryError && <small role="alert">{directorDirectoryError}</small>}
 
                 {isAmendment && (
                   <small>
