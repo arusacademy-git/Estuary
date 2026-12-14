@@ -1,6 +1,22 @@
-import { describe, expect, it } from 'vitest';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it, vi } from 'vitest';
 
-import { navigationForRole } from './role-sidebar';
+import type { BetaAccount } from '@/lib/auth/beta-accounts';
+
+vi.mock('next/navigation', () => ({
+  usePathname: () => '/beta/administration/overview',
+  useSearchParams: () => new URLSearchParams(),
+}));
+vi.mock('next/link', () => ({
+  default: ({ children, href }: { children: React.ReactNode; href: string }) =>
+    createElement('a', { href }, children),
+}));
+vi.mock('next/image', () => ({
+  default: ({ alt }: { alt: string }) => createElement('img', { alt }),
+}));
+
+import RoleSidebar, { navigationForRole } from './role-sidebar';
 
 function createPaymentLabels(role: 'staff' | 'director', projectManager = false) {
   return navigationForRole(role, projectManager)
@@ -28,5 +44,18 @@ describe('role sidebar payment links', () => {
       'Petty Cash',
       'Claims',
     ]);
+  });
+});
+
+describe('Finance Administrator workspace switcher', () => {
+  it('renders one workspace switcher for a Finance Administrator', () => {
+    const account: BetaAccount = {
+      id: 'finance-admin', name: 'Finance Admin', email: 'finance@example.test',
+      position: 'Finance Administrator', department: 'Finance',
+      role: 'finance', isAdministrator: true,
+    };
+    const html = renderToStaticMarkup(createElement(RoleSidebar, { account }));
+    expect(html.match(/aria-expanded="false"/g)).toHaveLength(1);
+    expect(html).toContain('<strong>Admin</strong>');
   });
 });
