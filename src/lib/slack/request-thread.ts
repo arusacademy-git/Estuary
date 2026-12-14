@@ -6,11 +6,8 @@ import { prisma } from '@/lib/db/prisma';
 type Notice = 'submitted' | 'status' | 'payment' | 'completed';
 
 const statusText: Record<string, string> = {
-  APPROVE: 'approved by Director',
   REJECT: 'returned by Director for correction',
-  APPROVE_BY_DIRECTOR: 'approved by Director',
   APPROVE_BY_MANAGER: 'approved by Manager',
-  REVIEW_BY_DIRECTOR: 'approved by Director',
   RETURN_BY_DIRECTOR: 'returned by Director for correction',
   RETURN_BY_MANAGER: 'returned by Manager for correction',
   RETURN_BY_FINANCE: 'returned by Finance for correction',
@@ -196,6 +193,8 @@ export async function deliverSlackRequestNotice(
       select: { id: true, action_code: true },
     });
     for (const transition of transitions) {
+      const message = statusText[transition.action_code];
+      if (!message) continue;
       const delivered = await prisma.slackRequestStatusDelivery.findUnique({
         where: { transition_id: transition.id },
         select: { transition_id: true },
@@ -204,7 +203,7 @@ export async function deliverSlackRequestNotice(
       await postMessage(
         token,
         thread.channel_id,
-        `*${slackText(reference)}* ${statusText[transition.action_code]}. <${link}|View in Estuary>`,
+        `*${slackText(reference)}* ${message}. <${link}|View in Estuary>`,
         thread.message_ts ?? undefined
       );
       await prisma.slackRequestStatusDelivery.create({

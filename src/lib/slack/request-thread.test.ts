@@ -134,11 +134,13 @@ describe('Slack request thread', () => {
     expect(mocks.create).not.toHaveBeenCalled();
   });
 
-  it('replies once per approval or return transition', async () => {
+  it('skips Director approvals while still replying once for other status changes', async () => {
     const delivered = new Set<string>();
     mocks.transitions.mockResolvedValue([
       { id: 'transition-1', action_code: 'APPROVE_BY_DIRECTOR' },
-      { id: 'transition-2', action_code: 'RETURN_BY_FINANCE' },
+      { id: 'transition-2', action_code: 'APPROVE' },
+      { id: 'transition-3', action_code: 'REVIEW_BY_DIRECTOR' },
+      { id: 'transition-4', action_code: 'RETURN_BY_FINANCE' },
     ]);
     mocks.statusDelivery.mockImplementation(
       async ({ where }: { where: { transition_id: string } }) =>
@@ -157,12 +159,10 @@ describe('Slack request thread', () => {
     await deliverSlackRequestNotice('request-1', 'status');
 
     const fetchMock = vi.mocked(fetch);
-    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(String(fetchMock.mock.calls[1][1]?.body)).toContain(
-      'approved by Director'
-    );
-    expect(String(fetchMock.mock.calls[2][1]?.body)).toContain(
       'returned by Finance'
     );
+    expect(delivered).toEqual(new Set(['transition-4']));
   });
 });
