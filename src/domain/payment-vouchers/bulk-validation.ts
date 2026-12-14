@@ -1,4 +1,5 @@
 import { betaAccounts } from "@/lib/auth/beta-accounts";
+import type { BulkDirector } from "@/domain/payment-vouchers/bulk-upload";
 import {
     nonNegativeNumber,
     requiredText,
@@ -34,16 +35,15 @@ function accountEmailError(
     value: string,
     role: "director" | "manager",
     label: string,
+    directors: BulkDirector[],
 ) {
     if (!value.trim())
         return role === "director" ? `${label} is required.` : undefined;
     const emailError = validEmail(value, `${label} email`);
     if (emailError) return emailError;
-    const exists = betaAccounts.some(
-        (account) =>
-            account.role === role &&
-            account.email.toLowerCase() === value.trim().toLowerCase(),
-    );
+    const exists = role === 'director'
+        ? directors.some((account) => account.email.toLowerCase() === value.trim().toLowerCase())
+        : betaAccounts.some((account) => account.role === role && account.email.toLowerCase() === value.trim().toLowerCase());
     return exists
         ? undefined
         : `${label} email does not match a ${label} account.`;
@@ -51,6 +51,7 @@ function accountEmailError(
 
 export function validateBulkPaymentVoucherRow(
     row: BulkPaymentVoucherRow,
+    directors: BulkDirector[] = betaAccounts.filter((account) => account.role === 'director'),
 ): BulkRowValidationResult {
     const errors: BulkValidationError[] = [];
     const quantity = parseNumber(row.quantity);
@@ -87,12 +88,12 @@ export function validateBulkPaymentVoucherRow(
     addError(
         errors,
         "directorEmail",
-        accountEmailError(row.directorEmail, "director", "Director"),
+        accountEmailError(row.directorEmail, "director", "Director", directors),
     );
     addError(
         errors,
         "projectManagerEmail",
-        accountEmailError(row.projectManagerEmail, "manager", "Manager"),
+        accountEmailError(row.projectManagerEmail, "manager", "Manager", directors),
     );
     addError(
         errors,
@@ -124,6 +125,6 @@ export function validateBulkPaymentVoucherRow(
     };
 }
 
-export function validateBulkPaymentVoucherRows(rows: BulkPaymentVoucherRow[]) {
-    return rows.map(validateBulkPaymentVoucherRow);
+export function validateBulkPaymentVoucherRows(rows: BulkPaymentVoucherRow[], directors?: BulkDirector[]) {
+    return rows.map((row) => validateBulkPaymentVoucherRow(row, directors));
 }

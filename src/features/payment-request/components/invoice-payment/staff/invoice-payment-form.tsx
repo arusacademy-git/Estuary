@@ -29,6 +29,7 @@ import { ManualDraftConfirmation } from "../../shared/manual-draft-confirmation"
 import { ManualDraftStatus } from "../../shared/manual-draft-status";
 import { ProjectBudgetWarning } from "../../shared/project-budget-warning";
 import { useManualFormDraft } from "@/features/payment-request/components/shared/use-manual-form-draft";
+import { useActiveDirectors } from "@/features/payment-request/components/shared/use-active-directors";
 import {
   activeProjectManagerAccounts,
   projectManagerFor,
@@ -92,6 +93,7 @@ export function InvoicePaymentForm({
     : false;
   const [account, setAccount] =
     useState<ReturnType<typeof readBetaSession>>(null);
+  const { directors, directorDirectoryError } = useActiveDirectors(account);
   const [requestDate, setRequestDate] = useState(
     initialRecord?.requestDate ?? localDate(),
   );
@@ -288,7 +290,7 @@ export function InvoicePaymentForm({
   }
 
   function validateForm() {
-    return validateInvoicePayment({
+    const errors = validateInvoicePayment({
       requestDate,
       projectSelection,
       projectName,
@@ -304,6 +306,10 @@ export function InvoicePaymentForm({
       invoiceTotal: Number(invoiceTotal),
       requestedAmount,
     });
+    if (!initialRecord && directorApproverId && !directors.some((director) => director.id === directorApproverId)) {
+      errors.directorApproverId = 'Choose an active Director from Administration.';
+    }
+    return errors;
   }
 
   function continueToReview(event: React.FormEvent<HTMLFormElement>) {
@@ -919,11 +925,14 @@ export function InvoicePaymentForm({
                   }}
                 >
                   <option value="">Choose Director</option>
-                  <option value="amir-iskandar">Amir Iskandar</option>
-                  <option value="farid-hakim">Farid Hakim</option>
-                  <option value="maryam-iskandar">Maryam Iskandar</option>
-                  <option value="daniel-lee">Daniel Lee</option>
+                  {initialRecord?.directorApproverId && !directors.some((director) => director.id === initialRecord.directorApproverId) && (
+                    <option value={initialRecord.directorApproverId}>{initialRecord.directorApproverId}</option>
+                  )}
+                  {directors.map((director) => (
+                    <option key={director.id} value={director.id}>{director.name}</option>
+                  ))}
                 </select>
+                {directorDirectoryError && <small role="alert">{directorDirectoryError}</small>}
               </Field>
               <Field className={styles.fullWidth} label="Additional remarks">
                 <textarea

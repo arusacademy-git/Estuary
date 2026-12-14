@@ -11,18 +11,16 @@ import {
   validateBulkPaymentVoucherRows,
 } from '@/domain/payment-vouchers/bulk-upload';
 
-import {
-  betaAccounts,
-} from '@/lib/auth/beta-accounts';
-
 import type {
   BulkPaymentVoucherRow,
+  BulkDirector,
 } from '@/domain/payment-vouchers/bulk-upload';
 
 import styles from './bulk-payment-voucher.module.css';
 
 type BulkPreviewPanelProps = {
   rows: BulkPaymentVoucherRow[];
+  directors: BulkDirector[];
 
   source:
     | 'spreadsheet'
@@ -54,6 +52,7 @@ function formatCurrency(
 
 export function BulkPreviewPanel({
   rows,
+  directors,
   onBack,
   onConfirm,
   onSaveDraft,
@@ -79,8 +78,9 @@ export function BulkPreviewPanel({
     () =>
       validateBulkPaymentVoucherRows(
         rows,
+        directors,
       ),
-    [rows],
+    [rows, directors],
   );
 
   const validationByRowId =
@@ -341,7 +341,7 @@ export function BulkPreviewPanel({
                 const validation = validationByRowId.get(row.rowId);
                 const isValid = validation?.isValid === true;
                 const isSelected = selectedRowIds.has(row.rowId);
-                const director = betaAccounts.find(
+                const director = directors.find(
                   (account) => account.email.toLowerCase() === row.directorEmail.trim().toLowerCase(),
                 );
 

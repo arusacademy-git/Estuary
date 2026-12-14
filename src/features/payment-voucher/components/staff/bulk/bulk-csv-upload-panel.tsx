@@ -4,6 +4,8 @@ import { useMemo, useState } from "react";
 
 import { normalizeBulkPaymentVoucherRow } from "@/domain/payment-vouchers/bulk-upload";
 import { validateBulkPaymentVoucherRows } from "@/domain/payment-vouchers/bulk-validation";
+import { readBetaSession } from "@/lib/auth/beta-accounts";
+import { useActiveDirectors } from "@/features/payment-request/components/shared/use-active-directors";
 import type {
   BulkPaymentVoucherField,
   BulkPaymentVoucherRow,
@@ -172,6 +174,8 @@ export function BulkCsvUploadPanel({
   initialSourceUrl = "",
   onContinue,
 }: Props) {
+  const [account] = useState(() => readBetaSession());
+  const { directors, directorDirectoryError } = useActiveDirectors(account);
   const [sheetUrl, setSheetUrl] = useState(initialSourceUrl);
   const [parsedRows, setParsedRows] =
     useState<BulkPaymentVoucherRow[]>(initialRows);
@@ -180,8 +184,8 @@ export function BulkCsvUploadPanel({
   const [errorMessage, setErrorMessage] = useState("");
 
   const validations = useMemo(
-    () => validateBulkPaymentVoucherRows(parsedRows),
-    [parsedRows],
+    () => validateBulkPaymentVoucherRows(parsedRows, directors),
+    [parsedRows, directors],
   );
   const validationById = useMemo(
     () =>
@@ -235,6 +239,7 @@ export function BulkCsvUploadPanel({
 
   return (
     <section className={styles.panel}>
+      {directorDirectoryError && <div className={styles.notice} role="alert">{directorDirectoryError}</div>}
       <div className={styles.pageHeading}>
         <div>
           <p className={styles.status}>Multiple Payment Vouchers</p>

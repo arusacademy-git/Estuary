@@ -12,9 +12,9 @@ import {
 } from 'next/navigation';
 
 import {
-  betaAccounts,
   readBetaSession,
 } from '@/lib/auth/beta-accounts';
+import { useActiveDirectors } from '@/features/payment-request/components/shared/use-active-directors';
 
 import {
   createLocalNotification,
@@ -89,6 +89,7 @@ function formatCurrency(
 export function BulkPaymentVoucherCreateFlow() {
   const router = useRouter();
   const [account] = useState(() => readBetaSession());
+  const { directors } = useActiveDirectors(account);
   const [activeManualDraftId, setActiveManualDraftId] = useState<string>();
 
   useEffect(() => {
@@ -250,6 +251,7 @@ export function BulkPaymentVoucherCreateFlow() {
         convertBulkRowToCreatePaymentVoucherInput(
           row,
           account.id,
+          directors,
         ),
       );
 
@@ -593,6 +595,7 @@ export function BulkPaymentVoucherCreateFlow() {
       <div className={styles.bulkFlow}>
         <BulkPreviewPanel
           rows={previewRows}
+          directors={directors}
           source={previewSource}
           onBack={
             handleBackFromPreview
@@ -797,7 +800,7 @@ export function BulkPaymentVoucherCreateFlow() {
                       'DRAFT';
 
                     const director =
-                      betaAccounts.find(
+                      directors.find(
                         (account) =>
                           account.id ===
                           voucher.directorId,

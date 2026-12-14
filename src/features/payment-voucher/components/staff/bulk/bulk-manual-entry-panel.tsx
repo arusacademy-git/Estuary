@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 
-import { betaAccounts, readBetaSession } from "@/lib/auth/beta-accounts";
+import { readBetaSession } from "@/lib/auth/beta-accounts";
+import { useActiveDirectors, type ActiveDirector } from "@/features/payment-request/components/shared/use-active-directors";
 
 import { ManualDraftConfirmation } from "../../../../payment-request/components/shared/manual-draft-confirmation";
 import { ManualDraftStatus } from "../../../../payment-request/components/shared/manual-draft-status";
@@ -90,13 +91,6 @@ const paymentMethods: Option[] = PAYMENT_METHOD_SELECT_OPTIONS;
 const accountCodes: Option[] = PAYMENT_VOUCHER_ACCOUNT_OPTIONS;
 
 const legacyAccountCodes = new Set(["5100", "5200", "5300"]);
-
-const directors: Option[] = betaAccounts
-  .filter((account) => account.role === "director")
-  .map((account) => ({
-    value: account.email,
-    label: `${account.name} — ${account.position}`,
-  }));
 
 const malaysianOptions: Option[] = [
   {
@@ -191,13 +185,13 @@ function SelectField({
 
 function VoucherEditor({
   row,
-  developerMode,
+  directors,
   onUpdate,
   onSupportingDocumentsChange,
   fieldErrors = {},
 }: {
   row: BulkPaymentVoucherRow;
-  developerMode: boolean;
+  directors: ActiveDirector[];
   onUpdate: RowUpdateFunction;
 
   onSupportingDocumentsChange: (fileNames: string[]) => void;
@@ -313,8 +307,7 @@ function VoucherEditor({
               value: "",
               label: "Select Director",
             },
-            ...directors,
-            ...(developerMode ? [{ value: 'estuary-developer-director@estuary.invalid', label: 'Developer Test Director — Director' }] : []),
+            ...directors.map((director) => ({ value: director.email, label: `${director.name} — ${director.position}` })),
           ]}
           required
           value={row.directorEmail}
@@ -577,6 +570,7 @@ export function BulkManualEntryPanel({
   onContinue,
 }: BulkManualEntryPanelProps) {
   const [account] = useState(() => readBetaSession());
+  const { directors, directorDirectoryError } = useActiveDirectors(account);
   const [draftSaved, setDraftSaved] = useState(false);
   const [expandedRowId, setExpandedRowId] = useState<string | null>(
     rows[0]?.rowId ?? null,
@@ -618,8 +612,8 @@ export function BulkManualEntryPanel({
   );
 
   const validations = useMemo(
-    () => validateBulkPaymentVoucherRows(normalizedRows),
-    [normalizedRows],
+    () => validateBulkPaymentVoucherRows(normalizedRows, directors),
+    [normalizedRows, directors],
   );
 
   const validationByRowId = useMemo(
@@ -853,6 +847,7 @@ export function BulkManualEntryPanel({
 
   return (
     <div className={`${styles.bulkFlow} ${styles.manualPanelGrid}`}>
+      {directorDirectoryError && <div className={styles.validationNotice} role="alert">{directorDirectoryError}</div>}
       {formMessage && (
         <div className={styles.validationNotice} role="alert">
           {formMessage}
@@ -1028,7 +1023,7 @@ export function BulkManualEntryPanel({
               {isExpanded && (
                 <div id={`bulk-voucher-content-${row.rowId}`}>
                   <VoucherEditor
-                    developerMode={Boolean(account?.developer)}
+                    directors={directors}
                     fieldErrors={inlineFieldErrors}
                     row={row}
                     onUpdate={(field, value) =>

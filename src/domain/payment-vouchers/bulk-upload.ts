@@ -7,6 +7,9 @@ import type {
   CreatePaymentVoucherInput,
 } from './types';
 
+export type BulkDirector = { id: string; email: string; name: string };
+const defaultDirectors = betaAccounts.filter((account) => account.role === 'director');
+
 export type BulkMalaysianValue =
   | ''
   | 'yes'
@@ -432,6 +435,7 @@ function addRequiredError(
 
 export function validateBulkPaymentVoucherRow(
   row: BulkPaymentVoucherRow,
+  directors: BulkDirector[] = defaultDirectors,
 ): BulkRowValidationResult {
   const errors:
     BulkValidationError[] = [];
@@ -482,9 +486,8 @@ export function validateBulkPaymentVoucherRow(
   }
 
   const director =
-    betaAccounts.find(
+    directors.find(
       (account) =>
-        account.role === 'director' &&
         account.email.toLowerCase() ===
           row.directorEmail
             .trim()
@@ -708,19 +711,22 @@ export function validateBulkPaymentVoucherRow(
 
 export function validateBulkPaymentVoucherRows(
   rows: BulkPaymentVoucherRow[],
+  directors: BulkDirector[] = defaultDirectors,
 ) {
   return rows.map(
-    validateBulkPaymentVoucherRow,
+    (row) => validateBulkPaymentVoucherRow(row, directors),
   );
 }
 
 export function convertBulkRowToCreatePaymentVoucherInput(
   row: BulkPaymentVoucherRow,
   submitterId: string,
+  directors: BulkDirector[] = defaultDirectors,
 ): CreatePaymentVoucherInput {
   const validation =
     validateBulkPaymentVoucherRow(
       row,
+      directors,
     );
 
   if (!validation.isValid) {
@@ -734,9 +740,8 @@ export function convertBulkRowToCreatePaymentVoucherInput(
   }
 
   const director =
-    betaAccounts.find(
+    directors.find(
       (account) =>
-        account.role === 'director' &&
         account.email.toLowerCase() ===
           row.directorEmail
             .trim()

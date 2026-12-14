@@ -32,6 +32,7 @@ import {
   travelLineTotal,
 } from "@/domain/payment-requests/travel-allowance/types";
 import { availableBetaAccounts, readBetaSession } from "@/lib/auth/beta-accounts";
+import { useActiveDirectors } from "@/features/payment-request/components/shared/use-active-directors";
 import {
   isProjectManagerAccount,
   projectManagerFor,
@@ -158,7 +159,7 @@ export function TravelAllowanceForm({
     }
   }, [initialRecord, requestMode]);
 
-  const directors = availableBetaAccounts(account).filter((item) => item.role === "director");
+  const { directors, directorDirectoryError } = useActiveDirectors(account);
   const isDirector = account?.role === "director";
   const availableProjects = travelProjectCodesFor(account);
   const assignedManagerIds = useMemo(
@@ -375,7 +376,7 @@ export function TravelAllowanceForm({
   }
 
   function validate() {
-    return validateTravelAllowance({
+    const errors = validateTravelAllowance({
       requestMode,
       requestDate,
       contact,
@@ -386,6 +387,10 @@ export function TravelAllowanceForm({
       isDirector,
       assignedManagerCount: assignedManagerIds.length,
     });
+    if (!initialRecord && projectDirectorId && !directors.some((director) => director.id === projectDirectorId)) {
+      errors.projectDirectorId = 'Choose an active Director from Administration.';
+    }
+    return errors;
   }
 
   function review(event: React.FormEvent) {
@@ -658,12 +663,16 @@ export function TravelAllowanceForm({
                   }}
                 >
                   <option value="">Choose a Director</option>
+                  {initialRecord?.projectDirectorId && !directors.some((director) => director.id === initialRecord.projectDirectorId) && (
+                    <option value={initialRecord.projectDirectorId}>{initialRecord.projectDirectorId} (previously assigned)</option>
+                  )}
                   {directors.map((director) => (
                     <option key={director.id} value={director.id}>
                       {director.name} - {director.position}
                     </option>
                   ))}
                 </select>
+                {directorDirectoryError && <small role="alert">{directorDirectoryError}</small>}
                 <FieldError id="travel-director-error">
                   {fieldErrors.projectDirectorId}
                 </FieldError>
