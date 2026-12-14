@@ -485,22 +485,26 @@ export default function RoleSidebar({ account }: { account: BetaAccount }) {
               <span>
                 {adminWorkspace
                   ? "ADM"
-                  : account.role === "director"
-                    ? "DIR"
-                    : account.role === "finance"
-                      ? "FIN"
-                      : "STF"}
+                  : financeStaffWorkspace
+                    ? "STF"
+                    : account.role === "director"
+                      ? "DIR"
+                      : account.role === "finance"
+                        ? "FIN"
+                        : "STF"}
               </span>
               <div>
                 <small>Workspace</small>
                 <strong>
                   {adminWorkspace
                     ? "Admin"
-                    : account.role === "director"
-                      ? "Director"
-                      : account.role === "finance"
-                        ? "Finance"
-                        : "Staff"}
+                    : financeStaffWorkspace
+                      ? "Staff"
+                      : account.role === "director"
+                        ? "Director"
+                        : account.role === "finance"
+                          ? "Finance"
+                          : "Staff"}
                 </strong>
               </div>
               <i aria-hidden="true">⇅</i>
@@ -509,8 +513,18 @@ export default function RoleSidebar({ account }: { account: BetaAccount }) {
               <div className={styles.workspaceMenu}>
                 <p>Switch workspace</p>
                 <Link
-                  href="/beta/dashboard"
-                  onClick={() => setWorkspaceMenuOpen(false)}
+                  href={
+                    account.role === "finance"
+                      ? "/beta/dashboard?workspace=finance"
+                      : "/beta/dashboard"
+                  }
+                  onClick={() => {
+                    if (account.role === "finance") {
+                      window.localStorage.setItem("estuary:finance-workspace", "finance");
+                      setFinanceWorkspace("finance");
+                    }
+                    setWorkspaceMenuOpen(false);
+                  }}
                 >
                   <b>
                     {account.role === "director"
@@ -529,8 +543,25 @@ export default function RoleSidebar({ account }: { account: BetaAccount }) {
                     </strong>
                     <small>Approvals, team records and your own requests</small>
                   </span>
-                  {!adminWorkspace && <i>✓</i>}
+                  {!adminWorkspace && !financeStaffWorkspace && <i>✓</i>}
                 </Link>
+                {account.role === "finance" && (
+                  <Link
+                    href="/beta/dashboard?workspace=staff"
+                    onClick={() => {
+                      window.localStorage.setItem("estuary:finance-workspace", "staff");
+                      setFinanceWorkspace("staff");
+                      setWorkspaceMenuOpen(false);
+                    }}
+                  >
+                    <b>STF</b>
+                    <span>
+                      <strong>Staff workspace</strong>
+                      <small>Submit and track your own payment requests</small>
+                    </span>
+                    {financeStaffWorkspace && !adminWorkspace && <i>✓</i>}
+                  </Link>
+                )}
                 <Link
                   href="/beta/administration/overview"
                   onClick={() => setWorkspaceMenuOpen(false)}
@@ -551,7 +582,7 @@ export default function RoleSidebar({ account }: { account: BetaAccount }) {
             )}
           </div>
         )}
-        {account.role === "finance" && (
+        {account.role === "finance" && !account.isAdministrator && (
           <div className={styles.workspaceSwitcher}>
             <button
               aria-expanded={workspaceMenuOpen}

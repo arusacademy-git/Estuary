@@ -6945,3 +6945,13 @@ obligations` and `Field disbursement`; each card now ends only with its
   are unchanged. Run the migration before deploying the application.
 - Slack failures are logged and do not block payment actions. The successful
   unit tests mock Slack; a live request flow on Penang still needs verification.
+
+# Session update - 14 Dec 2026 (Finance Administrator workspace switcher)
+
+- Issue #289: a Finance account with Administrator access rendered both the
+  Admin/Finance switcher and the Finance/Staff switcher in the beta sidebar.
+- The combined Admin switcher now offers Finance, Staff and Admin. Its current
+  label and selected checkmark follow the active workspace. The separate
+  Finance/Staff switcher remains for Finance accounts without Administrator
+  access. The Staff workspace is the personal request view for Finance users,
+  not an additional assigned Staff role.
