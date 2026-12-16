@@ -1,5 +1,13 @@
 # AI_HANDOFF.md
 
+## Session update - 16 Dec 2026 (Administration subprojects)
+
+- Issue #295 is assigned to `afiq-work`. Branch `agent/admin-subprojects` adds the Subprojects tab in Administration.
+- Administrators can add, edit, change status, or delete a subproject. The code consists of the current parent Project code plus an uppercase suffix. Project name changes appear automatically through the parent link.
+- The organization-scoped API records mutations in the administrator activity log. It uses the same beta default project codes as the Projects directory and creates the parent row if an eligible default was only represented in the directory.
+- Apply `20261216090000_add_subprojects` before running the updated app. The migration adds a subprojects table linked to the projects table. Example cohort entries have not been seeded.
+- Nine focused tests passed. Next.js production build, lint, Prisma schema validation, and the migration SQL comparison also passed. No live database migration was applied.
+
 ## Session update - 14 Dec 2026 (Slack Director approval replies)
 
 - Issue #293 is owned by `afiq-work` on branch `agent/skip-director-approval-slack`. No overlapping open issue or PR was found.
