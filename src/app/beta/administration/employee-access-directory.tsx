@@ -2,9 +2,10 @@
 
 import { useEffect, useMemo, useState } from 'react';
 
-import type {
-  EmployeeAccessRecord,
-  EmployeeAccessRole,
+import {
+  EMPLOYEE_POSITION_MAX_LENGTH,
+  type EmployeeAccessRecord,
+  type EmployeeAccessRole,
 } from '@/features/administration/employee-access';
 
 import styles from './administration.module.css';
@@ -14,6 +15,7 @@ type Editor = {
   name: string;
   email: string;
   role: EmployeeAccessRole;
+  position: string;
   active: boolean;
   employmentStartDate: string | null;
 };
@@ -22,6 +24,7 @@ const blankEditor = (): Editor => ({
   name: '',
   email: '',
   role: 'staff',
+  position: '',
   active: true,
   employmentStartDate: null,
 });
@@ -280,6 +283,7 @@ export function EmployeeAccessDirectory() {
                 <th>Google email</th>
                 <th>Slack</th>
                 <th>Role</th>
+                <th>Position</th>
                 <th>Status</th>
                 <th>Added</th>
                 <th>Employment start</th>
@@ -295,6 +299,7 @@ export function EmployeeAccessDirectory() {
                   <td>{employee.email}</td>
                   <td>{employee.slackUserId ?? 'Not linked'}</td>
                   <td>{employee.role}</td>
+                  <td>{employee.position ?? 'Not set'}</td>
                   <td>
                     <span
                       className={styles.status}
@@ -334,6 +339,7 @@ export function EmployeeAccessDirectory() {
                           name: employee.name,
                           email: employee.email,
                           role: employee.role,
+                          position: employee.position ?? '',
                           active: employee.active,
                           employmentStartDate: employee.employmentStartDate,
                         })
@@ -355,7 +361,7 @@ export function EmployeeAccessDirectory() {
               ))}
               {!filtered.length && (
                 <tr>
-                  <td colSpan={8}>No employees match this filter.</td>
+                  <td colSpan={9}>No employees match this filter.</td>
                 </tr>
               )}
             </tbody>
@@ -426,6 +432,14 @@ export function EmployeeAccessDirectory() {
                   <option value="director">Director</option>
                   <option value="finance">Finance</option>
                 </select>
+              </label>
+              <label className={styles.field}>
+                <span>Position</span>
+                <input
+                  maxLength={EMPLOYEE_POSITION_MAX_LENGTH}
+                  onChange={(event) => setEditor({ ...editor, position: event.target.value })}
+                  value={editor.position}
+                />
               </label>
               <label className={styles.field}>
                 <span>Employment start date</span>

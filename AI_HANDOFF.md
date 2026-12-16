@@ -1,5 +1,11 @@
 # AI_HANDOFF.md
 
+## Session update - 16 Dec 2026 (Employee directory position)
+
+- Issue #299 is assigned to `afiq-work`. Branch `agent/employee-directory-position` adds optional Position to the Employee Directory and its add/edit form.
+- Position is stored per organization membership and changes are audited. It is separate from access roles and is not yet used in payment templates.
+- Apply migration `20261216150000_add_employee_position` before starting the updated app.
+
 ## Session update - 16 Dec 2026 (Subproject spreadsheet bulk edits)
 
 - Issue #297 is assigned to `afiq-work` on branch `agent/bulk-subproject-spreadsheets`.
