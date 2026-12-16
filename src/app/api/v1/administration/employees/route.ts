@@ -2,9 +2,10 @@ import { MembershipStatus, OrgRole, Prisma } from '@prisma/client';
 import { z } from 'zod';
 
 import { auth } from '@/auth';
-import type {
-  EmployeeAccessRecord,
-  EmployeeAccessRole,
+import {
+  EMPLOYEE_POSITION_MAX_LENGTH,
+  type EmployeeAccessRecord,
+  type EmployeeAccessRole,
 } from '@/features/administration/employee-access';
 import { dataResponse } from '@/lib/api/response';
 import { emailMatchesGoogleDomain } from '@/lib/auth/google-profile';
@@ -31,6 +32,7 @@ const employeeSchema = z.object({
   name: z.string().trim().min(1).max(160),
   email: z.string().trim().email().max(320),
   role: z.enum(['staff', 'director', 'finance']),
+  position: z.string().trim().max(EMPLOYEE_POSITION_MAX_LENGTH).nullable().optional(),
   active: z.boolean(),
   employmentStartDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((value) =>
     !Number.isNaN(Date.parse(`${value}T00:00:00Z`)) &&
@@ -85,6 +87,7 @@ async function directory(): Promise<EmployeeAccessRecord[]> {
           is_active: true,
           created_at: true,
           employment_start_date: true,
+          position: true,
           slack_user_id: true,
           roles: { select: { role: true } },
         },
@@ -108,6 +111,7 @@ async function directory(): Promise<EmployeeAccessRecord[]> {
           membership.membership_status === MembershipStatus.ACTIVE,
         joinedAt: membership.created_at.toISOString().slice(0, 10),
         employmentStartDate: membership.employment_start_date?.toISOString().slice(0, 10) ?? null,
+        position: membership.position,
         slackUserId: membership.slack_user_id,
       },
     ];
@@ -184,7 +188,7 @@ export async function POST(request: Request) {
     .safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
     return Response.json(
-      { message: 'Enter a valid employee name, email, role and status.' },
+      { message: 'Check the employee details. Position can contain up to 120 characters.' },
       { status: 400 }
     );
   }
@@ -204,6 +208,7 @@ export async function POST(request: Request) {
         memberships: {
           create: {
             organization_id: organizationId(),
+            position: input.position || null,
             employment_start_date: input.employmentStartDate ? new Date(`${input.employmentStartDate}T00:00:00Z`) : null,
             is_active: input.active,
             membership_status: input.active
@@ -221,6 +226,7 @@ export async function POST(request: Request) {
         memberships: {
           create: {
             organization_id: organizationId(),
+            position: input.position || null,
             employment_start_date: input.employmentStartDate ? new Date(`${input.employmentStartDate}T00:00:00Z`) : null,
             is_active: input.active,
             membership_status: input.active
@@ -239,8 +245,8 @@ export async function POST(request: Request) {
       subjectId: created.id,
       subject: `${input.name} (${email})`,
       changes: changedFields(
-        { name: null, email: null, role: null, active: null, employmentStartDate: null },
-        { name: input.name, email, role: input.role, active: input.active, employmentStartDate: input.employmentStartDate },
+        { name: null, email: null, role: null, active: null, employmentStartDate: null, position: null },
+        { name: input.name, email, role: input.role, active: input.active, employmentStartDate: input.employmentStartDate, position: input.position || null },
       ),
     })]);
     });
@@ -265,7 +271,7 @@ export async function PATCH(request: Request) {
     .safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
     return Response.json(
-      { message: 'Enter a valid employee name, email, role and status.' },
+      { message: 'Check the employee details. Position can contain up to 120 characters.' },
       { status: 400 }
     );
   }
@@ -303,6 +309,7 @@ export async function PATCH(request: Request) {
         id: true,
         is_active: true,
         employment_start_date: true,
+        position: true,
         user: { select: { name: true, email: true } },
         roles: { select: { role: true } },
       },
@@ -315,9 +322,10 @@ export async function PATCH(request: Request) {
     }
 
     const oldRole = accessRole(membership.roles.map(({ role }) => role));
+    const position = input.position === undefined ? membership.position : input.position || null;
     const changes = changedFields(
-      { name: membership.user.name, email: membership.user.email, role: oldRole, active: membership.is_active, employmentStartDate: membership.employment_start_date?.toISOString().slice(0, 10) ?? null },
-      { name: input.name, email, role: input.role, active: input.active, employmentStartDate: input.employmentStartDate },
+      { name: membership.user.name, email: membership.user.email, role: oldRole, active: membership.is_active, employmentStartDate: membership.employment_start_date?.toISOString().slice(0, 10) ?? null, position: membership.position },
+      { name: input.name, email, role: input.role, active: input.active, employmentStartDate: input.employmentStartDate, position },
     );
     await prisma.$transaction(async (tx) => {
       await tx.user.update({
@@ -328,21 +336,24 @@ export async function PATCH(request: Request) {
         where: { id: membership.id },
         data: {
           is_active: input.active,
+          ...(input.position !== undefined ? { position } : {}),
           employment_start_date: input.employmentStartDate ? new Date(`${input.employmentStartDate}T00:00:00Z`) : null,
           membership_status: input.active
             ? MembershipStatus.ACTIVE
             : MembershipStatus.SUSPENDED,
         },
       });
-      await tx.userOrgRole.deleteMany({
-        where: { membership_id: membership.id, role: { in: managedRoles } },
-      });
-      await tx.userOrgRole.create({
-        data: {
-          membership_id: membership.id,
-          role: roleByAccessRole[input.role],
-        },
-      });
+      if (input.role !== oldRole) {
+        await tx.userOrgRole.deleteMany({
+          where: { membership_id: membership.id, role: { in: managedRoles } },
+        });
+        await tx.userOrgRole.create({
+          data: {
+            membership_id: membership.id,
+            role: roleByAccessRole[input.role],
+          },
+        });
+      }
       if (changes.length) await writeAdminAudit(tx, [adminAuditRow({
         actor,
         action: 'employee.updated',

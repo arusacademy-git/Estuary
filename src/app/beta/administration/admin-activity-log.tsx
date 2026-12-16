@@ -42,6 +42,7 @@ const fieldLabels: Record<string, string> = {
   techStandardLimit: 'Tech standard limit', techExtendedLimit: 'Tech extended limit',
   techExtendedLockYears: 'Tech lock years',
   employmentStartDate: 'Employment start date',
+  position: 'Position',
 };
 
 function valueText(value: Change['before']) {
