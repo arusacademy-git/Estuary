@@ -1,5 +1,13 @@
 # AI_HANDOFF.md
 
+## Session update - 16 Dec 2026 (Subproject spreadsheet bulk edits)
+
+- Issue #297 is assigned to `afiq-work` on branch `agent/bulk-subproject-spreadsheets`.
+- Administration → Subprojects uses a native Google Sheets template with a copy link and previews a shared copy before applying changes. The template is readable within Arus. A matching full code updates name and status. New codes are created under the specified project. Omitted entries stay in place.
+- The existing shared workbook now has a Subprojects tab beside Programmes & Managers and Accounting Codes. Both bulk editors link to the same copy URL: https://docs.google.com/spreadsheets/d/1uYaiQwOGfCnInhlxEhgvihR2sI6GZtEfkkFjxSYe6BI/copy
+- The administrator-only API validates project codes within the signed-in organization. It applies up to 200 rows in one audited transaction and rejects a preview if a matching entry changed in the meantime.
+- The existing Projects and Accounting Codes workbook reader still processes the original tabs. This release uses the existing `subprojects` table and has no new migration.
+
 ## Session update - 16 Dec 2026 (Administration subprojects)
 
 - Issue #295 is assigned to `afiq-work`. Branch `agent/admin-subprojects` adds the Subprojects tab in Administration.

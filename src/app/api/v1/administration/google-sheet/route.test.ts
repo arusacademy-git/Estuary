@@ -29,6 +29,7 @@ describe('administration Google Sheet reader', () => {
       ['Accounting Code', 'Account Name', 'Description', 'Active'],
       ['600-001', 'Travel', 'Travel costs', 'Yes'],
     ]);
+    workbook.addWorksheet('Subprojects').addRow(['Subproject Code', 'Subproject Name', 'Project Code', 'Active']);
     const bytes = await workbook.xlsx.writeBuffer();
     const fetchMock = vi.fn().mockResolvedValue(new Response(new Uint8Array(bytes)));
     global.fetch = fetchMock;
