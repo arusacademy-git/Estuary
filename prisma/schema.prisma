@@ -214,9 +214,25 @@ model Project {
   petty_cash_entries  PettyCashEntry[]
   manager_assignments ProjectManagerAssignment[]
   budgets             ProjectBudget[]
+  subprojects         Subproject[]
 
   @@unique([organization_id, code])
   @@map("projects")
+}
+
+model Subproject {
+  id         String   @id @default(cuid())
+  project_id String
+  suffix     String   @db.VarChar(40)
+  name       String   @db.VarChar(160)
+  is_active  Boolean  @default(true)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  project Project @relation(fields: [project_id], references: [id], onDelete: Restrict)
+
+  @@unique([project_id, suffix])
+  @@map("subprojects")
 }
 
 // Manager authority is scoped to a project. The membership remains STAFF at
