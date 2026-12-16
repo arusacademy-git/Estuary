@@ -4,6 +4,9 @@ import type {
   AdminProgramme,
 } from './admin-settings';
 
+export const ADMIN_SHEET_TEMPLATE_COPY_URL =
+  'https://docs.google.com/spreadsheets/d/1uYaiQwOGfCnInhlxEhgvihR2sI6GZtEfkkFjxSYe6BI/copy';
+
 export const PROGRAMME_IMPORT_HEADERS = [
   'Programme Code',
   'Programme Name',

@@ -4,13 +4,12 @@ import { useState } from 'react';
 
 import type { AdminSettings } from '@/features/administration/admin-settings';
 import {
+  ADMIN_SHEET_TEMPLATE_COPY_URL,
   upsertAccountingCodesFromCsv,
   upsertProgrammesFromCsv,
 } from '@/features/administration/admin-settings-import';
 
 import styles from './administration.module.css';
-
-const templateCopyUrl = 'https://docs.google.com/spreadsheets/d/1uYaiQwOGfCnInhlxEhgvihR2sI6GZtEfkkFjxSYe6BI/copy';
 
 type Preview = {
   next: AdminSettings;
@@ -50,7 +49,7 @@ export function BulkSheetImport({
       const programmes = upsertProgrammesFromCsv(sheet.data.programmeCsv, settings.programmes, employees.data);
       const accounts = upsertAccountingCodesFromCsv(sheet.data.accountCsv, settings.accountingCodes);
       if (!programmes.created && !programmes.updated && !accounts.created && !accounts.updated) {
-        throw new Error('Both tabs are empty. Add at least one row below the headers.');
+        throw new Error('There are no project or accounting code rows to apply. For subproject rows, use Bulk edit in Administration → Subprojects.');
       }
       setPreview({
         next: { ...settings, programmes: programmes.items, accountingCodes: accounts.items },
@@ -87,10 +86,10 @@ export function BulkSheetImport({
       <div>
         <p>Bulk edit</p>
         <h2>Projects, managers and accounting codes</h2>
-        <span>Make a new copy of the two-tab template. Add only the rows you want to create or update. Existing codes not listed stay as they are.</span>
+        <span>Make a copy of the shared template, then add the project and accounting code rows you want to change. Use the same copy in Administration → Subprojects to apply rows from the Subprojects tab.</span>
       </div>
       <div className={styles.sheetImportSteps}>
-        <a href={templateCopyUrl} target="_blank" rel="noopener noreferrer">1. Create a Google Sheet with headers ↗</a>
+        <a href={ADMIN_SHEET_TEMPLATE_COPY_URL} target="_blank" rel="noopener noreferrer">1. Make a copy of the Google Sheets template ↗</a>
         <span>Set Active to Yes or No. Use a staff work email for Manager Email; leave it blank to remove that assignment. The existing template headings remain supported, and you can also use Project Code and Project Name. Share your copy as “Anyone with the link can view” so Estuary can read it.</span>
       </div>
       <form className={styles.sheetImportForm} onSubmit={(event) => { event.preventDefault(); void load(); }}>

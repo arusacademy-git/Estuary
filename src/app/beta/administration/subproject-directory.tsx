@@ -13,6 +13,7 @@ import {
   type SubprojectParent,
 } from '@/features/administration/subprojects';
 import { Actions, Directory, PAGE_SIZE, Status, Table } from './directory';
+import { SubprojectSheetImport } from './subproject-sheet-import';
 import styles from './administration.module.css';
 
 const endpoint = '/api/v1/administration/subprojects';
@@ -168,6 +169,15 @@ export function SubprojectDirectory() {
 
   return (
     <>
+      <SubprojectSheetImport
+        onApplied={({ created, updated, directory: next }) => {
+          setDirectory(next);
+          setError('');
+          setMessage(
+            `Spreadsheet applied. ${created} added, ${updated} updated.`
+          );
+        }}
+      />
       {message && (
         <div className={styles.feedback} role="status">
           {message}

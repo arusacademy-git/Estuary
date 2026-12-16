@@ -245,7 +245,7 @@ export default function AdministrationPage() {
           Existing payment records retain their saved information.
         </span>
       </section>
-      <BulkSheetImport settings={settings} apply={applyBulk} />
+      {section !== "subprojects" && <BulkSheetImport settings={settings} apply={applyBulk} />}
       <div className={styles.tabs} role="tablist">
         {(
           [
