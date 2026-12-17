@@ -18,6 +18,9 @@ const actionLabels: Record<string, string> = {
   'programme.created': 'Added project',
   'programme.updated': 'Edited project',
   'programme.removed': 'Removed project',
+  'subproject.created': 'Added subproject',
+  'subproject.updated': 'Edited subproject',
+  'subproject.deleted': 'Deleted subproject',
   'accounting_code.created': 'Added accounting code',
   'accounting_code.updated': 'Edited accounting code',
   'accounting_code.deactivated': 'Deactivated accounting code',
@@ -31,7 +34,7 @@ const actionLabels: Record<string, string> = {
 };
 
 const fieldLabels: Record<string, string> = {
-  manager: 'Manager', active: 'Active', archived: 'Archived',
+  manager: 'Manager', active: 'Active', archived: 'Archived', project: 'Project',
   slackUserId: 'Slack account', amount: 'Budget',
   medicalAnnualLimit: 'Medical annual limit', pdAnnualLimit: 'PD annual limit',
   prorateByEmploymentDate: 'Prorate by joining date',
@@ -39,6 +42,7 @@ const fieldLabels: Record<string, string> = {
   techStandardLimit: 'Tech standard limit', techExtendedLimit: 'Tech extended limit',
   techExtendedLockYears: 'Tech lock years',
   employmentStartDate: 'Employment start date',
+  position: 'Position',
 };
 
 function valueText(value: Change['before']) {

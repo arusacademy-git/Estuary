@@ -113,7 +113,7 @@ describe('employee access administration API', () => {
     const response = await POST(new Request('http://localhost/api/v1/administration/employees', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: 'New Staff', email: 'new@arusacademy.org.my', role: 'staff', active: true, employmentStartDate: '2026-07-01' }),
+      body: JSON.stringify({ name: 'New Staff', email: 'new@arusacademy.org.my', role: 'staff', active: true, employmentStartDate: '2026-07-01', position: ' Programme Coordinator ' }),
     }));
     expect(response.status).toBe(201);
     expect(auditCreateMany).toHaveBeenCalledWith({ data: [expect.objectContaining({
@@ -121,7 +121,7 @@ describe('employee access administration API', () => {
     })] });
     expect(userUpsert).toHaveBeenCalledWith(expect.objectContaining({
       create: expect.objectContaining({
-        memberships: { create: expect.objectContaining({ employment_start_date: new Date('2026-07-01T00:00:00Z') }) },
+        memberships: { create: expect.objectContaining({ employment_start_date: new Date('2026-07-01T00:00:00Z'), position: 'Programme Coordinator' }) },
       }),
     }));
   });
@@ -141,26 +141,29 @@ describe('employee access administration API', () => {
     expect(membershipDelete).not.toHaveBeenCalled();
   });
 
-  it('saves an edited employment start date and records the change', async () => {
+  it('saves and audits edits to the employment start date and position', async () => {
     auth.mockResolvedValue(administrator);
     membershipFindUnique.mockResolvedValue({
-      id: 'member-one', is_active: true, employment_start_date: null,
+      id: 'member-one', is_active: true, employment_start_date: null, position: 'Intern',
       user: { name: 'New Staff', email: 'new@arusacademy.org.my' },
       roles: [{ role: 'STAFF' }],
     });
     userFindMany.mockResolvedValue([]);
     const response = await PATCH(new Request('http://localhost/api/v1/administration/employees', {
       method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id: 'new-staff', name: 'New Staff', email: 'new@arusacademy.org.my', role: 'staff', active: true, employmentStartDate: '2026-07-01' }),
+      body: JSON.stringify({ id: 'new-staff', name: 'New Staff', email: 'new@arusacademy.org.my', role: 'staff', active: true, employmentStartDate: '2026-07-01', position: 'Programme Coordinator' }),
     }));
     expect(response.status).toBe(200);
     expect(membershipUpdate).toHaveBeenCalledWith(expect.objectContaining({
-      data: expect.objectContaining({ employment_start_date: new Date('2026-07-01T00:00:00Z') }),
+      data: expect.objectContaining({ employment_start_date: new Date('2026-07-01T00:00:00Z'), position: 'Programme Coordinator' }),
     }));
+    expect(roleDeleteMany).not.toHaveBeenCalled();
+    expect(roleCreate).not.toHaveBeenCalled();
     expect(auditCreateMany).toHaveBeenCalledWith({ data: [expect.objectContaining({
       event_type: 'administration.employee.updated',
       payload_json: expect.objectContaining({ changes: [
         { field: 'employmentStartDate', before: null, after: '2026-07-01' },
+        { field: 'position', before: 'Intern', after: 'Programme Coordinator' },
       ] }),
     })] });
   });

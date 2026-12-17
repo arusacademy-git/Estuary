@@ -94,6 +94,7 @@ model UserOrgMembership {
   signature_url     String? // S3 key of approver's signature image (renders on PV PDF)
   slack_user_id     String? // Slack identity for this organization
   employment_start_date DateTime? @db.Date // Set by an administrator; used for Claim proration
+  position              String?   @db.VarChar(120)
   claim_policy_override Json? // Per-employee Claim entitlement exceptions
   is_active         Boolean          @default(true)
   created_at        DateTime         @default(now())
@@ -214,9 +215,25 @@ model Project {
   petty_cash_entries  PettyCashEntry[]
   manager_assignments ProjectManagerAssignment[]
   budgets             ProjectBudget[]
+  subprojects         Subproject[]
 
   @@unique([organization_id, code])
   @@map("projects")
+}
+
+model Subproject {
+  id         String   @id @default(cuid())
+  project_id String
+  suffix     String   @db.VarChar(40)
+  name       String   @db.VarChar(160)
+  is_active  Boolean  @default(true)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  project Project @relation(fields: [project_id], references: [id], onDelete: Restrict)
+
+  @@unique([project_id, suffix])
+  @@map("subprojects")
 }
 
 // Manager authority is scoped to a project. The membership remains STAFF at
