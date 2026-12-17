@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isProjectSubCode } from '@/shared/constants/payment-options';
 
 export const pettyCashInputSchema = z.object({
   organizationId: z.string().trim().min(1),
@@ -14,19 +15,16 @@ export const pettyCashInputSchema = z.object({
   directorApproverId: z.string().trim(),
   financeReviewerId: z.string().trim().optional(),
   financeReviewerRole: z.enum(['manager', 'director', 'finance']).optional(),
-  lines: z
-    .array(
-      z.object({
-        id: z.string().trim().min(1),
-        expenseDate: z.string().trim().min(1),
-        supplier: z.string().trim(),
-        details: z.string().trim().min(1),
-        proofLink: z.string().trim(),
-        accountType: z.string().trim().min(1),
-        division: z.string().trim().min(1),
-        amount: z.coerce.number().positive(),
-      })
-    )
-    .min(1),
+  lines: z.array(z.object({
+    id: z.string().trim().min(1),
+    expenseDate: z.string().trim().min(1),
+    supplier: z.string().trim(),
+    details: z.string().trim().min(1),
+    proofLink: z.string().trim(),
+    accountType: z.string().trim().min(1),
+    division: z.string().trim().min(1),
+    projectSubCode: z.string().trim().refine(isProjectSubCode, 'Choose a valid sub-project code.').optional(),
+    amount: z.coerce.number().positive(),
+  })).min(1),
   notes: z.string().trim().optional(),
 });
