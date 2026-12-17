@@ -1,16 +1,20 @@
-import { z } from 'zod';
+import { z } from "zod";
+import { isProjectSubCode } from "@/shared/constants/payment-options";
 
 import {
   createClaimInDatabase,
   getClaimPolicyContextFromDatabase,
   listClaimsFromDatabase,
   updateClaimDraftInDatabase,
-} from '@/data/payment-requests/claims/prisma-repository';
-import type { ClaimReceiptUpload, CreateClaimInput } from '@/domain/payment-requests/claims/types';
-import { dataResponse } from '@/lib/api/response';
-import { scheduleSlackRequestNotice } from '@/lib/slack/request-thread';
+} from "@/data/payment-requests/claims/prisma-repository";
+import type {
+  ClaimReceiptUpload,
+  CreateClaimInput,
+} from "@/domain/payment-requests/claims/types";
+import { dataResponse } from "@/lib/api/response";
+import { scheduleSlackRequestNotice } from "@/lib/slack/request-thread";
 
-export const dynamic = 'force-dynamic';
+export const dynamic = "force-dynamic";
 
 const lineSchema = z.object({
   id: z.string().trim().min(1),
@@ -24,6 +28,12 @@ const lineSchema = z.object({
   receiptLink: z.string().trim().min(1).optional(),
   accountType: z.string(),
   division: z.string(),
+  projectSubCode: z
+    .string()
+    .trim()
+    .refine(isProjectSubCode, "Choose a valid sub-project code.")
+    .optional(),
+  internetCommuteKind: z.enum(["INTERNET", "COMMUTE"]).optional(),
   amount: z.coerce.number().nonnegative(),
   from: z.string(),
   to: z.string(),
@@ -35,61 +45,102 @@ const claimSchema = z.object({
   requesterId: z.string().trim().min(1),
   requesterName: z.string().trim().min(1),
   requesterPosition: z.string().trim().min(1),
-  requesterRole: z.enum(['staff', 'manager', 'director', 'finance']),
+  requesterRole: z.enum(["staff", "manager", "director", "finance"]),
   managerApproverId: z.string().trim().optional(),
   managerApproverIds: z.array(z.string().trim().min(1)).optional(),
   directorApproverId: z.string().trim().optional(),
   requesterContact: z.string(),
   claimDate: z.string().trim().min(1),
-  claimType: z.enum(['EXPENSE', 'INTERNET_COMMUTE', 'MEDICAL', 'MILEAGE', 'PD', 'TECH']),
+  claimType: z.enum([
+    "EXPENSE",
+    "INTERNET_COMMUTE",
+    "MEDICAL",
+    "MILEAGE",
+    "PD",
+    "TECH",
+  ]),
   techExtended: z.boolean(),
   lines: z.array(lineSchema).min(1),
   notes: z.string().trim().optional(),
 });
 
 function failure(error: unknown) {
-  return Response.json({
-    error: 'CLAIMS_ERROR',
-    message: error instanceof Error ? error.message : 'The Claims operation failed.',
-  }, { status: 500 });
+  return Response.json(
+    {
+      error: "CLAIMS_ERROR",
+      message:
+        error instanceof Error ? error.message : "The Claims operation failed.",
+    },
+    { status: 500 },
+  );
 }
 
 export async function GET(request: Request) {
   const query = new URL(request.url).searchParams;
-  const role = query.get('role');
-  const userId = query.get('userId');
+  const role = query.get("role");
+  const userId = query.get("userId");
   if (role && userId) {
-    try { return dataResponse(await listClaimsFromDatabase({ role, userId })); }
-    catch (error) { return failure(error); }
+    try {
+      return dataResponse(await listClaimsFromDatabase({ role, userId }));
+    } catch (error) {
+      return failure(error);
+    }
   }
-  const organizationId = query.get('organizationId') ?? '';
-  const requesterId = query.get('requesterId') ?? '';
-  const claimDate = query.get('claimDate') ?? '';
-  if (!organizationId || !requesterId || !/^\d{4}-\d{2}-\d{2}$/.test(claimDate)) {
-    return Response.json({ error: 'INVALID_CLAIMS_QUERY', message: 'Organization, claimant and claim date are required.' }, { status: 400 });
+  const organizationId = query.get("organizationId") ?? "";
+  const requesterId = query.get("requesterId") ?? "";
+  const claimDate = query.get("claimDate") ?? "";
+  if (
+    !organizationId ||
+    !requesterId ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(claimDate)
+  ) {
+    return Response.json(
+      {
+        error: "INVALID_CLAIMS_QUERY",
+        message: "Organization, claimant and claim date are required.",
+      },
+      { status: 400 },
+    );
   }
   try {
-    return dataResponse(await getClaimPolicyContextFromDatabase({ organizationId, requesterId, claimDate }));
-  } catch (error) { return failure(error); }
+    return dataResponse(
+      await getClaimPolicyContextFromDatabase({
+        organizationId,
+        requesterId,
+        claimDate,
+      }),
+    );
+  } catch (error) {
+    return failure(error);
+  }
 }
 
 export async function POST(request: Request) {
   const form = await request.formData().catch(() => null);
-  const payload = form?.get('payload');
-  const mode = form?.get('mode') === 'draft' ? 'draft' : 'submit';
-  const claimId = typeof form?.get('claimId') === 'string' ? String(form?.get('claimId')) : '';
+  const payload = form?.get("payload");
+  const mode = form?.get("mode") === "draft" ? "draft" : "submit";
+  const claimId =
+    typeof form?.get("claimId") === "string"
+      ? String(form?.get("claimId"))
+      : "";
   let json: unknown = null;
-  if (typeof payload === 'string') {
-    try { json = JSON.parse(payload); }
-    catch { json = null; }
+  if (typeof payload === "string") {
+    try {
+      json = JSON.parse(payload);
+    } catch {
+      json = null;
+    }
   }
   const parsed = claimSchema.safeParse(json);
   if (!parsed.success) {
-    return Response.json({
-      error: 'INVALID_CLAIM',
-      message: 'Complete all required claim fields.',
-      details: parsed.error.flatten(),
-    }, { status: 400 });
+    return Response.json(
+      {
+        error: "INVALID_CLAIM",
+        message: "Complete all required claim fields.",
+        details: parsed.error.flatten(),
+      },
+      { status: 400 },
+    );
   }
   try {
     const input = parsed.data as CreateClaimInput;
@@ -100,14 +151,16 @@ export async function POST(request: Request) {
       uploads.push({
         lineId: line.id,
         fileName: value.name,
-        mimeType: value.type as ClaimReceiptUpload['mimeType'],
+        mimeType: value.type as ClaimReceiptUpload["mimeType"],
         bytes: new Uint8Array(await value.arrayBuffer()),
       });
     }
     const record = claimId
       ? await updateClaimDraftInDatabase(claimId, input, uploads, mode)
       : await createClaimInDatabase(input, uploads, mode);
-    if (mode === 'submit') scheduleSlackRequestNotice(record.id, 'submitted');
+    if (mode === "submit") scheduleSlackRequestNotice(record.id, "submitted");
     return dataResponse(record, { status: claimId ? 200 : 201 });
-  } catch (error) { return failure(error); }
+  } catch (error) {
+    return failure(error);
+  }
 }

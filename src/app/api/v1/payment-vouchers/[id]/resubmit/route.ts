@@ -1,12 +1,14 @@
-import { z } from 'zod';
+import { isProjectSubCode } from "@/shared/constants/payment-options";
+import { z } from "zod";
 
+import { resubmitPaymentVoucherInDatabase } from "@/data/payment-vouchers/prisma-payment-voucher-repository";
+import { dataResponse } from "@/lib/api/response";
 import {
-  resubmitPaymentVoucherInDatabase,
-} from '@/data/payment-vouchers/prisma-payment-voucher-repository';
-import { dataResponse } from '@/lib/api/response';
-import { bankAccountNumberError, identificationNumberError } from '@/shared/payment-identity-validation';
+  bankAccountNumberError,
+  identificationNumberError,
+} from "@/shared/payment-identity-validation";
 
-export const dynamic = 'force-dynamic';
+export const dynamic = "force-dynamic";
 
 type RouteContext = {
   params: Promise<{
@@ -22,31 +24,53 @@ const lineSchema = z.object({
   taxAmount: z.coerce.number().nonnegative(),
 });
 
-const resubmitPaymentVoucherSchema = z.object({
-  organizationId: z.string().trim().min(1),
-  submitterId: z.string().trim().min(1),
-  directorId: z.string().trim().min(1),
-  projectManagerId: z.string().trim().min(1).optional(),
-  pvDate: z.string().trim().min(1),
-  division: z.string().trim().min(1),
-  recipientName: z.string().trim().min(1),
-  recipientEmail: z.string().trim().email(),
-  recipientReference: z.string().trim().optional(),
-  recipientIc: z.string().trim().optional(),
-  recipientIsMalaysian: z.boolean(),
-  paymentMethod: z.string().trim().min(1),
-  bankName: z.string().trim().optional(),
-  bankAccountNumber: z.string().trim().optional(),
-  purpose: z.string().trim().min(1),
-  lines: z.array(lineSchema).min(1),
-}).superRefine((value, context) => {
-  const identityError = identificationNumberError(value.recipientIc ?? '');
-  if (identityError) context.addIssue({ code: 'custom', path: ['recipientIc'], message: identityError });
-  if (value.paymentMethod === 'Bank Transfer') {
-    const accountError = bankAccountNumberError(value.bankName ?? '', value.bankAccountNumber ?? '');
-    if (accountError) context.addIssue({ code: 'custom', path: ['bankAccountNumber'], message: accountError });
-  }
-});
+const resubmitPaymentVoucherSchema = z
+  .object({
+    organizationId: z.string().trim().min(1),
+    submitterId: z.string().trim().min(1),
+    directorId: z.string().trim().min(1),
+    projectManagerId: z.string().trim().min(1).optional(),
+    pvDate: z.string().trim().min(1),
+    division: z.string().trim().min(1),
+    projectSubCode: z
+      .string()
+      .trim()
+      .refine(isProjectSubCode, {
+        message: "Choose a project sub-code (A1–A6).",
+      })
+      .optional(),
+    recipientName: z.string().trim().min(1),
+    recipientEmail: z.string().trim().email(),
+    recipientReference: z.string().trim().optional(),
+    recipientIc: z.string().trim().optional(),
+    recipientIsMalaysian: z.boolean(),
+    paymentMethod: z.string().trim().min(1),
+    bankName: z.string().trim().optional(),
+    bankAccountNumber: z.string().trim().optional(),
+    purpose: z.string().trim().min(1),
+    lines: z.array(lineSchema).min(1),
+  })
+  .superRefine((value, context) => {
+    const identityError = identificationNumberError(value.recipientIc ?? "");
+    if (identityError)
+      context.addIssue({
+        code: "custom",
+        path: ["recipientIc"],
+        message: identityError,
+      });
+    if (value.paymentMethod === "Bank Transfer") {
+      const accountError = bankAccountNumberError(
+        value.bankName ?? "",
+        value.bankAccountNumber ?? "",
+      );
+      if (accountError)
+        context.addIssue({
+          code: "custom",
+          path: ["bankAccountNumber"],
+          message: accountError,
+        });
+    }
+  });
 
 export async function POST(request: Request, context: RouteContext) {
   const parsed = resubmitPaymentVoucherSchema.safeParse(
@@ -56,8 +80,9 @@ export async function POST(request: Request, context: RouteContext) {
   if (!parsed.success) {
     return Response.json(
       {
-        error: 'INVALID_PAYMENT_VOUCHER_AMENDMENT',
-        message: 'Complete all required Payment Voucher fields before resubmitting.',
+        error: "INVALID_PAYMENT_VOUCHER_AMENDMENT",
+        message:
+          "Complete all required Payment Voucher fields before resubmitting.",
         details: parsed.error.flatten(),
       },
       { status: 400 },
@@ -73,22 +98,22 @@ export async function POST(request: Request, context: RouteContext) {
 
     return dataResponse(voucher);
   } catch (error) {
-    console.error('Unable to resubmit Payment Voucher in PostgreSQL.', error);
+    console.error("Unable to resubmit Payment Voucher in PostgreSQL.", error);
 
     const message =
       error instanceof Error
         ? error.message
-        : 'The Payment Voucher could not be resubmitted.';
-    const status = message.includes('could not be found')
+        : "The Payment Voucher could not be resubmitted.";
+    const status = message.includes("could not be found")
       ? 404
-      : message.includes('Only the person who created') ||
-        message.includes('not an active member')
+      : message.includes("Only the person who created") ||
+          message.includes("not an active member")
         ? 403
         : 409;
 
     return Response.json(
       {
-        error: 'PAYMENT_VOUCHER_RESUBMISSION_FAILED',
+        error: "PAYMENT_VOUCHER_RESUBMISSION_FAILED",
         message,
       },
       { status },
