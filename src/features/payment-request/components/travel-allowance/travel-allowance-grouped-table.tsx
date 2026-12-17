@@ -35,10 +35,11 @@ export function TravelAllowanceGroupedTable({
         key: string;
         date: string;
         project: string;
+        subCode: string;
         lines: TravelAllowanceLine[];
       }>
     >((current, line) => {
-      const key = `${line.travelDate}:${line.projectName}`;
+      const key = JSON.stringify([line.travelDate, line.projectName, line.projectSubCode ?? ""]);
       const existing = current.find((group) => group.key === key);
       if (existing) existing.lines.push(line);
       else
@@ -46,6 +47,7 @@ export function TravelAllowanceGroupedTable({
           key,
           date: line.travelDate,
           project: line.projectName,
+          subCode: line.projectSubCode ?? "",
           lines: [line],
         });
       return current;
@@ -113,6 +115,7 @@ export function TravelAllowanceGroupedTable({
                   <td colSpan={4}>
                     <strong>{displayDate(group.date)}</strong>
                     {groupBy === "date" && <span>{group.project}</span>}
+                    <span className={styles.subProjectBadge}>Sub-project: {group.subCode || "—"}</span>
                   </td>
                   <td colSpan={2}>
                     {group.lines.length}{" "}

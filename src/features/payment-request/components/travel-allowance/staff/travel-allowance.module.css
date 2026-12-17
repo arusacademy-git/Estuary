@@ -1,3 +1,4 @@
+/* Form-only prototype overrides live at the end of this module. */
 .page {
   width: min(1240px, 100%);
   margin: 0 auto;
@@ -1623,5 +1624,619 @@
   .sheetLinkRow>button,
   .applySheetButton {
     width: 100%;
+  }
+}
+
+/* Consistent request page and table; native dialog provides focus trapping/Escape. */
+.travelPrototype.page {
+  width: 100%;
+  max-width: 1480px;
+  padding: 0 0 40px;
+  color: #203b60;
+  font-family: var(--font-body, "DM Sans"), Arial, sans-serif;
+}
+
+.travelPrototype,
+.travelPrototype *,
+.entryDialog,
+.entryDialog * {
+  box-sizing: border-box;
+}
+
+.travelPrototype button,
+.travelPrototype input,
+.travelPrototype select,
+.travelPrototype textarea,
+.entryDialog button,
+.entryDialog input,
+.entryDialog select {
+  font-family: inherit;
+}
+
+.travelPrototype .pageHeader {
+  min-height: 180px;
+  margin-bottom: 24px;
+  padding: 30px 38px;
+  border: 1px solid #dce5f1;
+  border-radius: 20px;
+  box-shadow: none;
+}
+
+.travelPrototype .pageHeader h1 {
+  font-size: 30px;
+  line-height: 1.3;
+  font-weight: 600;
+  color: #203b60;
+}
+
+.travelPrototype .pageHeader p,
+.travelPrototype .pageHeader p b,
+.travelPrototype .pageHeader>strong {
+  font-size: 10px;
+}
+
+.travelPrototype .pageHeader span {
+  font-size: 12px;
+}
+
+.travelPrototype .travelFormLayout {
+  grid-template-columns: minmax(0, 1.7fr) minmax(300px, 0.78fr);
+  gap: 26px;
+}
+
+.travelPrototype .travelMainCard,
+.travelPrototype .travelSummaryCard {
+  border: 1px solid #dce5f1;
+  border-radius: 20px;
+  box-shadow: none;
+  min-width: 0;
+}
+
+.travelPrototype .section,
+.travelPrototype .entriesSection {
+  padding: 30px 34px;
+}
+
+.travelPrototype .travelSummaryCard {
+  padding: 30px;
+}
+
+.travelPrototype .sectionHeading h2,
+.travelPrototype .entriesHeading h2 {
+  font-size: 15px;
+  font-weight: 600;
+  color: #203b60;
+}
+
+.travelPrototype .sectionHeading,
+.travelPrototype .entriesHeading {
+  align-items: start;
+}
+
+.travelPrototype .entriesHeading {
+  padding: 0;
+}
+
+.travelPrototype .sectionHeading p,
+.travelPrototype .entriesHeading p {
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.travelPrototype .sectionNumber {
+  font-size: 12px;
+  width: 32px;
+  height: 32px;
+  font-weight: 600;
+}
+
+.travelPrototype .fields label>span,
+.travelPrototype .upload>span,
+.travelPrototype .remarks>span {
+  font-size: 10px;
+  font-weight: 500;
+}
+
+.travelPrototype .fields input,
+.travelPrototype .fields select,
+.travelPrototype .remarks textarea {
+  min-height: 48px;
+  font-size: 13px;
+  padding: 12px 14px;
+}
+
+.travelPrototype .fields {
+  gap: 22px 18px;
+}
+
+.travelPrototype .travelSummaryHeading>span,
+.travelPrototype .travelChecklist h2 {
+  font-size: 10px;
+}
+
+.travelPrototype .travelSummaryHeading>strong {
+  font-size: 29px;
+  font-weight: 600;
+}
+
+.travelPrototype .travelSummaryRows,
+.travelPrototype .travelChecklist span,
+.travelPrototype .travelPolicyNote p,
+.travelPrototype .travelPolicyNote strong,
+.travelPrototype .travelMealNote p,
+.travelPrototype .travelMealNote strong {
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.travelPrototype .travelChecklist small {
+  font-size: 10px;
+}
+
+.travelPrototype .actions button,
+.travelPrototype .entriesHeading>button {
+  font-size: 12px;
+}
+
+.travelPrototype .actions button {
+  min-height: 48px;
+}
+
+.travelPrototype .actions button:first-child {
+  background: #203b60;
+  border-color: #203b60;
+}
+
+.entryEmpty {
+  padding: 36px 20px;
+  border: 1px solid #dce5f1;
+  border-radius: 12px;
+  text-align: center;
+  background: #f7f9fc;
+}
+
+.entryEmpty strong {
+  font-size: 13px;
+}
+
+.entryEmpty p {
+  margin: 8px 0 18px;
+  font-size: 11px;
+  color: #69809b;
+}
+
+.entryEmpty button {
+  padding: 10px 16px;
+  background: #203b60;
+  color: white;
+  border: 0;
+  border-radius: 8px;
+  font-size: 12px;
+}
+
+.entryTableWrap {
+  overflow: auto;
+  border: 1px solid #dce5f1;
+  border-radius: 12px;
+}
+
+.entryTable {
+  width: 100%;
+  min-width: 660px;
+  border-collapse: collapse;
+  font-size: 11px;
+}
+
+.entryTable th {
+  padding: 12px;
+  font-size: 10px;
+  font-weight: 500;
+  text-align: left;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #526987;
+  background: #f3f6fb;
+}
+
+.entryTable td {
+  padding: 14px 12px;
+  border-top: 1px solid #e3eaf3;
+  vertical-align: top;
+}
+
+.entryTable td small {
+  display: block;
+  margin-top: 4px;
+  color: #69809b;
+  font-size: 10px;
+}
+
+.mealTag {
+  display: inline-block;
+  margin: 0 3px 4px 0;
+  padding: 3px 6px;
+  border-radius: 5px;
+  background: #fff4d9;
+  color: #94620b;
+  font-size: 10px;
+}
+
+.tableActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.tableActions button {
+  padding: 5px 7px;
+  border: 1px solid #cbd8e9;
+  border-radius: 6px;
+  background: white;
+  color: #203b60;
+  font-size: 10px;
+}
+
+.travelPrototype .grandTotal {
+  margin-top: 16px;
+  font-size: 11px;
+  background: #f3f6fb;
+  border-radius: 10px;
+}
+
+.rateStrip {
+  margin-right: auto;
+  text-transform: none;
+}
+
+.rateStrip span,
+.rateStrip small {
+  display: block;
+  font-size: 10px;
+}
+
+.rateStrip small {
+  margin-top: 4px;
+  color: #69809b;
+}
+
+.travelPrototype .travelMainCard>.section:last-child {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.travelPrototype .travelMainCard>.section:last-child>.sectionHeading {
+  grid-column: 1 / -1;
+}
+
+.travelPrototype .travelMainCard>.section:last-child>.remarks {
+  grid-column: 2;
+  grid-row: 2;
+  margin: 0;
+}
+
+.travelPrototype .travelMainCard>.section:last-child>.document {
+  grid-column: 1;
+}
+
+.entryDialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  height: fit-content;
+  width: min(760px, calc(100vw - 32px));
+  max-height: calc(100dvh - 40px);
+  overflow-y: auto;
+  padding: 0;
+  border: 1px solid #dce5f1;
+  border-radius: 18px;
+  color: #203b60;
+  background: white;
+  font-family: var(--font-body, "DM Sans"), Arial, sans-serif;
+  box-shadow: 0 24px 70px #10243a40;
+}
+
+.entryDialog::backdrop {
+  background: #10243a80;
+}
+
+.dialogHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: start;
+  gap: 20px;
+  padding: 24px 28px 18px;
+  border-bottom: 1px solid #e3eaf3;
+}
+
+.dialogHeader small {
+  font-size: 10px;
+  color: #2563ff;
+  letter-spacing: 0.08em;
+}
+
+.dialogHeader h2 {
+  margin: 5px 0;
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.dialogHeader p {
+  margin: 0;
+  font-size: 11px;
+  color: #69809b;
+}
+
+.dialogHeader>button {
+  width: 30px;
+  height: 30px;
+  border: 1px solid #dce5f1;
+  background: white;
+  border-radius: 50%;
+  color: #69809b;
+}
+
+.dialogBody {
+  padding: 22px 28px;
+}
+
+.entryDialog .entryCard {
+  border: 0;
+  padding: 0;
+  box-shadow: none;
+  background: white;
+}
+
+.entryDialog .entryTop {
+  display: none;
+}
+
+.entryDialog .entryFields {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.entryDialog .entryFields>.full {
+  grid-column: 1 / -1;
+}
+
+.entryDialog .entryFields>.reason {
+  grid-column: auto;
+}
+
+.entryDialog .entryFields> :first-child {
+  order: 0;
+}
+
+.entryDialog .entryFields> :nth-child(2) {
+  order: 3;
+}
+
+.entryDialog .entryFields> :nth-child(3) {
+  order: 1;
+}
+
+.entryDialog .entryFields> :nth-child(4) {
+  order: 2;
+}
+
+.entryDialog .entryFields> :nth-child(5) {
+  order: 4;
+}
+
+.entryDialog .entryFields label>span,
+.entryDialog .employeePicker>span,
+.entryDialog .specialRow label>span,
+.entryDialog .meals legend {
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  color: #526987;
+  text-transform: uppercase;
+}
+
+.entryDialog .entryFields input,
+.entryDialog .entryFields select,
+.entryDialog .specialRow input {
+  min-height: 44px;
+  font-size: 13px;
+  font-weight: 400;
+  padding: 10px 12px;
+}
+
+.entryDialog input:disabled,
+.entryDialog select:disabled {
+  background: #f3f6fa;
+  color: #94a3b8;
+}
+
+.entryDialog em {
+  color: #e31843;
+  font-style: normal;
+}
+
+.entryDialog [aria-invalid="true"] {
+  border-color: #e31843;
+}
+
+.entryDialog .employeeChips button {
+  border: 1px solid #b8d2ff;
+  color: #2563ff;
+  background: #eef5ff;
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.entryDialog .employeeOptions {
+  gap: 2px;
+  padding: 6px;
+  align-content: start;
+}
+
+.entryDialog .employeeOptions label {
+  display: flex;
+  align-items: center;
+  min-height: 34px;
+  padding: 7px 9px;
+  gap: 8px;
+}
+
+.entryDialog .employeeOptions input[type="checkbox"] {
+  flex: 0 0 16px;
+  width: 16px;
+  height: 16px;
+  min-height: 16px;
+  max-height: 16px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.entryDialog .employeeOptions label>span {
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: normal;
+  text-transform: none;
+  line-height: 1.5;
+}
+
+.entryDialog .employeeOptions label:has(input:checked),
+.entryDialog .meals label:has(input:checked),
+.entryDialog .employeeOptions label:hover,
+.entryDialog .meals label:hover {
+  border-color: #2563ff;
+  color: #2563ff;
+  background: #eef4ff;
+}
+
+.entryDialog input[type="checkbox"] {
+  accent-color: #2563ff;
+}
+
+.entryDialog .meals {
+  margin: 20px 0;
+}
+
+.entryDialog .meals label {
+  font-size: 12px;
+}
+
+.entryDialog .specialRow {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.entryDialog .specialRow>div {
+  display: none;
+}
+
+.dialogFooter {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 18px 28px;
+  border-top: 1px solid #e3eaf3;
+  background: #f7f9fc;
+}
+
+.dialogFooter>div {
+  margin-right: auto;
+  font-size: 11px;
+}
+
+.dialogFooter strong {
+  margin-left: 6px;
+  font-size: 18px;
+}
+
+.dialogFooter button {
+  padding: 10px 12px;
+  min-height: 40px;
+  border: 1px solid #cbd8e9;
+  border-radius: 8px;
+  background: white;
+  color: #203b60;
+  font-size: 12px;
+  font-weight: 750;
+}
+
+.dialogFooter button.dialogSave {
+  background: #203b60;
+  border-color: #203b60;
+  color: white;
+}
+
+.dialogFooter button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+@media (max-width: 1100px) {
+  .travelPrototype .travelFormLayout {
+    grid-template-columns: minmax(0, 1fr) 300px;
+    gap: 20px;
+  }
+
+  .travelPrototype .section,
+  .travelPrototype .entriesSection {
+    padding: 24px;
+  }
+}
+
+@media (max-width: 920px) {
+  .travelPrototype .travelFormLayout {
+    grid-template-columns: 1fr;
+  }
+
+  .travelPrototype .travelSummaryCard {
+    order: 0;
+  }
+}
+
+@media (max-width: 720px) {
+  .travelPrototype .pageHeader {
+    min-height: 0;
+    padding: 24px 20px;
+  }
+
+  .travelPrototype .pageHeader h1 {
+    font-size: 26px;
+  }
+
+  .travelPrototype .section,
+  .travelPrototype .entriesSection,
+  .travelPrototype .travelSummaryCard {
+    padding: 22px 20px;
+  }
+
+  .entryDialog .entryFields,
+  .entryDialog .specialRow {
+    grid-template-columns: 1fr;
+  }
+
+  .dialogHeader,
+  .dialogBody,
+  .dialogFooter {
+    padding: 18px;
+  }
+
+  .dialogFooter>div {
+    width: 100%;
+  }
+
+  .travelPrototype .entriesHeading {
+    flex-wrap: wrap;
+  }
+
+  .travelPrototype .travelMainCard>.section:last-child {
+    grid-template-columns: 1fr;
+  }
+
+  .travelPrototype .travelMainCard>.section:last-child>.remarks {
+    grid-column: 1;
+    grid-row: auto;
   }
 }

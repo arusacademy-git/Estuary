@@ -473,7 +473,20 @@ export function CompletedClaimRecordDetails({
                           </>
                         )}
                         <td>{line.accountType || "Not recorded"}</td>
-                        <td>{line.division || "Not recorded"}</td>
+                        <td>
+                          {line.division || "Not recorded"}
+                          <small>
+                            Sub-project: {line.projectSubCode || "—"}
+                          </small>
+                          {record.claimType === "INTERNET_COMMUTE" &&
+                            line.internetCommuteKind && (
+                              <small>
+                                {line.internetCommuteKind === "COMMUTE"
+                                  ? "Commute"
+                                  : "Internet"}
+                              </small>
+                            )}
+                        </td>
                         <td>
                           <strong>
                             {money(claimLineAmount(record.claimType, line))}

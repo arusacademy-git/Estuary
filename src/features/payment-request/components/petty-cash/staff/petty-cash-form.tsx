@@ -30,6 +30,7 @@ import {
 } from "@/domain/payment-requests/petty-cash/types";
 import { availableBetaAccounts, readBetaSession } from "@/lib/auth/beta-accounts";
 import { useActiveDirectors } from "@/features/payment-request/components/shared/use-active-directors";
+import { PROJECT_SUB_CODE_OPTIONS } from "@/shared/constants/payment-options";
 import { isProjectManagerAccount } from "@/features/administration/admin-settings";
 import { notifyPettyCashSubmitted } from "@/features/payment-request/notifications/petty-cash-notifications";
 import { ManualDraftConfirmation } from "../../shared/manual-draft-confirmation";
@@ -50,6 +51,7 @@ const makeLine = (): PettyCashRequestLine => ({
   proofLink: "",
   accountType: "",
   division: "",
+  projectSubCode: "",
   amount: 0,
 });
 
@@ -94,7 +96,9 @@ export function PettyCashForm({
 
   useEffect(() => setAccount(readBetaSession()), []);
   const managers = availableBetaAccounts(account).filter(
-    (item) => item.role === "manager" || isProjectManagerAccount(item),
+    (item) =>
+      item.role !== "director" &&
+      (item.role === "manager" || isProjectManagerAccount(item)),
   );
   const { directors, directorDirectoryError } = useActiveDirectors(account);
   const financeReviewers = availableBetaAccounts(account).filter(
@@ -143,6 +147,7 @@ export function PettyCashForm({
   });
 
   function updateLine(id: string, patch: Partial<PettyCashRequestLine>) {
+    if ("division" in patch) patch = { ...patch, projectSubCode: "" };
     setLines((current) =>
       current.map((line) => (line.id === id ? { ...line, ...patch } : line)),
     );
@@ -158,6 +163,7 @@ export function PettyCashForm({
       if (fields.includes("details")) nextLine.details = undefined;
       if (fields.includes("accountType")) nextLine.accountType = undefined;
       if (fields.includes("division")) nextLine.division = undefined;
+      if (fields.includes("projectSubCode")) nextLine.projectSubCode = undefined;
       if (fields.includes("amount")) nextLine.amount = undefined;
       return {
         ...current,
@@ -181,7 +187,7 @@ export function PettyCashForm({
       managerId,
       directorId,
       financeReviewerId,
-      lines,
+      lines: lines.map((line) => ({ ...line, projectSubCode: line.projectSubCode ?? "" })),
       confirmed,
     });
     if (
@@ -193,7 +199,7 @@ export function PettyCashForm({
         "Choose a notified Manager. Directors cannot be selected here.";
     }
     if (!initialRecord && directorId && !directors.some((director) => director.id === directorId)) {
-      errors.directorId = 'Choose an active Director from Administration.';
+      errors.directorId = "Choose an active Director from Administration.";
     }
     return errors;
   }
@@ -214,14 +220,14 @@ export function PettyCashForm({
         currentAccount.role === "staff"
           ? managerId
           : currentAccount.role === "finance" &&
-            financeReviewerRole === "manager"
+              financeReviewerRole === "manager"
             ? financeReviewerId
             : currentAccount.id,
       directorApproverId:
         currentAccount.role === "staff" || currentAccount.role === "manager"
           ? directorId
           : currentAccount.role === "finance" &&
-            financeReviewerRole === "director"
+              financeReviewerRole === "director"
             ? financeReviewerId
             : currentAccount.id,
       financeReviewerId:
@@ -387,7 +393,7 @@ export function PettyCashForm({
                         <td>{index + 1}</td>
                         <td>{line.details}</td>
                         <td>{line.accountType}</td>
-                        <td>{line.division}</td>
+                        <td>{line.division}<small>Sub-project: {line.projectSubCode || "—"}</small></td>
                         <td>
                           <strong>RM {Number(line.amount).toFixed(2)}</strong>
                         </td>
@@ -447,7 +453,7 @@ export function PettyCashForm({
     );
 
   return (
-    <main className={styles.requestPage}>
+    <main className={`${styles.requestPage} ${styles.pettyPrototype}`}>
       {initialRecord && (
         <div className={styles.formBackRow}>
           <Link
@@ -493,27 +499,10 @@ export function PettyCashForm({
                 <div>
                   <span>1</span>
                   <div>
-                    <h2>Requester &amp; reviewers</h2>
-                    <p>Your details are filled in from your profile.</p>
+                    <h2>Request &amp; reviewers</h2>
+                    <p>When, where and who approves it</p>
                   </div>
                 </div>
-              </div>
-              <div className={styles.requesterProfile}>
-                <b aria-hidden="true">
-                  {(account?.name ?? "User")
-                    .split(/\s+/)
-                    .slice(0, 2)
-                    .map((part) => part[0])
-                    .join("")
-                    .toUpperCase()}
-                </b>
-                <span>
-                  <strong>{account?.name ?? "Signed-in requester"}</strong>
-                  <small>
-                    {account?.position ?? ""}
-                    {account?.role ? ` · ${account.role}` : ""}
-                  </small>
-                </span>
               </div>
               <div className={styles.fieldGrid}>
                 <label>
@@ -577,13 +566,14 @@ export function PettyCashForm({
                 </label>
                 {(account?.role === "staff" || account?.role === "manager") && (
                   <label
-                    className={`${styles.reviewerField} ${account?.role === "manager"
+                    className={`${styles.reviewerField} ${
+                      account?.role === "manager"
                         ? styles.reviewerFieldFull
                         : ""
-                      }`}
+                    }`}
                   >
                     <span>
-                      Director previewer{" "}
+                      Director approver{" "}
                       <em className={styles.requiredMark}>*</em>
                     </span>
                     <select
@@ -607,10 +597,10 @@ export function PettyCashForm({
                         </option>
                       ))}
                     </select>
-                    {directorDirectoryError && <small role="alert">{directorDirectoryError}</small>}
                     <FieldError id="petty-director-error">
                       {fieldErrors.directorId}
                     </FieldError>
+                    {directorDirectoryError && <small role="alert">{directorDirectoryError}</small>}
                   </label>
                 )}
                 {account?.role === "staff" && (
@@ -825,8 +815,19 @@ export function PettyCashForm({
                         </FieldError>
                       </label>
                       <label>
+                        <span>Sub-project code <em className={styles.requiredMark}>*</em></span>
+                        <select aria-label={`Expense ${index + 1} sub-project code`}
+                          value={line.projectSubCode ?? ""} disabled={!line.division}
+                          {...invalidFieldProps(`${line.id}-petty-sub-code-error`, fieldErrors.lines?.[line.id]?.projectSubCode)}
+                          onChange={(event) => updateLine(line.id, { projectSubCode: event.target.value })}>
+                          <option value="">{line.division ? "Select sub-project code" : "Select a project first"}</option>
+                          {PROJECT_SUB_CODE_OPTIONS.map((code) => <option key={code} value={code}>{code}</option>)}
+                        </select>
+                        <FieldError id={`${line.id}-petty-sub-code-error`}>{fieldErrors.lines?.[line.id]?.projectSubCode}</FieldError>
+                      </label>
+                      <label>
                         <span>
-                          Estimated amount (RM){" "}
+                          Est. amount (RM){" "}
                           <em className={styles.requiredMark}>*</em>
                         </span>
                         <DecimalInput
@@ -873,7 +874,7 @@ export function PettyCashForm({
           </article>
           <aside className={styles.pettySummaryCard}>
             <span>Request total</span>
-            <strong>RM {total.toFixed(2)}</strong>
+            <strong className={total >= PETTY_CASH_REQUEST_LIMIT ? styles.pettyTotalOverLimit : ""}>RM {total.toFixed(2)}</strong>
             <dl>
               <div>
                 <dt>Request type</dt>

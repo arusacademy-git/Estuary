@@ -127,6 +127,9 @@ export function InvoicePaymentConfirmation({
             <div>
               <dt>Project</dt>
               <dd>{request.projectName}</dd>
+              <small>
+                Sub-project code: {request.projectSubCode || "Not provided"}
+              </small>
               <small>Request date: {formatDate(request.requestDate)}</small>
             </div>
             <div>

@@ -28,11 +28,17 @@ import type {
 } from "@/domain/payment-requests/travel-allowance/types";
 import {
   TRAVEL_MEAL_RATES,
+  TRAVEL_ALLOWANCE_PROJECTS,
   travelLineMealSubtotal,
   travelLineTotal,
 } from "@/domain/payment-requests/travel-allowance/types";
-import { availableBetaAccounts, readBetaSession } from "@/lib/auth/beta-accounts";
+import {
+  availableBetaAccounts,
+  readBetaSession,
+} from "@/lib/auth/beta-accounts";
 import { useActiveDirectors } from "@/features/payment-request/components/shared/use-active-directors";
+import { PROJECT_SUB_CODE_OPTIONS } from "@/shared/constants/payment-options";
+import { TravelEntryDialog } from "./travel-entry-dialog";
 import {
   isProjectManagerAccount,
   projectManagerFor,
@@ -70,6 +76,7 @@ function newLine(employeeId = "", employeeName = ""): EditableTravelLine {
     employeeId,
     employeeName,
     projectName: "",
+    projectSubCode: "",
     isOtherProject: false,
     reason: "",
     meals: [],
@@ -78,7 +85,10 @@ function newLine(employeeId = "", employeeName = ""): EditableTravelLine {
 }
 
 function submissionLine(line: EditableTravelLine): TravelAllowanceLine {
-  const copy = { ...line };
+  const copy = {
+    ...line,
+    entryGroupId: line.groupId ?? line.entryGroupId ?? line.id,
+  };
   delete copy.groupId;
   return copy;
 }
@@ -96,12 +106,12 @@ function readDocument(file: File): Promise<PaymentRequestDocument> {
     reader.onload = () =>
       typeof reader.result === "string"
         ? resolve({
-          id: `${file.name}-${file.size}-${file.lastModified}`,
-          fileName: file.name,
-          mimeType: file.type,
-          size: file.size,
-          dataUrl: reader.result,
-        })
+            id: `${file.name}-${file.size}-${file.lastModified}`,
+            fileName: file.name,
+            mimeType: file.type,
+            size: file.size,
+            dataUrl: reader.result,
+          })
         : reject(new Error(`${file.name} could not be read.`));
     reader.onerror = () => reject(new Error(`${file.name} could not be read.`));
     reader.readAsDataURL(file);
@@ -127,9 +137,10 @@ export function TravelAllowanceForm({
   );
   const [lines, setLines] = useState<EditableTravelLine[]>(
     () =>
-      initialRecord?.lines.map((line) => ({ ...line, groupId: line.id })) ?? [
-        newLine(),
-      ],
+      initialRecord?.lines.map((line) => ({
+        ...line,
+        groupId: line.entryGroupId ?? line.id,
+      })) ?? [],
   );
   const [documents, setDocuments] = useState<PaymentRequestDocument[]>(
     initialRecord?.supportingDocuments ?? [],
@@ -145,6 +156,8 @@ export function TravelAllowanceForm({
     useState<TravelAllowanceValidationErrors>({});
   const formRef = useRef<HTMLFormElement>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [editingGroup, setEditingGroup] = useState<string | null>(null);
+  const beforeEdit = useRef<EditableTravelLine[]>([]);
 
   useEffect(() => {
     const session = readBetaSession();
@@ -161,7 +174,10 @@ export function TravelAllowanceForm({
 
   const { directors, directorDirectoryError } = useActiveDirectors(account);
   const isDirector = account?.role === "director";
-  const availableProjects = travelProjectCodesFor(account);
+  const availableProjects = useMemo(
+    () => [...new Set([...TRAVEL_ALLOWANCE_PROJECTS, ...travelProjectCodesFor(account)])],
+    [account],
+  );
   const assignedManagerIds = useMemo(
     () => [
       ...new Set(
@@ -213,7 +229,12 @@ export function TravelAllowanceForm({
       setContact(value.contact ?? "");
       setProjectDirectorId(value.projectDirectorId ?? "");
       setManagerApproverId(value.managerApproverId ?? "");
-      setLines(value.lines?.length ? value.lines : [newLine()]);
+      setLines(
+        (value.lines ?? []).map((line) => ({
+          ...line,
+          groupId: line.groupId ?? line.id,
+        })),
+      );
       setDocuments(value.documents ?? []);
       setRemarks(value.remarks ?? "");
     },
@@ -224,6 +245,7 @@ export function TravelAllowanceForm({
   );
 
   function updateLine(id: string, patch: Partial<TravelAllowanceLine>) {
+    if ("projectName" in patch) patch = { ...patch, projectSubCode: "" };
     setLines((current) =>
       current.map((line) => {
         const target = current.find((item) => item.id === id);
@@ -247,6 +269,8 @@ export function TravelAllowanceForm({
           if (fields.includes("employeeId")) nextLine.employeeId = undefined;
           if (fields.includes("travelDate")) nextLine.travelDate = undefined;
           if (fields.includes("projectName")) nextLine.projectName = undefined;
+          if (fields.includes("projectSubCode"))
+            nextLine.projectSubCode = undefined;
           if (fields.includes("reason")) nextLine.reason = undefined;
           if (fields.includes("meals")) nextLine.allowance = undefined;
           if (fields.includes("specialAllowance")) {
@@ -382,15 +406,69 @@ export function TravelAllowanceForm({
       contact,
       managerApproverId,
       projectDirectorId,
-      lines,
+      lines: lines.map((line) => ({
+        ...line,
+        projectSubCode: line.projectSubCode ?? "",
+      })),
       availableProjects,
       isDirector,
       assignedManagerCount: assignedManagerIds.length,
     });
-    if (!initialRecord && projectDirectorId && !directors.some((director) => director.id === projectDirectorId)) {
-      errors.projectDirectorId = 'Choose an active Director from Administration.';
+    if (
+      !initialRecord &&
+      projectDirectorId &&
+      !directors.some((director) => director.id === projectDirectorId)
+    ) {
+      errors.projectDirectorId =
+        "Choose an active Director from Administration.";
     }
     return errors;
+  }
+
+  function openEntry(groupId?: string) {
+    beforeEdit.current = lines;
+    setFieldErrors({});
+    if (groupId) {
+      setEditingGroup(groupId);
+      return;
+    }
+    if (lines.length >= MAX_LINES) return;
+    const next = newLine();
+    setLines((current) => [...current, next]);
+    setEditingGroup(next.groupId ?? next.id);
+  }
+
+  function cancelEntry() {
+    setLines(beforeEdit.current);
+    setEditingGroup(null);
+    setFieldErrors({});
+  }
+
+  function saveEntry(another: boolean) {
+    const errors = validate();
+    const entryErrors = Object.fromEntries(
+      Object.entries(errors.lines ?? {}).filter(([id]) =>
+        lines.some(
+          (line) =>
+            line.id === id && (line.groupId ?? line.id) === editingGroup,
+        ),
+      ),
+    );
+    if (
+      Object.values(entryErrors).some((value) => hasValidationErrors(value))
+    ) {
+      setFieldErrors({ lines: entryErrors });
+      return;
+    }
+    setFieldErrors({});
+    if (another && lines.length < MAX_LINES) {
+      beforeEdit.current = lines;
+      const next = newLine();
+      setLines((current) => [...current, next]);
+      setEditingGroup(next.id);
+    } else {
+      setEditingGroup(null);
+    }
   }
 
   function review(event: React.FormEvent) {
@@ -401,6 +479,13 @@ export function TravelAllowanceForm({
     const nextFieldErrors = validate();
     if (hasValidationErrors(nextFieldErrors)) {
       setFieldErrors(nextFieldErrors);
+      const invalidLine = lines.find((line) =>
+        hasValidationErrors(nextFieldErrors.lines?.[line.id]),
+      );
+      if (invalidLine) {
+        beforeEdit.current = lines;
+        setEditingGroup(invalidLine.groupId ?? invalidLine.id);
+      }
       requestAnimationFrame(() => {
         formRef.current
           ?.querySelector<HTMLElement>('[aria-invalid="true"]')
@@ -500,7 +585,7 @@ export function TravelAllowanceForm({
   }
 
   return (
-    <main className={styles.page}>
+    <main className={`${styles.page} ${styles.travelPrototype}`}>
       <header className={styles.pageHeader}>
         <div>
           <p>
@@ -663,18 +748,23 @@ export function TravelAllowanceForm({
                   }}
                 >
                   <option value="">Choose a Director</option>
-                  {initialRecord?.projectDirectorId && !directors.some((director) => director.id === initialRecord.projectDirectorId) && (
-                    <option value={initialRecord.projectDirectorId}>{initialRecord.projectDirectorId} (previously assigned)</option>
-                  )}
+                  {initialRecord?.projectDirectorId &&
+                    !directors.some(
+                      (director) =>
+                        director.id === initialRecord.projectDirectorId,
+                    ) && (
+                      <option value={initialRecord.projectDirectorId}>
+                        {initialRecord.projectDirectorId} (previously assigned)
+                      </option>
+                    )}
                   {directors.map((director) => (
                     <option key={director.id} value={director.id}>
                       {director.name} - {director.position}
                     </option>
                   ))}
                 </select>
-                {directorDirectoryError && <small role="alert">{directorDirectoryError}</small>}
                 <FieldError id="travel-director-error">
-                  {fieldErrors.projectDirectorId}
+                  {fieldErrors.projectDirectorId || directorDirectoryError}
                 </FieldError>
               </label>
             </div>
@@ -694,356 +784,578 @@ export function TravelAllowanceForm({
               <button
                 type="button"
                 disabled={lines.length >= MAX_LINES}
-                onClick={() =>
-                  setLines((current) => [
-                    ...current,
-                    {
-                      ...newLine(),
-                      projectName: current[0]?.projectName ?? "",
-                      isOtherProject: current[0]?.isOtherProject ?? false,
-                    },
-                  ])
-                }
+                onClick={() => openEntry()}
               >
                 + Add entry
               </button>
             </div>
-            <div className={styles.entryList}>
-              {lines
-                .filter(
-                  (line, index, current) =>
-                    current.findIndex(
-                      (item) =>
-                        (item.groupId ?? item.id) === (line.groupId ?? line.id),
-                    ) === index,
-                )
-                .map((line, index) => {
-                  const groupId = line.groupId ?? line.id;
-                  const groupLines = lines.filter(
-                    (item) => (item.groupId ?? item.id) === groupId,
-                  );
-                  const groupErrors = groupLines
-                    .map((item) => fieldErrors.lines?.[item.id])
-                    .find((item) => hasValidationErrors(item));
-                  return (
-                    <article className={styles.entryCard} key={line.id}>
-                      <div className={styles.entryTop}>
-                        <strong>Entry {index + 1}</strong>
-                        <div className={styles.entryActions}>
-                          <button
-                            type="button"
-                            disabled={lines.length >= MAX_LINES}
-                            onClick={() => {
-                              const nextGroupId = uniqueId("group");
-                              setLines((current) => [
-                                ...current,
-                                ...groupLines.map((item) => ({
-                                  ...item,
-                                  id: uniqueId(),
-                                  groupId: nextGroupId,
-                                  travelDate: "",
-                                })),
-                              ]);
-                            }}
-                          >
-                            Duplicate
-                          </button>
-                          <button
-                            type="button"
-                            disabled={lines.length === groupLines.length}
-                            onClick={() =>
-                              setLines((current) =>
-                                current.filter(
-                                  (item) =>
-                                    (item.groupId ?? item.id) !== groupId,
-                                ),
-                              )
-                            }
-                          >
-                            Remove
-                          </button>
-                        </div>
-                      </div>
-                      <div className={styles.entryFields}>
-                        {requestMode === "manager" ? (
-                          <div
-                            className={`${styles.full} ${styles.employeePicker}`}
-                          >
-                            <span>
-                              Employee name <em>*</em>
-                            </span>
-                            <details
-                              {...invalidFieldProps(
-                                `${line.id}-travel-employee-error`,
-                                groupErrors?.employeeId,
+            {!lines.length && (
+              <div className={styles.entryEmpty}>
+                <strong>No travel entry added yet</strong>
+                <p>
+                  Add the first travel date, who travelled and which meals to
+                  claim.
+                </p>
+                <button type="button" onClick={() => openEntry()}>
+                  + Add entry
+                </button>
+              </div>
+            )}
+            {lines.length > 0 && (
+              <div className={styles.entryTableWrap}>
+                <table className={styles.entryTable}>
+                  <thead>
+                    <tr>
+                      <th>Date</th>
+                      <th>Employees</th>
+                      <th>Project · sub-project</th>
+                      <th>Meals</th>
+                      <th>Total</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {lines
+                      .filter(
+                        (line, index, current) =>
+                          current.findIndex(
+                            (item) =>
+                              (item.groupId ?? item.id) ===
+                              (line.groupId ?? line.id),
+                          ) === index,
+                      )
+                      .map((line) => {
+                        const groupId = line.groupId ?? line.id,
+                          group = lines.filter(
+                            (item) => (item.groupId ?? item.id) === groupId,
+                          );
+                        return (
+                          <tr key={groupId}>
+                            <td>{line.travelDate || "Date needed"}</td>
+                            <td>
+                              {group
+                                .map((item) => item.employeeName)
+                                .filter(Boolean)
+                                .join(", ") || "Employee needed"}
+                              <small>
+                                {group.filter((item) => item.employeeId).length}{" "}
+                                employee(s)
+                              </small>
+                            </td>
+                            <td>
+                              <strong>
+                                {line.projectName || "Project needed"}
+                              </strong>
+                              <small>
+                                {line.projectSubCode || "Sub-code needed"}
+                              </small>
+                              <small>{line.reason}</small>
+                            </td>
+                            <td>
+                              {line.meals.map((meal) => (
+                                <span className={styles.mealTag} key={meal}>
+                                  {meal[0] + meal.slice(1).toLowerCase()}
+                                </span>
+                              ))}
+                            </td>
+                            <td>
+                              <strong>
+                                {money(
+                                  group.reduce(
+                                    (sum, item) => sum + travelLineTotal(item),
+                                    0,
+                                  ),
+                                )}
+                              </strong>
+                              {line.specialAllowance > 0 && (
+                                <small>Incl. special allowance</small>
                               )}
-                              tabIndex={
-                                groupErrors?.employeeId ? -1 : undefined
-                              }
-                            >
-                              <summary>
-                                {groupLines.some((item) => item.employeeId)
-                                  ? `${groupLines.filter((item) => item.employeeId).length} employee${groupLines.filter((item) => item.employeeId).length === 1 ? "" : "s"} selected`
-                                  : "Choose one or more employees"}
-                              </summary>
-                              <div className={styles.employeeOptions}>
-                                {employees.map((employee) => (
-                                  <label key={employee.id}>
-                                    <input
-                                      type="checkbox"
-                                      checked={groupLines.some(
+                            </td>
+                            <td>
+                              <div className={styles.tableActions}>
+                                <button
+                                  type="button"
+                                  onClick={() => openEntry(groupId)}
+                                >
+                                  Edit
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={
+                                    lines.length + group.length > MAX_LINES
+                                  }
+                                  onClick={() => {
+                                    beforeEdit.current = lines;
+                                    const nextId = uniqueId("group");
+                                    setLines((current) => [
+                                      ...current,
+                                      ...group.map((item) => ({
+                                        ...item,
+                                        id: uniqueId(),
+                                        groupId: nextId,
+                                        travelDate: "",
+                                      })),
+                                    ]);
+                                    setEditingGroup(nextId);
+                                    setFieldErrors({});
+                                  }}
+                                >
+                                  Duplicate
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setLines((current) =>
+                                      current.filter(
                                         (item) =>
-                                          item.employeeId === employee.id,
-                                      )}
-                                      onChange={() =>
-                                        toggleGroupEmployee(line, employee.id)
-                                      }
-                                    />
-                                    <span>
-                                      <strong>{employee.name}</strong>
-                                    </span>
-                                  </label>
-                                ))}
+                                          (item.groupId ?? item.id) !== groupId,
+                                      ),
+                                    )
+                                  }
+                                >
+                                  Remove
+                                </button>
                               </div>
-                            </details>
-                            <FieldError id={`${line.id}-travel-employee-error`}>
-                              {groupErrors?.employeeId}
-                            </FieldError>
-                            <div className={styles.employeeChips}>
-                              {groupLines
-                                .filter((item) => item.employeeId)
-                                .map((item) => (
-                                  <button
-                                    key={item.employeeId}
-                                    type="button"
-                                    onClick={() =>
-                                      toggleGroupEmployee(line, item.employeeId)
-                                    }
-                                  >
-                                    {item.employeeName}{" "}
-                                    <span aria-hidden="true">×</span>
-                                  </button>
-                                ))}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            {fieldErrors.lines?.request?.employeeId && (
+              <p role="alert">{fieldErrors.lines.request.employeeId}</p>
+            )}
+            {editingGroup && (
+              <TravelEntryDialog
+                onCancel={cancelEntry}
+                onSave={saveEntry}
+                canAddAnother={lines.length < MAX_LINES}
+                title={
+                  beforeEdit.current.some(
+                    (line) => (line.groupId ?? line.id) === editingGroup,
+                  )
+                    ? "Edit travel entry"
+                    : "Add travel entry"
+                }
+                total={money(
+                  lines
+                    .filter(
+                      (line) => (line.groupId ?? line.id) === editingGroup,
+                    )
+                    .reduce((sum, line) => sum + travelLineTotal(line), 0),
+                )}
+              >
+                <div className={styles.entryList}>
+                  {lines
+                    .filter(
+                      (line) => (line.groupId ?? line.id) === editingGroup,
+                    )
+                    .filter(
+                      (line, index, current) =>
+                        current.findIndex(
+                          (item) =>
+                            (item.groupId ?? item.id) ===
+                            (line.groupId ?? line.id),
+                        ) === index,
+                    )
+                    .map((line, index) => {
+                      const groupId = line.groupId ?? line.id;
+                      const groupLines = lines.filter(
+                        (item) => (item.groupId ?? item.id) === groupId,
+                      );
+                      const groupErrors = groupLines
+                        .map((item) => fieldErrors.lines?.[item.id])
+                        .find((item) => hasValidationErrors(item));
+                      return (
+                        <article className={styles.entryCard} key={line.id}>
+                          <div className={styles.entryTop}>
+                            <strong>Entry {index + 1}</strong>
+                            <div className={styles.entryActions}>
+                              <button
+                                type="button"
+                                disabled={lines.length >= MAX_LINES}
+                                onClick={() => {
+                                  const nextGroupId = uniqueId("group");
+                                  setLines((current) => [
+                                    ...current,
+                                    ...groupLines.map((item) => ({
+                                      ...item,
+                                      id: uniqueId(),
+                                      groupId: nextGroupId,
+                                      travelDate: "",
+                                    })),
+                                  ]);
+                                }}
+                              >
+                                Duplicate
+                              </button>
+                              <button
+                                type="button"
+                                disabled={lines.length === groupLines.length}
+                                onClick={() =>
+                                  setLines((current) =>
+                                    current.filter(
+                                      (item) =>
+                                        (item.groupId ?? item.id) !== groupId,
+                                    ),
+                                  )
+                                }
+                              >
+                                Remove
+                              </button>
                             </div>
                           </div>
-                        ) : (
-                          <label className={styles.full}>
-                            <span>
-                              Employee name <em>*</em>
-                            </span>
-                            <select
-                              {...invalidFieldProps(
-                                `${line.id}-travel-employee-error`,
-                                groupErrors?.employeeId,
-                              )}
-                              value={line.employeeId}
-                              onChange={(event) => {
-                                const employee = employees.find(
-                                  (item) => item.id === event.target.value,
-                                );
-                                updateLine(line.id, {
-                                  employeeId: employee?.id ?? "",
-                                  employeeName: employee?.name ?? "",
-                                });
-                              }}
-                            >
-                              <option value="">Choose an employee</option>
-                              {line.employeeId &&
-                                !employees.some(
-                                  (employee) => employee.id === line.employeeId,
-                                ) && (
-                                  <option value={line.employeeId}>
-                                    {line.employeeName || "Saved employee"}
-                                  </option>
+                          <div className={styles.entryFields}>
+                            {requestMode === "manager" ? (
+                              <div
+                                className={`${styles.full} ${styles.employeePicker}`}
+                              >
+                                <span>
+                                  Employee name <em>*</em>
+                                </span>
+                                <details
+                                  {...invalidFieldProps(
+                                    `${line.id}-travel-employee-error`,
+                                    groupErrors?.employeeId,
+                                  )}
+                                  tabIndex={
+                                    groupErrors?.employeeId ? -1 : undefined
+                                  }
+                                >
+                                  <summary>
+                                    {groupLines.some((item) => item.employeeId)
+                                      ? `${groupLines.filter((item) => item.employeeId).length} employee${groupLines.filter((item) => item.employeeId).length === 1 ? "" : "s"} selected`
+                                      : "Choose one or more employees"}
+                                  </summary>
+                                  <div className={styles.employeeOptions}>
+                                    {employees.map((employee) => (
+                                      <label key={employee.id}>
+                                        <input
+                                          type="checkbox"
+                                          checked={groupLines.some(
+                                            (item) =>
+                                              item.employeeId === employee.id,
+                                          )}
+                                          onChange={() =>
+                                            toggleGroupEmployee(
+                                              line,
+                                              employee.id,
+                                            )
+                                          }
+                                        />
+                                        <span>
+                                          <strong>{employee.name}</strong>
+                                        </span>
+                                      </label>
+                                    ))}
+                                  </div>
+                                </details>
+                                <FieldError
+                                  id={`${line.id}-travel-employee-error`}
+                                >
+                                  {groupErrors?.employeeId}
+                                </FieldError>
+                                <div className={styles.employeeChips}>
+                                  {groupLines
+                                    .filter((item) => item.employeeId)
+                                    .map((item) => (
+                                      <button
+                                        key={item.employeeId}
+                                        type="button"
+                                        onClick={() =>
+                                          toggleGroupEmployee(
+                                            line,
+                                            item.employeeId,
+                                          )
+                                        }
+                                      >
+                                        {item.employeeName}{" "}
+                                        <span aria-hidden="true">×</span>
+                                      </button>
+                                    ))}
+                                </div>
+                              </div>
+                            ) : (
+                              <label className={styles.full}>
+                                <span>
+                                  Employee name <em>*</em>
+                                </span>
+                                <select
+                                  {...invalidFieldProps(
+                                    `${line.id}-travel-employee-error`,
+                                    groupErrors?.employeeId,
+                                  )}
+                                  value={line.employeeId}
+                                  onChange={(event) => {
+                                    const employee = employees.find(
+                                      (item) => item.id === event.target.value,
+                                    );
+                                    updateLine(line.id, {
+                                      employeeId: employee?.id ?? "",
+                                      employeeName: employee?.name ?? "",
+                                    });
+                                  }}
+                                >
+                                  <option value="">Choose an employee</option>
+                                  {line.employeeId &&
+                                    !employees.some(
+                                      (employee) =>
+                                        employee.id === line.employeeId,
+                                    ) && (
+                                      <option value={line.employeeId}>
+                                        {line.employeeName || "Saved employee"}
+                                      </option>
+                                    )}
+                                  {employees.map((employee) => (
+                                    <option
+                                      key={employee.id}
+                                      value={employee.id}
+                                    >
+                                      {employee.name}
+                                    </option>
+                                  ))}
+                                </select>
+                                <FieldError
+                                  id={`${line.id}-travel-employee-error`}
+                                >
+                                  {groupErrors?.employeeId}
+                                </FieldError>
+                              </label>
+                            )}
+                            <label>
+                              <span>
+                                Travel date <em>*</em>
+                              </span>
+                              <input
+                                {...invalidFieldProps(
+                                  `${line.id}-travel-date-error`,
+                                  groupErrors?.travelDate,
                                 )}
-                              {employees.map((employee) => (
-                                <option key={employee.id} value={employee.id}>
-                                  {employee.name}
+                                type="date"
+                                value={line.travelDate}
+                                onChange={(event) =>
+                                  updateLine(line.id, {
+                                    travelDate: event.target.value,
+                                  })
+                                }
+                              />
+                              <FieldError id={`${line.id}-travel-date-error`}>
+                                {groupErrors?.travelDate}
+                              </FieldError>
+                            </label>
+                            <label>
+                              <span>
+                                Project Name <em>*</em>
+                              </span>
+                              <select
+                                {...invalidFieldProps(
+                                  `${line.id}-travel-project-error`,
+                                  groupErrors?.projectName,
+                                )}
+                                value={
+                                  line.isOtherProject
+                                    ? "OTHER"
+                                    : line.projectName
+                                }
+                                onChange={(event) => {
+                                  const value = event.target.value;
+                                  updateLine(
+                                    line.id,
+                                    value === "OTHER"
+                                      ? {
+                                          isOtherProject: true,
+                                          projectName: "",
+                                        }
+                                      : {
+                                          isOtherProject: false,
+                                          projectName: value,
+                                        },
+                                  );
+                                }}
+                              >
+                                <option value="">Choose a project</option>
+                                {availableProjects.map((project) => (
+                                  <option key={project} value={project}>
+                                    {project}
+                                  </option>
+                                ))}
+                                {isDirector && (
+                                  <option value="OTHER">Other</option>
+                                )}
+                              </select>
+                              {line.isOtherProject && (
+                                <input
+                                  aria-label="Other Project Name"
+                                  placeholder="Enter the Project Name"
+                                  value={line.projectName}
+                                  onChange={(event) =>
+                                    updateLine(line.id, {
+                                      isOtherProject: true,
+                                      projectName: event.target.value,
+                                    })
+                                  }
+                                />
+                              )}
+                              <FieldError
+                                id={`${line.id}-travel-project-error`}
+                              >
+                                {groupErrors?.projectName}
+                              </FieldError>
+                            </label>
+                            <label>
+                              <span>
+                                Sub-project code <em>*</em>
+                              </span>
+                              <select
+                                aria-label="Sub-project code"
+                                value={line.projectSubCode ?? ""}
+                                disabled={!line.projectName.trim()}
+                                {...invalidFieldProps(
+                                  `${line.id}-travel-sub-code-error`,
+                                  groupErrors?.projectSubCode,
+                                )}
+                                onChange={(event) =>
+                                  updateLine(line.id, {
+                                    projectSubCode: event.target.value,
+                                  })
+                                }
+                              >
+                                <option value="">
+                                  {line.projectName.trim()
+                                    ? "Select sub-project code"
+                                    : "Select a project first"}
                                 </option>
-                              ))}
-                            </select>
-                            <FieldError id={`${line.id}-travel-employee-error`}>
-                              {groupErrors?.employeeId}
-                            </FieldError>
-                          </label>
-                        )}
-                        <label>
-                          <span>
-                            Travel date <em>*</em>
-                          </span>
-                          <input
+                                {PROJECT_SUB_CODE_OPTIONS.map((code) => (
+                                  <option key={code} value={code}>
+                                    {code}
+                                  </option>
+                                ))}
+                              </select>
+                              <FieldError
+                                id={`${line.id}-travel-sub-code-error`}
+                              >
+                                {groupErrors?.projectSubCode}
+                              </FieldError>
+                            </label>
+                            <label className={styles.reason}>
+                              <span>
+                                Reason for meal allowance <em>*</em>
+                              </span>
+                              <input
+                                {...invalidFieldProps(
+                                  `${line.id}-travel-reason-error`,
+                                  groupErrors?.reason,
+                                )}
+                                placeholder="Example: Cohort workshop"
+                                value={line.reason}
+                                onChange={(event) =>
+                                  updateLine(line.id, {
+                                    reason: event.target.value,
+                                  })
+                                }
+                              />
+                              <FieldError id={`${line.id}-travel-reason-error`}>
+                                {groupErrors?.reason}
+                              </FieldError>
+                            </label>
+                          </div>
+                          <fieldset
                             {...invalidFieldProps(
-                              `${line.id}-travel-date-error`,
-                              groupErrors?.travelDate,
+                              `${line.id}-travel-allowance-error`,
+                              groupErrors?.allowance,
                             )}
-                            type="date"
-                            value={line.travelDate}
-                            onChange={(event) =>
-                              updateLine(line.id, {
-                                travelDate: event.target.value,
-                              })
-                            }
-                          />
-                          <FieldError id={`${line.id}-travel-date-error`}>
-                            {groupErrors?.travelDate}
-                          </FieldError>
-                        </label>
-                        <label>
-                          <span>
-                            Project Name <em>*</em>
-                          </span>
-                          <select
-                            {...invalidFieldProps(
-                              `${line.id}-travel-project-error`,
-                              groupErrors?.projectName,
-                            )}
-                            value={
-                              line.isOtherProject ? "OTHER" : line.projectName
-                            }
-                            onChange={(event) => {
-                              const value = event.target.value;
-                              updateLine(
-                                line.id,
-                                value === "OTHER"
-                                  ? { isOtherProject: true, projectName: "" }
-                                  : {
-                                    isOtherProject: false,
-                                    projectName: value,
-                                  },
-                              );
-                            }}
+                            className={styles.meals}
+                            tabIndex={groupErrors?.allowance ? -1 : undefined}
                           >
-                            <option value="">Choose a project</option>
-                            {availableProjects.map((project) => (
-                              <option key={project} value={project}>
-                                {project}
-                              </option>
+                            <legend>Meal type - fixed rates</legend>
+                            {meals.map((meal) => (
+                              <label key={meal}>
+                                <input
+                                  type="checkbox"
+                                  checked={line.meals.includes(meal)}
+                                  onChange={() => toggleMeal(line, meal)}
+                                />
+                                <span>
+                                  {meal[0] + meal.slice(1).toLowerCase()}{" "}
+                                  <small>
+                                    {money(TRAVEL_MEAL_RATES[meal])}
+                                  </small>
+                                </span>
+                              </label>
                             ))}
-                            {isDirector && <option value="OTHER">Other</option>}
-                          </select>
-                          {line.isOtherProject && (
-                            <input
-                              aria-label="Other Project Name"
-                              placeholder="Enter the Project Name"
-                              value={line.projectName}
-                              onChange={(event) =>
-                                updateLine(line.id, {
-                                  isOtherProject: true,
-                                  projectName: event.target.value,
-                                })
-                              }
-                            />
-                          )}
-                          <FieldError id={`${line.id}-travel-project-error`}>
-                            {groupErrors?.projectName}
+                          </fieldset>
+                          <FieldError id={`${line.id}-travel-allowance-error`}>
+                            {groupErrors?.allowance}
                           </FieldError>
-                        </label>
-                        <label className={styles.reason}>
-                          <span>
-                            Reason for meal allowance <em>*</em>
-                          </span>
-                          <input
-                            {...invalidFieldProps(
-                              `${line.id}-travel-reason-error`,
-                              groupErrors?.reason,
-                            )}
-                            placeholder="Example: Cohort workshop"
-                            value={line.reason}
-                            onChange={(event) =>
-                              updateLine(line.id, {
-                                reason: event.target.value,
-                              })
-                            }
-                          />
-                          <FieldError id={`${line.id}-travel-reason-error`}>
-                            {groupErrors?.reason}
-                          </FieldError>
-                        </label>
-                      </div>
-                      <fieldset
-                        {...invalidFieldProps(
-                          `${line.id}-travel-allowance-error`,
-                          groupErrors?.allowance,
-                        )}
-                        className={styles.meals}
-                        tabIndex={groupErrors?.allowance ? -1 : undefined}
-                      >
-                        <legend>Meal type - fixed rates</legend>
-                        {meals.map((meal) => (
-                          <label key={meal}>
-                            <input
-                              type="checkbox"
-                              checked={line.meals.includes(meal)}
-                              onChange={() => toggleMeal(line, meal)}
-                            />
-                            <span>
-                              {meal[0] + meal.slice(1).toLowerCase()}{" "}
-                              <small>{money(TRAVEL_MEAL_RATES[meal])}</small>
-                            </span>
-                          </label>
-                        ))}
-                      </fieldset>
-                      <FieldError id={`${line.id}-travel-allowance-error`}>
-                        {groupErrors?.allowance}
-                      </FieldError>
-                      <div className={styles.specialRow}>
-                        <label>
-                          <span>Special allowance (RM)</span>
-                          <DecimalInput
-                            describedBy={`${line.id}-travel-special-amount-error`}
-                            error={groupErrors?.specialAllowance}
-                            value={line.specialAllowance}
-                            onValueChange={(value) =>
-                              updateLine(line.id, {
-                                specialAllowance: value,
-                              })
-                            }
-                          />
-                          <FieldError
-                            id={`${line.id}-travel-special-amount-error`}
-                          >
-                            {groupErrors?.specialAllowance}
-                          </FieldError>
-                        </label>
-                        <label>
-                          <span>
-                            Reason for special allowance
-                            {line.specialAllowance > 0 && (
-                              <em className={styles.requiredMark}> *</em>
-                            )}
-                          </span>
-                          <input
-                            {...invalidFieldProps(
-                              `${line.id}-travel-special-reason-error`,
-                              groupErrors?.specialAllowanceReason,
-                            )}
-                            disabled={line.specialAllowance <= 0}
-                            value={line.specialAllowanceReason ?? ""}
-                            onChange={(event) =>
-                              updateLine(line.id, {
-                                specialAllowanceReason: event.target.value,
-                              })
-                            }
-                          />
-                          <FieldError
-                            id={`${line.id}-travel-special-reason-error`}
-                          >
-                            {groupErrors?.specialAllowanceReason}
-                          </FieldError>
-                        </label>
-                        <div>
-                          <span>Entry total</span>
-                          <strong>{money(travelLineTotal(line))}</strong>
-                          <small>
-                            Meals {money(travelLineMealSubtotal(line))}
-                          </small>
-                        </div>
-                      </div>
-                    </article>
-                  );
-                })}
-            </div>
+                          <div className={styles.specialRow}>
+                            <label>
+                              <span>Special allowance (RM)</span>
+                              <DecimalInput
+                                describedBy={`${line.id}-travel-special-amount-error`}
+                                error={groupErrors?.specialAllowance}
+                                value={line.specialAllowance}
+                                onValueChange={(value) =>
+                                  updateLine(line.id, {
+                                    specialAllowance: value,
+                                  })
+                                }
+                              />
+                              <FieldError
+                                id={`${line.id}-travel-special-amount-error`}
+                              >
+                                {groupErrors?.specialAllowance}
+                              </FieldError>
+                            </label>
+                            <label>
+                              <span>
+                                Reason for special allowance
+                                {line.specialAllowance > 0 && (
+                                  <em className={styles.requiredMark}> *</em>
+                                )}
+                              </span>
+                              <input
+                                {...invalidFieldProps(
+                                  `${line.id}-travel-special-reason-error`,
+                                  groupErrors?.specialAllowanceReason,
+                                )}
+                                disabled={line.specialAllowance <= 0}
+                                value={line.specialAllowanceReason ?? ""}
+                                onChange={(event) =>
+                                  updateLine(line.id, {
+                                    specialAllowanceReason: event.target.value,
+                                  })
+                                }
+                              />
+                              <FieldError
+                                id={`${line.id}-travel-special-reason-error`}
+                              >
+                                {groupErrors?.specialAllowanceReason}
+                              </FieldError>
+                            </label>
+                            <div>
+                              <span>Entry total</span>
+                              <strong>{money(travelLineTotal(line))}</strong>
+                              <small>
+                                Meals {money(travelLineMealSubtotal(line))}
+                              </small>
+                            </div>
+                          </div>
+                        </article>
+                      );
+                    })}
+                </div>
+              </TravelEntryDialog>
+            )}
             <div className={styles.grandTotal}>
+              <div className={styles.rateStrip}>
+                <span>Meal rates</span>
+                <small>
+                  Breakfast RM10 · Lunch RM20 · Dinner RM20, per employee per
+                  day.
+                </small>
+              </div>
               <span>Total requested</span>
               <strong>{money(total)}</strong>
             </div>
@@ -1148,7 +1460,8 @@ export function TravelAllowanceForm({
                 (line) =>
                   Boolean(line.employeeId) &&
                   Boolean(line.travelDate) &&
-                  Boolean(line.projectName),
+                  Boolean(line.projectName) &&
+                  Boolean(line.projectSubCode),
               )}
               label="Employee, date and project"
             />

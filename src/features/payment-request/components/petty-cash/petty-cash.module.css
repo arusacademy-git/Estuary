@@ -6280,3 +6280,272 @@
 .confirmationStep[data-state="informational"] strong {
   color: #10213a;
 }
+
+/* Petty Cash request prototype: shared PV/Invoice/CA sizing. */
+.pettyPrototype.requestPage {
+  width: 100%;
+  max-width: 1480px;
+  padding: 0 0 40px;
+  color: #203b60;
+  font-family: var(--font-body, "DM Sans"), Arial, sans-serif;
+}
+
+.pettyPrototype,
+.pettyPrototype * {
+  box-sizing: border-box;
+}
+
+.pettyPrototype button,
+.pettyPrototype input,
+.pettyPrototype select,
+.pettyPrototype textarea {
+  font-family: inherit;
+}
+
+.pettyPrototype .requestHeader {
+  min-height: 180px;
+  margin: 0 0 24px;
+  padding: 30px 38px;
+  border: 1px solid #dce5f1;
+  border-radius: 20px;
+  box-shadow: none;
+}
+
+.pettyPrototype .requestHeader h1 {
+  font-size: 30px;
+  line-height: 1.3;
+  font-weight: 600;
+  letter-spacing: -.035em;
+  color: #203b60;
+}
+
+.pettyPrototype .requestHeader>div>span {
+  font-size: 12px;
+  line-height: 1.6;
+  color: #69809b;
+}
+
+.pettyPrototype .pettyCashEyebrow,
+.pettyPrototype .pettyCashEyebrow b,
+.pettyPrototype .requestHeader>strong {
+  font-size: 10px;
+}
+
+.pettyPrototype .pettyFormLayout {
+  grid-template-columns: minmax(0, 1.7fr) minmax(300px, .78fr);
+  gap: 26px;
+}
+
+.pettyPrototype .pettyMainCard,
+.pettyPrototype .pettySummaryCard {
+  border: 1px solid #dce5f1;
+  border-radius: 20px;
+  box-shadow: none;
+}
+
+.pettyPrototype .pettySection {
+  padding: 30px 34px;
+}
+
+.pettyPrototype .pettySummaryCard {
+  padding: 30px;
+  gap: 14px;
+}
+
+.pettyPrototype .sectionHeading {
+  margin-bottom: 22px;
+}
+
+.pettyPrototype .sectionHeading h2 {
+  font-size: 15px;
+  font-weight: 600;
+  color: #203b60;
+}
+
+.pettyPrototype .sectionHeading p {
+  font-size: 11px;
+  color: #69809b;
+}
+
+.pettyPrototype .sectionHeading>div>span {
+  width: 32px;
+  height: 32px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.pettyPrototype .fieldGrid {
+  gap: 22px 18px;
+}
+
+.pettyPrototype .fieldGrid label,
+.pettyPrototype .notesField,
+.pettyPrototype .expensePurposeField,
+.pettyPrototype .expenseFieldGrid label {
+  align-content: start;
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: .07em;
+  color: #526987;
+}
+
+.pettyPrototype .fieldGrid input,
+.pettyPrototype .fieldGrid select,
+.pettyPrototype .notesField textarea,
+.pettyPrototype .expensePurposeField input,
+.pettyPrototype .expenseFieldGrid input,
+.pettyPrototype .expenseFieldGrid select {
+  min-height: 48px;
+  padding: 12px 14px;
+  border: 1px solid #cbd8e9;
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: normal;
+  text-transform: none;
+  color: #203b60;
+}
+
+.pettyPrototype select:disabled {
+  background: #f3f6fa;
+  color: #94a3b8;
+}
+
+.pettyPrototype .notesField textarea {
+  min-height: 130px;
+}
+
+.pettyPrototype .plannedExpenseList {
+  gap: 14px;
+}
+
+.pettyPrototype .plannedExpenseCard {
+  padding: 20px;
+  gap: 18px;
+  background: #f7f9fc;
+}
+
+.pettyPrototype .plannedExpenseCard>header strong {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.pettyPrototype .expenseFieldGrid {
+  grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(105px, .8fr);
+  gap: 16px;
+}
+
+.pettyPrototype .receiptNote {
+  font-size: 11px;
+}
+
+.pettyPrototype .pettySummaryCard>span {
+  font-size: 10px;
+  font-weight: 500;
+}
+
+.pettyPrototype .pettySummaryCard>strong {
+  font-size: 29px;
+  font-weight: 600;
+  color: #203b60;
+}
+
+.pettyPrototype .pettySummaryCard>strong.pettyTotalOverLimit {
+  color: #e31843;
+}
+
+.pettyPrototype .pettySummaryCard dl div {
+  padding: 13px 0;
+  font-size: 11px;
+}
+
+.pettyPrototype .pettyPolicyBox b,
+.pettyPrototype .pettyPolicyBox p,
+.pettyPrototype .pettyNextBox b,
+.pettyPrototype .pettyNextBox p,
+.pettyPrototype .pettySummaryCard>label {
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.pettyPrototype .pettySummaryCard .draftActions button,
+.pettyPrototype .sectionHeading>button {
+  font-size: 12px;
+}
+
+.pettyPrototype .pettySummaryCard .draftActions button {
+  min-height: 48px;
+}
+
+.pettyPrototype .pettySummaryCard .primaryButton {
+  color: white;
+  background: #203b60;
+  border-color: #203b60;
+}
+
+.pettyPrototype .sectionHeading>button:hover:not(:disabled) {
+  color: white;
+  background: #203b60;
+  border-color: #203b60;
+  box-shadow: none;
+  transform: none;
+}
+
+@media (max-width:1100px) {
+  .pettyPrototype .pettyFormLayout {
+    grid-template-columns: minmax(0, 1fr) 300px;
+    gap: 20px;
+  }
+
+  .pettyPrototype .expenseFieldGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .pettyPrototype .pettySection {
+    padding: 24px;
+  }
+}
+
+@media (max-width:920px) {
+  .pettyPrototype .pettyFormLayout {
+    grid-template-columns: 1fr;
+  }
+
+  .pettyPrototype .pettySummaryCard {
+    order: 0;
+  }
+}
+
+@media (max-width:720px) {
+  .pettyPrototype .requestHeader {
+    min-height: 0;
+    padding: 24px 20px;
+  }
+
+  .pettyPrototype .requestHeader h1 {
+    font-size: 26px;
+  }
+
+  .pettyPrototype .pettySection,
+  .pettyPrototype .pettySummaryCard {
+    padding: 22px 20px;
+  }
+
+  .pettyPrototype .expenseFieldGrid,
+  .pettyPrototype .fieldGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .pettyPrototype .fieldGrid>label,
+  .pettyPrototype .fieldGrid>.reviewerField {
+    grid-column: 1 / -1;
+  }
+
+  .pettyPrototype .sectionHeading {
+    flex-wrap: wrap;
+  }
+
+  .pettyPrototype .sectionHeading>button {
+    margin-left: 44px;
+  }
+}

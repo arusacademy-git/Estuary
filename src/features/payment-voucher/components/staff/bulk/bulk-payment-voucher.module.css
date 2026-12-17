@@ -3154,3 +3154,741 @@
     grid-column: auto;
   }
 }
+
+/* Multiple manual PV prototype. Existing bulk files and sheet workflow retained. */
+.workspace:has(> div:not([hidden]) > .multiplePvPage),
+.workspace:has(> .multiplePvPage) {
+  width: 100%;
+  max-width: none;
+}
+
+.multiplePvPage.bulkFlow,
+.manualPrototype.bulkFlow {
+  width: 100%;
+  max-width: none;
+}
+
+.manualPrototype.manualPanelGrid:not(:has(> .validationNotice)) {
+  grid-template-areas: "vouchers summary";
+}
+
+.multiplePvPage .bulkHeader .eyebrow {
+  width: fit-content;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  border-radius: 0;
+}
+
+.multiplePvPage button {
+  font-family: inherit;
+}
+
+.manualPrototype .amountInWordsHeading {
+  display: grid;
+  gap: 2px;
+  justify-content: start;
+}
+
+@media (max-width: 900px) {
+  .manualPrototype.manualPanelGrid:not(:has(> .validationNotice)) {
+    grid-template-areas: "vouchers" "summary";
+  }
+}
+
+.multiplePvPage {
+  gap: 24px;
+  font-family: var(--font-body, "DM Sans"), Arial, sans-serif;
+  color: #203b60;
+}
+
+.multiplePvPage>.bulkHeader {
+  display: block;
+  margin: 0;
+  padding: 26px 36px;
+  border: 1px solid #dce5f1;
+  border-radius: 20px;
+  background: #fff;
+  box-shadow: none;
+}
+
+.multipleHeaderRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 24px;
+}
+
+.multiplePvPage .bulkHeader .eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.09em;
+  color: #526b8a;
+  text-transform: uppercase;
+}
+
+.multiplePvPage .eyebrow b {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 21px;
+  border-radius: 5px;
+  background: #203b60;
+  color: #fff;
+  font-size: 10px;
+}
+
+.multiplePvPage .bulkHeader h1 {
+  margin: 0;
+  color: #102f54;
+  font-size: 30px;
+  line-height: 1.3;
+  font-weight: 600;
+  letter-spacing: -0.035em;
+}
+
+.multiplePvPage .multipleHeaderCopy {
+  margin: 10px 0 18px;
+  color: #71839b;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.multipleHeaderActions {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.multipleDraftBadge {
+  padding: 5px 12px;
+  border-radius: 20px;
+  background: #eef3f9;
+  color: #526884;
+  font-size: 10px;
+}
+
+.multiplePvPage .changeMethodButton {
+  margin: 0;
+  min-height: 36px;
+  padding: 8px 14px;
+  border: 1px solid #cbd9eb;
+  border-radius: 8px;
+  background: #fff;
+  color: #203b60;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.multiplePvPage .changeMethodButton:hover {
+  background: #203b60;
+  border-color: #203b60;
+  color: #fff;
+}
+
+.multiplePvPage .bulkHeader .methodTabs {
+  display: inline-flex;
+  width: auto;
+  margin: 0;
+  padding: 4px;
+  gap: 4px;
+  background: #edf2f8;
+  border: 0;
+  border-radius: 8px;
+}
+
+.multiplePvPage .bulkHeader .methodTab {
+  min-height: 36px;
+  padding: 7px 16px;
+  border: 0;
+  border-radius: 6px;
+  color: #365475;
+  background: transparent;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.multiplePvPage .bulkHeader .methodTab[data-active="true"] {
+  color: white;
+  background: #203b60;
+  box-shadow: 0 1px 3px #203b6020;
+}
+
+.manualPrototype.manualPanelGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 2.75fr) minmax(300px, 1fr);
+  grid-template-areas: "notice notice" "vouchers summary";
+  gap: 24px;
+}
+
+.manualPrototype .voucherList {
+  display: grid;
+  gap: 14px;
+}
+
+.manualPrototype .voucherCard {
+  overflow: hidden;
+  border: 1px solid #dce5f1;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: none;
+}
+
+.manualPrototype .voucherCard[data-expanded="true"] {
+  border-color: #a9c5f5;
+}
+
+.manualPrototype .voucherCardHeader {
+  align-items: center;
+  background: white;
+}
+
+.manualPrototype .voucherCard[data-expanded="true"] .voucherCardHeader,
+.manualPrototype .voucherCard[data-expanded="true"] .accordionToggle {
+  background: #f5f8fd;
+}
+
+.manualPrototype .accordionToggle {
+  grid-template-columns: minmax(120px, 1fr) 116px auto;
+  gap: 16px;
+  padding: 18px 20px;
+}
+
+.manualPrototype .accordionIdentity {
+  padding-left: 46px;
+  gap: 3px;
+}
+
+.manualPrototype .accordionIdentity::before {
+  width: 32px;
+  height: 36px;
+  border-radius: 9px;
+  background: #eaf1ff;
+  color: #2e66cf;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.manualPrototype .accordionIdentity strong {
+  color: #17365b;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.manualPrototype .accordionIdentity small {
+  color: #7b8ca3;
+  font-size: 11px;
+}
+
+.manualPrototype .accordionAmount span {
+  color: #7b8ca3;
+  font-size: 10px;
+}
+
+.manualPrototype .accordionAmount strong {
+  color: #17365b;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.manualPrototype .statusPill {
+  min-width: 108px;
+  padding: 7px 12px;
+  border: 0;
+  border-radius: 20px;
+  font-size: 10px;
+  text-align: center;
+}
+
+.manualPrototype .statusPill[data-tone="success"] {
+  color: #087d61;
+  background: #e7f7ef;
+}
+
+.manualPrototype .statusPill[data-tone="danger"] {
+  color: #a56b08;
+  background: #fff4dc;
+}
+
+.manualPrototype .voucherCardActions {
+  gap: 10px;
+  padding: 14px 20px 14px 0;
+}
+
+.manualPrototype .voucherCardActions button {
+  min-width: 0;
+  min-height: 38px;
+  padding: 8px 15px;
+  font-size: 11px;
+  border-radius: 8px;
+}
+
+.manualPrototype .voucherBody {
+  display: block;
+  padding: 0;
+}
+
+.manualSection {
+  padding: 24px 28px;
+  border-bottom: 1px solid #edf1f6;
+}
+
+.manualSectionHeading {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+  margin: 0 0 20px;
+}
+
+.manualSectionNumber {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  color: #2e66cf;
+  background: #eef3ff;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.manualSectionHeading h3 {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 0;
+  color: #193a61;
+  font-size: 15px;
+  line-height: 1.3;
+  font-weight: 600;
+}
+
+.manualSectionHeading p {
+  margin: 2px 0 0;
+  color: #7789a0;
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.manualItemCount {
+  padding: 2px 7px;
+  border-radius: 10px;
+  background: #eef3f9;
+  color: #667b99;
+  font-size: 10px;
+  font-weight: 400;
+}
+
+.manualPrototype .formGrid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px 18px;
+}
+
+.manualPrototype .formGrid.manualPaymentGrid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.manualPrototype .field {
+  min-width: 0;
+  gap: 8px;
+}
+
+.manualPrototype .field>span {
+  color: #455f80;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.075em;
+  line-height: 1.4;
+}
+
+.manualPrototype .field input,
+.manualPrototype .field select,
+.manualPrototype .field textarea {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 11px 13px;
+  border: 1px solid #ccdaec;
+  border-radius: 8px;
+  background: #fff;
+  color: #344e71;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.manualPrototype .field textarea {
+  min-height: 104px;
+  resize: vertical;
+}
+
+.manualPrototype .field select:disabled {
+  color: #98a7bc;
+  background: #f2f5f9;
+  cursor: not-allowed;
+}
+
+.manualPrototype input::placeholder,
+.manualPrototype textarea::placeholder {
+  color: #93a1b5;
+  opacity: 1;
+}
+
+.subProjectHint {
+  color: #7a8da7;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.manualPrototype .optionalBadge {
+  margin-left: 9px;
+  padding: 2px 7px;
+  border-radius: 10px;
+  color: #667d9b;
+  background: #eff3f8;
+  font-size: 9px;
+  font-weight: 400;
+  font-style: normal;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.manualPrototype .compactUpload {
+  min-height: 62px;
+  padding: 12px;
+  gap: 12px;
+  border: 1px dashed #d5dfed;
+  background: white;
+  border-radius: 10px;
+}
+
+.manualPrototype .compactUpload strong {
+  padding: 8px 12px;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.manualPrototype .compactUpload span {
+  color: #8495ac;
+  font-size: 10px;
+  white-space: normal;
+}
+
+.manualPrototype .manualLinesSection {
+  margin: 0;
+  padding: 24px 28px;
+  border: 0;
+}
+
+.manualPrototype .manualLinesTableWrap {
+  margin: 0;
+  border: 1px solid #dce5f1;
+  border-radius: 10px;
+}
+
+.manualPrototype .manualLinesTable {
+  width: 100%;
+  min-width: 0;
+  table-layout: fixed;
+}
+
+.manualPrototype .manualLinesTable th {
+  padding: 12px;
+  font-size: 9px;
+  font-weight: 500;
+  letter-spacing: 0.075em;
+  background: #f3f6fb;
+}
+
+.manualPrototype .manualLinesTable td {
+  padding: 12px;
+}
+
+.manualPrototype .manualLinesTable th:nth-child(1) {
+  width: 31%;
+}
+
+.manualPrototype .manualLinesTable th:nth-child(2) {
+  width: 37%;
+}
+
+.manualPrototype .manualLinesTable th:nth-child(3) {
+  width: 8%;
+}
+
+.manualPrototype .manualLinesTable th:nth-child(4) {
+  width: 12%;
+}
+
+.manualPrototype .manualLinesTable th:nth-child(5) {
+  width: 12%;
+}
+
+.manualPrototype .manualLinesTable :is(input, select) {
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  padding: 9px;
+  color: #3a5374;
+  background: white;
+  border: 1px solid #ccdaec;
+  border-radius: 7px;
+  font: inherit;
+  font-size: 12px;
+}
+
+.manualPrototype .manualLinesTable td>strong {
+  white-space: nowrap;
+  color: #17365b;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.manualPrototype .manualLinesSummary {
+  grid-template-columns: minmax(0, 1.7fr) minmax(200px, 1fr);
+  margin: 14px 0 0;
+  border: 1px solid #dce5f1;
+  border-radius: 10px;
+  box-shadow: none;
+}
+
+.manualPrototype .amountInWordsBox {
+  padding: 16px;
+  background: #fff;
+}
+
+.manualPrototype .amountInWordsHeading span {
+  font-size: 12px;
+  color: #29496e;
+}
+
+.manualPrototype .amountInWordsHeading small {
+  font-size: 10px;
+  color: #8293aa;
+}
+
+.manualPrototype .amountInWordsOutput {
+  min-height: 38px;
+  padding: 8px 10px;
+  font-size: 10px;
+  color: #203b60;
+  background: #f7f9fc;
+  border: 1px solid #dce6f3;
+  border-radius: 7px;
+}
+
+.manualPrototype .manualLinesSummary dl>div {
+  padding: 14px 16px;
+  background: #f9fbfe;
+}
+
+.manualPrototype .manualLinesSummary dt,
+.manualPrototype .manualLinesSummary dd {
+  font-size: 11px;
+}
+
+.manualPrototype .manualLinesSummary dl>div:last-child dt {
+  font-size: 12px;
+}
+
+.manualPrototype .manualLinesSummary dl>div:last-child dd {
+  font-size: 18px;
+  color: #17365b;
+}
+
+.manualPrototype .overviewBar {
+  padding: 24px;
+  border: 1px solid #dce5f1;
+  border-radius: 18px;
+  box-shadow: none;
+  gap: 18px;
+}
+
+.manualPrototype .overviewTitle p {
+  color: #526b8a;
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+}
+
+.manualPrototype .overviewTitle strong {
+  color: #102f54;
+  font-size: 29px;
+  font-weight: 600;
+}
+
+.manualPrototype .overviewMetric {
+  padding: 12px 0;
+}
+
+.manualPrototype .overviewMetric span,
+.manualPrototype .overviewMetric strong {
+  font-size: 11px;
+  font-weight: 400;
+}
+
+.manualPrototype .nextStepNote {
+  padding: 14px;
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.manualPrototype .nextStepNote strong {
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.manualPrototype .overviewBar .pageActions {
+  flex-direction: column;
+  gap: 10px;
+}
+
+.manualPrototype .overviewBar .pageActionGroup {
+  flex-direction: column;
+  order: 1;
+  gap: 10px;
+}
+
+.manualPrototype .overviewBar .discardButton {
+  order: 2;
+}
+
+.manualPrototype .overviewBar .pageActionGroup button:nth-child(1) {
+  order: 2;
+}
+
+.manualPrototype .overviewBar .pageActionGroup button:nth-child(2) {
+  order: 1;
+}
+
+.manualPrototype .overviewBar .pageActionGroup button:nth-child(3) {
+  order: 3;
+}
+
+.manualPrototype .overviewBar .pageActions button {
+  min-height: 46px;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.manualPrototype .primaryButton {
+  border-color: #203b60;
+  color: #fff;
+  background: #203b60;
+}
+
+.manualPrototype .secondaryButton:hover {
+  border-color: #203b60;
+  color: #fff;
+  background: #203b60;
+}
+
+.manualPrototype .primaryButton:hover {
+  background: #152d4c;
+}
+
+.multiplePvPage :is(button, input, select, textarea):focus-visible {
+  outline: 3px solid #9abcf3;
+  outline-offset: 2px;
+}
+
+@media (max-width: 1100px) {
+  .manualPrototype.manualPanelGrid {
+    grid-template-columns: minmax(0, 1fr) 280px;
+    gap: 16px;
+  }
+
+  .manualPrototype .accordionToggle {
+    grid-template-columns: minmax(100px, 1fr) 95px;
+    gap: 10px;
+    padding: 14px;
+  }
+
+  .manualPrototype .statusPill {
+    grid-column: 2;
+  }
+
+  .manualPrototype .voucherCardActions {
+    padding: 12px 12px 12px 0;
+  }
+
+  .manualPrototype .voucherCardActions button {
+    padding: 8px 10px;
+  }
+}
+
+@media (max-width: 900px) {
+  .manualPrototype.manualPanelGrid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "notice" "vouchers" "summary";
+  }
+
+  .multipleHeaderRow {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .multiplePvPage>.bulkHeader {
+    padding: 24px;
+  }
+
+  .multiplePvPage .bulkHeader h1 {
+    font-size: 26px;
+  }
+}
+
+@media (max-width: 600px) {
+  .manualPrototype .voucherCardHeader {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .manualPrototype .accordionToggle {
+    grid-template-columns: minmax(0, 1fr) 90px;
+  }
+
+  .manualPrototype .voucherCardActions {
+    padding: 0 14px 14px;
+  }
+
+  .manualPrototype .statusPill {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+
+  .manualPrototype .formGrid,
+  .manualPrototype .formGrid.manualPaymentGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .manualSection,
+  .manualPrototype .manualLinesSection {
+    padding: 20px;
+  }
+
+  .manualPrototype .manualLinesTable {
+    min-width: 600px;
+  }
+
+  .manualPrototype .manualLinesTableWrap {
+    overflow-x: auto;
+  }
+
+  .manualPrototype .manualLinesSummary {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .manualPrototype .manualLinesSummary .amountInWordsBox {
+    border-right: 0;
+    border-bottom: 1px solid #dce5f1;
+  }
+}

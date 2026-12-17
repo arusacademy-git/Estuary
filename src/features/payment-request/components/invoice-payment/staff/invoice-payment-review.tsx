@@ -10,6 +10,7 @@ type Props = {
   staffName: string;
   requestDate: string;
   projectName: string;
+  projectSubCode?: string;
   purpose: string;
   vendorName: string;
   eInvoiceLink: string;
@@ -86,6 +87,10 @@ export function InvoicePaymentReview(p: Props) {
                 </dd>
               </div>
               <Value label="Project name" value={p.projectName} />
+              <Value
+                label="Sub-project code"
+                value={p.projectSubCode || "Not provided"}
+              />
               <Value label="Vendor / Payee" value={p.vendorName} />
             </dl>
           </section>

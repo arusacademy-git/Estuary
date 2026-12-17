@@ -5574,3 +5574,699 @@
     overflow: visible;
   }
 }
+
+/* Single PV prototype layout; does not change bulk or other payment forms. */
+.singlePvForm .pvFormMain>.formSection+.formSection {
+  border-top: 1px solid #e5eaf0;
+}
+
+.singlePvForm .singlePvPaymentGrid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.singlePvForm .sectionHeading h2 {
+  margin: 0;
+  font-size: 17px;
+  color: #203b60;
+}
+
+.singlePvForm .sectionHeading p {
+  margin: 3px 0 0;
+  color: #667b99;
+  font-size: 13px;
+}
+
+.singlePvForm .formActions .primary,
+.singlePvForm .amendmentContinueButton {
+  background: #203b60;
+  border-color: #203b60;
+  color: #fff;
+}
+
+.singlePvForm .formActions .primary:hover,
+.singlePvForm .amendmentContinueButton:hover {
+  background: #152d4c;
+}
+
+.singlePvForm .pvFormMain .field textarea {
+  font-size: 14px;
+}
+
+@media (max-width: 700px) {
+  .singlePvForm .singlePvPaymentGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.singlePvForm .singlePvAddLine {
+  margin-top: 14px;
+  padding: 10px 16px;
+  border: 1px solid #203b60;
+  border-radius: 9px;
+  background: #203b60;
+  color: white;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.singlePvForm .singlePvRemoveLine {
+  margin-left: 8px;
+  border: 0;
+  background: transparent;
+  color: #657b99;
+  font-size: 22px;
+  cursor: pointer;
+}
+
+.singlePvForm .singlePvAddLine:focus-visible,
+.singlePvForm .singlePvRemoveLine:focus-visible {
+  outline: 3px solid #8bb8f5;
+  outline-offset: 3px;
+}
+
+/* Single PV: compact prototype typography, header and numbered sections. */
+.singlePvPage .singlePvForm .sectionHeading p {
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+.singlePvPage .singlePvForm .field {
+  align-content: start;
+}
+
+.singlePvPage .singlePvForm button,
+.singlePvPage .singlePvChangeMethod {
+  font-family: inherit;
+}
+
+.singlePvPage .singlePvForm .field .fileUploadControl,
+.singlePvPage .singlePvForm .field .fileUploadControl>strong,
+.singlePvPage .singlePvForm .field .fileUploadControl>small {
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+.singlePvPage.panel {
+  width: 100%;
+  max-width: 1480px;
+  padding: 0;
+  margin: 0 auto;
+  color: #17365b;
+  font-family: var(--font-body, "DM Sans"), Arial, sans-serif;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+
+.singlePvPage,
+.singlePvPage * {
+  box-sizing: border-box;
+}
+
+.singlePvPage.panel>.pageHeading {
+  min-height: 144px;
+  padding: 26px 36px;
+  margin: 0 0 24px;
+  align-items: center;
+  border: 1px solid #dce5f1;
+  border-radius: 20px;
+  background: white;
+  box-shadow: none;
+}
+
+.singlePvPage.panel>.pageHeading h1 {
+  margin: 0;
+  color: #102f54;
+  font-size: 30px;
+  line-height: 1.25;
+  font-weight: 650;
+  letter-spacing: -0.035em;
+}
+
+.singlePvPage .pageEyebrow {
+  margin: 0 0 12px;
+  color: #526b8a;
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.09em;
+}
+
+.singlePvPage .pageEyebrow b {
+  min-width: 28px;
+  min-height: 21px;
+  color: white;
+  background: #203b60;
+  border-radius: 5px;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.singlePvPage.panel>.pageHeading .copy {
+  margin: 10px 0 0;
+  color: #71839b;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.singlePvHeaderActions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+.singlePvPage .singlePvHeaderActions .status {
+  padding: 5px 12px;
+  margin: 0;
+  border: 0;
+  border-radius: 20px;
+  background: #eef3f9;
+  color: #526884;
+  font-size: 10px;
+  font-weight: 500;
+}
+
+.singlePvChangeMethod {
+  min-height: 36px;
+  padding: 8px 14px;
+  border: 1px solid #cbd9eb;
+  border-radius: 8px;
+  color: #203b60;
+  background: white;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.singlePvChangeMethod:hover {
+  background: #203b60;
+  border-color: #203b60;
+  color: #ffffff;
+}
+
+.singlePvPage.panel>.singlePvForm {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) minmax(300px, 0.78fr);
+  gap: 26px;
+  align-items: start;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.singlePvForm> :not(.pvFormMain):not(.pvFormSummary):not(.amendmentAside) {
+  grid-column: 1 / -1;
+}
+
+.singlePvPage .singlePvForm .pvFormMain,
+.singlePvPage .singlePvForm .pvFormSummary {
+  border: 1px solid #dce5f1;
+  border-radius: 18px;
+  box-shadow: none;
+  background: white;
+}
+
+.singlePvPage .singlePvForm .pvFormMain>.formSection,
+.singlePvPage .singlePvForm .pvFormMain>.linesSection {
+  padding: 24px 26px;
+  margin: 0;
+}
+
+.singlePvPage .singlePvForm .pvFormMain>.formSection+.formSection,
+.singlePvPage .singlePvForm .pvFormMain>.linesSection {
+  border-top: 1px solid #edf1f6;
+}
+
+.singlePvPage .singlePvForm .sectionHeading,
+.singlePvPage .singlePvForm .linesHeading {
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: 12px;
+  margin: 0;
+}
+
+.singlePvPage .singlePvForm .pvSectionNumber {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  color: #2e66cf;
+  background: #eef3ff;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.singlePvPage .singlePvForm .sectionHeading h2,
+.singlePvPage .singlePvForm .linesHeading h2 {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.3;
+  font-weight: 600;
+  color: #193a61;
+}
+
+.singlePvPage .singlePvForm .sectionHeading p,
+.singlePvPage .singlePvForm .linesHeading>div>span {
+  display: block;
+  margin: 2px 0 0;
+  font-size: 11px;
+  line-height: 1.4;
+  font-weight: 400;
+  color: #7789a0;
+}
+
+.singlePvPage .singlePvForm .form {
+  margin: 20px 0 0;
+  gap: 20px 18px;
+}
+
+.singlePvPage .singlePvForm .formSection:has(> .form:first-child) .form {
+  margin-top: 0;
+}
+
+.singlePvPage .singlePvForm .field {
+  gap: 8px;
+  min-width: 0;
+}
+
+.singlePvPage .singlePvForm .field>span,
+.singlePvPage .singlePvForm .lineLabels span {
+  color: #455f80;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.075em;
+  line-height: 1.4;
+  text-transform: uppercase;
+}
+
+.singlePvPage .singlePvForm .field input,
+.singlePvPage .singlePvForm .field select,
+.singlePvPage .singlePvForm .field textarea {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 11px 13px;
+  border: 1px solid #ccdaec;
+  border-radius: 8px;
+  color: #344e71;
+  background: #fff;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.singlePvPage .singlePvForm .field :is(input, textarea)::placeholder {
+  color: #93a1b5;
+  opacity: 1;
+}
+
+.singlePvPage .singlePvForm .field select:disabled {
+  background: #f2f5f9;
+  color: #98a7bc;
+  cursor: not-allowed;
+}
+
+.singlePvPage .singlePvForm .field>small {
+  margin: 0;
+  color: #7a8da7;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.singlePvPage .singlePvForm .field textarea {
+  min-height: 104px;
+  resize: vertical;
+}
+
+.singlePvPage .singlePvForm .fileUploadControl {
+  min-height: 62px;
+  gap: 12px;
+  padding: 12px;
+  background: #fff;
+  border: 1px dashed #d5dfed;
+  border-radius: 10px;
+  text-transform: none;
+}
+
+.singlePvPage .singlePvForm .field .fileUploadControl>strong {
+  padding: 8px 12px;
+  border-radius: 7px;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.singlePvPage .singlePvForm .field .fileUploadControl>small {
+  font-size: 10px;
+  color: #8495ac;
+  letter-spacing: 0;
+}
+
+.singlePvPage .singlePvForm .optionalBadge {
+  padding: 2px 7px;
+  background: #eff3f8;
+  color: #667d9b;
+  border: 0;
+  border-radius: 10px;
+  font-size: 9px;
+  font-weight: 500;
+  font-style: normal;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.singlePvPage .singlePvForm .lineCountBadge {
+  padding: 2px 7px;
+  font-size: 10px;
+  font-weight: 500;
+}
+
+.singlePvPage .singlePvForm .lineLabels,
+.singlePvPage .singlePvForm .voucherLine {
+  display: grid;
+  grid-template-columns: minmax(140px, 1.1fr) minmax(160px,
+      1.35fr) 62px 88px 100px;
+  gap: 10px;
+  padding: 12px 14px;
+}
+
+.singlePvPage .singlePvForm .lineLabels {
+  margin-top: 18px;
+  border: 1px solid #e0e8f3;
+  border-bottom: 0;
+  border-radius: 10px 10px 0 0;
+  background: #f3f6fb;
+}
+
+.singlePvPage .singlePvForm .lineLabels span {
+  font-size: 9px;
+}
+
+.singlePvPage .singlePvForm .voucherLine {
+  background: white;
+  border: 0;
+  border-bottom: 1px solid #edf1f6;
+}
+
+.singlePvPage .singlePvForm .mobileFieldLabel>span {
+  display: none;
+}
+
+.singlePvPage .singlePvForm .mobileFieldLabel input,
+.singlePvPage .singlePvForm .mobileFieldLabel select {
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  padding: 9px 10px;
+  color: #3a5374;
+  border: 1px solid #ccdaec;
+  border-radius: 7px;
+  background: white;
+  font: inherit;
+  font-size: 12px;
+}
+
+.singlePvPage .singlePvForm .lineTotal {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-height: 40px;
+  padding: 0;
+}
+
+.singlePvPage .singlePvForm .lineTotal strong {
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.singlePvPage .singlePvForm .mobileTotalLabel {
+  display: none;
+}
+
+.singlePvPage .singlePvForm .singlePvRemoveLine {
+  margin-left: 8px;
+  padding: 2px;
+  font-size: 18px;
+}
+
+.singlePvPage .singlePvForm .singlePvAddLine {
+  margin-top: 12px;
+  padding: 7px 12px;
+  border-radius: 7px;
+  font-size: 11px;
+}
+
+.singlePvPage .singlePvForm .voucherSummary {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) minmax(200px, 1fr);
+  grid-template-areas: "words stats" "words total";
+  margin-top: 14px;
+  background: #f9fbfe;
+}
+
+.singlePvPage .singlePvForm .amountInWords {
+  padding: 16px;
+  gap: 10px;
+  background: #fff;
+}
+
+.singlePvPage .singlePvForm .amountInWordsHeading {
+  gap: 2px;
+}
+
+.singlePvPage .singlePvForm .amountInWordsHeading span {
+  color: #29496e;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.singlePvPage .singlePvForm .amountInWordsHeading small {
+  color: #8293aa;
+  font-size: 10px;
+}
+
+.singlePvPage .singlePvForm .amountInWordsOutput {
+  min-height: 38px;
+  padding: 8px 10px;
+  color: #203b60;
+  background: #f7f9fc;
+  border: 1px solid #dce6f3;
+  border-radius: 7px;
+  font-size: 10px;
+  font-weight: 500;
+}
+
+.singlePvPage .singlePvForm .summaryStats,
+.singlePvPage .singlePvForm .grandTotalBar {
+  padding: 14px 16px;
+}
+
+.singlePvPage .singlePvForm .summaryStat span,
+.singlePvPage .singlePvForm .summaryStat strong {
+  font-size: 11px;
+  font-weight: 400;
+}
+
+.singlePvPage .singlePvForm .grandTotalBar {
+  border-top: 1px solid #e5ecf5;
+  background: transparent;
+}
+
+.singlePvPage .singlePvForm .grandTotalBar span {
+  font-size: 12px;
+}
+
+.singlePvPage .singlePvForm .grandTotalBar strong {
+  color: #17365b;
+  font-size: 18px;
+}
+
+.singlePvPage .singlePvForm .pvFormSummary {
+  padding: 24px;
+}
+
+.singlePvPage .singlePvForm .pvSummaryHeading>span,
+.singlePvPage .singlePvForm .pvChecklist h2 {
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.13em;
+}
+
+.singlePvPage .singlePvForm .pvSummaryHeading>strong {
+  margin-top: 8px;
+  color: #102f54;
+  font-size: 29px;
+  font-weight: 600;
+}
+
+.singlePvPage .singlePvForm .pvSummaryRows {
+  margin-top: 18px;
+  border-top: 1px solid #edf1f6;
+}
+
+.singlePvPage .singlePvForm .pvSummaryRows>div {
+  padding: 12px 0;
+}
+
+.singlePvPage .singlePvForm .pvSummaryRows dt,
+.singlePvPage .singlePvForm .pvSummaryRows dd {
+  font-size: 11px;
+}
+
+.singlePvPage .singlePvForm .pvChecklist {
+  margin-top: 20px;
+}
+
+.singlePvPage .singlePvForm .pvChecklist>div {
+  grid-template-columns: 6px minmax(0, 1fr) auto;
+  gap: 8px;
+  padding: 6px 0;
+}
+
+.singlePvPage .singlePvForm .pvChecklist i {
+  width: 6px;
+  height: 6px;
+}
+
+.singlePvPage .singlePvForm .pvChecklist span {
+  font-size: 11px;
+}
+
+.singlePvPage .singlePvForm .pvChecklist small {
+  font-size: 10px;
+}
+
+.singlePvPage .singlePvForm .pvNextNote {
+  padding: 14px;
+  margin-top: 16px;
+  border-radius: 9px;
+  background: #f5f8fc;
+}
+
+.singlePvPage .singlePvForm .pvNextNote strong {
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.singlePvPage .singlePvForm .pvNextNote p {
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.singlePvPage .singlePvForm .formActions {
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.singlePvPage .singlePvForm .formActions button {
+  min-height: 46px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.singlePvPage .singlePvForm .formActions .primary {
+  background: #203b60;
+  border: 1px solid #203b60;
+  color: white;
+}
+
+.singlePvPage .singlePvForm .formActions .secondary {
+  background: white;
+  border: 1px solid #cbd9eb;
+  color: #203b60;
+}
+
+.singlePvPage .singlePvForm :is(button, input, select, textarea):focus-visible,
+.singlePvChangeMethod:focus-visible {
+  outline: 3px solid #9abcf3;
+  outline-offset: 2px;
+}
+
+@media (max-width: 1250px) and (min-width: 901px) {
+  .singlePvPage.panel>.singlePvForm {
+    grid-template-columns: minmax(0, 1fr) 300px;
+    gap: 20px;
+  }
+
+  .singlePvPage .singlePvForm .lineLabels,
+  .singlePvPage .singlePvForm .voucherLine {
+    grid-template-columns: minmax(95px, 1fr) minmax(110px, 1.3fr) 46px 68px 80px;
+    gap: 7px;
+    padding: 10px;
+  }
+}
+
+@media (max-width: 900px) {
+  .singlePvPage.panel>.singlePvForm {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .singlePvPage.panel>.pageHeading {
+    padding: 24px;
+    gap: 18px;
+  }
+
+  .singlePvPage.panel>.pageHeading h1 {
+    font-size: 26px;
+  }
+
+  .singlePvHeaderActions {
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 600px) {
+  .singlePvPage.panel>.pageHeading {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .singlePvPage .singlePvForm .form,
+  .singlePvPage .singlePvForm .singlePvPaymentGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .singlePvPage .singlePvForm .pvFormMain>.formSection,
+  .singlePvPage .singlePvForm .pvFormMain>.linesSection {
+    padding: 20px;
+  }
+
+  .singlePvPage .singlePvForm .lineLabels {
+    display: none;
+  }
+
+  .singlePvPage .singlePvForm .voucherLines {
+    margin-top: 18px;
+    border: 1px solid #dce5f1;
+    border-radius: 9px;
+  }
+
+  .singlePvPage .singlePvForm .voucherLine {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    padding: 14px;
+  }
+
+  .singlePvPage .singlePvForm .mobileFieldLabel>span {
+    display: block;
+    margin-bottom: 5px;
+    font-size: 10px;
+  }
+
+  .singlePvPage .singlePvForm .lineTotal {
+    grid-column: 1 / -1;
+  }
+
+  .singlePvPage .singlePvForm .voucherSummary {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "words" "stats" "total";
+  }
+
+  .singlePvPage .singlePvForm .amountInWords {
+    border-right: 0;
+    border-bottom: 1px solid #e5ecf5;
+  }
+}

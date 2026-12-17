@@ -132,7 +132,7 @@ export function CashAdvanceRequestLines({
       >
         <span>
           Total amount requested
-          <small>Minimum request: RM 300.00</small>
+          <small>{total < 300 ? "Minimum request: RM 300.00" : "Meets the RM 300.00 minimum"}</small>
         </span>
         <strong>{money(total)}</strong>
       </div>

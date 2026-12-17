@@ -17,6 +17,7 @@ import { ManualDraftConfirmation } from "../../shared/manual-draft-confirmation"
 import { useManualFormDraft } from "@/features/payment-request/components/shared/use-manual-form-draft";
 import { ManualDraftStatus } from "@/features/payment-request/components/shared/manual-draft-status";
 import { ProjectBudgetWarning } from "@/features/payment-request/components/shared/project-budget-warning";
+import { useActiveDirectors } from "@/features/payment-request/components/shared/use-active-directors";
 import { cashAdvanceRequestedTotal } from "@/domain/payment-requests/cash-advance/policy";
 import {
   type CashAdvanceValidationErrors,
@@ -34,10 +35,9 @@ import {
   type CashAdvanceRequestLine,
 } from "@/domain/payment-requests/cash-advance/types";
 import { availableBetaAccounts, readBetaSession } from "@/lib/auth/beta-accounts";
-import { useActiveDirectors } from "@/features/payment-request/components/shared/use-active-directors";
 import { isProjectManagerAccount } from "@/features/administration/admin-settings";
 import { useUserSignature } from "@/features/signatures/hooks/use-user-signature";
-import { BANK_NAME_SELECT_OPTIONS } from "@/shared/constants/payment-options";
+import { BANK_NAME_SELECT_OPTIONS, PROJECT_SUB_CODE_OPTIONS } from "@/shared/constants/payment-options";
 import { CashAdvanceConfirmation } from "./cash-advance-confirmation";
 import { CashAdvanceRequestLines } from "./cash-advance-request-lines";
 import { CashAdvanceReview } from "./cash-advance-review";
@@ -108,6 +108,7 @@ export function CashAdvanceForm({
   const [otherProject, setOtherProject] = useState(
     initialRecord?.isOtherProject ? initialRecord.projectName : "",
   );
+  const [projectSubCode, setProjectSubCode] = useState(initialRecord?.projectSubCode ?? "");
   const [isOtherProject, setIsOtherProject] = useState(
     initialRecord?.isOtherProject ?? false,
   );
@@ -150,6 +151,7 @@ export function CashAdvanceForm({
       bankName,
       bankAccountNumber,
       projectName,
+      projectSubCode,
       otherProject,
       isOtherProject,
       managerId,
@@ -166,6 +168,7 @@ export function CashAdvanceForm({
       bankName?: string;
       bankAccountNumber?: string;
       projectName?: string;
+      projectSubCode?: string;
       otherProject?: string;
       isOtherProject?: boolean;
       managerId?: string;
@@ -181,6 +184,7 @@ export function CashAdvanceForm({
       setBankName(normalizeBankName(value.bankName));
       setBankAccountNumber(value.bankAccountNumber ?? "");
       setProjectName(value.projectName ?? "");
+      setProjectSubCode(value.projectSubCode ?? "");
       setOtherProject(value.otherProject ?? "");
       setIsOtherProject(value.isOtherProject ?? false);
       setManagerId(value.managerId ?? "");
@@ -194,7 +198,9 @@ export function CashAdvanceForm({
 
   const { signature: activeSignature } = useUserSignature(account?.id);
   const managers = availableBetaAccounts(account).filter(
-    (item) => item.role === "manager" || isProjectManagerAccount(item),
+    (item) =>
+      item.role !== "director" &&
+      (item.role === "manager" || isProjectManagerAccount(item)),
   );
   const { directors, directorDirectoryError } = useActiveDirectors(account);
   const total = useMemo(() => cashAdvanceRequestedTotal(lines), [lines]);
@@ -254,6 +260,7 @@ export function CashAdvanceForm({
 
   function validate() {
     const errors = validateCashAdvance({
+      projectSubCode,
       requestDate,
       contact,
       projectName,
@@ -267,8 +274,10 @@ export function CashAdvanceForm({
       bankAccountNumber,
       lines,
     });
-    if (!initialRecord && directorId && !directors.some((director) => director.id === directorId)) {
-      errors.directorId = 'Choose an active Director from Administration.';
+    // Revalidate restored drafts too: a former Manager may now be a Director.
+    if (managerId && !managers.some((item) => item.id === managerId)) {
+      errors.managerId =
+        "Choose a notified Manager. Directors cannot be selected here.";
     }
     return errors;
   }
@@ -325,6 +334,7 @@ export function CashAdvanceForm({
       bankName: bankName.trim(),
       bankAccountNumber: bankAccountNumber.trim(),
       projectName: isOtherProject ? otherProject.trim() : projectName,
+      projectSubCode,
       isOtherProject,
       managerApproverId: managerId,
       directorApproverId: directorId,
@@ -386,6 +396,7 @@ export function CashAdvanceForm({
         onConfirmedChange={setConfirmed}
         onSubmit={submit}
         projectName={isOtherProject ? otherProject : projectName}
+        projectSubCode={projectSubCode}
         purpose={purpose}
         requestDate={requestDate}
         saving={saving}
@@ -396,7 +407,7 @@ export function CashAdvanceForm({
     );
 
   return (
-    <div className={styles.page}>
+    <div className={`${styles.page} ${styles.cashAdvancePrototype}`}>
       <header className={styles.formHero}>
         <div className={styles.formHeroTop}>
           <div>
@@ -448,22 +459,8 @@ export function CashAdvanceForm({
                 <div>
                   <div>
                     <h2>Request information</h2>
-                    <p>Staff, project and approval assignment</p>
+                    <p>Project and approval assignment</p>
                   </div>
-                </div>
-              </div>
-              <div className={styles.requesterCard}>
-                <span aria-hidden="true">
-                  {(account?.name ?? "Staff")
-                    .split(" ")
-                    .map((part) => part[0])
-                    .join("")
-                    .slice(0, 2)
-                    .toUpperCase()}
-                </span>
-                <div>
-                  <strong>{account?.name ?? "No Staff session found"}</strong>
-                  <small>Programme Staff · Staff</small>
                 </div>
               </div>
               <div className={styles.grid}>
@@ -472,10 +469,6 @@ export function CashAdvanceForm({
                     Request date <em className={styles.requiredMark}>*</em>
                   </label>
                   <input
-                    {...invalidFieldProps(
-                      "cash-account-holder-error",
-                      fieldErrors.accountHolderName,
-                    )}
                     {...invalidFieldProps(
                       "cash-request-date-error",
                       fieldErrors.requestDate,
@@ -522,6 +515,8 @@ export function CashAdvanceForm({
                     )}
                     value={isOtherProject ? "__OTHER__" : projectName}
                     onChange={(e) => {
+                      setProjectSubCode("");
+                      clearFieldError("projectSubCode");
                       setIsOtherProject(e.target.value === "__OTHER__");
                       clearFieldError("projectName");
                       clearFieldError("otherProject");
@@ -553,6 +548,7 @@ export function CashAdvanceForm({
                       )}
                       value={otherProject}
                       onChange={(e) => {
+                        setProjectSubCode("");
                         setOtherProject(e.target.value);
                         clearFieldError("otherProject");
                       }}
@@ -562,9 +558,22 @@ export function CashAdvanceForm({
                     </FieldError>
                   </div>
                 )}
+                <div className={`${styles.field} ${styles.subCodeField}`}>
+                  <label>Sub-project code <em className={styles.requiredMark}>*</em></label>
+                  <select name="projectSubCode" value={projectSubCode}
+                    disabled={!(isOtherProject ? otherProject.trim() : projectName)}
+                    {...invalidFieldProps("cash-sub-code-error", fieldErrors.projectSubCode)}
+                    onChange={(event) => { setProjectSubCode(event.target.value); clearFieldError("projectSubCode"); }}>
+                    <option value="">{(isOtherProject ? otherProject.trim() : projectName) ? "Select sub-project code" : "Select a project first"}</option>
+                    {PROJECT_SUB_CODE_OPTIONS.map((code) => <option key={code} value={code}>{code}</option>)}
+                  </select>
+                  <small>{(isOtherProject ? otherProject.trim() : projectName) ? "6 temporary sub-project codes available" : "Pick a project to see its sub-projects"}</small>
+                  <FieldError id="cash-sub-code-error">{fieldErrors.projectSubCode}</FieldError>
+                </div>
                 <div className={styles.field}>
                   <label>
-                    Manager approver <em className={styles.requiredMark}>*</em>
+                    Manager (notified){" "}
+                    <em className={styles.requiredMark}>*</em>
                   </label>
                   <select
                     {...invalidFieldProps(
@@ -588,7 +597,7 @@ export function CashAdvanceForm({
                     {fieldErrors.managerId}
                   </FieldError>
                 </div>
-                <div className={`${styles.field} ${styles.full}`}>
+                <div className={`${styles.field} ${styles.directorField}`}>
                   <label>
                     Director approver <em className={styles.requiredMark}>*</em>
                   </label>
@@ -604,9 +613,6 @@ export function CashAdvanceForm({
                     }}
                   >
                     <option value="">Choose Director</option>
-                    {initialRecord?.directorApproverId && !directors.some((item) => item.id === initialRecord.directorApproverId) && (
-                      <option value={initialRecord.directorApproverId}>{initialRecord.directorApproverId} (previously assigned)</option>
-                    )}
                     {directors.map((item) => (
                       <option key={item.id} value={item.id}>
                         {item.name}
@@ -662,6 +668,7 @@ export function CashAdvanceForm({
                   </label>
                   <input
                     placeholder="Name as registered with the bank"
+                    {...invalidFieldProps("cash-account-holder-error", fieldErrors.accountHolderName)}
                     value={accountHolderName}
                     onChange={(e) => {
                       setAccountHolderName(e.target.value);
@@ -784,7 +791,7 @@ export function CashAdvanceForm({
           <aside className={styles.cashAdvanceSummary}>
             <div className={styles.cashSummaryHeading}>
               <span>Total requested</span>
-              <strong>RM {total.toFixed(2)}</strong>
+              <strong className={total < 300 ? styles.cashTotalLow : styles.cashTotalReady}>RM {total.toFixed(2)}</strong>
             </div>
             <dl className={styles.cashSummaryRows}>
               <div>
@@ -812,6 +819,7 @@ export function CashAdvanceForm({
               <SummaryCheck
                 complete={Boolean(
                   (isOtherProject ? otherProject : projectName) &&
+                  projectSubCode &&
                   managerId &&
                   directorId,
                 )}

@@ -88,6 +88,10 @@
     text-align: right;
 }
 
+.groupRow td:first-child .subProjectBadge {
+    margin-left: 8px;
+}
+
 .groupRow td:last-child strong {
     margin-left: 8px;
     color: #102a4c;

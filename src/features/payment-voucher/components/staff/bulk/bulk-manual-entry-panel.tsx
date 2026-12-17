@@ -3,7 +3,10 @@
 import { useEffect, useMemo, useState } from "react";
 
 import { readBetaSession } from "@/lib/auth/beta-accounts";
-import { useActiveDirectors, type ActiveDirector } from "@/features/payment-request/components/shared/use-active-directors";
+import {
+  useActiveDirectors,
+  type ActiveDirector,
+} from "@/features/payment-request/components/shared/use-active-directors";
 
 import { ManualDraftConfirmation } from "../../../../payment-request/components/shared/manual-draft-confirmation";
 import { ManualDraftStatus } from "../../../../payment-request/components/shared/manual-draft-status";
@@ -13,6 +16,7 @@ import { amountToMalayWords } from "@/lib/currency/amount-words";
 
 import {
   BANK_NAME_SELECT_OPTIONS,
+  PROJECT_SUB_CODE_OPTIONS,
   DEFAULT_PAYMENT_VOUCHER_ACCOUNT_CODE,
   DIVISION_SELECT_OPTIONS,
   PAYMENT_METHOD_SELECT_OPTIONS,
@@ -80,6 +84,8 @@ type SelectFieldProps = {
   required?: boolean;
   errorMessage?: string;
   errorId: string;
+  disabled?: boolean;
+  hint?: string;
 };
 
 const divisions: Option[] = DIVISION_SELECT_OPTIONS;
@@ -150,6 +156,8 @@ function InputField({
 }
 
 function SelectField({
+  disabled = false,
+  hint,
   field,
   label,
   value,
@@ -167,6 +175,7 @@ function SelectField({
       </span>
 
       <select
+        disabled={disabled}
         {...invalidFieldProps(errorId, errorMessage)}
         required={required}
         value={value}
@@ -178,6 +187,7 @@ function SelectField({
           </option>
         ))}
       </select>
+      {hint && <small className={styles.subProjectHint}>{hint}</small>}
       <FieldError id={errorId}>{errorMessage}</FieldError>
     </label>
   );
@@ -216,227 +226,277 @@ function VoucherEditor({
 
   return (
     <div className={styles.voucherBody}>
-      <div className={styles.sectionDivider}>Recipient</div>
-
-      <div className={styles.formGrid}>
-        <InputField
-          errorId={errorId("pvDate")}
-          errorMessage={fieldErrors.pvDate}
-          field="pvDate"
-          label="PV date"
-          onUpdate={onUpdate}
-          required
-          type="date"
-          value={row.pvDate}
-        />
-
-        <InputField
-          errorId={errorId("recipientName")}
-          errorMessage={fieldErrors.recipientName}
-          field="recipientName"
-          label="Recipient name"
-          onUpdate={onUpdate}
-          placeholder="Full name as per bank account"
-          required
-          value={row.recipientName}
-        />
-
-        <InputField
-          errorId={errorId("recipientEmail")}
-          errorMessage={fieldErrors.recipientEmail}
-          field="recipientEmail"
-          label="Recipient email"
-          onUpdate={onUpdate}
-          placeholder="name@example.com"
-          required
-          type="email"
-          value={row.recipientEmail}
-        />
-
-        <InputField
-          errorId={errorId("recipientIc")}
-          errorMessage={fieldErrors.recipientIc}
-          field="recipientIc"
-          label="IC / identity number"
-          onUpdate={onUpdate}
-          placeholder="e.g. 900101-14-5678"
-          required
-          value={row.recipientIc}
-        />
-
-        <SelectField
-          errorId={errorId("recipientIsMalaysian")}
-          errorMessage={fieldErrors.recipientIsMalaysian}
-          field="recipientIsMalaysian"
-          label="Malaysian?"
-          onUpdate={onUpdate}
-          options={malaysianOptions}
-          required
-          value={row.recipientIsMalaysian}
-        />
-
-        <SelectField
-          errorId={errorId("division")}
-          errorMessage={fieldErrors.division}
-          field="division"
-          label="Project Name"
-          onUpdate={onUpdate}
-          options={[
-            {
-              value: "",
-              label: "Select project",
-            },
-            ...divisions,
-          ]}
-          required
-          value={row.division}
-        />
-      </div>
-
-      <div className={styles.sectionDivider}>Payment details</div>
-
-      <div className={`${styles.formGrid} ${styles.paymentDetailsGrid}`}>
-        <SelectField
-          errorId={errorId("directorEmail")}
-          errorMessage={fieldErrors.directorEmail}
-          field="directorEmail"
-          label="Assigned Director"
-          onUpdate={onUpdate}
-          options={[
-            {
-              value: "",
-              label: "Select Director",
-            },
-            ...directors.map((director) => ({ value: director.email, label: `${director.name} — ${director.position}` })),
-          ]}
-          required
-          value={row.directorEmail}
-        />
-
-        <SelectField
-          errorId={errorId("paymentMethod")}
-          errorMessage={fieldErrors.paymentMethod}
-          field="paymentMethod"
-          label="Payment method"
-          onUpdate={onUpdate}
-          options={paymentMethods}
-          required
-          value={row.paymentMethod}
-        />
-
-        <SelectField
-          errorId={errorId("bankName")}
-          errorMessage={fieldErrors.bankName}
-          field="bankName"
-          label="Bank name"
-          onUpdate={onUpdate}
-          options={[
-            {
-              value: "",
-              label: "Select bank",
-            },
-            ...bankNames,
-          ]}
-          required={bankDetailsRequired}
-          value={row.bankName}
-        />
-
-        <InputField
-          errorId={errorId("bankAccountNumber")}
-          errorMessage={fieldErrors.bankAccountNumber}
-          field="bankAccountNumber"
-          inputMode="numeric"
-          label="Bank account number"
-          onUpdate={onUpdate}
-          placeholder="Bank account number"
-          required={bankDetailsRequired}
-          value={row.bankAccountNumber}
-        />
-
-        <label className={`${styles.field} ${styles.fullWidth}`}>
-          <span>
-            Purpose of payment
-            <em className={styles.requiredMarker}> *</em>
-          </span>
-
-          <textarea
-            {...invalidFieldProps(errorId("purpose"), fieldErrors.purpose)}
-            required
-            rows={3}
-            value={row.purpose}
-            onChange={(event) => onUpdate("purpose", event.target.value)}
-          />
-          <FieldError id={errorId("purpose")}>{fieldErrors.purpose}</FieldError>
-        </label>
-
-        <div className={`${styles.field} ${styles.fullWidth}`}>
-          <span>
-            Supporting documents
-            <em className={styles.optionalBadge}>Optional</em>
-          </span>
-
-          <input
-            accept=".pdf,.png,.jpg,.jpeg"
-            className={styles.hiddenFileInput}
-            id={supportingDocumentInputId}
-            multiple
-            type="file"
-            onChange={(event) => {
-              const fileNames = Array.from(event.target.files ?? []).map(
-                (file) => file.name,
-              );
-
-              onSupportingDocumentsChange(fileNames);
-            }}
-          />
-
-          <label
-            className={styles.compactUpload}
-            htmlFor={supportingDocumentInputId}
-          >
-            <strong>Choose files</strong>
-            <span>
-              {supportingDocumentNames.length > 0
-                ? `${supportingDocumentNames.length} file${supportingDocumentNames.length === 1 ? "" : "s"} selected`
-                : "No file chosen"}
-              {" · "}PDF, PNG or JPG
-            </span>
-          </label>
-
-          {supportingDocumentNames.length > 0 && (
-            <ul className={styles.selectedDocumentList}>
-              {supportingDocumentNames.map((fileName, index) => (
-                <li key={`${fileName}-${index}`}>{fileName}</li>
-              ))}
-            </ul>
-          )}
-        </div>
-      </div>
-
-      <section className={styles.manualLinesSection}>
-        <div className={styles.manualLinesHeading}>
+      <section className={styles.manualSection}>
+        <div className={styles.manualSectionHeading}>
+          <span className={styles.manualSectionNumber}>1</span>
           <div>
-            <h3>Voucher lines</h3>
-            <p>
-              Use the same payment breakdown structure as a Single Payment
-              Voucher.
-            </p>
+            <h3>Recipient</h3>
+            <p>Who is being paid</p>
           </div>
-          <span>1 item</span>
         </div>
+        <div className={`${styles.formGrid} `}>
+          <InputField
+            errorId={errorId("recipientName")}
+            errorMessage={fieldErrors.recipientName}
+            field="recipientName"
+            label="Recipient name"
+            onUpdate={onUpdate}
+            placeholder="Full name as in IC"
+            required
+            value={row.recipientName}
+          />
+          <InputField
+            errorId={errorId("recipientIc")}
+            errorMessage={fieldErrors.recipientIc}
+            field="recipientIc"
+            label="IC / identity number"
+            onUpdate={onUpdate}
+            placeholder="e.g. 900101-14-5678"
+            required
+            value={row.recipientIc}
+          />
+          <InputField
+            errorId={errorId("recipientEmail")}
+            errorMessage={fieldErrors.recipientEmail}
+            field="recipientEmail"
+            label="Recipient email"
+            onUpdate={onUpdate}
+            placeholder="name@email.com"
+            required
+            type="email"
+            value={row.recipientEmail}
+          />
+          <SelectField
+            errorId={errorId("recipientIsMalaysian")}
+            errorMessage={fieldErrors.recipientIsMalaysian}
+            field="recipientIsMalaysian"
+            label="Malaysian?"
+            onUpdate={onUpdate}
+            options={malaysianOptions}
+            required
+            value={row.recipientIsMalaysian}
+          />
+        </div>
+      </section>
+      <section className={styles.manualSection}>
+        <div className={styles.manualSectionHeading}>
+          <span className={styles.manualSectionNumber}>2</span>
+          <div>
+            <h3>Project and approval</h3>
+            <p>Where the cost is charged and who approves it</p>
+          </div>
+        </div>
+        <div className={`${styles.formGrid} `}>
+          <SelectField
+            errorId={errorId("division")}
+            errorMessage={fieldErrors.division}
+            field="division"
+            label="Project Name"
+            onUpdate={onUpdate}
+            options={[
+              {
+                value: "",
+                label: "Select project",
+              },
+              ...divisions,
+            ]}
+            required
+            value={row.division}
+          />
+          <SelectField
+            field="projectSubCode"
+            label="Sub-project code"
+            value={row.projectSubCode ?? ""}
+            onUpdate={onUpdate}
+            required
+            disabled={!row.division}
+            errorId={errorId("projectSubCode")}
+            errorMessage={fieldErrors.projectSubCode}
+            hint={
+              row.division
+                ? "6 temporary sub-projects available"
+                : "Pick a project to see its sub-projects"
+            }
+            options={[
+              {
+                value: "",
+                label: row.division
+                  ? "Select sub-project code"
+                  : "Select a project first",
+              },
+              ...PROJECT_SUB_CODE_OPTIONS.map((code) => ({
+                value: code,
+                label: code,
+              })),
+            ]}
+          />
+          <InputField
+            errorId={errorId("pvDate")}
+            errorMessage={fieldErrors.pvDate}
+            field="pvDate"
+            label="PV date"
+            onUpdate={onUpdate}
+            required
+            type="date"
+            value={row.pvDate}
+          />
+          <SelectField
+            errorId={errorId("directorEmail")}
+            errorMessage={fieldErrors.directorEmail}
+            field="directorEmail"
+            label="Assigned Director"
+            onUpdate={onUpdate}
+            options={[
+              {
+                value: "",
+                label: "Select Director",
+              },
+              ...directors.map((director) => ({
+                value: director.email,
+                label: `${director.name} — ${director.position}`,
+              })),
+            ]}
+            required
+            value={row.directorEmail}
+          />
+        </div>
+      </section>
+      <section className={styles.manualSection}>
+        <div className={styles.manualSectionHeading}>
+          <span className={styles.manualSectionNumber}>3</span>
+          <div>
+            <h3>Payment</h3>
+            <p>Where the money goes</p>
+          </div>
+        </div>
+        <div className={`${styles.formGrid} ${styles.manualPaymentGrid}`}>
+          <SelectField
+            errorId={errorId("paymentMethod")}
+            errorMessage={fieldErrors.paymentMethod}
+            field="paymentMethod"
+            label="Payment method"
+            onUpdate={onUpdate}
+            options={paymentMethods}
+            required
+            value={row.paymentMethod}
+          />
+          <SelectField
+            errorId={errorId("bankName")}
+            errorMessage={fieldErrors.bankName}
+            field="bankName"
+            label="Bank name"
+            onUpdate={onUpdate}
+            options={[
+              {
+                value: "",
+                label: "Select bank",
+              },
+              ...bankNames,
+            ]}
+            required={bankDetailsRequired}
+            value={row.bankName}
+          />
+          <InputField
+            errorId={errorId("bankAccountNumber")}
+            errorMessage={fieldErrors.bankAccountNumber}
+            field="bankAccountNumber"
+            inputMode="numeric"
+            label="Bank account number"
+            onUpdate={onUpdate}
+            placeholder="Bank account number"
+            required={bankDetailsRequired}
+            value={row.bankAccountNumber}
+          />
+        </div>
+      </section>
+      <section className={styles.manualSection}>
+        <div className={styles.formGrid}>
+          {" "}
+          <label className={`${styles.field} ${styles.fullWidth}`}>
+            <span>
+              Purpose of payment
+              <em className={styles.requiredMarker}> *</em>
+            </span>
 
+            <textarea
+              {...invalidFieldProps(errorId("purpose"), fieldErrors.purpose)}
+              required
+              rows={3}
+              value={row.purpose}
+              placeholder="What is this payment for?"
+              onChange={(event) => onUpdate("purpose", event.target.value)}
+            />
+            <FieldError id={errorId("purpose")}>
+              {fieldErrors.purpose}
+            </FieldError>
+          </label>
+          <div className={`${styles.field} ${styles.fullWidth}`}>
+            <span>
+              Supporting documents
+              <em className={styles.optionalBadge}>Optional</em>
+            </span>
+
+            <input
+              accept=".pdf,.png,.jpg,.jpeg"
+              className={styles.hiddenFileInput}
+              id={supportingDocumentInputId}
+              multiple
+              type="file"
+              onChange={(event) => {
+                const fileNames = Array.from(event.target.files ?? []).map(
+                  (file) => file.name,
+                );
+
+                onSupportingDocumentsChange(fileNames);
+              }}
+            />
+
+            <label
+              className={styles.compactUpload}
+              htmlFor={supportingDocumentInputId}
+            >
+              <strong>Choose files</strong>
+              <span>
+                {supportingDocumentNames.length > 0
+                  ? `${supportingDocumentNames.length} file${supportingDocumentNames.length === 1 ? "" : "s"} selected`
+                  : "No file chosen"}
+                {" · "}PDF, PNG or JPG
+              </span>
+            </label>
+
+            {supportingDocumentNames.length > 0 && (
+              <ul className={styles.selectedDocumentList}>
+                {supportingDocumentNames.map((fileName, index) => (
+                  <li key={`${fileName}-${index}`}>{fileName}</li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+      </section>
+      <section className={styles.manualLinesSection}>
+        <div className={styles.manualSectionHeading}>
+          <span className={styles.manualSectionNumber}>4</span>
+          <div>
+            <h3>
+              Voucher lines{" "}
+              <small className={styles.manualItemCount}>1 item</small>
+            </h3>
+            <p>The amount and accounting code for each item</p>
+          </div>
+        </div>
         <div className={styles.manualLinesTableWrap}>
           <table className={styles.manualLinesTable}>
             <thead>
               <tr>
                 <th>
-                  Account <em className={styles.requiredMarker}>*</em>
+                  Account code <em className={styles.requiredMarker}>*</em>
                 </th>
                 <th>
                   Description <em className={styles.requiredMarker}>*</em>
                 </th>
                 <th>
-                  Quantity <em className={styles.requiredMarker}>*</em>
+                  Qty <em className={styles.requiredMarker}>*</em>
                 </th>
                 <th>
                   Unit price <em className={styles.requiredMarker}>*</em>
@@ -459,6 +519,7 @@ function VoucherEditor({
                       onUpdate("accountCode", event.target.value)
                     }
                   >
+                    <option value="">Select account</option>
                     {accountCodes.map((option) => (
                       <option key={option.value} value={option.value}>
                         {option.label}
@@ -515,7 +576,7 @@ function VoucherEditor({
                       fieldErrors.unitAmount,
                     )}
                     inputMode="decimal"
-                    placeholder="Enter amount"
+                    placeholder="0.00"
                     required
                     type="text"
                     value={row.unitAmount === "0" ? "" : row.unitAmount}
@@ -539,7 +600,7 @@ function VoucherEditor({
           <div className={styles.amountInWordsBox}>
             <div className={styles.amountInWordsHeading}>
               <span>Amount in words</span>
-              <small>Automatically generated</small>
+              <small>Filled in automatically</small>
             </div>
             <output
               aria-label="Amount in words"
@@ -607,7 +668,12 @@ export function BulkManualEntryPanel({
       : (rows[0]?.rowId ?? null);
 
   const normalizedRows = useMemo(
-    () => rows.map((row) => ({ ...row, taxAmount: "0" })),
+    () =>
+      rows.map((row) => ({
+        ...row,
+        projectSubCode: row.projectSubCode ?? "",
+        taxAmount: "0",
+      })),
     [rows],
   );
 
@@ -670,6 +736,7 @@ export function BulkManualEntryPanel({
         return {
           ...row,
           [field]: value,
+          ...(field === "division" ? { projectSubCode: "" } : {}),
         } as BulkPaymentVoucherRow;
       }),
     );
@@ -811,8 +878,7 @@ export function BulkManualEntryPanel({
 
     if (firstInvalid) {
       setFormMessage(
-        `${invalidCount} ${
-          invalidCount === 1 ? "voucher needs" : "vouchers need"
+        `${invalidCount} ${invalidCount === 1 ? "voucher needs" : "vouchers need"
         } attention. Correct the highlighted issues before continuing.`,
       );
 
@@ -846,8 +912,14 @@ export function BulkManualEntryPanel({
   }
 
   return (
-    <div className={`${styles.bulkFlow} ${styles.manualPanelGrid}`}>
-      {directorDirectoryError && <div className={styles.validationNotice} role="alert">{directorDirectoryError}</div>}
+    <div
+      className={`${styles.bulkFlow} ${styles.manualPanelGrid} ${styles.manualPrototype}`}
+    >
+      {directorDirectoryError && (
+        <div className={styles.validationNotice} role="alert">
+          {directorDirectoryError}
+        </div>
+      )}
       {formMessage && (
         <div className={styles.validationNotice} role="alert">
           {formMessage}
@@ -884,8 +956,8 @@ export function BulkManualEntryPanel({
         <div className={styles.nextStepNote}>
           <strong>What happens next</strong>
           <span>
-            Valid entries are checked together in the bulk preview. Each one
-            then becomes a separate draft.
+            Valid entries are checked together in the bulk preview before
+            submission to their assigned Directors.
           </span>
         </div>
 
@@ -951,17 +1023,16 @@ export function BulkManualEntryPanel({
 
           const isValid = validation?.isValid === true;
 
-          const recipientLabel =
-            row.recipientName.trim() || "Recipient not entered";
+          const recipientLabel = row.recipientName.trim() || "No recipient yet";
 
           const inlineFieldErrors =
             validationAttempted && validation
               ? (Object.fromEntries(
-                  validation.errors.map((error) => [
-                    error.field,
-                    error.message,
-                  ]),
-                ) as Partial<Record<BulkPaymentVoucherField, string>>)
+                validation.errors.map((error) => [
+                  error.field,
+                  error.message,
+                ]),
+              ) as Partial<Record<BulkPaymentVoucherField, string>>)
               : {};
 
           return (

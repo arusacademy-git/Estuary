@@ -48,11 +48,11 @@ const money = (value: number) =>
 const date = (value?: string) =>
   value
     ? new Date(value).toLocaleDateString("en-MY", {
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
-      timeZone: "Asia/Kuala_Lumpur",
-    })
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+        timeZone: "Asia/Kuala_Lumpur",
+      })
     : "Not recorded";
 const person = (id?: string) =>
   id ? (getBetaAccount(id)?.name ?? id) : "Not recorded";
@@ -246,6 +246,7 @@ export function CompletedCashAdvanceRecordDetails({
                 <Value label="Department" value={record.requesterDepartment} />
                 <Value label="Position" value={record.requesterPosition} />
                 <Value label="Project" value={record.projectName} />
+                <Value label="Sub-project code" value={record.projectSubCode || "—"} />
                 <Value label="Contact" value={record.requesterContact} />
                 <Value
                   label="Manager (notified)"
@@ -559,8 +560,8 @@ export function CompletedCashAdvanceRecordDetails({
                     <strong>
                       {paid
                         ? formatElapsedDuration(
-                          elapsedMinutesBetween(start, paid),
-                        )
+                            elapsedMinutesBetween(start, paid),
+                          )
                         : "Not recorded"}
                     </strong>
                     <small>
@@ -577,8 +578,8 @@ export function CompletedCashAdvanceRecordDetails({
                     <strong>
                       {paid && completed
                         ? formatElapsedDuration(
-                          elapsedMinutesBetween(paid, completed),
-                        )
+                            elapsedMinutesBetween(paid, completed),
+                          )
                         : "Not recorded"}
                     </strong>
                     <small>

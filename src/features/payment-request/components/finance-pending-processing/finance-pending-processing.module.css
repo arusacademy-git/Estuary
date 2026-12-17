@@ -1,3 +1,124 @@
+.slackEditableDialog.slackEditableDialog {
+    position: fixed;
+    inset: 0;
+    margin: auto;
+    padding: 24px;
+    width: min(820px, calc(100vw - 32px));
+    height: fit-content;
+    max-height: calc(100dvh - 32px);
+    overflow-y: auto;
+    box-sizing: border-box;
+    border: 1px solid #dce5f1;
+    border-radius: 20px;
+    color: #203b60;
+    background: white;
+    font-family: var(--font-body, "DM Sans"), Arial, sans-serif;
+}
+
+.slackEditableDialog::backdrop {
+    background: #10243a80;
+}
+
+.editorChannel,
+.editorNotice {
+    font-size: 12px;
+    color: #69809b;
+}
+
+.editorRows {
+    display: grid;
+    gap: 12px;
+    margin-top: 18px;
+}
+
+.editorRow {
+    border: 1px solid #dce5f1;
+    border-radius: 12px;
+    padding: 14px;
+}
+
+.editorInclude {
+    display: flex;
+    align-items: start;
+    gap: 10px;
+    cursor: pointer;
+}
+
+.editorInclude input {
+    width: 16px;
+    height: 16px;
+    margin-top: 3px;
+    accent-color: #2563ff;
+}
+
+.editorInclude strong {
+    font-size: 13px;
+}
+
+.editorInclude small {
+    display: block;
+    margin-top: 4px;
+    color: #69809b;
+    font-size: 12px;
+}
+
+.editorRow p {
+    margin: 10px 0 0;
+    font-size: 12px;
+}
+
+.editorAssignment {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: 10px;
+    margin-top: 12px;
+}
+
+.editorAssignment label {
+    display: grid;
+    flex: 1;
+    min-width: 180px;
+    gap: 6px;
+    font-size: 12px;
+}
+
+.editorAssignment select {
+    min-height: 40px;
+    border: 1px solid #cbd8e9;
+    border-radius: 8px;
+    padding: 8px 10px;
+    color: #203b60;
+    background: white;
+    font: inherit;
+}
+
+.editorAssignment button {
+    min-height: 40px;
+    padding: 8px 12px;
+    background: #203b60;
+    color: white;
+    border: 1px solid #203b60;
+    border-radius: 8px;
+    font-family: inherit;
+    font-weight: 700;
+}
+
+.editorAssigned {
+    color: #087f51;
+}
+
+.editorTotal {
+    font-size: 16px;
+    font-weight: 700;
+    margin-top: 20px;
+}
+
+.slackEditableDialog button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
 .masterHeaderCard {
     padding: 24px 28px;
     border: 1px solid #d8e3ef;
@@ -259,7 +380,7 @@
 }
 
 .masterTable td:last-child .rowAction {
-    display: inline-flex;      
+    display: inline-flex;     
     align-items: center;       
     justify-content: center;   
     min-width: 76px;
