@@ -1,54 +1,8 @@
 # AI_HANDOFF.md
 
-## Session update - 14 Dec 2026 (Slack Director approval replies)
-
-- Issue #293 is owned by `afiq-work` on branch `agent/skip-director-approval-slack`. No overlapping open issue or PR was found.
-- The shared Slack request thread now skips normal Director approval transitions (`APPROVE`, `APPROVE_BY_DIRECTOR`, `REVIEW_BY_DIRECTOR`). Other status, payment, completion, and submission messages remain enabled; bank approval messages are unchanged.
-- The previously reported `ENOENT` on Maryam Iskandar's signature is independent of Slack: a database signature document points to a PNG missing from private storage. The affected historical voucher requires that file restored or a new request with an active Director signature.
-- Focused Slack tests, typecheck, and lint passed. No migration is needed.
-
-## Session update - 14 Dec 2026 (current Director choices in payment forms)
-
-- Issue #291 is owned by `afiq-work` on branch `agent/live-director-options`. No overlapping open issue or PR was found when work started.
-- Added an authenticated, organization-scoped read endpoint for active Director and Owner memberships. It excludes developer test accounts and disables response caching.
-- Payment Voucher, Invoice, Cash Advance, Travel Allowance, Petty Cash, and every Claim type now use the live Director directory instead of fixed beta names. New selections must match the current directory; amendments retain the Director recorded on the existing request.
-- Bulk PV manual entry, spreadsheet validation, preview, and conversion use the same live list. The developer test Director is shown only to the developer account.
-- This change does not require a database migration. The Penang app must be rebuilt after the PR is merged. Verify the Director dropdown using an employee role edited in Administration.
-- Focused Director endpoint and bulk validation tests, typecheck, lint, and the production build passed locally.
-
-## Session update - 11 Dec 2026 (Administration bulk Google Sheet edits)
-
-- Issue #268 is owned by `afiq-work` on branch `agent/admin-google-sheet-bulk-edit`. No open PR covered the scope when work started.
-- The Administration page now offers a Google Sheets template copy link with two tabs: `Programmes & Managers` and `Accounting Codes`. Row 1 contains the required headers. Staff fill only rows they want to create or update, set their copy to anyone-with-link Viewer, paste its link into Administration, preview counts, and apply.
-- The template is https://docs.google.com/spreadsheets/d/1uYaiQwOGfCnInhlxEhgvihR2sI6GZtEfkkFjxSYe6BI/edit. It is shared read-only within Arus Academy; app code opens its `/copy` URL.
-- A new administrator-only Google Sheet reader downloads the workbook export and parses both tabs. Accounting codes now load/save via the shared `GlAccount` table; single edits and imports use the same database-backed directory. Programme edits now use the Auth.js administrator session and accept active staff memberships as manager assignments.
-- Bulk import uses the existing row-header upsert parser, with duplicate-code detection. Omitted rows remain in place. There is no new Prisma migration. Each directory is saved through its own API, so an error during the second save can leave the first saved; reload and retry. A combined transaction endpoint is a possible follow-up.
-- Focused tests, typecheck, and production build passed locally. The existing Turbopack tracing warning about `next.config.ts` still appears; it did not fail the build.
-
-## Session update - 08 Dec 2026 (Google SSO foundation)
-
-- Issue #253 on branch `agent/google-sso` replaces the beta demo-account picker
-  with Auth.js Google OAuth and a signed server session.
-- Google email must be verified, belong to `ESTUARY_GOOGLE_ALLOWED_DOMAIN`, and
-  match an existing active Estuary `User` with an active membership in an active
-  organization. Unknown accounts are denied; no automatic user provisioning was
-  added.
-- Session identity contains the database user, organization roles and active
-  project-manager assignment. Project Manager workspace access is assignment-
-  based; no organization-wide Manager role is required.
-- Beta pages are protected by the Next.js 16 `proxy.ts`. The legacy synchronous
-  client account helpers receive a compatibility copy of the authenticated
-  account so existing screens continue to function while APIs are migrated.
-- `.env.server.example` and `docs/GOOGLE_SSO.md` document the Google callback,
-  Auth.js secret, organization choice and optional beta administrator emails.
-- Administration > Employees is database-backed for Google email, Staff/
-  Director/Finance role and active/suspended access. A guarded one-time bootstrap
-  can link the first administrator to an existing `.example` placeholder user.
-- Important: existing `/api/v1` routes that trust caller-supplied actor IDs are
-  not made secure merely by page login. Keep Penang port forwarding disabled
-  until the separate API authorization pass and Caddy setup are complete.
-
 ## Project Handoff Baseline
+
+- Current workspace (17 December 2026): manual copy-ready scaffold at `C:\Users\hp\code\Estuary`; live Next.js project at `C:\Users\hp\OneDrive\Documents\Estuary-main` is read-only during this collaboration. Generated files mirror live destinations under `generated/src`. This scaffold has no independent runtime, dependency manifest or database. Historical baseline notes below describe earlier project stages; current inspected source uses Google authentication, developer personas and Prisma-backed dashboard summaries.
 
 - Project: Estuary
 - Summary: The copy-ready request flows use `PaymentRequestDraft` as the canonical store for unsubmitted manual drafts, including Claims and multiple-Payment-Voucher batch snapshots. Each requester may now keep multiple drafts of the same payment type. Fresh saves create separate rows, while Continue draft routes carry a `draftId` and update only the selected row. Saving a bulk PV draft does not allocate PV numbers or create Payment Voucher records; real records are created only when the selected batch is submitted. My Requests renders every shared draft and counts each row independently. Existing legacy DRAFT submission rows require a separate data cleanup/migration and are not silently deleted. Live-project copying and end-to-end verification remain external to this manual scaffold.
@@ -60,14 +14,14 @@
 - Cast ID:
 - Homunculus Memo Path:
 - Current Branch: agent/add-payment-request-drafts
-- Last Updated: 2026-12-08
+- Last Updated: 2026-12-17
 - Session Status: ACTIVE
 - Lock Status: RELEASED / non-blocking compatibility record
 - Session Started: 2026-08-12T16:52:22+08:00
 - Baseline: full verification chain re-run and passing on 2026-07-06 (see Verification)
 - Next Assignee Start Point: run `corepack pnpm install`, then `corepack pnpm lint`, `corepack pnpm test`, and `$env:E2E_PORT='3131'; $env:CI='1'; corepack pnpm test:e2e` before new feature work.
 - GitHub publishing setup: origin targets `arusacademy-git/Estuary`; GitHub CLI is installed and authenticated as `afiq-work`.
-- OQ-PettyCashConfirm: Resolved for requester routing. Staff Petty Cash requires Manager approval, then Director approval, then Finance; Manager, Director and Finance requester paths retain their existing behavior.
+- Current approval policy (meeting decision, 8 December 2026): Managers are notified only for every payment. Invoice/CA request approval belongs to the assigned Director; Claims go directly to Finance, with Director approval only at payment through the existing Slack flow. Later bank/reconciliation stages remain. Earlier Manager-approval descriptions below are historical and superseded.
 - OQ-5: SQL Account CSV sample needed before Phase 6 export build. Blocks Phase 6 only.
 - Real Google OAuth / AWS creds are still absent, so auth and integration work remains local or stubbed for now.
 - OQ-LocalPostgres: Docker Desktop is not installed on this machine, so `compose.yaml` cannot supply the local Postgres. The initial migration is authored and verified (see changelog); applying it to a persistent local database needs Afiq's call on Docker Desktop vs a native/embedded dev Postgres.
@@ -79,6 +33,426 @@
 - Next.js (TypeScript, App Router) + PostgreSQL (RDS target) + Prisma + NextAuth + AWS SES + S3 + Docker + Lightsail
 - Multi-entity from day one: Organization is the top-level partition; SSO with org switcher.
 - API-first: every action addressable as REST `/api/v1/`.
+
+## Session update — 17 December 2026: Staff overview prototype and status filters
+
+- User requested the Staff overview first, matching three supplied prototype states: Pending, Rejected and Reconciliation. All work remains manual-copy only; live VS Code files, database and Slack were not changed.
+- Copy guide: [STAFF_OVERVIEW_COPY_FILES.md](generated/STAFF_OVERVIEW_COPY_FILES.md). Six files: Staff dashboard TSX/CSS, new `staff-overview-status.ts`, Staff dashboard API mapper, shared personal-payment-tracker TSX/CSS. Only the status helper is new. User has received links; copying into the live project has not been confirmed.
+- Cards and their tables share a status classifier and counts. REJECTED/PAYMENT_REJECTED are separate from returned requests. Returned requests remain Pending with correction prompts. CA/PC reconciliation includes requester reconciliation and pending Finance reconciliation, with distinct instructions. Drafts are excluded from this submitted-request overview; completed/closed/cancelled/inactive records are not counted as Pending.
+- Needs-action messages reuse existing signature, correction and reconciliation states. Existing `MyRequestAction` embedded detail modals handle View/Open/Reconcile/Take action. No new rejection transition or workflow policy was implemented. Rejection reasons remain in existing details because summary data does not contain them.
+- Latest activity displays one current status update per request, with All/In progress/Completed tabs, payment-type filter and sortable columns. View all records and the payment-type chooser open native modal overlays. Selecting a creation type uses its existing full form route to preserve current form/draft behaviour. Guide button is disabled. View buttons are white with navy hover.
+- Summary refreshes every 30 seconds, on focus and the existing Finance queue event; background loads keep the page visible. Previous persona records are hidden while another persona loads. Summary `submittedAt` is preserved instead of treating `updatedAt` as submission time. Tracker retains existing timing rules, excludes reconciliation states, and uses the joined prototype layout; its shared styling also affects other roles using that component.
+- Verification passed: `node generated/tests/staff-overview-preview.cjs` (browser fixture: status counts, rejected vs returned, reconciliation review, filters, detail-action wiring, native overlays, disabled guide, mobile overflow and count change on focus without full loading); `node generated/tests/staff-overview-typecheck.cjs` (zero changed-file TypeScript diagnostics via read-only live overlays); `node generated/tests/staff-overview-lint.cjs` (formatting and zero changed-file ESLint errors). Browser summary/timing APIs and heavy detail bodies were mocked; this is not a full live-app or database verification.
+- Previews: [desktop](generated/staff-overview-desktop.png), [mobile](generated/staff-overview-mobile.png). No Prisma migration is needed.
+- Limits/open work: existing summary endpoint caps results at 1,000; counts reflect loaded records. Actual database transitions, real embedded detail actions and persona scope must be checked manually after copying. Authentic rejection reasons/actors and reconciliation deadlines require future summary fields if needed. Other roles' overview redesigns and guide content remain deferred.
+- Slack blocker from the previous session remains external: Finance payment-list sending returned `missing_scope`. Afiq manages the Slack app; user was given a message requesting verification of `files:write` and `chat:write`, reinstall after scope changes, and private token update if needed. Exact missing scope was not confirmed from the screenshot. No Slack permissions or sends were changed here.
+
+## Session update — 16 December 2026: Finance initial-load lint correction
+
+- Replaced the synchronous initial-load state update inside useEffect with a guarded render-time adjustment, preserving the first-load-only loading screen and visible table during refresh. Updated generated copy-ready Finance component only; live source untouched. Focused refresh rendering regression passed. User should recopy finance-pending-processing.tsx.
+
+## Session update — 16 December 2026: Editable Finance Slack send list and missing Director
+
+- User explicitly chose both choose/remove send items and assign a missing Director via async clarification. Prepared six-file copy set generated/FINANCE_EDITABLE_SLACK_COPY_FILES.md. Existing queue opens new native send dialog: per-item include checkboxes, selected count/total, actual configured channel ID, persisted missing-Director Save separate from Send. Excluded rows remain waiting; financial fields/status unchanged. New authenticated prepare POST/PATCH service scopes to session org, active Finance/Director memberships and PAYMENT_PROCESSED; repairs only missing approval step/snapshot director fields in serializable transaction with audit, refuses existing/conflicting/completed assignments, idempotent repeats. Existing recorded Director locks repair choice; Cancel does not undo Save. Existing batch validator fixed to accept all six Claims enums under CL in create/decide while preserving other guards. Prior Finance refresh fix preserved. No live code edits, DB writes or Slack sends. Tests passed server mocked guards/step+snapshot/audit/idempotence, browser selection/Cancel/Save/selected-only send, changed-file TS overlays, Finance refresh rendering. Screenshot generated/finance-payment-list-editable.png. Actual local DB/callback/Slack test remains manual; notification dev override is not callback approval authorization.
+
+## Session update — 16 December 2026: Finance refresh loading flicker
+
+- Inspected live Pending Processing page and usePaymentVouchers hook. Hook raises isLoading on mount/forced refresh; parent loading || vouchersLoading replaced the entire table, including 30-second refresh and close-review refresh. Based generated component on current live source and added initialLoadComplete latch: blocking screen only before first completed load, existing table stays mounted during subsequent refresh; root aria-busy reflects activity. No polling/data-fetch removal or hook/global behavior change. One-file manual recopy finance-pending-processing.tsx; live files untouched.
+
+- Finance refresh verification: generated/tests/finance-refresh-render.cjs passed initial/loaded/refresh table and overview rendering checks with mocked services. Copy guide generated/FINANCE_REFRESH_COPY_FILES.md; actual local polling/review-close behavior remains manual verification.
+
+## Session update — 16 December 2026: Invoice developer Manager dropdown
+
+- Replaced Invoice read-only Project manager (notified) input with a controlled select using existing availableBetaAccounts(account), filtering Managers/project-manager accounts and excluding Directors. Includes provisioned Developer Test Manager for developer sessions. Existing project-assigned/default Manager effect, draft/payload validation and information-only policy retained; manual choices update existing managerApproverId state. Recopy only generated invoice-payment-form.tsx. Mock test account directory updated; live files untouched.
+
+## Session update — 16 December 2026: Cash Advance developer Manager option
+
+- Cash Advance Manager list now uses existing availableBetaAccounts(account) instead of static betaAccounts, preserving role filtering and including provisioned Developer Test Manager for developer sessions. Recopy generated cash-advance-form.tsx only. Added mock browser/render regression assertion for developer Manager option alongside Director. Live files untouched.
+
+## Session update — 16 December 2026: Petty Cash amount label alignment
+
+- Shortened planned-expense label Estimated amount (RM) to Est. amount (RM) so it fits on one line with adjacent account/project/sub-code labels at the existing desktop widths. Recopy only generated Petty Cash petty-cash-form.tsx. No behavior changes or live file edits.
+
+## Session update — 16 December 2026: Claims account field toggle and chevron
+
+- Account combobox input pointer presses now toggle its options, so clicking the field itself opens/closes while typing still opens/filters. Replaced small text glyph with 16px SVG chevron (2.4px rounded stroke) in a centred grid icon button. Recopy only claim-account-picker.tsx and claims.module.css. Added browser assertions for field-click close/reopen and icon vertical centring; live files untouched.
+
+## Session update — 16 December 2026: Claims dependent field styling and searchable account picker
+
+- Added explicit grey disabled sub-project styling until project selection, white enabled state. Replaced modal native account select with new claim-account-picker.tsx using the existing CLAIM_ACCOUNT_TYPES options: filter by code/name, scroll list, click/Arrow/Enter selection, Escape close, combobox/listbox ARIA and required-value preservation (unselected free text cannot become an account code). Recopy only form TSX, CSS and new picker component; full Claims copy guide now lists eight files. Browser regression checks passed disabled/enabled colours, account scroll option count, filtered selection/Enter, all six modal saves and existing review/submit/backend-policy checks. Final TypeScript overlay check being collected; live project untouched.
+
+- Final searchable-picker verification: TypeScript overlay check passed with zero changed-file diagnostics, including the new component. Browser checks passed; ready for manual three-file recopy.
+
+## Session update — 16 December 2026: Claims review allocation details and fresh-form navigation
+
+- Moved project/sub-code metadata out of review table Category cells into Request details, listing unique project/code pairs so multiple allocations remain correctly paired. Category retains account/subtype only. Confirmation Create new claim now always navigates to /beta/payment-requests/claims/new; previous in-place reset left stage=REVIEW and reopened review. Recopy generated claim-form.tsx only. Browser regression extended for allocation location and actual navigation to mocked fresh form URL. Live files untouched.
+
+## Session update — 16 December 2026: Claims account-code validation mismatch
+
+- User's Internet/Commute submission failed with Choose an account code for every claim entry. Read live policy.ts confirmed accountType required for ALL six types; prior modal/client validator exposed/required it only for Expense. Moved existing account selector out of Expense-only branch so all modals including Mileage show it; client validation now requires it before saving/review. Preserved backend requirement and project/sub-code distinction. Recopy form TSX, validation.ts, claims.module.css only. Added regression checks against actual live validateClaimInput (previously policy was mocked) plus every modal's account selection. No live code/DB changes.
+
+## Session update — 16 December 2026: Claims review Submit button navy
+
+- Scoped compactReviewActions primary button to shared navy #203b60 with white text and #172f50 hover. Review page is outside claimsPrototype wrapper, so this explicitly covers Submit claim/Submit draft. Recopy generated Claims claims.module.css only; live files untouched.
+
+## Session update — 16 December 2026: Claims summary actions and warning gap
+
+- Moved existing declaration/draft-status/review/draft action footer from the main Claims sheet into its right summary card. Actions are full-width stacked with Continue to review first and outlined Save as draft below, matching CA/PC. Added 24px margin before the form columns only when a preceding budget warning/notice element is rendered. Recopy generated Claims claim-form.tsx and claims.module.css. Existing handlers/validation retained; live files untouched.
+
+## Session update — 16 December 2026: Claims receipt helper wording
+
+- Added visible empty-upload text: No file chosen · PDF, PNG or JPG · max 1 file · 10 MB. Fixed empty-string filename fallback by using || rather than ?? so text is visible before selection. Screenshot's max 5 files/combined wording would misrepresent existing one-receipt-per-entry storage; explained that distinction to user without changing upload behavior. Recopy generated Claims claim-form.tsx only. Live files untouched.
+
+## Session update — 16 December 2026: Claims Add expense button hover
+
+- Changed only the itemised section's Add expense/action button to white background/navy text by default and dark navy #203b60 with white text on hover. Recopy generated Claims claims.module.css only. Other primary/empty-state buttons retained. Live files untouched.
+
+## Session update — 16 December 2026: Claims developer Slack
+
+- Read-only live inspection confirmed Claims starts at PENDING_FINANCE_VERIFICATION, assigned Finance, with Director bank approval only after PAYMENT_PROCESSED (APPROVED_IN_BANK). Existing create/submit and bank-decision route scheduling is reused. Generated shared request-thread.ts now recognizes all six Claims types for development-only requester Slack override (five provisioned persona IDs), root Finance-first wording and explicit requester re-mention on bank approval thread reply. Normal mapped requester IDs and other request types preserved. No initial Director/Manager approval stage added, no employee mapping/auth/DB/live code changes or Slack sends. One-file guide generated/CLAIMS_SLACK_COPY_FILES.md. Expanded mocked test covers six Claims types' submit/approval mentions, production exclusion, normal mapping, same-thread/dedup and earlier workflows; passed.
+
+## Session update — 16 December 2026: Claims shared sub-code and prototype sizing
+
+- Prepared seven-file manual copy set generated/CLAIMS_PROJECT_SUB_CODE_COPY_FILES.md using read-only inspected live baselines (types, validation, Claims form/CSS, review shared, record detail, multipart API). Reused existing six entry modals with project/shared A1–A6 code; reset code on project change; draft/payload/review/detail support. Added optional internetCommuteKind entry metadata (INTERNET/COMMUTE) with light-blue radio hover/focus/checked states; claim type remains INTERNET_COMMUTE/Prisma INTERNET_COMMUTE_CLAIM and combined cap unchanged. Existing repository spreads entry snapshots, no migration/repository copy needed. Matched PV/Invoice/CA typography/card width and navy bold primary buttons. Added explicit active Director dropdown/draft value and both review/submit validation value (found missing final submit director argument in full browser test). Existing caps/receipt storage/mileage receipt exemption/timing/Slack scheduling retained. Browser/API mocked checks passed six modal saves, subtype/code retention/rejection, review/final submit, snapshots, desktop/mobile. Initial changed-file TS overlay check passed; final run pending collection. No live file edits, DB or Slack calls. Screenshots generated/claims-layout-desktop.png, mobile.png, claims-internet-commute-modal.png. PDF and further per-type refinements/Claims developer Slack remain follow-up.
+
+- Final Claims verification complete: full mocked modal/review/submit suite passed and final changed-file TypeScript overlay check reported zero diagnostics. Ready for the user's seven-file manual copy and local DB/storage/policy checks.
+
+## Session update — 16 December 2026: TA sub-project group badge
+
+- Moved sub-project code out of the per-person Reason cell into its own blue badge next to the project/date group header. Group keys now include date/project/sub-code to prevent mixing different codes under one badge; project totals still cover all codes. Two-file manual recopy: shared travel-allowance-grouped-table.tsx and its module CSS. Extended browser checks for header badges, clean reason text and two codes on the same project/date. Live files untouched.
+
+## Session update — 16 December 2026: Full TA projects and modal button font
+
+- User requested all projects rather than only DEV-TEST. Generated TA form now uses the complete existing TRAVEL_ALLOWANCE_PROJECTS list from domain types plus assigned extras (retains DEV-TEST), passing the same list to validation. Existing project-manager routing requirements remain. Modal footer buttons now use font-weight 750 matching Continue to review, same inherited font family. Recopy only generated TA form TSX and CSS. Browser checks extended for full project option count and matching button font family/weight; live files untouched.
+
+## Session update — 16 December 2026: Compact Travel Allowance employee options
+
+- Fixed modal text-input sizing leaking into employee checkboxes: scoped employee dropdown checkbox is 16px tall with no input padding. Set compact flex rows (34px minimum, 7px vertical padding, 2px list gap) and natural-case 12px names, retaining light-blue selected states. Recopy only generated Travel Allowance staff CSS. Added browser row-height/checkbox-height checks; live files untouched.
+
+## Session update — 16 December 2026: Explicit Travel Allowance modal centring
+
+- User's live screenshot showed native dialog at top-left. Added fixed positioning, inset 0, auto margins and fit-content height to scoped entryDialog, retaining viewport max-height and vertical scrolling. Overrides typical global dialog margin resets. Recopy only generated Travel Allowance staff CSS. Added browser assertions for horizontal/vertical viewport centring even with a global dialog margin:0 reset. Live files untouched.
+
+## Session update — 16 December 2026: Travel Allowance spacing/alignment
+
+- Removed inherited nested padding from scoped Travel entries heading so section 2 badge/heading aligns with section 1; top-aligned numbered headings consistently. Added 18px space below the empty-state description before Add entry. Recopy only generated Travel Allowance staff CSS. Extended browser preview assertions for badge X alignment and visible button gap. Live files untouched.
+
+## Session update — 16 December 2026: Travel Allowance developer Slack
+
+- Read-only inspected live TA create/Director approval routes and initial assignment: scheduling already exists, initial assignee is Project Director, approval code APPROVE_BY_DIRECTOR already mapped. Extended generated shared request-thread.ts approval mention to TRAVEL_ALLOWANCE, preserving PV/Invoice/CA/PC behavior and development-only ESTUARY_DEV_SLACK_USER_ID override without employee mapping changes. One-file manual guide: generated/TRAVEL_ALLOWANCE_SLACK_COPY_FILES.md. Extended isolated Slack regression test to TA and real approval code; no live file writes, DB mutations or Slack sends.
+
+## Session update — 16 December 2026: Travel Allowance modal/table and sub-code
+
+- Prepared eight-file manual copy set in generated/TRAVEL_ALLOWANCE_PROJECT_SUB_CODE_COPY_FILES.md. Matches PV/Invoice/CA page/card proportions and typography, numbered sections, adds native Add/Edit dialog with multi-employee manager picker/light-blue chips, Save/Save & add another, table Edit/Duplicate/Remove, blank duplicate date, Cancel/Escape rollback. Preserved requested Travel entries description exactly. Shared A1–A6 per-entry sub-code clears on project change; form validation/drafts/API create+resubmit/review grouped table support included. Optional entryGroupId preserves employee grouping through snapshot readback/amendment; old rows remain individual. Existing whole-input live repository snapshots require no migration/copy. API files based on inspected live versions preserve Slack, multi-manager fields/document links; types preserve live progress helpers and previous calendar compatibility. Live files untouched. Browser/mocked API tests pass and changed-file TS overlay check initially passed; final grouping-field check is being rerun before delivery. Actual local DB round trips, PDF, Sheets and added developer Slack override remain outside this change. Screenshots: generated/travel-allowance-layout-desktop.png, mobile.png and entry-modal.png.
+
+- Final verification completed: browser/mocked API suite passed including Save & add another and final review; final TypeScript overlay run reported zero diagnostics for the changed files after entryGroupId support. No live DB/Slack calls or live file edits.
+
+## Session update — 16 December 2026: Correct Petty Cash total colour threshold
+
+- User corrected the earlier below-RM300 red preference. Summary total now uses pettyTotalOverLimit only at total >= PETTY_CASH_REQUEST_LIMIT (RM300), navy below. Exact RM300 remains invalid under the existing below-RM300 policy. Recopy only generated petty-cash-form.tsx and petty-cash.module.css. Extended computed-colour checks for RM0/299.99/300/300.01 and corrected copy guide. Supersedes earlier below-limit colour entry; live files untouched.
+
+## Session update — 16 December 2026: Petty Cash developer Slack
+
+- Read live Petty Cash create/Director approval routes and repository: scheduling already exists, requester records use PETTY_CASH_TOPUP and APPROVE_BY_DIRECTOR. Extended shared generated request-thread.ts assigned-Director mention to that payment type and renamed Slack label to Petty Cash. Development-only override and PV/Invoice/CA behaviors preserved. One-file manual guide generated/PETTY_CASH_SLACK_COPY_FILES.md. Extended mocked Slack regression coverage for PC. No live files, DB or Slack sends changed.
+
+## Session update — 16 December 2026: Petty Cash below-limit total colour
+
+- User explicitly requested red amount below RM300 like CA. Added scoped red #e31843 to Petty Cash request summary total when total < PETTY_CASH_REQUEST_LIMIT; explained that below RM300 is valid for PC and colour is visual only. Kept existing >=RM300 policy rejection. Recopy only petty-cash-form.tsx and petty-cash.module.css from generated copy set. Added computed-colour assertion to isolated preview check. Live files untouched.
+
+## Session update — 16 December 2026: Petty Cash form consistency and per-expense sub-code
+
+- Prepared seven-file manual copy set: generated/PETTY_CASH_PROJECT_SUB_CODE_COPY_FILES.md. Shared A1–A6 projectSubCode lives on each planned-expense row; clears on project change, required by form (including old drafts), API validates supplied values with legacy omission allowed. Reuses full-row draft/payload handling and existing live CREATE/RESUBMIT snapshot readback. Updated form review, shared approver detail and active/completed requester details. Matched PV/Invoice/CA title/section/label/field/summary/button typography, 1480px page width, 1.7fr/0.78fr cards, numbered 1–3 prototype sections and responsive expense grids. Preserved developer directory/previous assignment support and existing live additional project options. Read live routes: both use separate schema.ts; only that schema is copied, not the older generated route.ts, preserving existing Slack scheduling. No migration/repository copy or live file writes. Mocked test generated/tests/petty-cash-sub-code-preview.cjs passed per-row A3/A1 retention, invalid-code rejection/legacy handling, draft restore/review, RM299.99/300 policy, developer Director, typography/card proportions and mobile overflow; screenshots generated/petty-cash-layout-desktop.png and mobile.png. Real DB round trips, PDFs and Slack additions remain outside this session.
+
+## Session update — 16 December 2026: Cash Advance developer Director dropdown
+
+- Replaced generated Cash Advance form's fixed betaAccounts Director filter with existing live useActiveDirectors hook already used by PV/Invoice. Hook includes estuary-developer-director for account.developer sessions and loads normal Directors from people API. Added directory error display. Recopy only generated/src/features/payment-request/components/cash-advance/staff/cash-advance-form.tsx; existing live shared hook is required and was read-only inspected. Extended isolated form test to assert the developer option. Live project untouched.
+
+## Session update — 16 December 2026: Cash Advance developer Slack
+
+- Inspected live create and Director approval routes read-only: both already schedule Slack. Extended generated shared request-thread.ts approver mention to CASH_ADVANCE and included actual APPROVE_BY_DIRECTOR status action. Preserves PV/Invoice behavior, development-only ESTUARY_DEV_SLACK_USER_ID override and ordinary membership mapping. One-file manual copy guide: generated/CASH_ADVANCE_SLACK_COPY_FILES.md. Extended isolated Slack regression check to actual approval action codes for all three workflows; no live edits, DB mutations or Slack sends.
+
+## Session update — 16 December 2026: Cash Advance form consistency and sub-code
+
+- Matched form typography/card proportions to PV/Invoice, four numbered prototype sections and responsive layout. User explicitly confirmed adding shared A1–A6 project sub-code with draft/review/submission handling. Added optional input type, form-required validation, shared API schema refinement (used by create/resubmit), confirmation/approver/record displays. Live repository already snapshots whole input/spreads mapped snapshot, so no migration/repository copy required. Preserved red sidebar and breakdown below RM300; navy/green at RM300+. Fixed account-holder error marker location. Guide: generated/CASH_ADVANCE_PROJECT_SUB_CODE_COPY_FILES.md (10 files plus existing shared constants prerequisite). Mocked browser/validation checks passed for RM0/299.99/300/450.50, draft restore, API validation, numbered sections, typography/proportions and mobile overflow. Live project untouched; no DB/Slack calls. PDF sub-code and Cash Advance developer Slack override are not part of this update.
+
+## Session update — 16 December 2026: Invoice Slack submission and approval
+
+- Inspected live Invoice routes and repository read-only: submission/status/payment scheduling already exists, current initial assignee is Director, Manager is information-only, and approval records REVIEW_BY_DIRECTOR. Extended generated shared request-thread.ts approver mention to Invoice and added that status code. Retains PV behavior and development-only Director Slack override without changing employee mapping. Manual guide: generated/INVOICE_SLACK_COPY_FILES.md. No live files, database or Slack messages changed; isolated mock verification is provided separately.
+
+## Session update — 16 December 2026: Invoice typography matches single PV
+
+- Matched Invoice header/section/number/label/input/help/radio-description/upload/amount-word/summary/checklist/note/button text sizes to current single PV (30px title, 15px section title, 13px fields, 10px labels, 29px summary amount, 12px buttons). Existing card proportions, sub-code logic and blue radio states preserved. Recopy only generated/src/features/payment-request/components/invoice-payment/staff/invoice-payment-form.module.css; live project untouched.
+
+## Session update — 16 December 2026: Restore PV/Invoice card proportions
+
+- Restored single PV and Invoice main/summary desktop proportions to 1.7fr/0.78fr (approximately 69%/31%), following the user's older-size reference. Recopy only each form's CSS; retained new sections/sub-codes, blue Invoice radio states and mobile stacking. Live project untouched.
+
+## Session update — 16 December 2026: Invoice project sub-code and prototype
+
+- Prepared ten copy-ready Invoice files for shared temporary A1–A6 sub-code, project-gated selector, draft capture/restore, form/API validation, review/confirmation/shared and saved details. Existing repository snapshots whole input and spreads it on read, so no repository/schema/migration change needed.
+- Matched prototype overview three fields, amount two fields, sections 1–5 and right summary. Radio hover/selected/focus use #2563ff/#eef4ff; navy main actions retained. Kept Director review/Manager information workflow; no extra Manager approval stage. PV Google Sheet deferred.
+- Guide generated/INVOICE_PROJECT_SUB_CODE_COPY_FILES.md. Changed-file TypeScript zero diagnostics. Mocked draft/review/amount/API retention/invalid-code and headless Chrome desktop/mobile/blue hover checks passed; screenshots inspected. Live project/DB/Slack untouched; actual submit/readback remains manual after copy.
+
+## Session update — 16 December 2026: Average bulk entry tabs
+
+- Refined entry tabs to 36px minimum height, 12px text and 7px/16px padding per user feedback. Recopy only generated/src/features/payment-voucher/components/staff/bulk/bulk-payment-voucher.module.css.
+
+## Session update — 16 December 2026: Medium bulk entry tabs
+
+- Increased multiple PV Manual Entry / Google Sheet Link tabs to 40px minimum height, 13px text, 9px/20px padding and 4px gap. Recopy only generated/src/features/payment-voucher/components/staff/bulk/bulk-payment-voucher.module.css. Live project untouched.
+
+## Session update — 16 December 2026: Multiple manual PV sub-code/prototype
+
+- Prepared seven manual-copy files reusing existing bulk panel/flow/preview/CSS, both bulk validation/conversion modules and shared creation workspace. Adds A1–A6 per manual voucher, project-first/reset behavior, preview and payload propagation. Earlier single PV shared options/types/API/repository snapshot files remain prerequisites; no migration.
+- Matched accordion cards, numbered 1–4 sections, navy actions, integrated method header/tabs, right totals/actions, responsive layout. Retained one line per voucher; no Add line button. Preserved single creation callback and existing Slack/notification calls. Sheet parser/template format unchanged; legacy sheet rows can omit code, manual normalized rows require it.
+- Guide generated/PV_BULK_PROJECT_SUB_CODE_COPY_FILES.md. TypeScript overlay zero changed-file diagnostics; both validators/blank/invalid/legacy cases and conversion checked; rendered Chrome desktop/mobile fixture checks passed with readiness counts and no page overflow. Live source/DB/Slack untouched.
+
+## Session update — 16 December 2026: Creation-method hover
+
+- Changed single PV Change creation method hover to navy #203b60 background/border and white text. Recopy only generated/src/features/payment-voucher/components/payment-voucher.module.css. Live project untouched.
+
+## Session update — 16 December 2026: Remove single PV Add line
+
+- Removed the Add line button from the copy-ready single PV form at the user's request. Recopy only generated/src/features/payment-voucher/components/staff/payment-voucher-form.tsx. Existing records/draft line data and sub-code behavior retained; live project untouched.
+
+## Session update — 16 December 2026: Single PV prototype layout refinement
+
+- Prepared four manual-copy UI files: single form, shared PV CSS with scoped single-page overrides, create-flow and create-workspace. Live project untouched. Integrated creation-method button into one header, compact typography/colors/spacing, corrected previous 1/4/3/2 numbering to 1/2/3/4, retained navy actions and responsive rail.
+- Sub-code is controlled/project-gated, cleared on project change and restored with drafts. Initial account code now blank rather than preselected. Existing sub-code data/API copy set remains required.
+- Guide: generated/PV_SINGLE_PROTOTYPE_LAYOUT_COPY_FILES.md. Headless Chrome fixture desktop/mobile screenshots visually inspected; exact numbering/header/disabled field, desktop columns/navy button and no overflow checks passed. No real DB/Slack mutations.
+
+## Session update — 15 December 2026: Single PV project sub-code
+
+- Prepared ten copy-ready files from the current live project for required single-PV A1–A6 project sub-code, prototype section grouping and scoped navy actions. Live source and database untouched.
+- Shared choices live in payment-options.ts. Added optional record/API field for legacy/bulk compatibility, single-form validation and manual-draft capture/restoration, review/details/confirmation display, CREATE/RESUBMIT snapshot storage and readback. No Prisma migration. PDF/export and other payment forms not extended.
+- Copy list and manual test checklist: generated/PV_PROJECT_SUB_CODE_COPY_FILES.md. Nine TS/TSX syntax checks and changed-file semantic check passed; rendered form/review and validation checks passed. Real visual/browser, database round-trip and Slack tests remain manual after copying.
+
+## Session update — 15 December 2026: Developer PV Slack manual copy
+
+- Prepared generated/src/lib/slack/request-thread.ts from the user's current live source, with development-only ESTUARY_DEV_SLACK_USER_ID override for PV assigned to estuary-developer-director and missing APPROVE Slack status mapping. Existing DB Slack identities and HTTPS link behavior preserved.
+- Copy destinations, prerequisites and manual test in generated/DEVELOPER_PV_SLACK_COPY_FILES.md. Live VS Code project untouched; no Slack sends/database changes. In-app notifications, count alignment and broader workflows remain separate follow-up.
+
+## Session update — 10 December 2026: Details/review dependency and unused-import audit
+
+- Checked 51 detail/review/queue TSX candidates against generated/src and available live/src via TypeScript AST references. All have inbound references; no main details/review file is confirmed unused.
+- Targeted ESLint found no unused imports/variables. Application imports and files were left intact; deleting referenced components or fabricating cleanup would be unsafe.
+- Added generated/DETAIL_REVIEW_CLEANUP_AUDIT.md with six My Requests entry points, complete caller inventory, conditional legacy queue/list-route retirement candidates and explicit keep guidance. Machine-readable reference/lint evidence is in generated/detail-review-audit.json and generated/detail-review-lint-audit.json.
+- Legacy role queues still have generated list-route callers, and retained review pages have old back links. They are NOT unconditional deletion candidates. Existing removed Invoice Director queue/list page remains historical cleanup only; retain its review and individual routes.
+- Recommendation: shared status-aware read-only details per payment with separate role action panels; completed presentation reuses details sections. Pre-submission review remains separate. No structural refactor or approval-policy change implemented.
+- Existing lint findings: CA staff detail set-state-in-effect and PV modal img advisory, outside unused-import cleanup. No full build/runtime/SQL/Slack verification claimed.
+
+## Session update — 10 December 2026: Details inventory for cleanup planning
+
+- User requested current detail-file map before cleaning changing files. Read-only audit; no application files deleted/renamed.
+- Actual MyRequests → MyRequestAction detail entry points: PV payment-voucher/components/payment-voucher-detail.tsx; INV payment-records/components/invoice-payment/invoice-payment-record-detail.tsx; CA payment-records/components/cash-advance/cash-advance-detail.tsx; PC payment-request/components/petty-cash/staff/petty-cash-detail.tsx; CL payment-records/components/claims/claim-record-detail.tsx; TA payment-records/components/travel-allowance/travel-allowance-record-detail.tsx. These contain or select active/completed views; no separate completed-detail file is needed.
+- Supporting request information: INV/shared/invoice-payment-review-details.tsx, CA/cash-advance-detail.tsx + shared/cash-advance-review-details.tsx, PC/shared/petty-cash-review-details.tsx, TA/shared/travel-allowance-review-details.tsx, CL/claim-review-shared.tsx. CA staff/cash-advance-staff-detail.tsx is a separate requester edit/reconciliation/view workspace and still imports request-side CashAdvanceDetail.
+- Unified Director queue uses PV/INV/CA/PC shared review modals and TA TravelAllowanceReviewModal exported from director/travel-allowance-director-review.tsx. Finance queue uses five type-specific finance review components plus existing PV finance panel. Similar names do not establish dead code.
+- Styling dependencies: Invoice record CSS is reused by CA/PC/CL/TA; PV review-modal CSS reused by shared details; CA request CSS is reused by PV single-submit confirmation; shared my-request-action CSS controls overlays/loading. Keep dependency styles, even if an old list screen was removed.
+- Only earlier explicitly retired historical Payment Records overview and Invoice Director queue are confirmed removed. Further Manager/Director legacy route cleanup must be checked against user's actual live route tree; generated source still contains some legacy pages. User's multi-role workflow settings and Finance-staff separation remain deferred, with form sub-code prototype expected next.
+
+## Session update — 10 December 2026: Read-only requester-role workflow audit
+
+- User will provide new meeting feedback later; requested current workflows for Staff/Manager/Director/Finance now. Audited routing/restrictions rather than applying new business changes.
+- PV: active STAFF/MANAGER/FINANCE_ADMIN membership allowed; Director-only membership blocked by requirePaymentVoucherRequesterMembership despite Director menu currently exposing PV. All permitted requester roles route assigned Director → Finance processing → Director bank approval → Finance proof/PV generation → requester delivery → recipient signature → requester confirmation → Finance archive/completion. Manager preview/info only.
+- Invoice: common creation path for all requester roles; assigned Director first, Manager info, Finance processing → Director bank approval → proof/complete. No requester-role skip implemented.
+- CA: common active-member creation path for all four roles, requester signature + assigned Director signature, Manager optional acknowledgement only. Finance processing → bank approval → proof → requester reconciliation → Finance verification/complete. Payment24 elapsed hours, reconcile/Finance finish30calendar days from payment. Returned-request resubmit still requires STAFF role, which is inconsistent for non-STAFF-only requesters.
+- Claims all six subtypes: all requester roles direct to active Finance with Manager info, then processed payment → assigned Director bank approval via existing Slack → proof → complete. No initial Director request approval. Explicitly rejects requester=bank Director. Finance requester not required to use a different Finance processor.
+- PC: staff/manager → Director approval → Finance; Director requester → Finance without initial approval; Finance requester picks a separate previewer (Manager/Director/another Finance) while state starts PENDING_FINANCE_PAYMENT assigned to requester. Existing preview step is not checked as a prerequisite by verifyPettyCashByFinanceInDatabase. Afterwards bank approval → proof/release → requester reconciliation → Finance verify/reconciled. Form's bank Director defaults to Director requester's own ID, or Finance requester's own ID unless reviewer is Director; missing/own bank reviewer is a role-specific gap, not a verified clean route. Proof24elapsed fromsubmit; recon24elapsed afterpaid.
+- TA agreed requester rule: eligible Manager/project Manager on behalf of staff only. Navigation removed ordinary Staff/Director/Finance creation, with STAFF project-manager capability exception. Legacy form still has staff mode and allows Directors in manager mode; backend initial route always assigned Director, so restriction is not consistently enforced. Then Finance processing → bank approval → proof/complete; target1calendar day before earliest travel date.
+- No general Director self-approval or Finance-own-request segregation enforcement established across all modules (Claims has explicit different-bank-Director check). Keep these as current-code gaps for feedback/audit; do not claim all24role paths fully verified or silently fix them during a workflow-list request. No application source changed.
+
+## Session update — 9 December 2026: Travel Allowance confirmation standardisation
+
+- User requested TA confirmation match other payments using existing files. Primary action now View in My Requests → /beta/payment-records?scope=mine; secondary Create another Travel Allowance retained. Fixed callback in travel-allowance-form.tsx to navigate freshly to /beta/payment-requests/travel-allowance/new for normal/amended/draft-origin requests rather than going to old records or reloading a stale draft URL.
+- Existing confirmation CSS retains success/reference/status/summary card and matching white/navy actions. Timeline now uses a single horizontal auto-column row with scroll on narrow screens, replacing fixed 5/6/7-column/mobile vertical overrides. Compatibility non-Manager requester information-only step uses pale-blue i marker; Manager-request path still begins with Director approval and does not add an unnecessary Manager step.
+- Calendar target still one calendar day before earliest travel date, including weekends/holidays. No backend, policy, role authorization, database or SQL changes.
+- Recopy THREE existing files under generated/src/features/payment-request/components/travel-allowance/staff/: travel-allowance-confirmation.tsx, travel-allowance-confirmation.module.css and travel-allowance-form.tsx.
+- Verification: rendered Manager/compatibility confirmation actions and calendar wording; existing TA completed multi-date rendering; focused TypeScript/ESLint/format checks. Real browser/live DB remains user-side after manual copy.
+
+## Session update — 9 December 2026: Petty Cash information marker matches other confirmations
+
+- User requested PC Manager-notified i match Invoice/CA/Claims. Existing petty-cash-confirmation.tsx already renders informational/i; kept it intact. Matched CSS to 13px/700 dark i on pale-blue circle, with green incoming connector.
+- Recopy petty-cash.module.css; include existing latest staff/petty-cash-confirmation.tsx in user copy list so an older local complete/number implementation is replaced. Only CSS changed in this turn. No workflow/backend/SQL changes. Format and existing role-aware confirmation regression checked.
+
+## Session update — 9 December 2026: Claims Manager-notified i marker
+
+- User requested Claims confirmation Manager-notified marker match Invoice/CA. Informational WorkflowStep now renders i instead of a stage number; pale-blue circle/dark i matches those confirmations. Removed redundant Info pill after the label; green connector and existing informational description retained.
+- Recopy only generated/src/features/payment-request/components/claims/claim-confirmation.tsx and sibling claim-confirmation.module.css. Existing draft/active/returned/complete markers unchanged; no claim subtype/workflow/backend/SQL changes. Formatting and existing confirmation/render regressions checked.
+
+## Session update — 9 December 2026: CA Manager information marker and budget-banner spacing
+
+- User requested Cash Advance confirmation Manager notified step use the same pale-blue i marker as Invoice, preserving optional acknowledgement. Changed only its complete/2 marker to informational/i; original optional-acknowledgement/no-block copy remains.
+- Existing shared CA informational-step CSS now has pale-blue fill/border, dark i/title and green incoming connector. Added scoped .cashAdvanceForm > * + .cashAdvanceLayout margin-top:20px so a preceding budget/error/return banner has space before both form cards. No extra empty gap when layout is first actual child.
+- Recopy TWO files: generated/src/features/payment-request/components/cash-advance/staff/cash-advance-confirmation.tsx and generated/src/features/payment-request/components/cash-advance/cash-advance.module.css. No form TSX, record CSS, optional-signature API or workflow/timing change. Shared CA confirmation CSS also remains used by PV.
+- TSX/CSS formatting and existing rendered/routing/optional-acknowledgement regressions checked; live visual browser check remains user-side.
+
+## Session update — 9 December 2026: Invoice Manager-notified information marker
+
+- User requested Invoice confirmation Manager step match the pale-blue i marker example. Changed only that WorkflowStep from complete/2 to informational/i; Manager name and for-information copy retained. Added informational state typing/CSS with pale-blue circle, dark blue i/title and existing green connector. Director active step and workflow/backend unchanged.
+- Recopy TWO existing files: generated/src/features/payment-request/components/invoice-payment/staff/invoice-payment-confirmation.tsx and sibling invoice-payment-confirmation.module.css. Render/format checks passed. No SQL/deletion needed.
+
+## Session update — 9 December 2026: Petty Cash confirmation and notified Manager fixes
+
+- User requested PC confirmation standardisation plus Director appearing in Manager dropdown and submission blocked by org-wide MANAGER role check.
+- Existing PettyCashConfirmation keeps its standard success/reference/status/summary card and role-aware workflow. Footer now secondary Create another Petty Cash and primary View in My Requests (/beta/payment-records?scope=mine). Manager informational step has i marker, no approval. Proof stage labelled Transaction proof uploaded rather than falsely closing before reconciliation. Existing PC CSS now uses horizontal auto columns/scroll at smaller widths and scoped Invoice-like footer button styles; no new production file.
+- Form Manager options explicitly exclude Directors even when they have project-manager capability; active STAFF project Managers such as Nadia remain eligible. Restored ineligible staff Manager selections are rejected at review/submit. Field labelled Manager (notified). Create-another returns fresh requests to FORM/reset error/date/entries; amendment/draft initialRecord paths navigate to new so an old record cannot be resubmitted accidentally.
+- Backend prepareRouting now validates active same-org membership for the staff request's informational Manager instead of org-wide MANAGER role. Shared create/resubmit path fixed. Requester role checks, Director/Finance action authority and separate Finance requester reviewer branch unchanged. No Manager approval step added; staff/manager still route to Director and other requester paths retain existing stages.
+- Copy FOUR files: generated/src/data/payment-requests/petty-cash/prisma-repository.ts; generated/src/features/payment-request/components/petty-cash/staff/petty-cash-form.tsx; sibling petty-cash-confirmation.tsx; generated/src/features/payment-request/components/petty-cash/petty-cash.module.css. No SQL/seed/deletion required.
+- Regression checks: Nadia STAFF-level submit/resubmit creates Director-only step; inactive recipient rejected; Manager dropdown excludes Director; confirmation all four requester roles; existing 35 calendar/bank guards and PC completed exact/under/overspend rendering. Focused TypeScript, targeted ESLint and formatting verification. Live browser/DB/Slack remains manual follow-up.
+
+## Session update — 9 December 2026: Single PV post-submit confirmation standardised
+
+- User requested single Payment Voucher form submission show a confirmation card like Invoice/CA/Claims rather than the full detail/action page with a success strip.
+- Reused existing generated/src/features/payment-voucher/components/payment-voucher-detail.tsx: its requester-only standalone submitted=true landing view now renders PaymentVoucherSubmissionConfirmation (helper in the same file) when the actual saved voucher status is PENDING_DIRECTOR_APPROVAL. Successful draft submission also uses this view after canonical record refresh. Ordinary detail links, embedded overlays, other users and later workflow states retain existing detail UI. Removed old post-submit success strip.
+- Standard layout reuses existing payment-request/components/cash-advance/cash-advance.module.css confirmation classes: centered success/reference-copy/status, four-column amount/recipient/division/next-reviewer summary, horizontal 10-stage PV lifecycle, Create another Payment Voucher and primary View in My Requests. Manager is information-only; Finance payment/bank approval precede PV generation, external signature, requester return, archive/complete. Payment-proof 24 elapsed-hour note preserved.
+- Manual copy: ONLY updated features/payment-voucher/components/payment-voucher-detail.tsx. Keep the existing latest Cash Advance shared CSS file available (already updated in earlier session); no new production file/folder, API route or migration. Existing create-flow redirects/API, bulk/manual-multiple/Google-Sheets confirmations and backend unchanged.
+- Cleared an existing no-img lint warning in the same file by rendering blob proof images through the already-imported Next Image (unoptimized), retaining full-width/auto-height preview.
+- Regression renders actual main component with requester submitted marker, checks single confirmation header/actions and every CSS class; checks embedded details, normal own-request details, Director view and existing completed detail/loading still work. Focused TypeScript and targeted ESLint verified. Live browser/DB remains user-side verification after copying.
+
+## Session update — 9 December 2026: CA details badge alignment CSS
+
+- User supplied active CA details header screenshot with CA text at the top-left/grey instead of centered white. Both active and completed headers combine shared Invoice completedType and local caType, which previously only provided background colour.
+- Made local .caType.caType define the full standard badge: 48px fixed non-shrinking square, 12px radius, inline-flex horizontal/vertical centering, white 12px bold text and reset margin/padding/line-height. Specific local class avoids inherited/shared span rules controlling its text layout. No shared Invoice CSS or workflow changes.
+- Recopy only generated/src/features/payment-records/components/cash-advance/cash-advance-records.module.css (records CSS, not payment-request/cash-advance.module.css). Used by active and completed CA headers. CSS formatting/parse and existing completed CA render checks performed; no live-browser screenshot verification available in this scaffold.
+
+## Session update — 9 December 2026: Claims confirmation footer matches CA/Invoice
+
+- User requested the same confirmation actions as CA/Invoice. Kept secondary Create another Claim and existing callback; primary action now says View in My Requests and links to /beta/payment-records?scope=mine for submitted/draft states. Updated nearby tracking/draft copy to My Requests.
+- Recopy only generated/src/features/payment-request/components/claims/claim-confirmation.tsx. Type-specific claim content, workflow, CSS and backend remain unchanged. TSX syntax/link and formatting checks passed. No SQL or deletion needed.
+
+## Session update — 9 December 2026: Fixed Claims submission Manager membership blocker
+
+- User provided actual failed Claims submit screenshot: "The selected user is not an active MANAGER." This is a real validation regression, separate from the earlier EXPENSE_CLAIM grouping-key concern.
+- Claims create/update-draft submit paths still required org-wide MANAGER on the notified recipient. Both now require active same-organisation membership for primary/additional notified Manager IDs, preserving STAFF-level project Managers (including Nadia). Requester membership and Director bank reviewer/Finance authority checks remain; no Manager approve/reject action enabled.
+- Fixed review/header/what-happens-next wording in claim-form.tsx: submits directly to Finance, Manager info only, Director payment approval via existing Slack. All six claim categories and type-specific content remain.
+- Recopy TWO application files: generated/src/data/payment-requests/claims/prisma-repository.ts and generated/src/features/payment-request/components/claims/claim-form.tsx. No SQL migration or seed execution needed. Existing recipient membership must still be active in the live organisation.
+- Expanded mocked regressions verify all six claim types create and submit-draft/resubmit with STAFF-only Nadia, distinct DB subtype/snapshot, Finance initial state/assignee; inactive/wrong-org recipient rejected. Targeted ESLint and focused TypeScript verified. Real live submission/Slack remains user testing after manual copy.
+
+## Session update — 9 December 2026: PaymentRecordActionCard usage audit
+
+- User questioned whether payment-record-action-card is obsolete after unified My Requests. Actual import audit: still used inside active detail views for PV, Invoice, TA, CA, PC and Claims. MyRequests → MyRequestAction → each detail view can reach it.
+- Component displays a Director/Finance next-action link to existing unified Pending Approvals/Pending Processing, subject to role/status. Manager actions are disabled; ordinary requester view returns null. It is separate from the unified table and shared MyRequestAction overlay wrapper.
+- No application source deleted/changed in this audit. Removing the card itself requires first removing its six imports/JSX consumers and reviewing action access, then deleting TSX/CSS together. Do not claim it is unused or advise standalone deletion based only on retirement of the old records overview.
+
+## Session update — 9 December 2026: Resolved Claims grouping-key confusion
+
+- User clarified concern was EXPENSE_CLAIM in prisma-dashboard-repository/sidebar-action-counts, not a reported broken form. Verified dashboard supportedTypes/claimTypes include all six DB claim types; normalizedType groups those into legacy dashboard key EXPENSE_CLAIM, labelled Claims. Sidebar consumes normalized summary records and increments that group only when role/status action rules apply.
+- Original claimType/DB subtype remains intact for forms, validation, receipts and templates. Grouping is for navigation/counts, not replacing every Claim with Expense subtype. No application source change or migration is required for this identifier concern. Earlier request for exact live location is resolved by this clarification; no actual lost subtype demonstrated.
+
+## Session update — 9 December 2026: Claims legacy-name concern, exact live location pending
+
+- User reported seeing Expense Claims and believes latest multi-type Claims was replaced. Asked asynchronously for the exact filename/screen; no reply available yet. Do not assume live implementation is correct or replace user files based only on the umbrella name.
+- Generated-source audit confirms ClaimType/API/form retain EXPENSE, INTERNET_COMMUTE, MEDICAL, MILEAGE, PD, TECH. Repository maps each to its own PaymentType and stores original claimType; list/get/policy query all six. PDF template, confirmation and completed details use claimTypeDetails. No legacy expense-claims folder/import found in generated application source.
+- EXPENSE_CLAIM still exists legitimately as Expense subtype DB enum, shared CL sequence partition, generic dashboard category and notification entity key. Generic dashboard label maps it to Claims. These identifiers alone do not show a legacy form is being used; do not rename DB enums or apply migration to address an unidentified display issue.
+- Added/passed regression for all six create inputs preserving distinct DB payment type and snapshot while routing directly to Finance. Existing completed-detail render checks pass all six. These are mocked/generated tests, not proof about user's live screen.
+- No application file changed in this audit; only regression coverage and handoff updated. Exact reported live screen/file still needed to locate/fix user-visible regression. Claims flow remains Manager info → Finance → Director payment approval via existing Slack → proof → completed.
+
+## Session update — 9 December 2026: Cash Advance confirmation footer matches Invoice
+
+- User requested the Invoice footer pattern for CA: secondary Create another Cash Advance followed by primary View in My Requests. Replaced Track request and promoted My Requests to primary; existing CA shared button styles reused.
+- Create-another performs fresh navigation to /beta/payment-requests/cash-advance/new so the same-path form cannot retain its submitted confirmation state or amendment initialRecord. My Requests uses /beta/payment-records?scope=mine.
+- Recopy only generated/src/features/payment-request/components/cash-advance/staff/cash-advance-confirmation.tsx. No workflow/backend/SQL change. TSX formatting/syntax and existing rendered confirmation regression checked.
+
+## Session update — 9 December 2026: Invoice file-connection explanation
+
+- User requested a map explaining review/details roles. Traced actual imports: staff invoice-payment-form mounts staff review before submit and confirmation after API save; it invokes submission notification. API client → Next API routes → Invoice Prisma repository.
+- Unified DirectorPendingApprovals mounts shared InvoicePaymentReviewModal, which mounts InvoicePaymentReviewDetails and InvoicePaymentTracker; parent owns Director callbacks. Standalone invoice-payment-director-review is a separate deep-link review screen with its own detail rendering/API actions and shared tracker; it is not the modal's parent.
+- FinancePendingProcessing mounts InvoicePaymentFinanceReview; it uses shared review details/tracker. MyRequests → MyRequestAction → InvoicePaymentRecordDetail handles active/completed viewing. Manager review now wraps the same record-detail component read-only.
+- InvoicePaymentRecords remains an older Invoice-only list used by app/beta/payment-records/invoice-payments/page.tsx. It is separate from MyRequests and remains referenced; do not delete it as part of Director queue retirement. Removed Director queue stays removed.
+- Audit noticed stale Manager-approval wording in staff/invoice-payment-review.tsx despite current Director routing; record as follow-up copy cleanup. No application code changed in this explanation-only turn.
+
+## Session update — 9 December 2026: User clarification — per-payment Director list routes already absent
+
+- User confirmed live approval lists are already unified, and the per-payment Invoice Director list page.tsx no longer exists (only [requestId] and bulk remain). This supersedes the redirect-page copy instruction in the preceding session.
+- Removed the generated Invoice Director list redirect page to match actual live structure. Do not recreate it. Retain [requestId]/page.tsx because it mounts InvoicePaymentDirectorReview; preserve bulk routes. No live file deletion performed.
+- For this change, user copies ONLY generated/src/features/payment-request/components/invoice-payment/director/invoice-payment-director-review.tsx, whose two back links now target /beta/director/pending-approvals?type=INV. Old invoice-payment-director-queue.tsx can be deleted if it still exists. Shared review CSS stays.
+- Checked no remaining generated source links to the retired Invoice Director list URL. Removed its path from local focused compile/copy manifests; old general session counts are historical. Unified DirectorPendingApprovals continues to use InvoicePaymentReviewModal, separate from the retained standalone deep-link review.
+
+## Session update — 9 December 2026: Retired old Invoice Director queue safely
+
+- User authorised legacy Invoice Director list retirement. src/app/beta/director/payment-requests/invoice-payments/page.tsx now server-redirects to /beta/director/pending-approvals?type=INV; existing Pending Approvals reads type=INV and opens its Invoice tab.
+- Updated both normal and StatePage back links in invoice-payment-director-review.tsx to the same unified queue, labelled Back to Pending Approvals. Standalone [requestId] review route, decision actions and shared CSS remain.
+- Deleted generated/src/features/payment-request/components/invoice-payment/director/invoice-payment-director-queue.tsx only. User should copy the two changed files first, then manually delete the same queue component in live src. Keep invoice-payment-director-review.tsx, invoice-payment-director.module.css and the legacy list page.tsx (redirect compatibility).
+- Dependency search shows no remaining application import of the retired component. Focused redirect/back-link verification, TypeScript and targeted ESLint. No SQL, payment data deletion or Slack changes.
+
+## Session update — 9 December 2026: Invoice Director queue usage audit
+
+- User questioned whether invoice-payment-director-queue.tsx is obsolete. Audit: it is the legacy type-specific list, still imported by app/beta/director/payment-requests/invoice-payments/page.tsx; the standalone invoice-payment-director-review.tsx still links back there (two links).
+- Current unified Director Pending Approvals opens shared InvoicePaymentReviewModal, so it does not need the old list component. The standalone review is for one request, not a queue replacement.
+- No source files deleted or routing changed in this audit. Safe future retirement: redirect the legacy list route to /beta/director/pending-approvals?type=INV, update both standalone review back links, then remove only invoice-payment-director-queue.tsx. Keep the review component and its shared invoice-payment-director.module.css (still imported by review). Manual ownership remains with user.
+
+## Session update — 9 December 2026: Invoice confirmation View in My Requests
+
+- User requested confirmation-button standardisation, starting with Invoice only. Invoice confirmation primary link now says View in My Requests and targets /beta/payment-records?scope=mine, matching Cash Advance and the updated root route.
+- Recopy only generated/src/features/payment-request/components/invoice-payment/staff/invoice-payment-confirmation.tsx. Create-another button, workflow, styles and backend remain unchanged. Other payment confirmations remain follow-on work, not modified in this step.
+- Verified link text/target and TSX formatting. No SQL or deletion required.
+
+## Session update — 9 December 2026: Retired historical Payment Records overview
+
+- User authorised default /beta/payment-records route to My Requests and safe retirement of the old overview. page.tsx now renders MyRequests unconditionally, without a scope branch or import of PaymentRecords. Existing scope=mine and other query parameters still reach MyRequests; nested payment detail/list routes remain.
+- Deleted only generated/src/app/beta/payment-records/payment-records.tsx (old Historical records screen). In live VS Code: first replace src/app/beta/payment-records/page.tsx, then delete src/app/beta/payment-records/payment-records.tsx. Do not delete the route folder/page.tsx, my-requests.tsx, unified-payment-records.module.css, nested routes or shared feature detail/download components; My Requests still uses them.
+- Dependency search found page.tsx as the only application importer of the removed component. Generated root payment-records-page.tsx is a route re-export, not the obsolete screen, and remains usable. No automated copy to live project, migration or data deletion performed.
+- Source/dependency and focused TypeScript/ESLint verification; live Next.js/browser remains external to this manual workspace.
+
+## Session update — 9 December 2026: Cash Advance confirmation My Requests link
+
+- User requested View in My Requests instead of View Payment Records. Confirmation secondary button now goes to /beta/payment-records?scope=mine, matching existing My Requests navigation.
+- Recopy only generated/src/features/payment-request/components/cash-advance/staff/cash-advance-confirmation.tsx.
+- User also asked which old historical-page file to delete. Nothing deleted: src/app/beta/payment-records/page.tsx still imports PaymentRecords from ./payment-records and routes scope=mine to MyRequests; removing the route or component now would break references. The historical screen is src/app/beta/payment-records/payment-records.tsx, not the shared details/components folder. Full retirement requires separately changing route imports/default and old incoming links; no safe standalone deletion claimed here.
+- Checked destination against sidebar/page route and rendered confirmation. No workflow/data/SQL changes.
+
+## Session update — 9 December 2026: Cash Advance confirmation timeline one row
+
+- User requested all eight confirmation workflow steps on one line instead of Completed wrapping onto a second row. Existing CSS hardcoded seven columns.
+- confirmationWorkflow now uses automatic horizontal grid columns (minimum 128px, equal flexible width), with horizontal scrolling when space is insufficient. Removed mobile vertical-step overrides so all steps remain on one row at smaller widths. Other mobile summary/action styles remain.
+- Recopy only generated/src/features/payment-request/components/cash-advance/cash-advance.module.css. CSS-only; no workflow, API, timing or SQL changes. CSS parsed and selectors checked; no live browser/runtime exists in this scaffold.
+
+## Session update — 9 December 2026: Cash Advance Manager dropdown excludes Directors
+
+- User identified Amir Iskandar (Director) in the Manager selector. Its project-Manager capability predicate previously also admitted Director accounts assigned to programmes.
+- Cash Advance form now explicitly excludes Director-role accounts from Manager options, while retaining Nadia/STAFF project Managers and Manager-role accounts. Director dropdown remains unchanged. Restored drafts/initial records selecting an ineligible Manager now require a valid choice at review/submit rather than silently retaining Amir.
+- Recopy only generated/src/features/payment-request/components/cash-advance/staff/cash-advance-form.tsx. No database/seed/SQL changes. Predicate regression checks Nadia included and Amir excluded even with project-Manager capability; targeted lint/TypeScript verification performed.
+
+## Session update — 9 December 2026: Cash Advance informational Manager membership correction
+
+- User reported Nadia Hassan rejected at submission with "not an active MANAGER", despite being the selected Manager. Form supports project Managers whose organisation membership may remain STAFF; earlier Cash Advance server validation incorrectly required org-wide MANAGER role for an informational recipient.
+- Submit/resubmit now validate the notified recipient's active org membership. Optional acknowledgement additionally checks exact assigned recipient and their owned active signature; no org-wide Manager role required for that information-only signature. Director/Finance role checks and blocked Manager approve/reject endpoints remain unchanged. No hardcoded Nadia bypass, seed execution or SQL migration.
+- Corrected staff review wording from forwarding to Manager to sending to Director, with Manager notification/optional acknowledgement clearly labelled.
+- Recopy TWO application files: generated/src/data/payment-requests/cash-advance/prisma-cash-advance-repository.ts and generated/src/features/payment-request/components/cash-advance/staff/cash-advance-review.tsx. Full optional-ack copy manifest/guide now includes 16 files; the previous 15 remain applicable.
+- Regression verifies active STAFF-only Nadia can be notified and sign optionally, without Manager org-role lookup or state change. Existing unauthorized/inactive/signature and required-approval regressions pass. Focused TypeScript/ESLint checked. Live DB status was not queried or changed; if her membership itself is inactive/missing, live-project owner must correct that data.
+
+## Session update — 9 December 2026: Cash Advance Manager signature is optional acknowledgement
+
+- User authorised optional Manager acknowledgement for CA, never a required approval/signature or workflow gate. Added a dedicated manager-acknowledge API and shared acknowledgement panel shown to the notified Manager in active record details. Existing manager review deep link reaches this record view. Completed records stay locked.
+- Dedicated ACKNOWLEDGE_BY_MANAGER transition stores signature evidence with unchanged from/to state; no submission/assignee/approval/timing mutation. Serializable transaction; retry is idempotent per CREATE/RESUBMIT revision. Assigned active Manager and owned active signature required only if they choose to sign. New optional fields do not reuse managerApprovedAt or fabricate historical approval.
+- Details, two-required-signature count, progress, notification, confirmation and PDF signature loading distinguish optional acknowledgement. Existing Manager PDF slot used; no static template edit. Unsigned Manager does not block Director approval, Finance processing, proof/reconciliation or completion. Director/requester signatures stay required.
+- Manual-copy set: `generated/CASH_ADVANCE_OPTIONAL_ACKNOWLEDGEMENT_COPY_FILES.md` lists 15 application files, including two NEW files (API route and UI panel). Same live src paths. No SQL migration; user manually copies. Prior Claims Finance-first amendment remains current.
+- Verification: focused TypeScript/ESLint, expanded routing/acknowledgement regressions (role/signature/closed/idempotency/revision/no-state-mutation), Finance payment/final completion without Manager signature, existing calendar/bank and completed CA render checks. Real DB/browser/concurrency/Slack remain live-project checks, not performed in this scaffold.
+
+## Session update — 8 December 2026: Claims amendment — Finance first, Director payment approval only
+
+- User corrected Claims specifically: Requester → Manager info → Finance processing → Director payment approval via existing Slack → Finance proof upload → Completed. This supersedes the Claims initial-Director-approval implementation described below. Invoice/CA keep their initial Director approval.
+- New/resubmitted Claims go directly to active Finance, with no request approval steps. Existing Manager/Director-held Claims are mapped to Finance work and can be processed there; already processed/completed evidence is preserved. Old Director request decision endpoints reject use; existing bank approval/return and proof/complete guards remain.
+- Updated submission notifications, confirmation and detail progress, bank-Director selector copy, dashboard projections, Director request queue/counts and shared record actions. Claims run now anchors to submission (15th/30th calendar runs); old Manager/Director approvals cannot shift it. Explicit Finance-selected run remains fixed.
+- Copy the 12 related application files in `generated/CLAIMS_FINANCE_FIRST_COPY_FILES.md`; same-path generated/src → live src. No SQL migration. Do not copy scripts/tests as production files. Prior CA/Invoice files remain required from their earlier guide.
+- Checks: focused TypeScript, targeted ESLint, routing/new/resubmit/legacy/bank endpoint and role UI regressions, 35 calendar timing guards, completed details for all six Claims categories. Live database/browser/Slack testing remains pending; existing Afiq integration was reused, not replaced.
+
+## Session update — 8 December 2026: Meeting decision — Managers notified only, no approval
+
+- User confirmed that Managers only receive information for every payment; the remaining workflow changes are Cash Advance, Invoice and Claims. This supersedes earlier Manager-approval/Director-info descriptions for Invoice/Claims and Manager-signature requirements for CA.
+- New and resubmitted requests go directly to an active assigned Director approval step. Director approval sends Invoice/CA to their existing Finance processing stage and Claims to Finance verification. Bank approval, proof upload/close and CA reconciliation remain.
+- Manager approve/return APIs for the three types (and old CA preview-as-approval endpoint) now reject decisions. Manager deep links are read-only record views; shared modals show information only. Manager pending approval counts/menu/panel removed, while requester corrections/reconciliation remain. All types appear as Manager-notified activity.
+- Current legacy Manager-held rows with assigned Director can be approved/returned by that Director without resubmission. Old Claims create a missing Director step when decided. Records already beyond request approval remain in place, preserving historical evidence/timestamps; no automatic approval or mass DB migration.
+- Invoice/CA/Claims submission notifications now go to Director for action and Manager for information. Director single/bulk queue actions notify Finance/requester. Claims supports multiple informational Manager IDs. Dashboard scopes include snapshot recipients even though those people no longer own approval steps.
+- Claims form now has an editable Approving Director selector, persisted in drafts and validated; Manager is labelled notified. Existing API/schema field names are retained for compatibility.
+- Confirmation pages, progress trackers, record detail actions, role navigation, Manager activity copy and status filters updated. CA requires only requester and Director signatures in the request review UI; old stored Manager evidence remains historical.
+- Copy the full related set in `generated/MANAGER_INFORMATION_WORKFLOW_COPY_FILES.md` (44 application files; consult the guide for exact copy destinations). Root `generated/invoice-payment-notifications.ts` goes to live `src/features/payment-request/notifications/invoice-payment-notifications.ts`. User copies manually; no schema SQL/migration needed.
+- Verification: targeted TypeScript/ESLint and repository/rendered regression checks, with existing calendar/bank/completed-details regressions. No live database/role/browser or Slack run performed. After copying, verify new submit, Manager information-only view, Director approve/return (single/bulk), resubmit, Finance stage and notifications for all three types. An old row lacking any Director assignment requires owner correction; never guess the approver.
+
+## Session update — 8 December 2026: Director sidebar TA creation link removed
+
+- Director Payment Request menu no longer includes Travel Allowance creation. Existing Manager and staff-with-project-manager-capability request links retained; Director Pending Approvals/Team Records access retained.
+- Recopy only generated/src/app/beta/role-sidebar.tsx. Sidebar-only correction; no role/workflow/database migration changes. Navigation configuration checked for Director exclusion and Manager inclusion.
 
 ## Session update — 8 December 2026: Current handoff and next start point
 
@@ -6861,113 +7235,3 @@ obligations` and `Field disbursement`; each card now ends only with its
 - Focused TypeScript and targeted ESLint passed; fifteen mocked repository and
   server-rendered UI regression checks passed. Visually inspected headless
   fixture screenshot of the two-card combined-ledger layout. No live DB changes.
-
-# Session update - 11 Dec 2026 (Developer test access)
-
-- Issue #269: prepared Google SSO developer access for
-  `estuarydev@arusacademy.org.my` on `agent/developer-test-access`.
-- A server allowlist plus signed HttpOnly persona cookie selects distinct Staff,
-  programme Manager, Director, Finance, and Admin test identities. Ordinary
-  account sessions remain on their assigned identities. The UI shows a yellow
-  test banner and role selector only for the developer account.
-- Added an idempotent provisioning script for the base account, five non-login
-  test users, and a dedicated `DEV-TEST` programme Manager assignment. It
-  refuses to relink existing email/project records. Switching roles records
-  an AuditEvent with the real developer account as actor.
-- Added `docs/DEVELOPER_TEST_ACCESS.md` for Penang setup. Production database
-  provisioning and live workflow tests remain to be done after PR merge.
-- TypeScript, targeted ESLint, five focused tests, and production
-  Next.js build pass. Existing API actor authorization gap remains issue #254;
-  developer test actions should use test data because they write to the live
-  environment and may send notifications.
-
-# Session update - 11 Dec 2026 (Developer role switch repair)
-
-- Issue #272: Penang Developer Staff workspace loads, but selecting another
-  role returns HTTP 403 at estuary.arus.cc through Caddy. The current route
-  compares browser Origin to the internal request URL, which can differ behind
-  the reverse proxy. Permit a browser-confirmed same-origin request or a matching
-  public forwarded host; keep cross-origin requests rejected.
-- Show the API's response message in the Developer banner so a future denial
-  identifies its cause. Added proxy-origin regression tests. Penang retest
-  pending after this branch is merged and redeployed.
-
-# Session update - 11 Dec 2026 (Administrator activity log)
-
-- Issue #274: added an Administrator-only Activity log tab backed by the
-  existing AuditEvent table. New events record server-resolved admin identity,
-  organization, action, subject, and changed before/after fields.
-- Programme/Manager, accounting, employee, Slack link, and project budget writes
-  now create audit entries in their database transactions. The log starts with
-  this release; `.env.server` administrator grants remain outside the app.
-- Claim entitlements move from browser-local settings to an optional
-  `organizations.claim_policy` JSONB field via migration
-  `20261211090000_organization_claim_policy`. Future Claim context reads the
-  shared policy and preserves default values where none is saved.
-- Added nullable `user_org_memberships.employment_start_date` via migration
-  `20261211093000_employment_start_date`. Administrators edit it in Employees;
-  changes appear in the Activity log. Medical and PD Claim validation prorates
-  from the saved date when enabled. A missing date keeps the full allowance;
-  membership creation time is never substituted.
-- Targeted tests cover activity authorization, employee audit including date
-  edits, shared Claim settings, and Claim policy. Prisma validation, TypeScript,
-  ESLint and the production build pass. Penang migration/deployment and live UI
-  checks remain pending after PR merge.
-
-# Session update - 11 Dec 2026 (Administration Project wording)
-
-- Issue #276: the Administration directory, forms, overview, bulk import, and
-  activity labels use Project / Project Name, matching the Claim form.
-- Existing `programmes` API paths, audit event names, database fields, URLs,
-  and saved values remain compatible. Spreadsheet import accepts both legacy
-  Programme Code/Name and new Project Code/Name headers.
-
-# Session update - 13 Dec 2026 (Per-employee Claim entitlements)
-
-- Issue #283: add nullable `user_org_memberships.claim_policy_override` JSONB,
-  with migration `20261213090000_employee_claim_policy_override`.
-- Administration → Claim entitlements has an employee selector and editable
-  exceptions for Medical, PD, Internet/Commute, Tech limits, lock years and
-  proration. Blank fields inherit the organization policy. Clearing exceptions
-  restores organization values.
-- Authenticated staff may read only their own exception; only Administrators
-  may edit one. Saves and audit events share a transaction. The Claim repository
-  merges the saved exception with organization policy before validation.
-- Browser-only historical exceptions cannot be migrated automatically.
-
-# Session update - 13 Dec 2026 (Claim policy action menu)
-
-- Issue #285: move employee-specific Claim entitlement editor into the existing
-  Edit claim policy action in Administration. The action offers organization
-  policy and employee-specific entitlement choices. The employee editor opens
-  in a dialog; the always-visible editor below the table is removed.
-- This is a UI-only change. Claim saving, validation, audit, and schema remain
-  unchanged.
-
-# Session update - 13 Dec 2026 (Slack request threads)
-
-- Issue #287: submitted PV, Invoice, Cash Advance, Travel Allowance, Petty Cash,
-  and all Claim types now schedule a Slack root message with requester mention
-  (when linked), reference, type, and authenticated Estuary record link.
-- Finance proof upload schedules a reply with elapsed time from submission.
-  Director approval, Director return, Finance return and bank decisions also add replies;
-  return remarks remain inside Estuary.
-  Cash Advance and Petty Cash payment replies keep reconciliation distinct;
-  Finance reconciliation adds a final reply.
-- Added `slack_request_threads` via migration
-  `20261213090000_slack_request_threads` to store Slack root timestamp and
-  payment/completion notice flags; `slack_request_status_deliveries` records
-  replied approval/return transitions. Existing Finance payment-list Slack actions
-  are unchanged. Run the migration before deploying the application.
-- Slack failures are logged and do not block payment actions. The successful
-  unit tests mock Slack; a live request flow on Penang still needs verification.
-
-# Session update - 14 Dec 2026 (Finance Administrator workspace switcher)
-
-- Issue #289: a Finance account with Administrator access rendered both the
-  Admin/Finance switcher and the Finance/Staff switcher in the beta sidebar.
-- The combined Admin switcher now offers Finance, Staff and Admin. Its current
-  label and selected checkmark follow the active workspace. The separate
-  Finance/Staff switcher remains for Finance accounts without Administrator
-  access. The Staff workspace is the personal request view for Finance users,
-  not an additional assigned Staff role.
