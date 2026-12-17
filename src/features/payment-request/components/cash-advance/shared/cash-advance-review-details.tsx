@@ -112,6 +112,8 @@ export function CashAdvanceReviewDetails({
                     <div>
                         <dt>Project</dt>
                         <dd>{record.projectName}</dd>
+                        <dt>Sub-project code</dt>
+                        <dd>{record.projectSubCode || "—"}</dd>
                     </div>
                     <div>
                         <dt>Manager (notified)</dt>

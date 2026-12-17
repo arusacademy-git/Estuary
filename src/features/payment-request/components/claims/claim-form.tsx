@@ -38,10 +38,15 @@ import {
   type ClaimType,
   type CreateClaimInput,
 } from "@/domain/payment-requests/claims/types";
-import { availableBetaAccounts, readBetaSession } from "@/lib/auth/beta-accounts";
+import {
+  availableBetaAccounts,
+  readBetaSession,
+} from "@/lib/auth/beta-accounts";
 import { useActiveDirectors } from "@/features/payment-request/components/shared/use-active-directors";
+import { PROJECT_SUB_CODE_OPTIONS } from "@/shared/constants/payment-options";
 
 import { ClaimConfirmation } from "./claim-confirmation";
+import { ClaimAccountPicker } from "./claim-account-picker";
 import { ManualDraftConfirmation } from "../shared/manual-draft-confirmation";
 import { ManualDraftStatus } from "../shared/manual-draft-status";
 import { useManualFormDraft } from "../shared/use-manual-form-draft";
@@ -53,6 +58,7 @@ type ClaimDraftSnapshot = {
   claimDate: string;
   contact: string;
   managerId: string;
+  directorId?: string;
   techExtended: boolean;
   lines: ClaimLine[];
   notes: string;
@@ -75,6 +81,8 @@ const makeLine = (): ClaimLine => ({
   receiptFileSize: 0,
   accountType: "",
   division: "",
+  projectSubCode: "",
+  internetCommuteKind: "INTERNET",
   amount: 0,
   from: "",
   to: "",
@@ -88,7 +96,7 @@ function claimEntryLabel(type: ClaimType) {
   if (type === "INTERNET_COMMUTE") return "internet / commute expense";
   if (type === "MEDICAL") return "medical expense";
   if (type === "MILEAGE") return "mileage trip";
-  if (type === "PD") return "professional development expense";
+  if (type === "PD") return "PD expense";
   if (type === "TECH") return "tech expense";
   return "expense";
 }
@@ -118,6 +126,9 @@ export function ClaimForm({
   const [techExtended, setTechExtended] = useState(
     initialRecord?.techExtended ?? false,
   );
+  const [directorId, setDirectorId] = useState(
+    initialRecord?.directorApproverId ?? "",
+  );
   const [lines, setLines] = useState<ClaimLine[]>(initialRecord?.lines ?? []);
   const [receiptFiles, setReceiptFiles] = useState<Record<string, File>>({});
   const [entryModal, setEntryModal] = useState<{
@@ -146,6 +157,7 @@ export function ClaimForm({
       claimDate,
       contact,
       managerId,
+      directorId,
       techExtended,
       lines: lines.map((line) => ({ ...line })),
       notes,
@@ -155,6 +167,7 @@ export function ClaimForm({
       setClaimDate(snapshot.claimDate ?? today());
       setContact(snapshot.contact ?? "");
       setManagerId(snapshot.managerId ?? "");
+      setDirectorId(snapshot.directorId ?? "");
       setTechExtended(Boolean(snapshot.techExtended));
       setLines(
         snapshot.lines?.length
@@ -211,9 +224,7 @@ export function ClaimForm({
       requesterRole: currentAccount.role,
       requesterContact: contact.trim(),
       managerApproverId: managerId,
-      directorApproverId:
-        initialRecord?.directorApproverId ??
-        directors[0]?.id,
+      directorApproverId: directorId,
       claimDate,
       claimType,
       techExtended: claimType === "TECH" && techExtended,
@@ -252,7 +263,12 @@ export function ClaimForm({
 
   function saveEntry(addAnother = false) {
     if (!entryModal) return;
-    const line = entryModal.line;
+    const line = {
+      ...entryModal.line,
+      projectSubCode: entryModal.line.projectSubCode ?? "",
+      internetCommuteKind:
+        entryModal.line.internetCommuteKind ?? ("INTERNET" as const),
+    };
     const nextEntryErrors = validateClaimLine(
       claimType,
       line,
@@ -310,13 +326,30 @@ export function ClaimForm({
   function review(event: FormEvent) {
     event.preventDefault();
     if (!account) return setError("Sign in before creating a claim.");
-    if (!initialRecord && !directors.length) return setError(directorDirectoryError || "No active Director is assigned in Administration.");
+    for (const line of lines) {
+      const errors = validateClaimLine(
+        claimType,
+        { ...line, projectSubCode: line.projectSubCode ?? "" },
+        Boolean(receiptFiles[line.id]),
+      );
+      if (hasValidationErrors(errors)) {
+        openEditEntry(line);
+        setEntryErrors(errors);
+        return;
+      }
+    }
+    if (!initialRecord && !directors.length)
+      return setError(
+        directorDirectoryError ||
+          "No active Director is assigned in Administration.",
+      );
     setError("");
     const nextFieldErrors = validateClaimRequest({
       claimDate,
       contact,
       managerId,
       requesterId: account.id,
+      directorId,
       claimType,
       techExtended,
       lines,
@@ -339,12 +372,17 @@ export function ClaimForm({
 
   async function submit() {
     if (!account) return setError("Sign in before creating a claim.");
-    if (!initialRecord && !directors.length) return setError(directorDirectoryError || "No active Director is assigned in Administration.");
+    if (!initialRecord && !directors.length)
+      return setError(
+        directorDirectoryError ||
+          "No active Director is assigned in Administration.",
+      );
     const nextFieldErrors = validateClaimRequest({
       claimDate,
       contact,
       managerId,
       requesterId: account.id,
+      directorId,
       claimType,
       techExtended,
       lines,
@@ -418,17 +456,7 @@ export function ClaimForm({
       <ClaimConfirmation
         record={created}
         onCreateAnother={() => {
-          if (initialRecord) {
-            window.location.assign("/beta/payment-requests/claims/new");
-            return;
-          }
-          setCreated(null);
-          setClaimType("EXPENSE");
-          setTechExtended(false);
-          setLines([]);
-          setReceiptFiles({});
-          setNotes("");
-          setConfirmed(false);
+          window.location.assign("/beta/payment-requests/claims/new");
         }}
       />
     );
@@ -453,7 +481,7 @@ export function ClaimForm({
               </p>
             </header>
             <section className={styles.compactReviewSection}>
-              <h2>Claim summary</h2>
+              <h2>Request details</h2>
               <dl className={styles.compactSummaryGrid}>
                 <div>
                   <dt>Requester</dt>
@@ -463,6 +491,29 @@ export function ClaimForm({
                   <dt>Claim type</dt>
                   <dd>{type.label}</dd>
                 </div>
+                {Array.from(
+                  new Map(
+                    lines.map((line) => [
+                      JSON.stringify([
+                        line.division,
+                        line.projectSubCode ?? "",
+                      ]),
+                      line,
+                    ]),
+                  ).values(),
+                ).map((line) => (
+                  <div
+                    key={JSON.stringify([
+                      line.division,
+                      line.projectSubCode ?? "",
+                    ])}
+                  >
+                    <dt>Project / sub-project</dt>
+                    <dd>
+                      {line.division || "—"} · {line.projectSubCode || "—"}
+                    </dd>
+                  </div>
+                ))}
                 <div>
                   <dt>Claim date</dt>
                   <dd>{claimDate}</dd>
@@ -501,7 +552,18 @@ export function ClaimForm({
                       <tr key={line.id}>
                         <td>{index + 1}</td>
                         <td>{line.expenseDate || "—"}</td>
-                        <td>{line.accountType || type.label}</td>
+                        <td>
+                          {line.accountType || type.label}
+                          <small style={{ display: "block" }}>
+                            {claimType === "INTERNET_COMMUTE" && (
+                              <span>
+                                {line.internetCommuteKind === "COMMUTE"
+                                  ? "Commute"
+                                  : "Internet"}
+                              </span>
+                            )}
+                          </small>
+                        </td>
                         <td>{line.details || "—"}</td>
                         <td>
                           {line.receiptFileName ||
@@ -564,7 +626,7 @@ export function ClaimForm({
     );
 
   return (
-    <div className={styles.page}>
+    <div className={`${styles.page} ${styles.claimsPrototype}`}>
       <header className={styles.hero}>
         <div>
           <span className={styles.claimEyebrow}>
@@ -778,6 +840,46 @@ export function ClaimForm({
                     </FieldError>
                   </label>
                 )}
+                <label className={styles.directorField}>
+                  <span>
+                    Director (bank payment approval) <em>*</em>
+                  </span>
+                  <select
+                    value={directorId}
+                    {...invalidFieldProps(
+                      "claim-director-error",
+                      fieldErrors.directorId,
+                    )}
+                    onChange={(event) => {
+                      setDirectorId(event.target.value);
+                      setFieldErrors((current) => ({
+                        ...current,
+                        directorId: undefined,
+                      }));
+                    }}
+                  >
+                    <option value="">Choose a Director</option>
+                    {initialRecord?.directorApproverId &&
+                      !directors.some(
+                        (item) => item.id === initialRecord.directorApproverId,
+                      ) && (
+                        <option value={initialRecord.directorApproverId}>
+                          {initialRecord.directorApproverId} (previously
+                          assigned)
+                        </option>
+                      )}
+                    {directors
+                      .filter((item) => item.id !== account?.id)
+                      .map((item) => (
+                        <option key={item.id} value={item.id}>
+                          {item.name} — {item.position}
+                        </option>
+                      ))}
+                  </select>
+                  <FieldError id="claim-director-error">
+                    {fieldErrors.directorId || directorDirectoryError}
+                  </FieldError>
+                </label>
               </div>
             </section>
 
@@ -867,7 +969,45 @@ export function ClaimForm({
                 </small>
               </label>
             </section>
-
+          </article>
+          <aside className={styles.claimSummaryCard}>
+            <span>Claim total</span>
+            <strong>RM {total.toFixed(2)}</strong>
+            <dl>
+              <div>
+                <dt>Claim type</dt>
+                <dd>{type.label}</dd>
+              </div>
+              <div>
+                <dt>Items</dt>
+                <dd>{lines.length}</dd>
+              </div>
+              <div>
+                <dt>Missing receipts</dt>
+                <dd>
+                  {claimType === "MILEAGE"
+                    ? 0
+                    : lines.filter(
+                        (line) =>
+                          !line.receiptFileName &&
+                          !line.receiptLink &&
+                          !line.receiptDocumentId,
+                      ).length}
+                </dd>
+              </div>
+              <div>
+                <dt>Limit</dt>
+                <dd>{limit === null ? "No cap" : `RM ${limit.toFixed(2)}`}</dd>
+              </div>
+            </dl>
+            <div className={styles.summaryPolicy}>
+              <b>Policy check</b>
+              <p>
+                {limitExceeded
+                  ? "The current total is above the available policy limit."
+                  : type.description}
+              </p>
+            </div>
             <footer className={styles.submitSection}>
               {!initialRecord && (
                 <ManualDraftStatus message={draft.draftMessage} />
@@ -929,45 +1069,6 @@ export function ClaimForm({
                 </button>
               </div>
             </footer>
-          </article>
-          <aside className={styles.claimSummaryCard}>
-            <span>Claim total</span>
-            <strong>RM {total.toFixed(2)}</strong>
-            <dl>
-              <div>
-                <dt>Claim type</dt>
-                <dd>{type.label}</dd>
-              </div>
-              <div>
-                <dt>Items</dt>
-                <dd>{lines.length}</dd>
-              </div>
-              <div>
-                <dt>Missing receipts</dt>
-                <dd>
-                  {claimType === "MILEAGE"
-                    ? 0
-                    : lines.filter(
-                      (line) =>
-                        !line.receiptFileName &&
-                        !line.receiptLink &&
-                        !line.receiptDocumentId,
-                    ).length}
-                </dd>
-              </div>
-              <div>
-                <dt>Limit</dt>
-                <dd>{limit === null ? "No cap" : `RM ${limit.toFixed(2)}`}</dd>
-              </div>
-            </dl>
-            <div className={styles.summaryPolicy}>
-              <b>Policy check</b>
-              <p>
-                {limitExceeded
-                  ? "The current total is above the available policy limit."
-                  : type.description}
-              </p>
-            </div>
           </aside>
         </div>
       </form>
@@ -980,6 +1081,7 @@ export function ClaimForm({
           receipt={entryReceipt}
           onCancel={closeEntryModal}
           onChange={(patch) => {
+            if ("division" in patch) patch = { ...patch, projectSubCode: "" };
             setEntryErrors((current) => {
               const next = { ...current };
               (Object.keys(patch) as Array<keyof ClaimLine>).forEach(
@@ -989,6 +1091,10 @@ export function ClaimForm({
                   if (field === "details") next.details = undefined;
                   if (field === "accountType") next.accountType = undefined;
                   if (field === "division") next.division = undefined;
+                  if (field === "projectSubCode")
+                    next.projectSubCode = undefined;
+                  if (field === "internetCommuteKind")
+                    next.internetCommuteKind = undefined;
                   if (field === "amount") next.amount = undefined;
                   if (field === "from") next.from = undefined;
                   if (field === "to") next.to = undefined;
@@ -1016,15 +1122,15 @@ export function ClaimForm({
               setEntryModal((current) =>
                 current
                   ? {
-                    ...current,
-                    line: {
-                      ...current.line,
-                      receiptDocumentId: undefined,
-                      receiptFileName: "",
-                      receiptMimeType: "",
-                      receiptFileSize: 0,
-                    },
-                  }
+                      ...current,
+                      line: {
+                        ...current.line,
+                        receiptDocumentId: undefined,
+                        receiptFileName: "",
+                        receiptMimeType: "",
+                        receiptFileSize: 0,
+                      },
+                    }
                   : current,
               );
               return;
@@ -1043,15 +1149,15 @@ export function ClaimForm({
             setEntryModal((current) =>
               current
                 ? {
-                  ...current,
-                  line: {
-                    ...current.line,
-                    receiptLink: undefined,
-                    receiptFileName: file.name,
-                    receiptMimeType: file.type,
-                    receiptFileSize: file.size,
-                  },
-                }
+                    ...current,
+                    line: {
+                      ...current.line,
+                      receiptLink: undefined,
+                      receiptFileName: file.name,
+                      receiptMimeType: file.type,
+                      receiptFileSize: file.size,
+                    },
+                  }
                 : current,
             );
           }}
@@ -1082,6 +1188,7 @@ function ClaimEntriesTable({
           <tr>
             <th>Date</th>
             <th>{claimType === "MILEAGE" ? "Trip" : "Expense"}</th>
+            <th>Project · sub-project</th>
             <th>{claimType === "MILEAGE" ? "Distance" : "Receipt"}</th>
             <th>Amount</th>
             <th>Actions</th>
@@ -1098,6 +1205,17 @@ function ClaimEntriesTable({
                     ? `${line.from} → ${line.to}`
                     : line.supplier}
                 </span>
+              </td>
+              <td>
+                <strong>{line.division || "—"}</strong>
+                <span>{line.projectSubCode || "—"}</span>
+                {claimType === "INTERNET_COMMUTE" && (
+                  <span>
+                    {line.internetCommuteKind === "COMMUTE"
+                      ? "Commute"
+                      : "Internet"}
+                  </span>
+                )}
               </td>
               <td>
                 {claimType === "MILEAGE" ? (
@@ -1196,7 +1314,11 @@ function ClaimEntryModal({
         if (event.currentTarget === event.target) onCancel();
       }}
     >
-      <section className={styles.entryModal} ref={modalRef}>
+      <section
+        className={styles.entryModal}
+        ref={modalRef}
+        data-claim-type={claimType}
+      >
         <header>
           <div>
             <span>{mode === "EDIT" ? "Edit entry" : "New entry"}</span>
@@ -1219,7 +1341,88 @@ function ClaimEntryModal({
         </header>
 
         <div className={styles.entryModalFields}>
-          <label>
+          <label className={styles.modalProjectField}>
+            <span>
+              Project name <em>*</em>
+            </span>
+            <select
+              aria-label="Project name"
+              value={line.division}
+              {...invalidFieldProps(
+                "claim-entry-project-error",
+                errors.division,
+              )}
+              onChange={(event) => onChange({ division: event.target.value })}
+            >
+              <option value="">Choose project</option>
+              {line.division &&
+                !(CLAIM_DIVISION_TYPES as readonly string[]).includes(
+                  line.division,
+                ) && (
+                  <option value={line.division}>
+                    {line.division} (saved value)
+                  </option>
+                )}
+              {CLAIM_DIVISION_TYPES.map((item) => (
+                <option key={item} value={item}>
+                  {item}
+                </option>
+              ))}
+            </select>
+            <FieldError id="claim-entry-project-error">
+              {errors.division}
+            </FieldError>
+          </label>
+          <label className={styles.modalSubCodeField}>
+            <span>
+              Sub-project code <em>*</em>
+            </span>
+            <select
+              aria-label="Sub-project code"
+              value={line.projectSubCode ?? ""}
+              disabled={!line.division}
+              {...invalidFieldProps(
+                "claim-entry-sub-code-error",
+                errors.projectSubCode,
+              )}
+              onChange={(event) =>
+                onChange({ projectSubCode: event.target.value })
+              }
+            >
+              <option value="">
+                {line.division
+                  ? "Select sub-project code"
+                  : "Select a project first"}
+              </option>
+              {PROJECT_SUB_CODE_OPTIONS.map((code) => (
+                <option key={code} value={code}>
+                  {code}
+                </option>
+              ))}
+            </select>
+            <FieldError id="claim-entry-sub-code-error">
+              {errors.projectSubCode}
+            </FieldError>
+          </label>
+          {claimType === "INTERNET_COMMUTE" && (
+            <fieldset className={styles.claimForField}>
+              <legend>
+                Claim for <em>*</em>
+              </legend>
+              {(["INTERNET", "COMMUTE"] as const).map((kind) => (
+                <label key={kind}>
+                  <input
+                    type="radio"
+                    name="internet-commute-kind"
+                    checked={(line.internetCommuteKind ?? "INTERNET") === kind}
+                    onChange={() => onChange({ internetCommuteKind: kind })}
+                  />
+                  <span>{kind === "INTERNET" ? "Internet" : "Commute"}</span>
+                </label>
+              ))}
+            </fieldset>
+          )}
+          <label className={styles.modalDateField}>
             <span>
               Date <em>*</em>
             </span>
@@ -1240,7 +1443,7 @@ function ClaimEntryModal({
           </label>
           {mileage ? (
             <>
-              <label>
+              <label className={styles.modalDistanceField}>
                 <span>
                   Total distance (km) <em>*</em>
                 </span>
@@ -1255,7 +1458,7 @@ function ClaimEntryModal({
                   {errors.kilometers}
                 </FieldError>
               </label>
-              <label>
+              <label className={styles.modalFromField}>
                 <span>
                   From <em>*</em>
                 </span>
@@ -1269,7 +1472,7 @@ function ClaimEntryModal({
                   {errors.from}
                 </FieldError>
               </label>
-              <label>
+              <label className={styles.modalToField}>
                 <span>
                   To <em>*</em>
                 </span>
@@ -1281,35 +1484,10 @@ function ClaimEntryModal({
                 />
                 <FieldError id="claim-entry-to-error">{errors.to}</FieldError>
               </label>
-              <label className={styles.modalFullField}>
-                <span>
-                  Project Name <em>*</em>
-                </span>
-                <select
-                  {...invalidFieldProps(
-                    "claim-entry-project-error",
-                    errors.division,
-                  )}
-                  value={line.division}
-                  onChange={(event) =>
-                    onChange({ division: event.target.value })
-                  }
-                >
-                  <option value="">Choose project</option>
-                  {CLAIM_DIVISION_TYPES.map((item) => (
-                    <option key={item} value={item}>
-                      {item}
-                    </option>
-                  ))}
-                </select>
-                <FieldError id="claim-entry-project-error">
-                  {errors.division}
-                </FieldError>
-              </label>
             </>
           ) : (
             <>
-              <label>
+              <label className={styles.modalAmountField}>
                 <span>
                   Amount (RM) <em>*</em>
                 </span>
@@ -1324,7 +1502,13 @@ function ClaimEntryModal({
                   {errors.amount}
                 </FieldError>
               </label>
-              <label className={styles.modalFullField}>
+              <label
+                className={
+                  generalExpense || claimType === "INTERNET_COMMUTE"
+                    ? styles.modalSupplierField
+                    : styles.modalFullField
+                }
+              >
                 <span>
                   Supplier / merchant <em>*</em>
                 </span>
@@ -1343,62 +1527,23 @@ function ClaimEntryModal({
                   {errors.supplier}
                 </FieldError>
               </label>
-              {generalExpense && (
-                <>
-                  <label>
-                    <span>
-                      Type of account <em>*</em>
-                    </span>
-                    <select
-                      {...invalidFieldProps(
-                        "claim-entry-account-error",
-                        errors.accountType,
-                      )}
-                      value={line.accountType}
-                      onChange={(event) =>
-                        onChange({ accountType: event.target.value })
-                      }
-                    >
-                      <option value="">Choose account</option>
-                      {CLAIM_ACCOUNT_TYPES.map((item) => (
-                        <option key={item} value={item}>
-                          {item}
-                        </option>
-                      ))}
-                    </select>
-                    <FieldError id="claim-entry-account-error">
-                      {errors.accountType}
-                    </FieldError>
-                  </label>
-                  <label>
-                    <span>
-                      Project Name <em>*</em>
-                    </span>
-                    <select
-                      {...invalidFieldProps(
-                        "claim-entry-project-error",
-                        errors.division,
-                      )}
-                      value={line.division}
-                      onChange={(event) =>
-                        onChange({ division: event.target.value })
-                      }
-                    >
-                      <option value="">Choose project</option>
-                      {CLAIM_DIVISION_TYPES.map((item) => (
-                        <option key={item} value={item}>
-                          {item}
-                        </option>
-                      ))}
-                    </select>
-                    <FieldError id="claim-entry-project-error">
-                      {errors.division}
-                    </FieldError>
-                  </label>
-                </>
-              )}
             </>
           )}
+          <label className={styles.modalAccountField}>
+            <span>
+              Type of account <em>*</em>
+            </span>
+            <ClaimAccountPicker
+              key={line.id}
+              value={line.accountType}
+              options={CLAIM_ACCOUNT_TYPES}
+              error={errors.accountType}
+              onChange={(accountType) => onChange({ accountType })}
+            />
+            <FieldError id="claim-entry-account-error">
+              {errors.accountType}
+            </FieldError>
+          </label>
           <label className={styles.modalFullField}>
             <span>
               Description & purpose <em>*</em>
@@ -1467,9 +1612,9 @@ function ClaimEntryModal({
                   />
                   <b>Choose file</b>
                   <small>
-                    {receipt?.name ??
-                      line.receiptFileName ??
-                      "PDF, JPG or PNG · max 10 MB"}
+                    {receipt?.name ||
+                      line.receiptFileName ||
+                      "No file chosen · PDF, PNG or JPG · max 1 file · 10 MB"}
                   </small>
                 </label>
               ) : (

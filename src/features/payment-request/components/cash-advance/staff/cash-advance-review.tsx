@@ -10,6 +10,7 @@ type Props = {
   requesterName: string;
   requestDate: string;
   projectName: string;
+  projectSubCode?: string;
   purpose: string;
   managerName: string;
   directorName: string;
@@ -69,6 +70,7 @@ export function CashAdvanceReview(p: Props) {
               </div>
               <Value label="Request date" value={p.requestDate} />
               <Value label="Project" value={p.projectName} />
+              <Value label="Sub-project code" value={p.projectSubCode || "—"} />
               <Value label="Purpose" value={p.purpose} />
             </dl>
           </section>

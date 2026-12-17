@@ -89,6 +89,8 @@ export function CashAdvanceConfirmation({
             <div>
               <dt>Project</dt>
               <dd>{record.projectName}</dd>
+              <dt>Sub-project code</dt>
+              <dd>{record.projectSubCode || "—"}</dd>
               <small>Submitted by {record.requesterName}</small>
             </div>
             <div>

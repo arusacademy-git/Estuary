@@ -224,7 +224,7 @@ export function PettyCashDetail({
                         <td>{index + 1}</td>
                         <td>
                           <strong>{line.details}</strong>
-                          <small>{line.division}</small>
+                          <small>{line.division} · Sub-project: {line.projectSubCode || "—"}</small>
                         </td>
                         <td>{line.accountType}</td>
                         <td>
@@ -333,7 +333,7 @@ export function PettyCashDetail({
                         <td>{index + 1}</td>
                         <td>{line.details}</td>
                         <td>{line.accountType}</td>
-                        <td>{line.division}</td>
+                        <td>{line.division}<small>Sub-project: {line.projectSubCode || "—"}</small></td>
                         <td>
                           <strong>{money(line.amount)}</strong>
                         </td>
@@ -775,7 +775,7 @@ export function CompletedPettyCashDetails({
                         <td>{line.details}</td>
                         <td>
                           {line.accountType}
-                          <small>{line.division}</small>
+                          <small>{line.division} · Sub-project: {line.projectSubCode || "—"}</small>
                         </td>
                         <td>{money(line.amount)}</td>
                         <td>

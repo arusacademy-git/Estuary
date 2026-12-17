@@ -105,10 +105,6 @@ export function PaymentVoucherCreateWorkspace() {
           : null,
   );
 
-  const [singleFlowStep, setSingleFlowStep] = useState<"form" | "review">(
-    "form",
-  );
-
   useEffect(() => {
     let cancelled = false;
 
@@ -200,12 +196,6 @@ export function PaymentVoucherCreateWorkspace() {
     );
   }
 
-  const selectedModeLabel = isAmendmentRequest
-    ? "Amend payment voucher"
-    : creationMode === "single"
-      ? "Single Payment Voucher"
-      : "Multiple Payment Vouchers";
-
   return (
     <div className={styles.workspace}>
       {creationMode === null ? (
@@ -269,44 +259,7 @@ export function PaymentVoucherCreateWorkspace() {
             </article>
           </div>
         </section>
-      ) : creationMode === "single" &&
-        singleFlowStep === "review" ? null : !isAmendmentRequest ? (
-          <div className={styles.activeWorkspace}>
-            <div className={styles.workspaceToolbar}>
-              <div className={styles.workspaceToolbarText}>
-                <span>
-                  {creationMode === "multiple"
-                    ? "PV · Multiple Payment Vouchers"
-                    : "Creation method"}
-                </span>
-
-                <strong>
-                  {creationMode === "multiple"
-                    ? "Create multiple Payment Vouchers"
-                    : selectedModeLabel}
-                </strong>
-
-                {creationMode === "multiple" && (
-                  <p>
-                    Add several Payment Vouchers, validate them together and
-                    continue to the bulk preview. Each valid entry will become a
-                    separate draft.
-                  </p>
-                )}
-              </div>
-
-              <button
-                className={styles.changeMethodButton}
-                type="button"
-                onClick={() => setCreationMode(null)}
-              >
-                {creationMode === "multiple"
-                  ? "Change method"
-                  : "Change creation method"}
-              </button>
-            </div>
-          </div>
-        ) : null}
+      ) : null}
 
       {/*
        * For amendment mode, wait until the
@@ -320,7 +273,7 @@ export function PaymentVoucherCreateWorkspace() {
           <PaymentVoucherCreateFlow
             key={initialVoucher?.id ?? "new-payment-voucher"}
             initialVoucher={initialVoucher ?? undefined}
-            onStepChange={setSingleFlowStep}
+            onChangeCreationMethod={() => setCreationMode(null)}
           />
         )}
       </div>
@@ -332,7 +285,9 @@ export function PaymentVoucherCreateWorkspace() {
        */}
       {!isAmendmentRequest && (
         <div hidden={creationMode !== "multiple"}>
-          <BulkPaymentVoucherCreateFlow />
+          <BulkPaymentVoucherCreateFlow
+            onChangeCreationMethod={() => setCreationMode(null)}
+          />
         </div>
       )}
     </div>

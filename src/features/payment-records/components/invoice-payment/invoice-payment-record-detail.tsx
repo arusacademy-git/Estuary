@@ -42,11 +42,11 @@ function date(value?: string) {
   return Number.isNaN(parsed.getTime())
     ? value
     : new Intl.DateTimeFormat("en-MY", {
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
-        timeZone: "Asia/Kuala_Lumpur",
-      }).format(parsed);
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+      timeZone: "Asia/Kuala_Lumpur",
+    }).format(parsed);
 }
 function download(document: PaymentRequestDocument) {
   const link = window.document.createElement("a");
@@ -209,6 +209,10 @@ export function InvoicePaymentRecordDetail({
                 <Value label="Request date" value={date(record.requestDate)} />
                 <Value label="Staff" value={record.staffName} />
                 <Value label="Project" value={record.projectName} />
+                <Value
+                  label="Sub-project code"
+                  value={record.projectSubCode || "Not provided"}
+                />
                 <Value label="Vendor" value={record.vendorName} />
               </dl>
             </Section>
@@ -413,6 +417,10 @@ export function CompletedInvoiceRecordDetails({
                 <Value label="Request date" value={date(record.requestDate)} />
                 <Value label="Submitted by" value={record.staffName} />
                 <Value label="Project" value={record.projectName} />
+                <Value
+                  label="Sub-project code"
+                  value={record.projectSubCode || "Not provided"}
+                />
                 <Value label="Vendor" value={record.vendorName} />
                 <Value label="Manager (notified)" value={manager} />
                 <Value label="Director" value={director} />
@@ -843,14 +851,14 @@ function Progress({
       deadlines={
         record.paymentProofDueAt && !completed
           ? [
-              {
-                label: "Transaction proof due",
-                dueAt: record.paymentProofDueAt,
-                achievedAt: record.paymentProofUploadedAt ?? null,
-                startedAt: record.submittedAt ?? record.createdAt,
-                targetMinutes: 24 * 60,
-              },
-            ]
+            {
+              label: "Transaction proof due",
+              dueAt: record.paymentProofDueAt,
+              achievedAt: record.paymentProofUploadedAt ?? null,
+              startedAt: record.submittedAt ?? record.createdAt,
+              targetMinutes: 24 * 60,
+            },
+          ]
           : []
       }
       stages={stages}

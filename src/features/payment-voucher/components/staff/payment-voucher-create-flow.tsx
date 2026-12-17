@@ -29,11 +29,13 @@ type CreateStep = "form" | "review";
 type PaymentVoucherCreateFlowProps = {
   initialVoucher?: PaymentVoucherRecord;
   onStepChange?: (step: CreateStep) => void;
+  onChangeCreationMethod?: () => void;
 };
 
 export function PaymentVoucherCreateFlow({
   initialVoucher,
   onStepChange,
+  onChangeCreationMethod,
 }: PaymentVoucherCreateFlowProps) {
   const router = useRouter();
   const isAmendment = initialVoucher?.status === "REJECTED";
@@ -101,7 +103,10 @@ export function PaymentVoucherCreateFlow({
           message: `${submittedVoucher.voucherNumber} was submitted by ${submitterName} and requires your approval.`,
           href: `/beta/payment-vouchers/${submittedVoucher.id}`,
         });
-        if (submittedVoucher.projectManagerId && submittedVoucher.projectManagerId !== submittedVoucher.submitterId) {
+        if (
+          submittedVoucher.projectManagerId &&
+          submittedVoucher.projectManagerId !== submittedVoucher.submitterId
+        ) {
           createLocalNotification({
             recipientId: submittedVoucher.projectManagerId,
             actorId: submittedVoucher.submitterId,
@@ -128,11 +133,11 @@ export function PaymentVoucherCreateFlow({
           ).get("draftId");
           const savedDraft = requestedDraftId
             ? await fetchManualFormDraft(
-                "PAYMENT_VOUCHER",
-                submittedVoucher.organizationId,
-                submittedVoucher.submitterId,
-                requestedDraftId,
-              )
+              "PAYMENT_VOUCHER",
+              submittedVoucher.organizationId,
+              submittedVoucher.submitterId,
+              requestedDraftId,
+            )
             : null;
           if (savedDraft) {
             await deleteManualFormDraft(
@@ -175,6 +180,7 @@ export function PaymentVoucherCreateFlow({
         <PaymentVoucherForm
           initialVoucher={initialVoucher}
           onContinue={handleContinueToReview}
+          onChangeCreationMethod={onChangeCreationMethod}
         />
       </div>
 

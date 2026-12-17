@@ -1,53 +1,37 @@
-'use client';
+"use client";
 
-import {
-  useEffect,
-  useMemo,
-  useState,
-} from 'react';
+import { useEffect, useMemo, useState } from "react";
 
 import {
   calculateBulkPaymentVoucherAmount,
   validateBulkPaymentVoucherRows,
-} from '@/domain/payment-vouchers/bulk-upload';
+} from "@/domain/payment-vouchers/bulk-upload";
 
 import type {
   BulkPaymentVoucherRow,
   BulkDirector,
-} from '@/domain/payment-vouchers/bulk-upload';
+} from "@/domain/payment-vouchers/bulk-upload";
 
-import styles from './bulk-payment-voucher.module.css';
+import styles from "./bulk-payment-voucher.module.css";
 
 type BulkPreviewPanelProps = {
   rows: BulkPaymentVoucherRow[];
   directors: BulkDirector[];
 
-  source:
-    | 'spreadsheet'
-    | 'manual';
+  source: "spreadsheet" | "manual";
 
   onBack: () => void;
 
-  onConfirm: (
-    selectedRows:
-      BulkPaymentVoucherRow[],
-  ) => void | Promise<void>;
+  onConfirm: (selectedRows: BulkPaymentVoucherRow[]) => void | Promise<void>;
 
-  onSaveDraft: (
-    selectedRows: BulkPaymentVoucherRow[],
-  ) => void | Promise<void>;
+  onSaveDraft: (selectedRows: BulkPaymentVoucherRow[]) => void | Promise<void>;
 };
 
-function formatCurrency(
-  amount: number,
-) {
-  return new Intl.NumberFormat(
-    'en-MY',
-    {
-      style: 'currency',
-      currency: 'MYR',
-    },
-  ).format(amount);
+function formatCurrency(amount: number) {
+  return new Intl.NumberFormat("en-MY", {
+    style: "currency",
+    currency: "MYR",
+  }).format(amount);
 }
 
 export function BulkPreviewPanel({
@@ -57,54 +41,27 @@ export function BulkPreviewPanel({
   onConfirm,
   onSaveDraft,
 }: BulkPreviewPanelProps) {
-  const [
-    selectedRowIds,
-    setSelectedRowIds,
-  ] = useState<Set<string>>(
-    new Set(),
-  );
+  const [selectedRowIds, setSelectedRowIds] = useState<Set<string>>(new Set());
 
-  const [
-    isSubmitting,
-    setIsSubmitting,
-  ] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const [
-    errorMessage,
-    setErrorMessage,
-  ] = useState('');
+  const [errorMessage, setErrorMessage] = useState("");
 
   const validations = useMemo(
-    () =>
-      validateBulkPaymentVoucherRows(
-        rows,
-        directors,
-      ),
+    () => validateBulkPaymentVoucherRows(rows, directors),
     [rows, directors],
   );
 
-  const validationByRowId =
-    useMemo(
-      () =>
-        new Map(
-          validations.map(
-            (validation) => [
-              validation.rowId,
-              validation,
-            ],
-          ),
-        ),
-      [validations],
-    );
+  const validationByRowId = useMemo(
+    () =>
+      new Map(validations.map((validation) => [validation.rowId, validation])),
+    [validations],
+  );
 
   const validRows = useMemo(
     () =>
       rows.filter((row) => {
-        return (
-          validationByRowId.get(
-            row.rowId,
-          )?.isValid === true
-        );
+        return validationByRowId.get(row.rowId)?.isValid === true;
       }),
     [rows, validationByRowId],
   );
@@ -112,11 +69,7 @@ export function BulkPreviewPanel({
   const invalidRows = useMemo(
     () =>
       rows.filter((row) => {
-        return (
-          validationByRowId.get(
-            row.rowId,
-          )?.isValid !== true
-        );
+        return validationByRowId.get(row.rowId)?.isValid !== true;
       }),
     [rows, validationByRowId],
   );
@@ -127,107 +80,64 @@ export function BulkPreviewPanel({
    * unselected and disabled.
    */
   useEffect(() => {
-    setSelectedRowIds(
-      new Set(
-        validRows.map(
-          (row) => row.rowId,
-        ),
-      ),
-    );
+    setSelectedRowIds(new Set(validRows.map((row) => row.rowId)));
   }, [validRows]);
 
-  const selectedRows =
-    useMemo(
-      () =>
-        rows.filter((row) =>
-          selectedRowIds.has(
-            row.rowId,
-          ),
-        ),
-      [rows, selectedRowIds],
-    );
+  const selectedRows = useMemo(
+    () => rows.filter((row) => selectedRowIds.has(row.rowId)),
+    [rows, selectedRowIds],
+  );
 
-  const selectedAmount =
-    useMemo(
-      () =>
-        selectedRows.reduce(
-          (total, row) =>
-            total +
-            calculateBulkPaymentVoucherAmount(
-              row,
-            ),
-          0,
-        ),
-      [selectedRows],
-    );
+  const selectedAmount = useMemo(
+    () =>
+      selectedRows.reduce(
+        (total, row) => total + calculateBulkPaymentVoucherAmount(row),
+        0,
+      ),
+    [selectedRows],
+  );
 
   const allValidSelected =
     validRows.length > 0 &&
-    validRows.every((row) =>
-      selectedRowIds.has(
-        row.rowId,
-      ),
-    );
+    validRows.every((row) => selectedRowIds.has(row.rowId));
 
-  function toggleRow(
-    rowId: string,
-  ) {
-    const validation =
-      validationByRowId.get(rowId);
+  function toggleRow(rowId: string) {
+    const validation = validationByRowId.get(rowId);
 
     if (!validation?.isValid) {
       return;
     }
 
-    setSelectedRowIds(
-      (currentSelection) => {
-        const nextSelection =
-          new Set(
-            currentSelection,
-          );
+    setSelectedRowIds((currentSelection) => {
+      const nextSelection = new Set(currentSelection);
 
-        if (
-          nextSelection.has(rowId)
-        ) {
-          nextSelection.delete(rowId);
-        } else {
-          nextSelection.add(rowId);
-        }
+      if (nextSelection.has(rowId)) {
+        nextSelection.delete(rowId);
+      } else {
+        nextSelection.add(rowId);
+      }
 
-        return nextSelection;
-      },
-    );
+      return nextSelection;
+    });
 
-    setErrorMessage('');
+    setErrorMessage("");
   }
 
   function toggleAllValidRows() {
     if (allValidSelected) {
-      setSelectedRowIds(
-        new Set(),
-      );
+      setSelectedRowIds(new Set());
 
       return;
     }
 
-    setSelectedRowIds(
-      new Set(
-        validRows.map(
-          (row) => row.rowId,
-        ),
-      ),
-    );
+    setSelectedRowIds(new Set(validRows.map((row) => row.rowId)));
   }
 
   async function handleConfirm() {
-    setErrorMessage('');
+    setErrorMessage("");
 
-    if (
-      selectedRows.length === 0
-    ) {
-      setErrorMessage(
-        'Select at least one valid Payment Voucher.',
-      );
+    if (selectedRows.length === 0) {
+      setErrorMessage("Select at least one valid Payment Voucher.");
 
       return;
     }
@@ -235,14 +145,12 @@ export function BulkPreviewPanel({
     setIsSubmitting(true);
 
     try {
-      await onConfirm(
-        selectedRows,
-      );
+      await onConfirm(selectedRows);
     } catch (error) {
       setErrorMessage(
         error instanceof Error
           ? error.message
-          : 'Unable to create the draft Payment Vouchers.',
+          : "Unable to create the draft Payment Vouchers.",
       );
     } finally {
       setIsSubmitting(false);
@@ -250,9 +158,9 @@ export function BulkPreviewPanel({
   }
 
   async function handleSaveDraft() {
-    setErrorMessage('');
+    setErrorMessage("");
     if (selectedRows.length === 0) {
-      setErrorMessage('Select at least one valid Payment Voucher.');
+      setErrorMessage("Select at least one valid Payment Voucher.");
       return;
     }
     setIsSubmitting(true);
@@ -262,7 +170,7 @@ export function BulkPreviewPanel({
       setErrorMessage(
         error instanceof Error
           ? error.message
-          : 'Unable to save the Payment Voucher batch draft.',
+          : "Unable to save the Payment Voucher batch draft.",
       );
     } finally {
       setIsSubmitting(false);
@@ -284,18 +192,30 @@ export function BulkPreviewPanel({
         </div>
 
         <ol className={styles.bulkReviewSteps} aria-label="Submission progress">
-          <li data-state="complete"><span>✓</span>Enter</li>
-          <li data-state="active"><span>2</span>Review</li>
-          <li><span>3</span>Submit</li>
+          <li data-state="complete">
+            <span>✓</span>Enter
+          </li>
+          <li data-state="active">
+            <span>2</span>Review
+          </li>
+          <li>
+            <span>3</span>Submit
+          </li>
         </ol>
       </header>
 
-      {errorMessage && <div className={styles.notice} role="alert">{errorMessage}</div>}
+      {errorMessage && (
+        <div className={styles.notice} role="alert">
+          {errorMessage}
+        </div>
+      )}
 
       <section className={styles.bulkReviewCard}>
         <div className={styles.compactReviewToolbar}>
           <div className={styles.reviewCounts}>
-            <strong>{rows.length} {rows.length === 1 ? 'voucher' : 'vouchers'}</strong>
+            <strong>
+              {rows.length} {rows.length === 1 ? "voucher" : "vouchers"}
+            </strong>
             <span data-tone="ready">{validRows.length} ready</span>
             {invalidRows.length > 0 && (
               <span data-tone="warning">{invalidRows.length} needs fixing</span>
@@ -303,17 +223,27 @@ export function BulkPreviewPanel({
           </div>
 
           <div className={styles.compactReviewToolbarActions}>
-            <button className={styles.secondaryButton} onClick={onBack} type="button">
+            <button
+              className={styles.secondaryButton}
+              onClick={onBack}
+              type="button"
+            >
               + Add voucher
             </button>
-            <button className={styles.changeBulkMethodButton} onClick={onBack} type="button">
+            <button
+              className={styles.changeBulkMethodButton}
+              onClick={onBack}
+              type="button"
+            >
               Change method
             </button>
           </div>
         </div>
 
         <div className={styles.previewTableWrapper}>
-          <table className={`${styles.previewTable} ${styles.compactReviewTable}`}>
+          <table
+            className={`${styles.previewTable} ${styles.compactReviewTable}`}
+          >
             <thead>
               <tr>
                 <th>
@@ -327,7 +257,8 @@ export function BulkPreviewPanel({
                 </th>
                 <th>Recipient</th>
                 <th>PV date</th>
-                <th>Division</th>
+                <th>Project</th>
+                <th>Sub-project code</th>
                 <th>Director</th>
                 <th>Purpose</th>
                 <th>Amount</th>
@@ -342,7 +273,9 @@ export function BulkPreviewPanel({
                 const isValid = validation?.isValid === true;
                 const isSelected = selectedRowIds.has(row.rowId);
                 const director = directors.find(
-                  (account) => account.email.toLowerCase() === row.directorEmail.trim().toLowerCase(),
+                  (account) =>
+                    account.email.toLowerCase() ===
+                    row.directorEmail.trim().toLowerCase(),
                 );
 
                 return (
@@ -357,24 +290,35 @@ export function BulkPreviewPanel({
                       />
                     </td>
                     <td>
-                      <strong>{row.recipientName || 'Missing recipient'}</strong>
-                      <small>{row.recipientEmail || 'No email'}</small>
+                      <strong>
+                        {row.recipientName || "Missing recipient"}
+                      </strong>
+                      <small>{row.recipientEmail || "No email"}</small>
                     </td>
-                    <td>{row.pvDate || '—'}</td>
-                    <td>{row.division || '—'}</td>
+                    <td>{row.pvDate || "—"}</td>
+                    <td>{row.division || "—"}</td>
+                    <td>{row.projectSubCode || "—"}</td>
                     <td>
-                      <strong>{director?.name ?? 'Director not found'}</strong>
-                      <small>{row.directorEmail || 'No email'}</small>
+                      <strong>{director?.name ?? "Director not found"}</strong>
+                      <small>{row.directorEmail || "No email"}</small>
                     </td>
-                    <td title={row.purpose}>{row.purpose || '—'}</td>
-                    <td><strong>{formatCurrency(calculateBulkPaymentVoucherAmount(row))}</strong></td>
+                    <td title={row.purpose}>{row.purpose || "—"}</td>
                     <td>
-                      <span className={styles.reviewStatusBadge} data-tone={isValid ? 'ready' : 'warning'}>
-                        {isValid ? 'Ready' : 'Needs fixing'}
+                      <strong>
+                        {formatCurrency(calculateBulkPaymentVoucherAmount(row))}
+                      </strong>
+                    </td>
+                    <td>
+                      <span
+                        className={styles.reviewStatusBadge}
+                        data-tone={isValid ? "ready" : "warning"}
+                      >
+                        {isValid ? "Ready" : "Needs fixing"}
                       </span>
                       {!isValid && (
                         <small className={styles.reviewErrorText}>
-                          {validation?.errors[0]?.message ?? 'Complete the missing information'}
+                          {validation?.errors[0]?.message ??
+                            "Complete the missing information"}
                         </small>
                       )}
                     </td>
@@ -398,21 +342,42 @@ export function BulkPreviewPanel({
 
       <footer className={styles.bulkReviewActionBar}>
         <div>
-          <strong>{selectedRows.length} selected · {formatCurrency(selectedAmount)}</strong>
+          <strong>
+            {selectedRows.length} selected · {formatCurrency(selectedAmount)}
+          </strong>
           <p>
             {invalidRows.length > 0
-              ? `${invalidRows.length} voucher ${invalidRows.length === 1 ? 'needs' : 'need'} fixing and will not be submitted.`
-              : 'All selected vouchers are ready to submit.'}
+              ? `${invalidRows.length} voucher ${invalidRows.length === 1 ? "needs" : "need"} fixing and will not be submitted.`
+              : "All selected vouchers are ready to submit."}
           </p>
         </div>
 
         <div className={styles.bulkReviewActionButtons}>
-          <button className={styles.textButton} disabled={isSubmitting} onClick={onBack} type="button">Back</button>
-          <button className={styles.secondaryButton} disabled={selectedRows.length === 0 || isSubmitting} onClick={handleSaveDraft} type="button">
-            {isSubmitting ? 'Saving…' : 'Save as draft'}
+          <button
+            className={styles.textButton}
+            disabled={isSubmitting}
+            onClick={onBack}
+            type="button"
+          >
+            Back
           </button>
-          <button className={styles.primaryButton} disabled={selectedRows.length === 0 || isSubmitting} onClick={handleConfirm} type="button">
-            {isSubmitting ? 'Submitting…' : `Submit ${selectedRows.length} ${selectedRows.length === 1 ? 'voucher' : 'vouchers'}`}
+          <button
+            className={styles.secondaryButton}
+            disabled={selectedRows.length === 0 || isSubmitting}
+            onClick={handleSaveDraft}
+            type="button"
+          >
+            {isSubmitting ? "Saving…" : "Save as draft"}
+          </button>
+          <button
+            className={styles.primaryButton}
+            disabled={selectedRows.length === 0 || isSubmitting}
+            onClick={handleConfirm}
+            type="button"
+          >
+            {isSubmitting
+              ? "Submitting…"
+              : `Submit ${selectedRows.length} ${selectedRows.length === 1 ? "voucher" : "vouchers"}`}
           </button>
         </div>
       </footer>

@@ -72,6 +72,10 @@ export function InvoicePaymentReviewDetails({
             <dd>{record.projectName}</dd>
           </div>
           <div>
+            <dt>Sub-project code</dt>
+            <dd>{record.projectSubCode || "Not provided"}</dd>
+          </div>
+          <div>
             <dt>Vendor</dt>
             <dd>{record.vendorName}</dd>
           </div>

@@ -1,4 +1,5 @@
 "use client";
+import { PROJECT_SUB_CODE_OPTIONS } from "@/shared/constants/payment-options";
 
 import { type ChangeEvent, useEffect, useMemo, useRef, useState } from "react";
 
@@ -22,7 +23,7 @@ import {
   FieldError,
   invalidFieldProps,
 } from "@/features/validation/field-error";
-import { getBetaAccount, readBetaSession } from "@/lib/auth/beta-accounts";
+import { availableBetaAccounts, getBetaAccount, readBetaSession } from "@/lib/auth/beta-accounts";
 import { amountToMalayWords } from "@/lib/currency/amount-words";
 import { notifyManagerInvoicePaymentSubmitted } from "@/features/payment-request/notifications/invoice-payment-notifications";
 import { ManualDraftConfirmation } from "../../shared/manual-draft-confirmation";
@@ -107,6 +108,9 @@ export function InvoicePaymentForm({
   const [otherProjectName, setOtherProjectName] = useState(
     initialRecord && !initialProjectIsListed ? initialRecord.projectName : "",
   );
+  const [projectSubCode, setProjectSubCode] = useState(
+    initialRecord?.projectSubCode ?? "",
+  );
   const [purpose, setPurpose] = useState(initialRecord?.purpose ?? "");
   const [vendorName, setVendorName] = useState(initialRecord?.vendorName ?? "");
   const [eInvoiceLink, setEInvoiceLink] = useState(
@@ -162,6 +166,7 @@ export function InvoicePaymentForm({
     getSnapshot: () => ({
       requestDate,
       projectSelection,
+      projectSubCode,
       otherProjectName,
       purpose,
       vendorName,
@@ -179,6 +184,7 @@ export function InvoicePaymentForm({
     restoreSnapshot: (value: {
       requestDate?: string;
       projectSelection?: string;
+      projectSubCode?: string;
       otherProjectName?: string;
       purpose?: string;
       vendorName?: string;
@@ -195,6 +201,7 @@ export function InvoicePaymentForm({
     }) => {
       if (value.requestDate) setRequestDate(value.requestDate);
       setProjectSelection(value.projectSelection ?? "");
+      setProjectSubCode(value.projectSubCode ?? "");
       setOtherProjectName(value.otherProjectName ?? "");
       setPurpose(value.purpose ?? "");
       setVendorName(value.vendorName ?? "");
@@ -213,6 +220,10 @@ export function InvoicePaymentForm({
 
   const projectName =
     projectSelection === "OTHER" ? otherProjectName.trim() : projectSelection;
+  const managers = availableBetaAccounts(account).filter((item) =>
+    item.role !== "director" && (item.role === "manager" ||
+      activeProjectManagerAccounts().some((manager) => manager.id === item.id)),
+  );
 
   useEffect(() => {
     if (initialRecord) return;
@@ -294,6 +305,7 @@ export function InvoicePaymentForm({
       requestDate,
       projectSelection,
       projectName,
+      projectSubCode,
       otherProjectName,
       purpose,
       vendorName,
@@ -306,8 +318,13 @@ export function InvoicePaymentForm({
       invoiceTotal: Number(invoiceTotal),
       requestedAmount,
     });
-    if (!initialRecord && directorApproverId && !directors.some((director) => director.id === directorApproverId)) {
-      errors.directorApproverId = 'Choose an active Director from Administration.';
+    if (
+      !initialRecord &&
+      directorApproverId &&
+      !directors.some((director) => director.id === directorApproverId)
+    ) {
+      errors.directorApproverId =
+        "Choose an active Director from Administration.";
     }
     return errors;
   }
@@ -358,6 +375,7 @@ export function InvoicePaymentForm({
         staffName: account.name,
         requesterRole: account.role,
         projectName: projectName.trim(),
+        projectSubCode,
         title: purpose.trim(),
         purpose: purpose.trim(),
         vendorName: vendorName.trim(),
@@ -430,6 +448,7 @@ export function InvoicePaymentForm({
         paymentPortion={paymentPortion}
         paymentPortionOther={paymentPortionOther}
         projectName={projectName}
+        projectSubCode={projectSubCode}
         purpose={purpose}
         requestDate={requestDate}
         requestedAmount={requestedAmount}
@@ -443,7 +462,7 @@ export function InvoicePaymentForm({
   }
 
   return (
-    <main className={styles.page}>
+    <main className={`${styles.page} ${styles.invoicePrototype}`}>
       <PageHeader />
       {initialRecord && (
         <div className={styles.errorNotice} role="status">
@@ -478,23 +497,9 @@ export function InvoicePaymentForm({
           <FormSection
             index="1"
             title="Request Overview"
-            copy="Staff and project information for Finance tracking"
+            copy="When the request is made and which project it is charged to"
           >
-            <div className={styles.requesterCard}>
-              <span aria-hidden="true">
-                {(account?.name ?? "Staff")
-                  .split(" ")
-                  .map((part) => part[0])
-                  .join("")
-                  .slice(0, 2)
-                  .toUpperCase()}
-              </span>
-              <div>
-                <strong>{account?.name ?? "No Staff session found"}</strong>
-                <small>Programme Staff · Staff</small>
-              </div>
-            </div>
-            <div className={styles.fieldGrid}>
+            <div className={`${styles.fieldGrid} ${styles.overviewGrid}`}>
               <Field
                 error={fieldErrors.requestDate}
                 errorId="invoice-request-date-error"
@@ -531,6 +536,8 @@ export function InvoicePaymentForm({
                   value={projectSelection}
                   onChange={(event) => {
                     setProjectSelection(event.target.value);
+                    setProjectSubCode("");
+                    clearFieldError("projectSubCode");
                     clearFieldError("projectName");
                     clearFieldError("otherProjectName");
                     clearFieldError("managerApproverId");
@@ -559,6 +566,7 @@ export function InvoicePaymentForm({
                     value={otherProjectName}
                     onChange={(event) => {
                       setOtherProjectName(event.target.value);
+                      setProjectSubCode("");
                       clearFieldError("otherProjectName");
                       clearFieldError("managerApproverId");
                     }}
@@ -567,6 +575,42 @@ export function InvoicePaymentForm({
                 <FieldError id="invoice-other-project-error">
                   {fieldErrors.otherProjectName}
                 </FieldError>
+              </Field>
+              <Field
+                label="Sub-project code"
+                required
+                error={fieldErrors.projectSubCode}
+                errorId="invoice-project-sub-code-error"
+                help={
+                  projectName.trim()
+                    ? "6 temporary sub-projects available"
+                    : "Pick a project to see its sub-projects"
+                }
+              >
+                <select
+                  {...invalidFieldProps(
+                    "invoice-project-sub-code-error",
+                    fieldErrors.projectSubCode,
+                  )}
+                  required
+                  disabled={!projectName.trim()}
+                  value={projectSubCode}
+                  onChange={(event) => {
+                    setProjectSubCode(event.target.value);
+                    clearFieldError("projectSubCode");
+                  }}
+                >
+                  <option value="">
+                    {projectName.trim()
+                      ? "Select sub-project code"
+                      : "Select a project first"}
+                  </option>
+                  {PROJECT_SUB_CODE_OPTIONS.map((code) => (
+                    <option key={code} value={code}>
+                      {code}
+                    </option>
+                  ))}
+                </select>
               </Field>
             </div>
           </FormSection>
@@ -742,87 +786,71 @@ export function InvoicePaymentForm({
             title="Payment Amount"
             copy="Enter the invoice total; Estuary calculates the requested amount from the selected payment portion"
           >
-            <div className={styles.amountTableWrap}>
-              <table className={styles.amountTable}>
-                <thead>
-                  <tr>
-                    <th>Currency</th>
-                    <th>
-                      Invoice Total <em>*</em>
-                    </th>
-                    <th>
-                      Amount Requested <em>*</em>
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr>
-                    <td>
-                      <input aria-label="Currency" disabled value="MYR" />
-                    </td>
-                    <td>
-                      <input
-                        aria-label="Invoice total"
-                        {...invalidFieldProps(
-                          "invoice-total-error",
-                          fieldErrors.invoiceTotal,
-                        )}
-                        required
-                        inputMode="decimal"
-                        type="text"
-                        placeholder="Enter invoice total"
-                        value={invoiceTotal}
-                        onChange={(event) => {
-                          setInvoiceTotal(event.target.value);
-                          clearFieldError("invoiceTotal");
-                          clearFieldError("requestedAmount");
-                        }}
-                      />
-                      <FieldError id="invoice-total-error">
-                        {fieldErrors.invoiceTotal}
-                      </FieldError>
-                      <small>Total shown on the invoice</small>
-                    </td>
-                    <td>
-                      {paymentPortion === "OTHER" ? (
-                        <input
-                          aria-label="Amount requested"
-                          {...invalidFieldProps(
-                            "invoice-requested-amount-error",
-                            fieldErrors.requestedAmount,
-                          )}
-                          required
-                          inputMode="decimal"
-                          type="text"
-                          placeholder="Enter requested amount"
-                          value={otherRequestedAmount}
-                          onChange={(event) => {
-                            setOtherRequestedAmount(event.target.value);
-                            clearFieldError("requestedAmount");
-                          }}
-                        />
-                      ) : (
-                        <input
-                          aria-label="Amount requested"
-                          disabled
-                          placeholder="Select payment portion"
-                          value={
-                            paymentPortion ? requestedAmount.toFixed(2) : ""
-                          }
-                        />
-                      )}
-                      <FieldError id="invoice-requested-amount-error">
-                        {fieldErrors.requestedAmount}
-                      </FieldError>
-                      <small>
-                        {paymentPortion === "OTHER"
-                          ? "Custom payment portion"
-                          : "Calculated automatically"}
-                      </small>
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
+            <div className={styles.fieldGrid}>
+              <Field
+                label="Invoice total"
+                required
+                error={fieldErrors.invoiceTotal}
+                errorId="invoice-total-error"
+                help="Total shown on the invoice (MYR)"
+              >
+                <input
+                  aria-label="Invoice total"
+                  {...invalidFieldProps(
+                    "invoice-total-error",
+                    fieldErrors.invoiceTotal,
+                  )}
+                  required
+                  inputMode="decimal"
+                  type="text"
+                  placeholder="0.00"
+                  value={invoiceTotal}
+                  onChange={(event) => {
+                    setInvoiceTotal(event.target.value);
+                    clearFieldError("invoiceTotal");
+                    clearFieldError("requestedAmount");
+                  }}
+                />
+              </Field>
+              <Field
+                label="Amount requested"
+                required
+                error={fieldErrors.requestedAmount}
+                errorId="invoice-requested-amount-error"
+                help={
+                  paymentPortion === "OTHER"
+                    ? "Custom payment portion (MYR)"
+                    : "Calculated automatically"
+                }
+              >
+                {paymentPortion === "OTHER" ? (
+                  <input
+                    aria-label="Amount requested"
+                    {...invalidFieldProps(
+                      "invoice-requested-amount-error",
+                      fieldErrors.requestedAmount,
+                    )}
+                    required
+                    inputMode="decimal"
+                    type="text"
+                    placeholder="0.00"
+                    value={otherRequestedAmount}
+                    onChange={(event) => {
+                      setOtherRequestedAmount(event.target.value);
+                      clearFieldError("requestedAmount");
+                    }}
+                  />
+                ) : (
+                  <input
+                    aria-label="Amount requested"
+                    disabled
+                    value={
+                      paymentPortion ? `RM ${requestedAmount.toFixed(2)}` : ""
+                    }
+                    placeholder="Select payment portion"
+                  />
+                )}
+              </Field>
             </div>
             <div className={styles.amountWordsBox}>
               <span>Amount requested in words</span>
@@ -883,28 +911,28 @@ export function InvoicePaymentForm({
           <FormSection
             index="5"
             title="Review Workflow"
-            copy="Manager and Director review without signatures"
+            copy="Director reviews without a signature; Manager is notified for information"
           >
             <div className={styles.fieldGrid}>
               <Field
                 error={fieldErrors.managerApproverId}
                 errorId="invoice-manager-error"
-                label="Project manager"
+                label="Project manager (notified)"
                 required
               >
-                <input
+                <select
                   {...invalidFieldProps(
                     "invoice-manager-error",
                     fieldErrors.managerApproverId,
                   )}
-                  readOnly
-                  value={
-                    managerApproverId
-                      ? (getBetaAccount(managerApproverId)?.name ??
-                        managerApproverId)
-                      : "No manager assigned to this project"
-                  }
-                />
+                  value={managerApproverId}
+                  onChange={(event) => { setManagerApproverId(event.target.value); clearFieldError("managerApproverId"); }}
+                >
+                  <option value="">Choose Manager</option>
+                  {managerApproverId && !managers.some((item) => item.id === managerApproverId) &&
+                    <option value={managerApproverId}>{getBetaAccount(managerApproverId)?.name ?? managerApproverId} (assigned)</option>}
+                  {managers.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+                </select>
               </Field>
               <Field
                 error={fieldErrors.directorApproverId}
@@ -925,14 +953,24 @@ export function InvoicePaymentForm({
                   }}
                 >
                   <option value="">Choose Director</option>
-                  {initialRecord?.directorApproverId && !directors.some((director) => director.id === initialRecord.directorApproverId) && (
-                    <option value={initialRecord.directorApproverId}>{initialRecord.directorApproverId}</option>
-                  )}
+                  {initialRecord?.directorApproverId &&
+                    !directors.some(
+                      (director) =>
+                        director.id === initialRecord.directorApproverId,
+                    ) && (
+                      <option value={initialRecord.directorApproverId}>
+                        {initialRecord.directorApproverId}
+                      </option>
+                    )}
                   {directors.map((director) => (
-                    <option key={director.id} value={director.id}>{director.name}</option>
+                    <option key={director.id} value={director.id}>
+                      {director.name}
+                    </option>
                   ))}
                 </select>
-                {directorDirectoryError && <small role="alert">{directorDirectoryError}</small>}
+                {directorDirectoryError && (
+                  <small role="alert">{directorDirectoryError}</small>
+                )}
               </Field>
               <Field className={styles.fullWidth} label="Additional remarks">
                 <textarea
@@ -1099,8 +1137,9 @@ function PageHeader({ review = false }: { review?: boolean }) {
         </h1>
         {!review && (
           <small>
-            Pay a contractor or vendor from an e-invoice. It goes to your
-            Manager and Director for review, then to Finance for payment.
+            Pay a contractor or vendor from an e-invoice. It goes to the
+            assigned Director for review, then to Finance for payment. The
+            Manager is notified.
           </small>
         )}
       </div>

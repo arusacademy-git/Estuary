@@ -355,9 +355,9 @@ export function PaymentVoucherDetail({
   const displayedVoucher: PaymentVoucherRecord =
     wasSubmitted && voucher.status === "REJECTED"
       ? {
-          ...voucher,
-          status: "PENDING_DIRECTOR_APPROVAL",
-        }
+        ...voucher,
+        status: "PENDING_DIRECTOR_APPROVAL",
+      }
       : voucher;
 
   const directorName = getAccountName(voucher.directorId);
@@ -651,9 +651,9 @@ export function PaymentVoucherDetail({
       if (!document) {
         const response = await fetch(
           "/api/v1/payment-vouchers/" +
-            encodeURIComponent(voucher.id) +
-            "/finance/payment-proof?actorId=" +
-            encodeURIComponent(account.id),
+          encodeURIComponent(voucher.id) +
+          "/finance/payment-proof?actorId=" +
+          encodeURIComponent(account.id),
           { cache: "no-store" },
         );
         if (!response.ok) {
@@ -751,7 +751,7 @@ export function PaymentVoucherDetail({
 
           <div className={styles.pvNextActionDocumentActions}>
             {voucher.signedPvFileName &&
-            (voucher.recipientSignatureDataUrl || voucher.signedPvDataUrl) ? (
+              (voucher.recipientSignatureDataUrl || voucher.signedPvDataUrl) ? (
               <button
                 className={styles.pvDetailPrimaryButton}
                 disabled={downloadingDocument !== null}
@@ -862,6 +862,10 @@ export function PaymentVoucherDetail({
                   <dt>Division</dt>
                   <dd>{voucher.division}</dd>
                 </div>
+                <div>
+                  <dt>Project sub-code</dt>
+                  <dd>{voucher.projectSubCode || "Not provided"}</dd>
+                </div>
 
                 <div>
                   <dt>Last updated</dt>
@@ -898,8 +902,8 @@ export function PaymentVoucherDetail({
 
                 {(voucher.recipientSignedAt ||
                   voucher.status === "COMPLETED") && (
-                  <span className={styles.pvVerifiedBadge}>Verified Payee</span>
-                )}
+                    <span className={styles.pvVerifiedBadge}>Verified Payee</span>
+                  )}
               </div>
 
               <dl className={styles.pvInformationGrid}>
@@ -1034,214 +1038,214 @@ export function PaymentVoucherDetail({
               voucher.staffConfirmedSignedPvAt ||
               voucher.staffVerifiedAt ||
               voucher.financeVerifiedAt) && (
-              <section className={styles.pvDetailSection}>
-                <div className={styles.pvSectionHeading}>
-                  <h2>Finance and document record</h2>
+                <section className={styles.pvDetailSection}>
+                  <div className={styles.pvSectionHeading}>
+                    <h2>Finance and document record</h2>
 
-                  {(voucher.financeVerifiedAt ||
-                    voucher.status === "COMPLETED") && (
-                    <span className={styles.pvAuditBadge}>
-                      Signed &amp; Verified
-                    </span>
-                  )}
-                </div>
-
-                <dl className={styles.pvInformationGrid}>
-                  <div>
-                    <dt>Finance reviewed</dt>
-                    <dd>{formatDate(voucher.financeReviewedAt)}</dd>
-                  </div>
-
-                  <div>
-                    <dt>Payment date</dt>
-                    <dd>{formatDate(voucher.paymentDate)}</dd>
-                  </div>
-
-                  <div>
-                    <dt>Payment reference</dt>
-                    <dd>{voucher.paymentReference || "Not available"}</dd>
-                  </div>
-
-                  <div>
-                    <dt>Payment proof</dt>
-                    <dd>
-                      {voucher.paymentProofFileName ||
-                        voucher.receiptFileName ||
-                        "Not uploaded"}
-                    </dd>
-                  </div>
-
-                  <div>
-                    <dt>Generated PV</dt>
-
-                    <dd>
-                      {voucher.pvPdfFileName ? (
-                        <button
-                          className={styles.pvFileLink}
-                          disabled={downloadingDocument !== null}
-                          onClick={handleDownloadGeneratedPv}
-                          type="button"
-                        >
-                          {downloadingDocument === "generated"
-                            ? "Preparing PDF…"
-                            : voucher.pvPdfFileName}
-                        </button>
-                      ) : (
-                        "Not generated"
+                    {(voucher.financeVerifiedAt ||
+                      voucher.status === "COMPLETED") && (
+                        <span className={styles.pvAuditBadge}>
+                          Signed &amp; Verified
+                        </span>
                       )}
-                    </dd>
                   </div>
 
-                  <div>
-                    <dt>Recipient link sent</dt>
-                    <dd>{formatDate(voucher.recipientLinkSentAt)}</dd>
-                  </div>
-
-                  <div>
-                    <dt>Recipient signed</dt>
-                    <dd>{formatDate(voucher.recipientSignedAt)}</dd>
-                  </div>
-
-                  <div>
-                    <dt>Signing method</dt>
-                    <dd>
-                      {voucher.recipientSignatureMethod === "DIGITAL"
-                        ? "Digital signature"
-                        : voucher.recipientSignatureMethod === "MANUAL"
-                          ? "Manual signature"
-                          : "Not selected"}
-                    </dd>
-                  </div>
-
-                  <div>
-                    <dt>Signed PV uploaded by</dt>
-                    <dd>
-                      {voucher.signedPvUploadSource === "RECIPIENT"
-                        ? "Recipient"
-                        : voucher.signedPvUploadSource === "STAFF"
-                          ? "Requester"
-                          : "Not available"}
-                    </dd>
-                  </div>
-
-                  <div>
-                    <dt>Signed PV</dt>
-
-                    <dd>
-                      {voucher.signedPvFileName &&
-                      (voucher.recipientSignatureDataUrl ||
-                        voucher.signedPvDataUrl) ? (
-                        <button
-                          className={styles.pvFileLink}
-                          disabled={downloadingDocument !== null}
-                          onClick={handleDownloadSignedPv}
-                          type="button"
-                        >
-                          {downloadingDocument === "signed"
-                            ? "Preparing PDF…"
-                            : voucher.signedPvFileName}
-                        </button>
-                      ) : (
-                        "Not generated"
-                      )}
-                    </dd>
-                  </div>
-
-                  <div>
-                    <dt>Requester confirmed</dt>
-                    <dd>
-                      {formatDate(
-                        voucher.staffConfirmedSignedPvAt ??
-                          voucher.staffVerifiedAt,
-                      )}
-                    </dd>
-                  </div>
-
-                  <div>
-                    <dt>Finance verified</dt>
-                    <dd>{formatDate(voucher.financeVerifiedAt)}</dd>
-                  </div>
-                </dl>
-
-                {(voucher.paymentProofFileName || voucher.receiptFileName) && (
-                  <div className={detailOverrides.proofSection}>
-                    <p className={detailOverrides.proofLabel}>
-                      Payment proof · uploaded by Finance
-                    </p>
-                    <div className={detailOverrides.documentCard}>
-                      <Image
-                        className={detailOverrides.documentIcon}
-                        src="/assets/icons/money-tile.png"
-                        width={48}
-                        height={48}
-                        alt=""
-                        aria-hidden="true"
-                      />
-                      <div>
-                        <strong>
-                          {voucher.paymentProofFileName ||
-                            voucher.receiptFileName}
-                        </strong>
-                        <p>
-                          {formatCurrency(voucher.amount)} ·{" "}
-                          {voucher.recipientName}
-                          {voucher.paymentProofUploadedAt
-                            ? " · uploaded " +
-                              formatDate(voucher.paymentProofUploadedAt)
-                            : ""}
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        disabled={proofBusy}
-                        onClick={() => void handleProof(false)}
-                      >
-                        View
-                      </button>
-                      <button
-                        type="button"
-                        disabled={proofBusy}
-                        onClick={() => void handleProof(true)}
-                      >
-                        Download
-                      </button>
+                  <dl className={styles.pvInformationGrid}>
+                    <div>
+                      <dt>Finance reviewed</dt>
+                      <dd>{formatDate(voucher.financeReviewedAt)}</dd>
                     </div>
-                    {proofError && <p role="alert">{proofError}</p>}
-                    {proofOpen && proofPreview && (
-                      <section
-                        className={detailOverrides.preview}
-                        aria-label="Payment transaction proof preview"
-                      >
-                        <header>
-                          <strong>Payment transaction proof</strong>
+
+                    <div>
+                      <dt>Payment date</dt>
+                      <dd>{formatDate(voucher.paymentDate)}</dd>
+                    </div>
+
+                    <div>
+                      <dt>Payment reference</dt>
+                      <dd>{voucher.paymentReference || "Not available"}</dd>
+                    </div>
+
+                    <div>
+                      <dt>Payment proof</dt>
+                      <dd>
+                        {voucher.paymentProofFileName ||
+                          voucher.receiptFileName ||
+                          "Not uploaded"}
+                      </dd>
+                    </div>
+
+                    <div>
+                      <dt>Generated PV</dt>
+
+                      <dd>
+                        {voucher.pvPdfFileName ? (
                           <button
+                            className={styles.pvFileLink}
+                            disabled={downloadingDocument !== null}
+                            onClick={handleDownloadGeneratedPv}
                             type="button"
-                            onClick={() => setProofOpen(false)}
                           >
-                            Close preview
+                            {downloadingDocument === "generated"
+                              ? "Preparing PDF…"
+                              : voucher.pvPdfFileName}
                           </button>
-                        </header>
-                        {proofPreview.mime.startsWith("image/") ? (
-                          <Image
-                            src={proofPreview.url}
-                            alt="Payment transaction proof"
-                            width={1200}
-                            height={900}
-                            unoptimized
-                            style={{ width: "100%", height: "auto" }}
-                          />
                         ) : (
-                          <iframe
-                            src={proofPreview.url}
-                            title="Payment transaction proof"
-                          />
+                          "Not generated"
                         )}
-                      </section>
-                    )}
-                  </div>
-                )}
-              </section>
-            )}
+                      </dd>
+                    </div>
+
+                    <div>
+                      <dt>Recipient link sent</dt>
+                      <dd>{formatDate(voucher.recipientLinkSentAt)}</dd>
+                    </div>
+
+                    <div>
+                      <dt>Recipient signed</dt>
+                      <dd>{formatDate(voucher.recipientSignedAt)}</dd>
+                    </div>
+
+                    <div>
+                      <dt>Signing method</dt>
+                      <dd>
+                        {voucher.recipientSignatureMethod === "DIGITAL"
+                          ? "Digital signature"
+                          : voucher.recipientSignatureMethod === "MANUAL"
+                            ? "Manual signature"
+                            : "Not selected"}
+                      </dd>
+                    </div>
+
+                    <div>
+                      <dt>Signed PV uploaded by</dt>
+                      <dd>
+                        {voucher.signedPvUploadSource === "RECIPIENT"
+                          ? "Recipient"
+                          : voucher.signedPvUploadSource === "STAFF"
+                            ? "Requester"
+                            : "Not available"}
+                      </dd>
+                    </div>
+
+                    <div>
+                      <dt>Signed PV</dt>
+
+                      <dd>
+                        {voucher.signedPvFileName &&
+                          (voucher.recipientSignatureDataUrl ||
+                            voucher.signedPvDataUrl) ? (
+                          <button
+                            className={styles.pvFileLink}
+                            disabled={downloadingDocument !== null}
+                            onClick={handleDownloadSignedPv}
+                            type="button"
+                          >
+                            {downloadingDocument === "signed"
+                              ? "Preparing PDF…"
+                              : voucher.signedPvFileName}
+                          </button>
+                        ) : (
+                          "Not generated"
+                        )}
+                      </dd>
+                    </div>
+
+                    <div>
+                      <dt>Requester confirmed</dt>
+                      <dd>
+                        {formatDate(
+                          voucher.staffConfirmedSignedPvAt ??
+                          voucher.staffVerifiedAt,
+                        )}
+                      </dd>
+                    </div>
+
+                    <div>
+                      <dt>Finance verified</dt>
+                      <dd>{formatDate(voucher.financeVerifiedAt)}</dd>
+                    </div>
+                  </dl>
+
+                  {(voucher.paymentProofFileName || voucher.receiptFileName) && (
+                    <div className={detailOverrides.proofSection}>
+                      <p className={detailOverrides.proofLabel}>
+                        Payment proof · uploaded by Finance
+                      </p>
+                      <div className={detailOverrides.documentCard}>
+                        <Image
+                          className={detailOverrides.documentIcon}
+                          src="/assets/icons/money-tile.png"
+                          width={48}
+                          height={48}
+                          alt=""
+                          aria-hidden="true"
+                        />
+                        <div>
+                          <strong>
+                            {voucher.paymentProofFileName ||
+                              voucher.receiptFileName}
+                          </strong>
+                          <p>
+                            {formatCurrency(voucher.amount)} ·{" "}
+                            {voucher.recipientName}
+                            {voucher.paymentProofUploadedAt
+                              ? " · uploaded " +
+                              formatDate(voucher.paymentProofUploadedAt)
+                              : ""}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={proofBusy}
+                          onClick={() => void handleProof(false)}
+                        >
+                          View
+                        </button>
+                        <button
+                          type="button"
+                          disabled={proofBusy}
+                          onClick={() => void handleProof(true)}
+                        >
+                          Download
+                        </button>
+                      </div>
+                      {proofError && <p role="alert">{proofError}</p>}
+                      {proofOpen && proofPreview && (
+                        <section
+                          className={detailOverrides.preview}
+                          aria-label="Payment transaction proof preview"
+                        >
+                          <header>
+                            <strong>Payment transaction proof</strong>
+                            <button
+                              type="button"
+                              onClick={() => setProofOpen(false)}
+                            >
+                              Close preview
+                            </button>
+                          </header>
+                          {proofPreview.mime.startsWith("image/") ? (
+                            <Image
+                              src={proofPreview.url}
+                              alt="Payment transaction proof"
+                              width={1200}
+                              height={900}
+                              unoptimized
+                              style={{ width: "100%", height: "auto" }}
+                            />
+                          ) : (
+                            <iframe
+                              src={proofPreview.url}
+                              title="Payment transaction proof"
+                            />
+                          )}
+                        </section>
+                      )}
+                    </div>
+                  )}
+                </section>
+              )}
           </div>
         </main>
 
@@ -1465,6 +1469,7 @@ export function PaymentVoucherSubmissionConfirmation({
             <div>
               <dt>Project / division</dt>
               <dd>{voucher.division}</dd>
+              <small>Project sub-code: {voucher.projectSubCode || "Not provided"}</small>
               <small>PV date: {formatDate(voucher.pvDate)}</small>
             </div>
             <div>

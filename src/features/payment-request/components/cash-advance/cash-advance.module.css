@@ -1,3 +1,13 @@
+/* Cash Advance form overrides are scoped below; review/record screens retain their styling. */
+.cashAdvancePrototype.page {
+  width: 100%;
+  max-width: 1480px;
+  padding: 0 0 40px;
+  gap: 24px;
+  color: #203b60;
+  font-family: var(--font-body, "DM Sans"), Arial, sans-serif;
+}
+
 .page {
   display: grid;
   gap: 20px;
@@ -5028,5 +5038,360 @@
   .cashAdvanceSummary {
     padding-right: 20px;
     padding-left: 20px;
+  }
+}
+
+/* Request form matches single PV and Invoice typography and proportions. */
+.cashAdvancePrototype,
+.cashAdvancePrototype * {
+  box-sizing: border-box;
+}
+
+.cashAdvancePrototype .formHero {
+  min-height: 180px;
+  margin: 0;
+  padding: 30px 38px;
+  border: 1px solid #dce5f1;
+  border-radius: 20px;
+  box-shadow: none;
+}
+
+.cashAdvancePrototype button,
+.cashAdvancePrototype input,
+.cashAdvancePrototype select,
+.cashAdvancePrototype textarea {
+  font-family: inherit;
+}
+
+.cashAdvancePrototype .field {
+  align-content: start;
+}
+
+.cashAdvancePrototype .formHero h1 {
+  font-size: 30px;
+  line-height: 1.3;
+  font-weight: 600;
+  letter-spacing: -.035em;
+  color: #203b60;
+}
+
+.cashAdvancePrototype .formHero p {
+  font-size: 12px;
+  line-height: 1.6;
+  color: #69809b;
+}
+
+.cashAdvancePrototype .eyebrow,
+.cashAdvancePrototype .eyebrow b,
+.cashAdvancePrototype .draftPill {
+  font-size: 10px;
+}
+
+.cashAdvancePrototype .cashAdvanceLayout {
+  grid-template-columns: minmax(0, 1.7fr) minmax(300px, .78fr);
+  gap: 26px;
+}
+
+.cashAdvancePrototype .formReceipt,
+.cashAdvancePrototype .cashAdvanceSummary {
+  border: 1px solid #dce5f1;
+  border-radius: 20px;
+  box-shadow: none;
+}
+
+.cashAdvancePrototype .receiptSection {
+  padding: 30px 34px;
+}
+
+.cashAdvancePrototype .cashAdvanceSummary {
+  padding: 30px;
+}
+
+.cashAdvancePrototype .sectionHeading {
+  margin-bottom: 22px;
+}
+
+.cashAdvancePrototype .sectionHeading h2 {
+  font-size: 15px;
+  color: #203b60;
+  font-weight: 600;
+}
+
+.cashAdvancePrototype .sectionHeading p {
+  font-size: 11px;
+  color: #69809b;
+}
+
+.cashAdvancePrototype .sectionNumber {
+  font-size: 12px;
+  width: 32px;
+  height: 32px;
+  font-weight: 600;
+}
+
+.cashAdvancePrototype .grid,
+.cashAdvancePrototype .grid3 {
+  gap: 22px 18px;
+}
+
+.cashAdvancePrototype .receiptSection:first-child>.grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.cashAdvancePrototype .receiptSection:first-child>.grid>.field:nth-child(1) {
+  order: 1;
+}
+
+.cashAdvancePrototype .receiptSection:first-child>.grid>.field:nth-child(2) {
+  order: 4;
+}
+
+.cashAdvancePrototype .receiptSection:first-child>.grid>.field:nth-child(3) {
+  order: 2;
+}
+
+.cashAdvancePrototype .receiptSection:first-child>.grid>.field {
+  order: 5;
+  min-width: 0;
+}
+
+.cashAdvancePrototype .receiptSection:first-child>.grid>.subCodeField {
+  order: 3;
+}
+
+.cashAdvancePrototype .receiptSection:first-child>.grid>.full {
+  order: 6;
+  grid-column: 1 / -1;
+}
+
+.cashAdvancePrototype .field>label:first-child,
+.cashAdvancePrototype .cashEntryGrid label>span {
+  font-size: 10px;
+  color: #526987;
+  font-weight: 500;
+  letter-spacing: .07em;
+}
+
+.cashAdvancePrototype .field input,
+.cashAdvancePrototype .field select,
+.cashAdvancePrototype .field textarea,
+.cashAdvancePrototype .cashEntryGrid input {
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  padding: 12px 14px;
+  font-size: 13px;
+  color: #203b60;
+  border: 1px solid #cbd8e9;
+  border-radius: 9px;
+}
+
+.cashAdvancePrototype .field textarea {
+  min-height: 110px;
+}
+
+.cashAdvancePrototype .field select:disabled {
+  background: #f3f6fa;
+  color: #94a3b8;
+}
+
+.cashAdvancePrototype .field small {
+  font-size: 10px;
+  color: #69809b;
+}
+
+.cashAdvancePrototype .cashEntryCard {
+  padding: 20px;
+  background: #f7f9fc;
+}
+
+.cashAdvancePrototype .cashEntryCard>header strong {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.cashAdvancePrototype .cashEntryList {
+  gap: 14px;
+}
+
+.cashAdvancePrototype .cashEntryGrid {
+  gap: 18px;
+}
+
+.cashAdvancePrototype .cashEntryList+.total {
+  padding: 18px 20px;
+  margin-top: 18px;
+  border: 1px solid #a8e5c1;
+  background: #f0fbf5;
+  border-radius: 12px;
+}
+
+.cashAdvancePrototype .cashEntryList+.total span {
+  font-size: 13px;
+  color: #203b60;
+}
+
+.cashAdvancePrototype .cashEntryList+.total small {
+  font-size: 10px;
+  color: #008448;
+}
+
+.cashAdvancePrototype .cashEntryList+.total strong {
+  font-size: 23px;
+  color: #203b60;
+}
+
+.cashAdvancePrototype .cashEntryList+.totalBelowMinimum,
+.cashAdvancePrototype .cashEntryList+.total[aria-invalid="true"] {
+  border-color: #ffbdc7;
+  background: #fff5f6;
+}
+
+.cashAdvancePrototype .cashEntryList+.totalBelowMinimum small,
+.cashAdvancePrototype .cashEntryList+.totalBelowMinimum strong,
+.cashAdvancePrototype .cashEntryList+.total[aria-invalid="true"] small,
+.cashAdvancePrototype .cashEntryList+.total[aria-invalid="true"] strong {
+  color: #e31843;
+}
+
+.cashAdvancePrototype .cashSummaryHeading>span,
+.cashAdvancePrototype .cashChecklist h2 {
+  font-size: 10px;
+  font-weight: 500;
+}
+
+.cashAdvancePrototype .cashSummaryHeading>strong {
+  margin-top: 12px;
+  font-size: 29px;
+  font-weight: 600;
+}
+
+.cashAdvancePrototype .cashSummaryHeading>.cashTotalLow {
+  color: #e31843;
+}
+
+.cashAdvancePrototype .cashSummaryHeading>.cashTotalReady {
+  color: #203b60;
+}
+
+.cashAdvancePrototype .cashSummaryRows {
+  margin-top: 26px;
+}
+
+.cashAdvancePrototype .cashSummaryRows>div {
+  padding: 13px 0;
+}
+
+.cashAdvancePrototype .cashSummaryRows dt,
+.cashAdvancePrototype .cashSummaryRows dd {
+  font-size: 11px;
+}
+
+.cashAdvancePrototype .cashChecklist span {
+  font-size: 11px;
+}
+
+.cashAdvancePrototype .cashChecklist small {
+  font-size: 10px;
+}
+
+.cashAdvancePrototype .minimumPolicy strong,
+.cashAdvancePrototype .minimumPolicy p,
+.cashAdvancePrototype .nextStepNote strong,
+.cashAdvancePrototype .nextStepNote p {
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.cashAdvancePrototype .uploadWell strong,
+.cashAdvancePrototype .uploadWell span,
+.cashAdvancePrototype .uploadWell small {
+  font-size: 10px;
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+.cashAdvancePrototype .summaryActions button,
+.cashAdvancePrototype .sectionHeading button {
+  font-size: 12px;
+}
+
+.cashAdvancePrototype .summaryActions button {
+  min-height: 48px;
+}
+
+.cashAdvancePrototype .summaryActions .primary {
+  background: #203b60;
+  border-color: #203b60;
+  color: white;
+}
+
+.cashAdvancePrototype .sectionHeading .secondary {
+  background: #eef4ff;
+  border-color: #b9ccff;
+  color: #2563ff;
+}
+
+.cashAdvancePrototype .sectionHeading .secondary:hover {
+  background: #e3edff;
+  border-color: #2563ff;
+  color: #2563ff;
+}
+
+@media (max-width:1100px) {
+  .cashAdvancePrototype .cashAdvanceLayout {
+    grid-template-columns: minmax(0, 1fr) 300px;
+    gap: 20px;
+  }
+
+  .cashAdvancePrototype .receiptSection {
+    padding: 24px;
+  }
+
+  .cashAdvancePrototype .grid3,
+  .cashAdvancePrototype .cashEntryGrid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width:920px) {
+  .cashAdvancePrototype .cashAdvanceLayout {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width:720px) {
+  .cashAdvancePrototype .formHero {
+    min-height: 0;
+    padding: 24px 20px;
+  }
+
+  .cashAdvancePrototype .formHero h1 {
+    font-size: 26px;
+  }
+
+  .cashAdvancePrototype .receiptSection,
+  .cashAdvancePrototype .cashAdvanceSummary {
+    padding: 22px 20px;
+  }
+
+  .cashAdvancePrototype .grid,
+  .cashAdvancePrototype .grid3,
+  .cashAdvancePrototype .receiptSection:first-child>.grid {
+    grid-template-columns: 1fr;
+  }
+
+  .cashAdvancePrototype .sectionHeading {
+    grid-template-columns: 32px minmax(0, 1fr);
+    row-gap: 12px;
+  }
+
+  .cashAdvancePrototype .sectionHeading>button {
+    grid-column: 2;
+    justify-self: start;
+  }
+
+  .cashAdvancePrototype .total {
+    flex-wrap: wrap;
   }
 }

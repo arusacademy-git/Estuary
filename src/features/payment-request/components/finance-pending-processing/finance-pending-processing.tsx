@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { FinanceSlackSendDialog } from "./finance-slack-send-dialog";
 
 import { fetchInvoicePayments } from "@/data/payment-requests/invoice-payment/api";
 import { fetchTravelAllowances } from "@/data/payment-requests/travel-allowance/api";
@@ -244,6 +245,7 @@ export function FinancePendingProcessing({
   const [account] = useState<BetaAccount | null>(() => readBetaSession());
   const [records, setRecords] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
+  const [initialLoadComplete, setInitialLoadComplete] = useState(false);
   const [error, setError] = useState("");
   const [typeFilter, setTypeFilter] = useState<"ALL" | PaymentType>(
     requestedPaymentType,
@@ -258,13 +260,16 @@ export function FinancePendingProcessing({
   const [refreshVersion, setRefreshVersion] = useState(0);
   const [slackModalOpen, setSlackModalOpen] = useState(false);
   const [slackSent, setSlackSent] = useState(false);
-  const [slackSending, setSlackSending] = useState(false);
-  const [slackError, setSlackError] = useState("");
   const {
     records: vouchers,
     isLoading: vouchersLoading,
     refresh: refreshVouchers,
   } = usePaymentVouchers();
+  // Remember the first completed load so background refreshes keep the table visible.
+  // This guarded adjustment settles after one render instead of scheduling an effect.
+  if (!initialLoadComplete && !loading && !vouchersLoading) {
+    setInitialLoadComplete(true);
+  }
   useEffect(() => {
     if (!overview) return;
     const timer = window.setInterval(() => setOverviewNow(Date.now()), 60_000);
@@ -614,7 +619,8 @@ export function FinancePendingProcessing({
     [queueRows],
   );
   useEffect(() => {
-    if (account?.role !== "finance" || waitingForDirectorRows.length === 0) return;
+    if (account?.role !== "finance" || waitingForDirectorRows.length === 0)
+      return;
     const timer = window.setInterval(() => {
       setRefreshVersion((current) => current + 1);
       void refreshVouchers();
@@ -642,7 +648,7 @@ export function FinancePendingProcessing({
         <p>Sign in using a Finance account.</p>
       </main>
     );
-  if (loading || vouchersLoading)
+  if (!initialLoadComplete && (loading || vouchersLoading))
     return (
       <section
         className={overview ? financeStyles.overviewCard : styles.state}
@@ -654,7 +660,10 @@ export function FinancePendingProcessing({
     );
   const Container = overview ? "section" : "main";
   return (
-    <Container className={overview ? financeStyles.overviewPanel : styles.page}>
+    <Container
+      className={overview ? financeStyles.overviewPanel : styles.page}
+      aria-busy={loading || vouchersLoading}
+    >
       {overview && (
         <section
           className={financeStyles.overviewCard}
@@ -1196,150 +1205,23 @@ export function FinancePendingProcessing({
         </>
       )}
       {slackModalOpen && (
-        <div className={financeStyles.slackOverlay} role="presentation">
-          <section
-            aria-labelledby="send-payment-list-title"
-            aria-modal="true"
-            className={financeStyles.slackModal}
-            role="dialog"
-          >
-            <header>
-              <div>
-                <span>Send to Director</span>
-                <h2 id="send-payment-list-title">Send payment list on Slack</h2>
-                <p>
-                  The payment list PDF and bank decision buttons will be sent to Slack.
-                </p>
-              </div>
-              <button
-                aria-label="Close"
-                onClick={() => setSlackModalOpen(false)}
-                type="button"
-              >
-                ×
-              </button>
-            </header>
-            <div className={financeStyles.slackRecipient}>
-              <span>To</span>
-              <strong># ArusSage</strong>
-              <small>Directors: Maryam and Farid Iskandar</small>
-            </div>
-            <div className={financeStyles.slackPreview}>
-              <span
-                aria-hidden="true"
-                className={financeStyles.slackBrandIcon}
-              />
-              <div className={financeStyles.slackPreviewBody}>
-                <strong>
-                  Estuary <small>Preview</small>
-                </strong>
-                <p>
-                  I have {waitingForDirectorRows.length} payment
-                  {waitingForDirectorRows.length === 1 ? "" : "s"} in M2U to
-                  approve ·{" "}
-                  {money(
-                    waitingForDirectorRows.reduce(
-                      (sum, row) => sum + row.amount,
-                      0,
-                    ),
-                  )}
-                </p>
-                {[
-                  ...new Set(waitingForDirectorRows.map((row) => row.type)),
-                ].map((type) => (
-                  <div key={type}>
-                    <b>{type}</b>
-                    {waitingForDirectorRows
-                      .filter((row) => row.type === type)
-                      .map((row) => (
-                        <span key={row.key}>
-                          • {row.reference} · {row.requester} ·{" "}
-                          {money(row.amount)}
-                        </span>
-                      ))}
-                  </div>
-                ))}
-                <small className={financeStyles.slackPdfChip}>
-                  <b>PDF</b> Payment-list-{date(new Date().toISOString())}.pdf
-                </small>
-                <div
-                  aria-label="Slack-only action preview"
-                  className={financeStyles.slackPreviewActions}
-                >
-                  <button disabled type="button">
-                    ✓ Approved in bank
-                  </button>
-                  <button disabled type="button">
-                    Return to Finance
-                  </button>
-                </div>
-              </div>
-            </div>
-            <footer>
-              <button onClick={() => setSlackModalOpen(false)} type="button">
-                Cancel
-              </button>
-              <button
-                disabled={waitingForDirectorRows.length === 0 || slackSending}
-                onClick={async () => {
-                  setSlackSending(true);
-                  setSlackError("");
-                  try {
-                    const response = await fetch(
-                      "/api/v1/finance/payment-lists/slack",
-                      {
-                        body: JSON.stringify({
-                          items: waitingForDirectorRows.map((row) => ({
-                            amount: row.amount,
-                            key: row.key,
-                            projectName: row.projectName,
-                            purpose: row.purpose,
-                            reference: row.reference,
-                            requester: row.requester,
-                            type: row.type,
-                          })),
-                          financeId: account!.id,
-                        }),
-                        headers: { "Content-Type": "application/json" },
-                        method: "POST",
-                      },
-                    );
-                    const result = (await response.json()) as {
-                      message?: string;
-                      data?: { mode?: "mock" | "live" };
-                    };
-                    if (!response.ok) {
-                      throw new Error(
-                        result.message || "The payment list could not be sent.",
-                      );
-                    }
-                    if (result.data?.mode !== "live") {
-                      throw new Error("Slack is in mock mode. No message was sent.");
-                    }
-                    setSlackSent(true);
-                    setSlackModalOpen(false);
-                  } catch (sendError) {
-                    setSlackError(
-                      sendError instanceof Error
-                        ? sendError.message
-                        : "The payment list could not be sent.",
-                    );
-                  } finally {
-                    setSlackSending(false);
-                  }
-                }}
-                type="button"
-              >
-                {slackSending ? "Preparing PDF…" : "Send to Slack"}
-              </button>
-            </footer>
-            {slackError && (
-              <p className={financeStyles.slackSendError} role="alert">
-                {slackError}
-              </p>
-            )}
-          </section>
-        </div>
+        <FinanceSlackSendDialog
+          items={waitingForDirectorRows.map((row) => ({
+            key: row.key,
+            type: row.type,
+            reference: row.reference,
+            requester: row.requester,
+            projectName: row.projectName,
+            purpose: row.purpose,
+            amount: row.amount,
+          }))}
+          financeId={account.id}
+          onClose={() => setSlackModalOpen(false)}
+          onSent={() => {
+            setSlackSent(true);
+            setSlackModalOpen(false);
+          }}
+        />
       )}
       {openRow && (
         <div className={financeStyles.overlay} role="presentation">

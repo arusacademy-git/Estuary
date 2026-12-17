@@ -143,7 +143,18 @@ export function ClaimReviewDetails({
                   </td>
                   <td>{line.details || "—"}</td>
                   <td>{line.accountType || "—"}</td>
-                  <td>{line.division || "—"}</td>
+                  <td>
+                    {line.division || "—"}
+                    <small>Sub-project: {line.projectSubCode || "—"}</small>
+                    {record.claimType === "INTERNET_COMMUTE" &&
+                      line.internetCommuteKind && (
+                        <small>
+                          {line.internetCommuteKind === "COMMUTE"
+                            ? "Commute"
+                            : "Internet"}
+                        </small>
+                      )}
+                  </td>
                   <td>
                     <strong>
                       {money(claimLineAmount(record.claimType, line))}
@@ -409,7 +420,20 @@ export function ClaimReviewModal({
                           </td>
                           <td>{line.details || "—"}</td>
                           <td>{line.accountType || "—"}</td>
-                          <td>{line.division || "—"}</td>
+                          <td>
+                            {line.division || "—"}
+                            <small>
+                              Sub-project: {line.projectSubCode || "—"}
+                            </small>
+                            {record.claimType === "INTERNET_COMMUTE" &&
+                              line.internetCommuteKind && (
+                                <small>
+                                  {line.internetCommuteKind === "COMMUTE"
+                                    ? "Commute"
+                                    : "Internet"}
+                                </small>
+                              )}
+                          </td>
                           <td>
                             <strong>
                               {money(claimLineAmount(record.claimType, line))}
