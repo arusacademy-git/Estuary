@@ -56,6 +56,8 @@ export type TravelAllowanceLine = {
   employeeName: string;
   travelDate: string;
   projectName: string;
+  projectSubCode?: string;
+  entryGroupId?: string;
   isOtherProject: boolean;
   reason: string;
   meals: TravelMealType[];
@@ -90,6 +92,7 @@ export type TravelAllowanceRecord = CreateTravelAllowanceInput & {
   paymentDueAt?: string;
   paymentMadeAt?: string;
   paymentCalendarWarning?: string;
+  paymentCalendarHolidays?: string[];
   directorReviewedAt?: string;
   directorReviewedById?: string;
   directorReturnedAt?: string;
@@ -133,7 +136,10 @@ export function travelAllowanceStageTitle(
 ) {
   const titles: Record<TravelAllowanceStage, string> = {
     submitted: "Request submitted",
-    manager: record.requesterRole === "manager" ? "Manager recorded (for info)" : "Manager review",
+    manager:
+      record.requesterRole === "manager"
+        ? "Manager recorded (for info)"
+        : "Manager review",
     director: "Director approval",
     finance: "Finance processing",
     bank: "Director bank approval",
@@ -151,7 +157,11 @@ export function travelAllowanceProgress(record: TravelAllowanceRecord) {
     PAYMENT_PROCESSED: 5,
     APPROVED_IN_BANK: 6,
     TRANSACTION_PROOF_UPLOADED: 6,
-    RETURNED_TO_STAFF: record.financeReturnedAt ? 4 : record.directorReturnedAt ? 3 : 2,
+    RETURNED_TO_STAFF: record.financeReturnedAt
+      ? 4
+      : record.directorReturnedAt
+        ? 3
+        : 2,
     COMPLETED: 7,
   };
   const active = activeByStatus[record.status];
@@ -160,8 +170,10 @@ export function travelAllowanceProgress(record: TravelAllowanceRecord) {
     total: TRAVEL_ALLOWANCE_STAGES.length,
     stages: TRAVEL_ALLOWANCE_STAGES,
     stateOf(step: number): "complete" | "active" | "pending" | "returned" {
-      if (record.status === "RETURNED_TO_STAFF" && step === active) return "returned";
-      if (step < active || (record.status === "COMPLETED" && step === active)) return "complete";
+      if (record.status === "RETURNED_TO_STAFF" && step === active)
+        return "returned";
+      if (step < active || (record.status === "COMPLETED" && step === active))
+        return "complete";
       return step === active ? "active" : "pending";
     },
   };

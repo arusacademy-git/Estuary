@@ -6,6 +6,7 @@ import {
   validHttpUrl,
 } from "@/domain/validation/common-validation";
 import { claimLimit, claimTotal } from "./policy";
+import { isProjectSubCode } from "@/shared/constants/payment-options";
 import type { ClaimLine, ClaimPolicyContext, ClaimType } from "./types";
 
 export type ClaimLineValidationErrors = {
@@ -15,6 +16,8 @@ export type ClaimLineValidationErrors = {
   receipt?: string;
   accountType?: string;
   division?: string;
+  projectSubCode?: string;
+  internetCommuteKind?: string;
   amount?: string;
   from?: string;
   to?: string;
@@ -39,6 +42,26 @@ export function validateClaimLine(
   const errors: ClaimLineValidationErrors = {
     expenseDate: validDate(line.expenseDate, "Date"),
     details: requiredText(line.details, "Description and purpose"),
+    accountType: requiredText(line.accountType, "Account code"),
+    division:
+      claimType === "EXPENSE" ||
+      claimType === "MILEAGE" ||
+      line.projectSubCode !== undefined
+        ? requiredText(line.division, "Project name")
+        : undefined,
+    projectSubCode:
+      line.projectSubCode === undefined
+        ? undefined
+        : (requiredText(line.projectSubCode, "Sub-project code") ??
+          (isProjectSubCode(line.projectSubCode)
+            ? undefined
+            : "Choose a valid sub-project code.")),
+    internetCommuteKind:
+      claimType === "INTERNET_COMMUTE" &&
+      line.internetCommuteKind !== undefined &&
+      !["INTERNET", "COMMUTE"].includes(line.internetCommuteKind)
+        ? "Choose Internet or Commute."
+        : undefined,
   };
 
   if (claimType === "MILEAGE") {

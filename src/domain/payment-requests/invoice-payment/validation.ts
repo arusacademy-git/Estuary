@@ -1,3 +1,4 @@
+import { isProjectSubCode } from "@/shared/constants/payment-options";
 import {
   positiveNumber,
   requiredText,
@@ -8,6 +9,7 @@ import {
 export type InvoicePaymentValidationErrors = {
   requestDate?: string;
   projectName?: string;
+  projectSubCode?: string;
   otherProjectName?: string;
   purpose?: string;
   vendorName?: string;
@@ -25,6 +27,7 @@ export type InvoicePaymentValidationInput = {
   requestDate: string;
   projectSelection: string;
   projectName: string;
+  projectSubCode?: string;
   otherProjectName: string;
   purpose: string;
   vendorName: string;
@@ -56,6 +59,13 @@ export function validateInvoicePayment(
     ),
     invoiceTotal: positiveNumber(input.invoiceTotal, "Invoice total"),
   };
+
+  if (
+    input.projectSubCode !== undefined &&
+    !isProjectSubCode(input.projectSubCode.trim())
+  ) {
+    errors.projectSubCode = "Choose a sub-project code (A1–A6).";
+  }
 
   if (input.projectSelection === "OTHER") {
     errors.otherProjectName = requiredText(

@@ -23,6 +23,7 @@ export type PettyCashRequestLine = {
   proofLink: string;
   accountType: string;
   division: string;
+  projectSubCode?: string;
   amount: number;
 };
 
@@ -155,9 +156,9 @@ export const PETTY_CASH_LOCATIONS: ReadonlyArray<{
   value: PettyCashLocation;
   label: string;
 }> = [
-  { value: "PENANG", label: "Penang" },
-  { value: "KUALA_LUMPUR", label: "Kuala Lumpur" },
-];
+    { value: "PENANG", label: "Penang" },
+    { value: "KUALA_LUMPUR", label: "Kuala Lumpur" },
+  ];
 
 export const DIVISION_TYPES = [
   "N-AOC-UNDP",

@@ -5,12 +5,14 @@ import {
     validDate,
 } from "@/domain/validation/common-validation";
 import { PETTY_CASH_REQUEST_LIMIT, pettyCashTotal } from "./policy";
+import { isProjectSubCode } from "@/shared/constants/payment-options";
 import type { PettyCashRequestLine, PettyCashRole } from "./types";
 
 export type PettyCashLineValidationErrors = {
     details?: string;
     accountType?: string;
     division?: string;
+    projectSubCode?: string;
     amount?: string;
 };
 
@@ -67,8 +69,14 @@ export function validatePettyCash(
                 line.accountType,
                 `Expense ${index + 1} account type`,
             ),
-            division: requiredText(line.division, `Expense ${index + 1} project name`),
+            division: requiredText(
+                line.division,
+                `Expense ${index + 1} project name`,
+            ),
             amount: positiveNumber(line.amount, `Expense ${index + 1} amount`),
+            projectSubCode: line.projectSubCode === undefined ? undefined :
+                (requiredText(line.projectSubCode, `Expense ${index + 1} sub-project code`) ??
+                    (isProjectSubCode(line.projectSubCode) ? undefined : "Choose a valid sub-project code.")),
         };
         if (hasValidationErrors(current)) lineErrors[line.id] = current;
     });

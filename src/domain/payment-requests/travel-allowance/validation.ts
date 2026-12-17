@@ -5,11 +5,13 @@ import {
   validDate,
 } from "@/domain/validation/common-validation";
 import type { TravelAllowanceLine } from "./types";
+import { isProjectSubCode } from "@/shared/constants/payment-options";
 
 export type TravelAllowanceLineValidationErrors = {
   employeeId?: string;
   travelDate?: string;
   projectName?: string;
+  projectSubCode?: string;
   reason?: string;
   allowance?: string;
   specialAllowance?: string;
@@ -69,10 +71,20 @@ export function validateTravelAllowance(
         `Entry ${index + 1} employee name`,
       ),
       travelDate: validDate(line.travelDate, `Entry ${index + 1} travel date`),
+      projectSubCode:
+        line.projectSubCode === undefined
+          ? undefined
+          : (requiredText(
+            line.projectSubCode,
+            `Entry ${index + 1} sub-project code`,
+          ) ??
+            (isProjectSubCode(line.projectSubCode)
+              ? undefined
+              : "Choose a valid sub-project code.")),
       projectName:
         projectError ??
         (!input.isDirector &&
-        !input.availableProjects.includes(line.projectName)
+          !input.availableProjects.includes(line.projectName)
           ? "Choose a project assigned to this requester."
           : undefined),
       reason: requiredText(
@@ -90,9 +102,9 @@ export function validateTravelAllowance(
       specialAllowanceReason:
         line.specialAllowance > 0
           ? requiredText(
-              line.specialAllowanceReason,
-              `Entry ${index + 1} special allowance reason`,
-            )
+            line.specialAllowanceReason,
+            `Entry ${index + 1} special allowance reason`,
+          )
           : undefined,
     };
     if (hasValidationErrors(current)) lineErrors[line.id] = current;

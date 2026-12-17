@@ -73,6 +73,7 @@ export type CreateCashAdvanceInput = {
   bankName: string;
   bankAccountNumber: string;
   projectName: string;
+  projectSubCode?: string;
   isOtherProject: boolean;
   managerApproverId: string;
   directorApproverId: string;

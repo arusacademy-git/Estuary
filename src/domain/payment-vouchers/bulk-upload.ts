@@ -1,19 +1,19 @@
+import { isProjectSubCode } from "@/shared/constants/payment-options";
+import { betaAccounts } from "@/lib/auth/beta-accounts";
 import {
-  betaAccounts,
-} from '@/lib/auth/beta-accounts';
-import { bankAccountNumberError, identificationNumberError, normalizeNumericIdentifier } from '@/shared/payment-identity-validation';
+  bankAccountNumberError,
+  identificationNumberError,
+  normalizeNumericIdentifier,
+} from "@/shared/payment-identity-validation";
 
-import type {
-  CreatePaymentVoucherInput,
-} from './types';
+import type { CreatePaymentVoucherInput } from "./types";
 
 export type BulkDirector = { id: string; email: string; name: string };
-const defaultDirectors = betaAccounts.filter((account) => account.role === 'director');
+const defaultDirectors = betaAccounts.filter(
+  (account) => account.role === "director",
+);
 
-export type BulkMalaysianValue =
-  | ''
-  | 'yes'
-  | 'no';
+export type BulkMalaysianValue = "" | "yes" | "no";
 
 export type BulkPaymentVoucherRow = {
   /*
@@ -24,6 +24,7 @@ export type BulkPaymentVoucherRow = {
 
   pvDate: string;
   division: string;
+  projectSubCode?: string;
 
   directorEmail: string;
   projectManagerEmail: string;
@@ -31,8 +32,7 @@ export type BulkPaymentVoucherRow = {
   recipientName: string;
   recipientEmail: string;
   recipientIc: string;
-  recipientIsMalaysian:
-    BulkMalaysianValue;
+  recipientIsMalaysian: BulkMalaysianValue;
 
   paymentMethod: string;
   bankName: string;
@@ -50,12 +50,10 @@ export type BulkPaymentVoucherRow = {
   taxAmount: string;
 };
 
-export type BulkPaymentVoucherField =
-  keyof Omit<
-    BulkPaymentVoucherRow,
-    | 'rowId'
-    | 'supportingDocumentNames'
-  >;
+export type BulkPaymentVoucherField = keyof Omit<
+  BulkPaymentVoucherRow,
+  "rowId" | "supportingDocumentNames"
+>;
 
 export type BulkValidationError = {
   field: BulkPaymentVoucherField;
@@ -69,26 +67,25 @@ export type BulkRowValidationResult = {
   errors: BulkValidationError[];
 };
 
-export const BULK_PAYMENT_VOUCHER_CSV_HEADERS =
-  [
-    'PV Date',
-    'Division',
-    'Director Email',
-    'Project Manager Email',
-    'Recipient Name',
-    'Recipient Email',
-    'Recipient IC Number',
-    'Recipient Is Malaysian',
-    'Payment Method',
-    'Bank Name',
-    'Bank Account Number',
-    'Purpose of Payment',
-    'Account Code',
-    'Line Description',
-    'Quantity',
-    'Unit Amount',
-    'Tax Amount',
-  ] as const;
+export const BULK_PAYMENT_VOUCHER_CSV_HEADERS = [
+  "PV Date",
+  "Division",
+  "Director Email",
+  "Project Manager Email",
+  "Recipient Name",
+  "Recipient Email",
+  "Recipient IC Number",
+  "Recipient Is Malaysian",
+  "Payment Method",
+  "Bank Name",
+  "Bank Account Number",
+  "Purpose of Payment",
+  "Account Code",
+  "Line Description",
+  "Quantity",
+  "Unit Amount",
+  "Tax Amount",
+] as const;
 
 export type BulkPaymentVoucherCsvHeader =
   (typeof BULK_PAYMENT_VOUCHER_CSV_HEADERS)[number];
@@ -97,241 +94,167 @@ export const BULK_CSV_HEADER_TO_FIELD: Record<
   BulkPaymentVoucherCsvHeader,
   BulkPaymentVoucherField
 > = {
-  'PV Date': 'pvDate',
-  Division: 'division',
+  "PV Date": "pvDate",
+  Division: "division",
 
-  'Director Email':
-    'directorEmail',
+  "Director Email": "directorEmail",
 
-  'Project Manager Email':
-    'projectManagerEmail',
+  "Project Manager Email": "projectManagerEmail",
 
-  'Recipient Name':
-    'recipientName',
+  "Recipient Name": "recipientName",
 
-  'Recipient Email':
-    'recipientEmail',
+  "Recipient Email": "recipientEmail",
 
-  'Recipient IC Number':
-    'recipientIc',
+  "Recipient IC Number": "recipientIc",
 
-  'Recipient Is Malaysian':
-    'recipientIsMalaysian',
+  "Recipient Is Malaysian": "recipientIsMalaysian",
 
-  'Payment Method':
-    'paymentMethod',
+  "Payment Method": "paymentMethod",
 
-  'Bank Name': 'bankName',
+  "Bank Name": "bankName",
 
-  'Bank Account Number':
-    'bankAccountNumber',
+  "Bank Account Number": "bankAccountNumber",
 
-  'Purpose of Payment':
-    'purpose',
+  "Purpose of Payment": "purpose",
 
-  'Account Code':
-    'accountCode',
+  "Account Code": "accountCode",
 
-  'Line Description':
-    'lineDescription',
+  "Line Description": "lineDescription",
 
-  Quantity: 'quantity',
+  Quantity: "quantity",
 
-  'Unit Amount':
-    'unitAmount',
+  "Unit Amount": "unitAmount",
 
-  'Tax Amount':
-    'taxAmount',
+  "Tax Amount": "taxAmount",
 };
 
 function createRowId() {
   if (
-    typeof crypto !== 'undefined' &&
-    typeof crypto.randomUUID ===
-      'function'
+    typeof crypto !== "undefined" &&
+    typeof crypto.randomUUID === "function"
   ) {
     return crypto.randomUUID();
   }
 
-  return [
-    'bulk-row',
-    Date.now(),
-    Math.random()
-      .toString(36)
-      .slice(2),
-  ].join('-');
+  return ["bulk-row", Date.now(), Math.random().toString(36).slice(2)].join(
+    "-",
+  );
 }
 
-export function createEmptyBulkPaymentVoucherRow():
-  BulkPaymentVoucherRow {
+export function createEmptyBulkPaymentVoucherRow(): BulkPaymentVoucherRow {
   return {
     rowId: createRowId(),
 
-    pvDate: '',
-    division: '',
+    pvDate: "",
+    division: "",
 
-    directorEmail: '',
-    projectManagerEmail: '',
+    directorEmail: "",
+    projectManagerEmail: "",
 
-    recipientName: '',
-    recipientEmail: '',
-    recipientIc: '',
-    recipientIsMalaysian: 'yes',
+    recipientName: "",
+    recipientEmail: "",
+    recipientIc: "",
+    recipientIsMalaysian: "yes",
 
-    paymentMethod: 'Bank Transfer',
-    bankName: '',
-    bankAccountNumber: '',
+    paymentMethod: "Bank Transfer",
+    bankName: "",
+    bankAccountNumber: "",
 
-    purpose: '',
+    purpose: "",
 
-    supportingDocumentNames:[],
+    supportingDocumentNames: [],
 
-    accountCode: '5100',
-    lineDescription: '',
+    accountCode: "",
+    lineDescription: "",
 
-    quantity: '1',
-    unitAmount: '',
-    taxAmount: '0',
+    quantity: "1",
+    unitAmount: "",
+    taxAmount: "0",
   };
 }
 
-function normalizeText(
-  value: unknown,
-) {
-  if (
-    value === undefined ||
-    value === null
-  ) {
-    return '';
+function normalizeText(value: unknown) {
+  if (value === undefined || value === null) {
+    return "";
   }
 
   return String(value).trim();
 }
 
-function normalizeMalaysianValue(
-  value: unknown,
-): BulkMalaysianValue {
-  const normalizedValue =
-    normalizeText(value).toLowerCase();
+function normalizeMalaysianValue(value: unknown): BulkMalaysianValue {
+  const normalizedValue = normalizeText(value).toLowerCase();
 
   if (
-    normalizedValue === 'yes' ||
-    normalizedValue === 'y' ||
-    normalizedValue === 'true' ||
-    normalizedValue === 'malaysian'
+    normalizedValue === "yes" ||
+    normalizedValue === "y" ||
+    normalizedValue === "true" ||
+    normalizedValue === "malaysian"
   ) {
-    return 'yes';
+    return "yes";
   }
 
   if (
-    normalizedValue === 'no' ||
-    normalizedValue === 'n' ||
-    normalizedValue === 'false' ||
-    normalizedValue ===
-      'non-malaysian'
+    normalizedValue === "no" ||
+    normalizedValue === "n" ||
+    normalizedValue === "false" ||
+    normalizedValue === "non-malaysian"
   ) {
-    return 'no';
+    return "no";
   }
 
-  return '';
+  return "";
 }
 
 export function normalizeBulkPaymentVoucherRow(
-  values: Partial<
-    Record<
-      BulkPaymentVoucherField,
-      unknown
-    >
-  >,
+  values: Partial<Record<BulkPaymentVoucherField, unknown>>,
 ): BulkPaymentVoucherRow {
   return {
     rowId: createRowId(),
 
-    pvDate:
-      normalizeText(values.pvDate),
+    pvDate: normalizeText(values.pvDate),
 
-    division:
-      normalizeText(values.division),
+    division: normalizeText(values.division),
 
-    directorEmail:
-      normalizeText(
-        values.directorEmail,
-      ).toLowerCase(),
+    directorEmail: normalizeText(values.directorEmail).toLowerCase(),
 
-    projectManagerEmail:
-      normalizeText(
-        values.projectManagerEmail,
-      ).toLowerCase(),
+    projectManagerEmail: normalizeText(
+      values.projectManagerEmail,
+    ).toLowerCase(),
 
-    recipientName:
-      normalizeText(
-        values.recipientName,
-      ),
+    recipientName: normalizeText(values.recipientName),
 
-    recipientEmail:
-      normalizeText(
-        values.recipientEmail,
-      ).toLowerCase(),
+    recipientEmail: normalizeText(values.recipientEmail).toLowerCase(),
 
-    recipientIc:
-      normalizeText(
-        values.recipientIc,
-      ),
+    recipientIc: normalizeText(values.recipientIc),
 
-    recipientIsMalaysian:
-      normalizeMalaysianValue(
-        values.recipientIsMalaysian,
-      ),
+    recipientIsMalaysian: normalizeMalaysianValue(values.recipientIsMalaysian),
 
-    paymentMethod:
-      normalizeText(
-        values.paymentMethod,
-      ),
+    paymentMethod: normalizeText(values.paymentMethod),
 
-    bankName:
-      normalizeText(values.bankName),
+    bankName: normalizeText(values.bankName),
 
-    bankAccountNumber:
-      normalizeText(
-        values.bankAccountNumber,
-      ),
+    bankAccountNumber: normalizeText(values.bankAccountNumber),
 
-    purpose:
-      normalizeText(values.purpose),
-    
+    purpose: normalizeText(values.purpose),
+
     supportingDocumentNames: [],
 
-    accountCode:
-      normalizeText(
-        values.accountCode,
-      ),
+    accountCode: normalizeText(values.accountCode),
 
-    lineDescription:
-      normalizeText(
-        values.lineDescription,
-      ),
+    lineDescription: normalizeText(values.lineDescription),
 
-    quantity:
-      normalizeText(values.quantity),
+    quantity: normalizeText(values.quantity),
 
-    unitAmount:
-      normalizeText(
-        values.unitAmount,
-      ),
+    unitAmount: normalizeText(values.unitAmount),
 
-    taxAmount:
-      normalizeText(
-        values.taxAmount,
-      ) || '0',
+    taxAmount: normalizeText(values.taxAmount) || "0",
   };
 }
 
-function parseNumber(
-  value: string,
-) {
+function parseNumber(value: string) {
   const normalizedValue = value
-    .replace(/,/g, '')
-    .replace(/^RM\s*/i, '')
+    .replace(/,/g, "")
+    .replace(/^RM\s*/i, "")
     .trim();
 
   if (!normalizedValue) {
@@ -341,82 +264,46 @@ function parseNumber(
   return Number(normalizedValue);
 }
 
-function roundCurrency(
-  value: number,
-) {
-  return Math.round(
-    (value + Number.EPSILON) * 100,
-  ) / 100;
+function roundCurrency(value: number) {
+  return Math.round((value + Number.EPSILON) * 100) / 100;
 }
 
-export function calculateBulkPaymentVoucherAmount(
-  row: BulkPaymentVoucherRow,
-) {
-  const quantity =
-    parseNumber(row.quantity);
+export function calculateBulkPaymentVoucherAmount(row: BulkPaymentVoucherRow) {
+  const quantity = parseNumber(row.quantity);
 
-  const unitAmount =
-    parseNumber(row.unitAmount);
+  const unitAmount = parseNumber(row.unitAmount);
 
-  const parsedTax =
-    parseNumber(row.taxAmount);
+  const parsedTax = parseNumber(row.taxAmount);
 
-  const taxAmount =
-    Number.isFinite(parsedTax)
-      ? parsedTax
-      : 0;
+  const taxAmount = Number.isFinite(parsedTax) ? parsedTax : 0;
 
-  if (
-    !Number.isFinite(quantity) ||
-    !Number.isFinite(unitAmount)
-  ) {
+  if (!Number.isFinite(quantity) || !Number.isFinite(unitAmount)) {
     return 0;
   }
 
-  return roundCurrency(
-    quantity * unitAmount +
-      taxAmount,
-  );
+  return roundCurrency(quantity * unitAmount + taxAmount);
 }
 
-function isValidEmail(
-  value: string,
-) {
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(
-    value,
-  );
+function isValidEmail(value: string) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
 }
 
-function isValidDate(
-  value: string,
-) {
+function isValidDate(value: string) {
   if (!value.trim()) {
     return false;
   }
 
-  const date = new Date(
-    `${value}T00:00:00`,
-  );
+  const date = new Date(`${value}T00:00:00`);
 
-  return !Number.isNaN(
-    date.getTime(),
-  );
+  return !Number.isNaN(date.getTime());
 }
 
-function requiresBankInformation(
-  paymentMethod: string,
-) {
-  const normalizedMethod =
-    paymentMethod
-      .trim()
-      .toLowerCase();
+function requiresBankInformation(paymentMethod: string) {
+  const normalizedMethod = paymentMethod.trim().toLowerCase();
 
-  return [
-    'bank transfer',
-    'online transfer',
-    'ibg',
-    'duitnow',
-  ].includes(normalizedMethod);
+  return ["bank transfer", "online transfer", "ibg", "duitnow"].includes(
+    normalizedMethod,
+  );
 }
 
 function addRequiredError(
@@ -437,273 +324,210 @@ export function validateBulkPaymentVoucherRow(
   row: BulkPaymentVoucherRow,
   directors: BulkDirector[] = defaultDirectors,
 ): BulkRowValidationResult {
-  const errors:
-    BulkValidationError[] = [];
+  const errors: BulkValidationError[] = [];
 
-  addRequiredError(
-    errors,
-    'pvDate',
-    row.pvDate,
-    'PV date is required.',
-  );
+  addRequiredError(errors, "pvDate", row.pvDate, "PV date is required.");
+
+  if (row.pvDate && !isValidDate(row.pvDate)) {
+    errors.push({
+      field: "pvDate",
+      message: "PV date must use a valid YYYY-MM-DD date.",
+    });
+  }
+
+  addRequiredError(errors, "division", row.division, "Division is required.");
 
   if (
-    row.pvDate &&
-    !isValidDate(row.pvDate)
+    row.projectSubCode !== undefined &&
+    !isProjectSubCode(row.projectSubCode.trim())
   ) {
     errors.push({
-      field: 'pvDate',
-      message:
-        'PV date must use a valid YYYY-MM-DD date.',
+      field: "projectSubCode",
+      message: "Choose a sub-project code (A1–A6).",
     });
   }
 
   addRequiredError(
     errors,
-    'division',
-    row.division,
-    'Division is required.',
-  );
-
-  addRequiredError(
-    errors,
-    'directorEmail',
+    "directorEmail",
     row.directorEmail,
-    'Director is required.',
+    "Director is required.",
   );
 
-  if (
-    row.directorEmail &&
-    !isValidEmail(
-      row.directorEmail,
-    )
-  ) {
+  if (row.directorEmail && !isValidEmail(row.directorEmail)) {
     errors.push({
-      field: 'directorEmail',
-      message:
-        'Director email is not valid.',
+      field: "directorEmail",
+      message: "Director email is not valid.",
     });
   }
 
-  const director =
-    directors.find(
-      (account) =>
-        account.email.toLowerCase() ===
-          row.directorEmail
-            .trim()
-            .toLowerCase(),
-    );
+  const director = directors.find(
+    (account) =>
+      account.email.toLowerCase() === row.directorEmail.trim().toLowerCase(),
+  );
 
-  if (
-    row.directorEmail &&
-    !director
-  ) {
+  if (row.directorEmail && !director) {
     errors.push({
-      field: 'directorEmail',
-      message:
-        'Director email does not match a Director account.',
+      field: "directorEmail",
+      message: "Director email does not match a Director account.",
     });
   }
 
-  if (
-    row.projectManagerEmail &&
-    !isValidEmail(
-      row.projectManagerEmail,
-    )
-  ) {
+  if (row.projectManagerEmail && !isValidEmail(row.projectManagerEmail)) {
     errors.push({
-      field:
-        'projectManagerEmail',
+      field: "projectManagerEmail",
 
-      message:
-        'Project Manager email is not valid.',
+      message: "Project Manager email is not valid.",
     });
   }
 
-  const projectManager =
-    row.projectManagerEmail
-      ? betaAccounts.find(
-          (account) =>
-            account.role ===
-              'manager' &&
-            account.email.toLowerCase() ===
-              row.projectManagerEmail
-                .trim()
-                .toLowerCase(),
-        )
-      : undefined;
+  const projectManager = row.projectManagerEmail
+    ? betaAccounts.find(
+        (account) =>
+          account.role === "manager" &&
+          account.email.toLowerCase() ===
+            row.projectManagerEmail.trim().toLowerCase(),
+      )
+    : undefined;
 
-  if (
-    row.projectManagerEmail &&
-    !projectManager
-  ) {
+  if (row.projectManagerEmail && !projectManager) {
     errors.push({
-      field:
-        'projectManagerEmail',
+      field: "projectManagerEmail",
 
-      message:
-        'Project Manager email does not match a Manager account.',
+      message: "Project Manager email does not match a Manager account.",
     });
   }
 
   addRequiredError(
     errors,
-    'recipientName',
+    "recipientName",
     row.recipientName,
-    'Recipient name is required.',
+    "Recipient name is required.",
   );
 
   addRequiredError(
     errors,
-    'recipientEmail',
+    "recipientEmail",
     row.recipientEmail,
-    'Recipient email is required.',
+    "Recipient email is required.",
   );
 
-  if (
-    row.recipientEmail &&
-    !isValidEmail(
-      row.recipientEmail,
-    )
-  ) {
+  if (row.recipientEmail && !isValidEmail(row.recipientEmail)) {
     errors.push({
-      field: 'recipientEmail',
-      message:
-        'Recipient email is not valid.',
+      field: "recipientEmail",
+      message: "Recipient email is not valid.",
     });
   }
 
   if (row.recipientIc) {
     const message = identificationNumberError(row.recipientIc);
-    if (message) errors.push({ field: 'recipientIc', message });
+    if (message) errors.push({ field: "recipientIc", message });
   } else {
-    errors.push({ field: 'recipientIc', message: 'Recipient identification number is required.' });
+    errors.push({
+      field: "recipientIc",
+      message: "Recipient identification number is required.",
+    });
   }
 
-  if (
-    !row.recipientIsMalaysian
-  ) {
+  if (!row.recipientIsMalaysian) {
     errors.push({
-      field:
-        'recipientIsMalaysian',
+      field: "recipientIsMalaysian",
 
-      message:
-        'Select whether the recipient is Malaysian.',
+      message: "Select whether the recipient is Malaysian.",
     });
   }
 
   addRequiredError(
     errors,
-    'paymentMethod',
+    "paymentMethod",
     row.paymentMethod,
-    'Payment method is required.',
+    "Payment method is required.",
   );
 
-  if (
-    requiresBankInformation(
-      row.paymentMethod,
-    )
-  ) {
+  if (requiresBankInformation(row.paymentMethod)) {
     addRequiredError(
       errors,
-      'bankName',
+      "bankName",
       row.bankName,
-      'Bank name is required for this payment method.',
+      "Bank name is required for this payment method.",
     );
 
     addRequiredError(
       errors,
-      'bankAccountNumber',
+      "bankAccountNumber",
       row.bankAccountNumber,
-      'Bank account number is required for this payment method.',
+      "Bank account number is required for this payment method.",
     );
 
     if (row.bankName && row.bankAccountNumber) {
-      const message = bankAccountNumberError(row.bankName, row.bankAccountNumber);
-      if (message) errors.push({ field: 'bankAccountNumber', message });
+      const message = bankAccountNumberError(
+        row.bankName,
+        row.bankAccountNumber,
+      );
+      if (message) errors.push({ field: "bankAccountNumber", message });
     }
   }
 
   addRequiredError(
     errors,
-    'purpose',
+    "purpose",
     row.purpose,
-    'Purpose of payment is required.',
+    "Purpose of payment is required.",
   );
 
   addRequiredError(
     errors,
-    'accountCode',
+    "accountCode",
     row.accountCode,
-    'Account code is required.',
+    "Account code is required.",
   );
 
   addRequiredError(
     errors,
-    'lineDescription',
+    "lineDescription",
     row.lineDescription,
-    'Line description is required.',
+    "Line description is required.",
   );
 
-  const quantity =
-    parseNumber(row.quantity);
+  const quantity = parseNumber(row.quantity);
 
-  if (
-    !Number.isFinite(quantity) ||
-    quantity <= 0
-  ) {
+  if (!Number.isFinite(quantity) || quantity <= 0) {
     errors.push({
-      field: 'quantity',
-      message:
-        'Quantity must be greater than zero.',
+      field: "quantity",
+      message: "Quantity must be greater than zero.",
     });
   }
 
-  const unitAmount =
-    parseNumber(row.unitAmount);
+  const unitAmount = parseNumber(row.unitAmount);
 
-  if (
-    !Number.isFinite(unitAmount) ||
-    unitAmount < 0
-  ) {
+  if (!Number.isFinite(unitAmount) || unitAmount < 0) {
     errors.push({
-      field: 'unitAmount',
-      message:
-        'Unit amount must be zero or greater.',
+      field: "unitAmount",
+      message: "Unit amount must be zero or greater.",
     });
   }
 
-  const taxAmount =
-    parseNumber(row.taxAmount);
+  const taxAmount = parseNumber(row.taxAmount);
 
-  if (
-    !Number.isFinite(taxAmount) ||
-    taxAmount < 0
-  ) {
+  if (!Number.isFinite(taxAmount) || taxAmount < 0) {
     errors.push({
-      field: 'taxAmount',
-      message:
-        'Tax amount must be zero or greater.',
+      field: "taxAmount",
+      message: "Tax amount must be zero or greater.",
     });
   }
 
-  const amount =
-    calculateBulkPaymentVoucherAmount(
-      row,
-    );
+  const amount = calculateBulkPaymentVoucherAmount(row);
 
   if (amount <= 0) {
     errors.push({
-      field: 'unitAmount',
-      message:
-        'The total amount must be greater than RM 0.00.',
+      field: "unitAmount",
+      message: "The total amount must be greater than RM 0.00.",
     });
   }
 
   return {
     rowId: row.rowId,
-    isValid:
-      errors.length === 0,
+    isValid: errors.length === 0,
     amount,
     errors,
   };
@@ -713,9 +537,7 @@ export function validateBulkPaymentVoucherRows(
   rows: BulkPaymentVoucherRow[],
   directors: BulkDirector[] = defaultDirectors,
 ) {
-  return rows.map(
-    (row) => validateBulkPaymentVoucherRow(row, directors),
-  );
+  return rows.map((row) => validateBulkPaymentVoucherRow(row, directors));
 }
 
 export function convertBulkRowToCreatePaymentVoucherInput(
@@ -723,108 +545,72 @@ export function convertBulkRowToCreatePaymentVoucherInput(
   submitterId: string,
   directors: BulkDirector[] = defaultDirectors,
 ): CreatePaymentVoucherInput {
-  const validation =
-    validateBulkPaymentVoucherRow(
-      row,
-      directors,
-    );
+  const validation = validateBulkPaymentVoucherRow(row, directors);
 
   if (!validation.isValid) {
-    throw new Error(
-      validation.errors
-        .map(
-          (error) => error.message,
-        )
-        .join(' '),
-    );
+    throw new Error(validation.errors.map((error) => error.message).join(" "));
   }
 
-  const director =
-    directors.find(
-      (account) =>
-        account.email.toLowerCase() ===
-          row.directorEmail
-            .trim()
-            .toLowerCase(),
-    );
+  const director = directors.find(
+    (account) =>
+      account.email.toLowerCase() === row.directorEmail.trim().toLowerCase(),
+  );
 
   if (!director) {
-    throw new Error(
-      'The selected Director account could not be found.',
-    );
+    throw new Error("The selected Director account could not be found.");
   }
 
-  const projectManager =
-    row.projectManagerEmail
-      ? betaAccounts.find(
-          (account) =>
-            account.role ===
-              'manager' &&
-            account.email.toLowerCase() ===
-              row.projectManagerEmail
-                .trim()
-                .toLowerCase(),
-        )
-      : undefined;
+  const projectManager = row.projectManagerEmail
+    ? betaAccounts.find(
+        (account) =>
+          account.role === "manager" &&
+          account.email.toLowerCase() ===
+            row.projectManagerEmail.trim().toLowerCase(),
+      )
+    : undefined;
 
-  const quantity =
-    parseNumber(row.quantity);
+  const quantity = parseNumber(row.quantity);
 
-  const unitAmount =
-    parseNumber(row.unitAmount);
+  const unitAmount = parseNumber(row.unitAmount);
 
-  const taxAmount =
-    parseNumber(row.taxAmount);
+  const taxAmount = parseNumber(row.taxAmount);
 
   return {
-    organizationId:
-      'beta-arus-org',
+    organizationId: "beta-arus-org",
 
     submitterId,
     directorId: director.id,
 
-    projectManagerId:
-      projectManager?.id,
+    projectManagerId: projectManager?.id,
 
     pvDate: row.pvDate.trim(),
     division: row.division.trim(),
+    ...(row.projectSubCode
+      ? { projectSubCode: row.projectSubCode.trim() }
+      : {}),
 
-    recipientName:
-      row.recipientName.trim(),
+    recipientName: row.recipientName.trim(),
 
-    recipientEmail:
-      row.recipientEmail
-        .trim()
-        .toLowerCase(),
+    recipientEmail: row.recipientEmail.trim().toLowerCase(),
 
-    recipientIc:
-      normalizeNumericIdentifier(row.recipientIc) ||
-      undefined,
+    recipientIc: normalizeNumericIdentifier(row.recipientIc) || undefined,
 
-    recipientIsMalaysian:
-      row.recipientIsMalaysian ===
-      'yes',
+    recipientIsMalaysian: row.recipientIsMalaysian === "yes",
 
-    paymentMethod:
-      row.paymentMethod.trim(),
+    paymentMethod: row.paymentMethod.trim(),
 
-    bankName:
-      row.bankName.trim() ||
-      undefined,
+    bankName: row.bankName.trim() || undefined,
 
     bankAccountNumber:
-      normalizeNumericIdentifier(row.bankAccountNumber) ||
-      undefined,
+      normalizeNumericIdentifier(row.bankAccountNumber) || undefined,
 
     purpose: row.purpose.trim(),
 
     lines: [
       {
-        accountCode:
-          row.accountCode.trim(),
+        accountCode: row.accountCode.trim(),
 
-        description:
-          row.lineDescription.trim(),
+        description: row.lineDescription.trim(),
 
         quantity,
         unitAmount,
