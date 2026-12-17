@@ -20,6 +20,8 @@ export type ClaimLine = {
   receiptFileSize: number;
   accountType: string;
   division: string;
+  projectSubCode?: string;
+  internetCommuteKind?: "INTERNET" | "COMMUTE";
   amount: number;
   from: string;
   to: string;

@@ -1,3 +1,4 @@
+import { isProjectSubCode } from "@/shared/constants/payment-options";
 import { betaAccounts } from "@/lib/auth/beta-accounts";
 import type { BulkDirector } from "@/domain/payment-vouchers/bulk-upload";
 import {
@@ -41,9 +42,17 @@ function accountEmailError(
         return role === "director" ? `${label} is required.` : undefined;
     const emailError = validEmail(value, `${label} email`);
     if (emailError) return emailError;
-    const exists = role === 'director'
-        ? directors.some((account) => account.email.toLowerCase() === value.trim().toLowerCase())
-        : betaAccounts.some((account) => account.role === role && account.email.toLowerCase() === value.trim().toLowerCase());
+    const exists =
+        role === "director"
+            ? directors.some(
+                (account) =>
+                    account.email.toLowerCase() === value.trim().toLowerCase(),
+            )
+            : betaAccounts.some(
+                (account) =>
+                    account.role === role &&
+                    account.email.toLowerCase() === value.trim().toLowerCase(),
+            );
     return exists
         ? undefined
         : `${label} email does not match a ${label} account.`;
@@ -51,7 +60,9 @@ function accountEmailError(
 
 export function validateBulkPaymentVoucherRow(
     row: BulkPaymentVoucherRow,
-    directors: BulkDirector[] = betaAccounts.filter((account) => account.role === 'director'),
+    directors: BulkDirector[] = betaAccounts.filter(
+        (account) => account.role === "director",
+    ),
 ): BulkRowValidationResult {
     const errors: BulkValidationError[] = [];
     const quantity = parseNumber(row.quantity);
@@ -85,6 +96,12 @@ export function validateBulkPaymentVoucherRow(
     addError(errors, "recipientEmail", sharedErrors.recipientEmail);
     addError(errors, "recipientIc", sharedErrors.recipientIdentity);
     addError(errors, "division", sharedErrors.project);
+    if (
+        row.projectSubCode !== undefined &&
+        !isProjectSubCode(row.projectSubCode.trim())
+    ) {
+        addError(errors, "projectSubCode", "Choose a sub-project code (A1–A6).");
+    }
     addError(
         errors,
         "directorEmail",
@@ -125,6 +142,9 @@ export function validateBulkPaymentVoucherRow(
     };
 }
 
-export function validateBulkPaymentVoucherRows(rows: BulkPaymentVoucherRow[], directors?: BulkDirector[]) {
+export function validateBulkPaymentVoucherRows(
+    rows: BulkPaymentVoucherRow[],
+    directors?: BulkDirector[],
+) {
     return rows.map((row) => validateBulkPaymentVoucherRow(row, directors));
 }

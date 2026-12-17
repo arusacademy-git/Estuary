@@ -5,6 +5,7 @@ import {
   validDate,
 } from "@/domain/validation/common-validation";
 import { bankAccountNumberError } from "@/shared/payment-identity-validation";
+import { isProjectSubCode } from "@/shared/constants/payment-options";
 import { cashAdvanceRequestedTotal } from "./policy";
 import type { CashAdvanceRequestLine } from "./types";
 
@@ -20,6 +21,7 @@ export type CashAdvanceValidationErrors = {
   requestDate?: string;
   contact?: string;
   projectName?: string;
+  projectSubCode?: string;
   otherProject?: string;
   managerId?: string;
   directorId?: string;
@@ -35,6 +37,7 @@ export type CashAdvanceValidationInput = {
   requestDate: string;
   contact: string;
   projectName: string;
+  projectSubCode?: string;
   otherProject: string;
   isOtherProject: boolean;
   managerId: string;
@@ -51,6 +54,9 @@ export function validateCashAdvance(
 ): CashAdvanceValidationErrors {
   const errors: CashAdvanceValidationErrors = {
     requestDate: validDate(input.requestDate, "Request date"),
+    projectSubCode: input.projectSubCode === undefined ? undefined :
+      (requiredText(input.projectSubCode, "Sub-project code") ??
+        (isProjectSubCode(input.projectSubCode) ? undefined : "Choose a valid sub-project code.")),
     contact: requiredText(input.contact, "Contact"),
     projectName: input.isOtherProject
       ? undefined
