@@ -64,6 +64,7 @@ type StoredPaymentVoucher = Prisma.SubmissionGetPayload<{
 
 type PaymentVoucherSnapshot = {
   division?: string;
+  projectSubCode?: string;
   directorId?: string;
   projectManagerId?: string;
   pvDate?: string;
@@ -289,6 +290,7 @@ export function mapStoredPaymentVoucher(
     )?.created_at.toISOString(),
     pvDate: snapshot.pvDate ?? toDateOnly(voucher.created_at),
     division: snapshot.division ?? "",
+    projectSubCode: snapshot.projectSubCode,
     recipientName: detail.recipient_name,
     recipientEmail: detail.recipient_email,
     recipientReference: voucher.submission_number ?? voucher.id,
@@ -548,6 +550,7 @@ export async function createPaymentVoucherInDatabase(
 
     const snapshot: PaymentVoucherSnapshot = {
       division: input.division,
+      ...(input.projectSubCode ? { projectSubCode: input.projectSubCode } : {}),
       directorId: input.directorId,
       projectManagerId: input.projectManagerId,
       pvDate: input.pvDate,
@@ -720,6 +723,9 @@ export async function resubmitPaymentVoucherInDatabase(
       const recipientReference = voucher.submission_number ?? voucher.id;
       const snapshot: PaymentVoucherSnapshot = {
         division: input.division,
+        ...(input.projectSubCode
+          ? { projectSubCode: input.projectSubCode }
+          : {}),
         directorId: input.directorId,
         projectManagerId: input.projectManagerId,
         pvDate: input.pvDate,

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isProjectSubCode } from '@/shared/constants/payment-options';
 import { CASH_ADVANCE_ACCOUNT_TYPES } from '@/domain/payment-requests/cash-advance/types';
 
 const documentSchema = z.object({
@@ -29,6 +30,7 @@ export const createCashAdvanceSchema = z.object({
   bankName: z.string().trim().min(1),
   bankAccountNumber: z.string().trim().min(1),
   projectName: z.string().trim().min(1),
+  projectSubCode: z.string().trim().refine(isProjectSubCode, 'Choose a valid sub-project code.').optional(),
   isOtherProject: z.boolean(),
   managerApproverId: z.string().min(1),
   directorApproverId: z.string().min(1),
