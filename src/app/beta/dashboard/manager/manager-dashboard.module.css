@@ -928,3 +928,169 @@
         padding: 0;
     }
 }
+
+/* Manager overview prototype: original payment dropdown above right-side tabs. */
+.hero {
+    align-items: center;
+}
+
+.heroActions {
+    min-width: 290px;
+}
+
+.heroActions>.tabs {
+    display: flex;
+    width: 100%;
+    padding: 4px;
+    gap: 3px;
+}
+
+.heroActions>.tabs button {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 10px 8px;
+    white-space: nowrap;
+    font: inherit;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.managerGuide {
+    margin-top: 15px;
+    padding: 0;
+    color: #8a9bb2;
+    font: inherit;
+    font-size: 12px;
+    border: 0;
+    background: transparent;
+    cursor: not-allowed;
+}
+
+.managerWarning {
+    padding: 14px 18px;
+    border: 1px solid #ffd18c;
+    border-radius: 12px;
+    background: #fffaf0;
+    color: #956000;
+}
+
+.teamSummary.teamSummary {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.teamEyebrow {
+    color: #2563ff !important;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 1.4px;
+    text-transform: uppercase;
+    margin: 0 0 8px !important;
+}
+
+.teamType {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    color: #687f9f;
+    font-size: 12px;
+}
+
+.teamType select {
+    background: white;
+    border: 1px solid #cbd9ee;
+    border-radius: 9px;
+    padding: 11px 14px;
+    font: inherit;
+    color: #203b60;
+    min-width: 170px;
+}
+
+.teamNotice {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    border: 1px solid #c9d9ff;
+    background: #eef4ff;
+    color: #2563ff;
+    border-radius: 10px;
+    padding: 14px;
+    font-size: 12px;
+    line-height: 1.6;
+    margin-bottom: 14px;
+}
+
+.teamNotice[data-tone="REJECTED"] {
+    border-color: #ffc0cd;
+    background: #fff5f7;
+    color: #c2173e;
+}
+
+.teamNotice[data-tone="COMPLETED"] {
+    border-color: #a9e4c5;
+    background: #eefaf4;
+    color: #00884c;
+}
+
+.teamNotice button {
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-weight: 750;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.teamNotice button:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+
+.teamNew {
+    font-size: 10px;
+    font-style: normal;
+    background: #2563ff;
+    color: white;
+    border-radius: 12px;
+    padding: 2px 5px;
+}
+
+@media (max-width: 900px) {
+    .heroActions {
+        min-width: 0;
+    }
+
+    .teamSummary.teamSummary {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 650px) {
+    .teamSummary.teamSummary {
+        grid-template-columns: 1fr;
+    }
+
+    .teamType,
+    .teamNotice {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    .heroActions>.tabs button {
+        font-size: 11px;
+    }
+}
+
+/* Match the Team activity description to the Manager hero description. */
+.teamDescription {
+    margin: 7px 0 0;
+    color: #647b98;
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 400;
+    line-height: 1.6;
+}

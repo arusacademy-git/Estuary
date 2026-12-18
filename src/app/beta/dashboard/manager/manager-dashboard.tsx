@@ -5,15 +5,13 @@ import { useEffect, useState } from "react";
 
 import {
   fetchManagerDashboard,
-  managerNeedsApproval,
-  managerRequesterAction,
   type ManagerDashboardRecord,
 } from "@/data/dashboard/manager-dashboard-api";
 import type { BetaAccount } from "@/lib/auth/beta-accounts";
 
 import styles from "./manager-dashboard.module.css";
 import { ManagerDashboardMyRequest } from "./manager-dashboard-my-request";
-import { ManagerDashboardTeamRecords } from "./manager-dashboard-team-records";
+import { ManagerNotificationOverview } from "./manager-notification-overview";
 
 type ManagerTab = "TEAM" | "MINE";
 
@@ -59,7 +57,8 @@ const createOptions = [
 export function ManagerDashboard({ account }: { account: BetaAccount }) {
   const [tab, setTab] = useState<ManagerTab>("TEAM");
   const [records, setRecords] = useState<ManagerDashboardRecord[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loadedAccount, setLoadedAccount] = useState("");
+  const [warning, setWarning] = useState("");
   const [now, setNow] = useState(() => new Date());
   const [paymentMenuOpen, setPaymentMenuOpen] = useState(false);
 
@@ -69,23 +68,52 @@ export function ManagerDashboard({ account }: { account: BetaAccount }) {
   }, []);
 
   useEffect(() => {
-    let active = true;
-    fetchManagerDashboard(account)
-      .then((result) => {
-        if (!active) return;
-        setRecords(result.records);
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
+    let active = true,
+      inFlight = false,
+      hasLoaded = false;
+    async function refresh() {
+      if (inFlight) return;
+      inFlight = true;
+      try {
+        const result = await fetchManagerDashboard(account);
+        if (active) {
+          setRecords(result.records);
+          setWarning("");
+          hasLoaded = true;
+        }
+      } catch {
+        if (active) {
+          if (!hasLoaded) setRecords([]);
+          setWarning(
+            "Manager records could not be refreshed. Counts may be out of date.",
+          );
+        }
+      } finally {
+        inFlight = false;
+        if (active) setLoadedAccount(account.id);
+      }
+    }
+    void refresh();
+    const timer = window.setInterval(refresh, 30000);
+    window.addEventListener("focus", refresh);
+    window.addEventListener("estuary:finance-queue-changed", refresh);
     return () => {
       active = false;
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener("estuary:finance-queue-changed", refresh);
     };
   }, [account]);
-
-  const pendingApprovals = records.filter(managerNeedsApproval).length;
-  const mine = records.filter((record) => record.requesterId === account.id);
-  const myActions = mine.filter(managerRequesterAction).length;
+  const visible =
+    loadedAccount === account.id
+      ? records.filter((record) => record.status !== "DRAFT")
+      : [];
+  const mine = visible.filter((record) => record.requesterId === account.id);
+  const team = visible.filter(
+    (record) =>
+      record.requesterId !== account.id &&
+      !["CANCELLED", "CANCELED", "INACTIVE"].includes(record.status),
+  );
   const lastUsedType = [...mine].sort((a, b) =>
     b.updatedAt.localeCompare(a.updatedAt),
   )[0]?.type;
@@ -99,7 +127,7 @@ export function ManagerDashboard({ account }: { account: BetaAccount }) {
         ? "Good afternoon"
         : "Good evening";
 
-  if (loading)
+  if (loadedAccount !== account.id)
     return <div className={styles.loading}>Loading Manager workspace…</div>;
 
   return (
@@ -114,9 +142,12 @@ export function ManagerDashboard({ account }: { account: BetaAccount }) {
           </p>
           <h1>Manager workspace</h1>
           <span>
-            Preview Payment Vouchers and review assigned Payment Requests across
-            every request type.
+            Stay informed on your team’s payment requests. Directors and Finance
+            handle decisions; you are kept informed.
           </span>
+          <button className={styles.managerGuide} type="button" disabled>
+            How it works · step-by-step guide
+          </button>
         </div>
         <div className={styles.heroActions}>
           <button
@@ -126,11 +157,23 @@ export function ManagerDashboard({ account }: { account: BetaAccount }) {
           >
             ＋ Request a payment
           </button>
-          {!paymentMenuOpen && (
-            <Link data-followup href="/beta/project-manager/pending-approvals">
-              {pendingApprovals + myActions} to follow up
-            </Link>
-          )}
+          <nav aria-label="Manager dashboard view" className={styles.tabs}>
+            <button
+              aria-pressed={tab === "TEAM"}
+              onClick={() => setTab("TEAM")}
+              type="button"
+            >
+              Team approvals <span>{team.length}</span>
+            </button>
+            <button
+              aria-pressed={tab === "MINE"}
+              onClick={() => setTab("MINE")}
+              type="button"
+            >
+              My requests <span>{mine.length}</span>
+            </button>
+          </nav>
+
           {paymentMenuOpen && (
             <div className={styles.paymentMenu}>
               {recentOption && (
@@ -168,28 +211,24 @@ export function ManagerDashboard({ account }: { account: BetaAccount }) {
         </div>
       </section>
 
-      <nav aria-label="Manager dashboard view" className={styles.tabs}>
-        <button
-          aria-pressed={tab === "TEAM"}
-          onClick={() => setTab("TEAM")}
-          type="button"
-        >
-          Team approvals <span>{pendingApprovals}</span>
-        </button>
-        <button
-          aria-pressed={tab === "MINE"}
-          onClick={() => setTab("MINE")}
-          type="button"
-        >
-          My requests <span>{myActions}</span>
-        </button>
-      </nav>
-
+      {warning && (
+        <p role="alert" className={styles.managerWarning}>
+          {warning}
+        </p>
+      )}
       {tab === "TEAM" && (
-        <ManagerDashboardTeamRecords account={account} records={records} />
+        <ManagerNotificationOverview
+          key={account.id}
+          account={account}
+          records={team}
+        />
       )}
       {tab === "MINE" && (
-        <ManagerDashboardMyRequest account={account} records={mine} />
+        <ManagerDashboardMyRequest
+          key={account.id}
+          account={account}
+          records={mine}
+        />
       )}
     </main>
   );

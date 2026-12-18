@@ -27,6 +27,7 @@ type RecordItem = {
   purpose: string;
   href: string;
   updatedAt: string;
+  submittedAt?: string;
 };
 type Timing = {
   dueAt?: string;
@@ -60,6 +61,11 @@ const excluded = new Set([
   "AWAITING_SIGNED_PV_UPLOAD",
   "AWAITING_STAFF_VERIFICATION",
   "AWAITING_SIGNATURE",
+  "PENDING_RECONCILIATION",
+  "PROCESSED_PENDING_RECONCILIATION",
+  "PENDING_FINANCE_RECONCILIATION",
+  "CANCELLED",
+  "CANCELED",
 ]);
 function text(data: Record<string, unknown>, name: string) {
   return typeof data[name] === "string" ? (data[name] as string) : undefined;
@@ -284,8 +290,8 @@ export function PersonalPaymentTracker({
       </header>
       {!selected ? (
         <p className={styles.empty}>
-          No unpaid requests to track. Corrections and reconciliation remain in
-          Needs your action below.
+          No unpaid requests to track. Check your action messages and request
+          status filters for corrections or reconciliation.
         </p>
       ) : (
         <>
@@ -296,7 +302,12 @@ export function PersonalPaymentTracker({
                 <span className={styles.badge}>{selected.statusLabel}</span>
               </div>
               <p>
-                {selected.typeLabel} ·{" "}
+                {selected.typeLabel}
+                {selected.submittedAt
+                  ? ` · Submitted ${new Intl.DateTimeFormat("en-MY", { dateStyle: "medium" }).format(new Date(selected.submittedAt))}`
+                  : ""}
+              </p>
+              <p className={styles.requestAmount}>
                 <strong>
                   {new Intl.NumberFormat("en-MY", {
                     style: "currency",
@@ -304,7 +315,9 @@ export function PersonalPaymentTracker({
                   }).format(selected.amount)}
                 </strong>
               </p>
-              <p>{selected.purpose || selected.typeLabel}</p>
+              <p className={styles.purpose}>
+                <span>Purpose</span> {selected.purpose || selected.typeLabel}
+              </p>
               <div className={styles.details}>
                 <MyRequestAction
                   key={selected.type + selected.id}
@@ -384,14 +397,14 @@ export function PersonalPaymentTracker({
                       <strong>
                         {validDue
                           ? new Intl.DateTimeFormat("en-MY", {
-                              weekday: "short",
-                              day: "2-digit",
-                              month: "short",
-                              hour: "2-digit",
-                              minute: "2-digit",
-                              hour12: false,
-                              timeZone: "Asia/Kuala_Lumpur",
-                            }).format(validDue)
+                            weekday: "short",
+                            day: "2-digit",
+                            month: "short",
+                            hour: "2-digit",
+                            minute: "2-digit",
+                            hour12: false,
+                            timeZone: "Asia/Kuala_Lumpur",
+                          }).format(validDue)
                           : "Target unavailable"}
                       </strong>
                     </div>

@@ -10,3 +10,705 @@
     padding: 0;
   }
 }
+
+/* Director prototype uses the shared requester card and table metrics. */
+.description {
+  color: #647b98;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.6;
+  margin: 8px 0 0;
+}
+
+.approvalStats.approvalStats {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.insightCallout {
+  display: flex;
+  gap: 18px;
+  align-items: center;
+}
+
+.insightCallout>div {
+  flex: 1;
+  min-width: 0;
+}
+
+.insightCallout>button {
+  min-width: 220px;
+}
+
+.insightIcon {
+  display: block;
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  background: center/contain no-repeat url("/assets/icons/accounting-codes-tile.png");
+}
+
+.insightChips {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+
+.insightChips>span {
+  border: 1px solid #e1e9f4;
+  border-radius: 20px;
+  background: #f6f8fc;
+  padding: 5px 9px;
+  color: #647b98;
+  font-size: 11px;
+}
+
+.insightChips strong {
+  color: #2563ff;
+  margin-right: 4px;
+}
+
+.insightGrid {
+  display: grid;
+  grid-template-columns: 1.1fr 1fr;
+  gap: 22px;
+}
+
+.monthLabel {
+  display: grid;
+  gap: 5px;
+  color: #647b98;
+  font-size: 11px;
+}
+
+.monthLabel select {
+  padding: 9px;
+  border: 1px solid #cbd9ee;
+  border-radius: 8px;
+  font: inherit;
+  color: #203b60;
+  background: white;
+}
+
+.dataNote {
+  font-size: 11px;
+  color: #7a8fa9;
+  line-height: 1.5;
+  margin-bottom: 20px;
+}
+
+.projectBars {
+  display: grid;
+  gap: 18px;
+}
+
+.projectBars>div>div:first-child {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+  font-size: 12px;
+}
+
+.bar {
+  height: 9px;
+  background: #edf2f8;
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.bar>span {
+  height: 100%;
+  display: block;
+  background: #203b60;
+  border-radius: 10px;
+}
+
+.attentionGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 18px;
+}
+
+.attentionGrid button {
+  text-align: left;
+  display: grid;
+  gap: 8px;
+  padding: 16px;
+  border: 1px solid #dbe5f1;
+  border-radius: 12px;
+  background: white;
+  color: #203b60;
+  font: inherit;
+  cursor: pointer;
+}
+
+.attentionGrid button[aria-pressed="true"] {
+  border-color: #2563ff;
+  background: #eef4ff;
+}
+
+.attentionGrid strong {
+  font-size: 24px;
+}
+
+.attentionGrid span {
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.typeBadge {
+  display: inline-block;
+  padding: 6px 9px;
+  border-radius: 6px;
+  background: #203b60;
+  color: white;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.typeBadge[data-type="INVOICE_PAYMENT"] {
+  background: #00884c;
+}
+
+.typeBadge[data-type="EXPENSE_CLAIM"] {
+  background: #171717;
+}
+
+.typeBadge[data-type="CASH_ADVANCE"] {
+  background: #d31540;
+}
+
+.typeBadge[data-type="PETTY_CASH"] {
+  background: white;
+  color: #203b60;
+  border: 1px solid #203b60;
+}
+
+.typeBadge[data-type="TRAVEL_ALLOWANCE"] {
+  background: #df8500;
+}
+
+.oldUpdate {
+  color: #c06b00 !important;
+}
+
+.reviewDialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(1420px, calc(100vw - 32px));
+  max-width: none;
+  max-height: calc(100dvh - 32px);
+  padding: 20px;
+  overflow: auto;
+  border: 1px solid #dbe5f1;
+  border-radius: 18px;
+  color: #203b60;
+  font-family: inherit;
+  background: #f7f9fc;
+}
+
+.reviewDialog::backdrop {
+  background: rgba(15, 35, 60, 0.5);
+}
+
+.reviewDialog>header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  margin-bottom: 14px;
+}
+
+.reviewDialog>header h2 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.reviewDialog>header button {
+  border: 1px solid #cbd9ee;
+  border-radius: 50%;
+  background: white;
+  color: #203b60;
+  width: 34px;
+  height: 34px;
+  font-size: 22px;
+  cursor: pointer;
+}
+
+@media (max-width: 1000px) {
+  .insightGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .attentionGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .insightCallout {
+    flex-wrap: wrap;
+  }
+
+  .insightCallout>button {
+    width: 100%;
+  }
+}
+
+@media (max-width: 650px) {
+  .approvalStats.approvalStats {
+    grid-template-columns: 1fr;
+  }
+
+  .attentionGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .insightCallout>div {
+    flex-basis: 70%;
+  }
+}
+
+.summaryFields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  padding: 20px;
+  background: white;
+  border: 1px solid #dbe5f1;
+  border-radius: 12px;
+}
+
+.summaryFields dt {
+  font-size: 11px;
+  text-transform: uppercase;
+  color: #687f9f;
+  margin-bottom: 6px;
+}
+
+.summaryFields dd {
+  margin: 0;
+  font-size: 14px;
+  color: #203b60;
+}
+
+@media (max-width: 650px) {
+  .summaryFields {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Compact insight summaries; override request-table minimum widths only here. */
+.insightTitle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.insightTitle .insightIcon {
+  flex: 0 0 32px;
+  width: 32px;
+  height: 32px;
+}
+
+.insightGrid {
+  align-items: start;
+  gap: 18px;
+}
+
+.insightGrid>section {
+  padding: 20px;
+}
+
+.insightGrid h2 {
+  font-size: 18px;
+}
+
+.insightGrid .description {
+  font-size: 13px;
+}
+
+.insightGrid .dataNote {
+  margin: 12px 0 16px;
+  font-size: 11px;
+}
+
+.insightGrid .projectBars {
+  gap: 14px;
+}
+
+.paymentOverview.paymentOverview.paymentOverview {
+  overflow: visible;
+  min-width: 0;
+  width: 100%;
+}
+
+.paymentOverview.paymentOverview.paymentOverview table {
+  width: 100%;
+  min-width: 0;
+  table-layout: fixed;
+}
+
+.paymentOverview.paymentOverview.paymentOverview th,
+.paymentOverview.paymentOverview.paymentOverview td {
+  min-width: 0;
+  width: 25%;
+  padding: 8px 6px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.paymentOverview.paymentOverview.paymentOverview th {
+  font-size: 9px;
+  letter-spacing: 0.5px;
+}
+
+.paymentOverview.paymentOverview.paymentOverview td {
+  font-size: 12px;
+}
+
+.paymentOverview.paymentOverview.paymentOverview th:first-child,
+.paymentOverview.paymentOverview.paymentOverview td:first-child {
+  text-align: left;
+  padding-left: 12px;
+}
+
+.paymentOverview .typeBadge {
+  padding: 5px 8px;
+  font-size: 10px;
+}
+
+.attentionCount {
+  display: inline-grid;
+  place-items: center;
+  width: 27px;
+  height: 27px;
+  border-radius: 50%;
+  background: #f1f4f9;
+  color: #8091a9;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.attentionCount[data-active="true"] {
+  background: #fff0df;
+  color: #c96e00;
+}
+
+.attentionGrid button {
+  grid-template-columns: 38px minmax(0, 1fr);
+  column-gap: 12px;
+  row-gap: 3px;
+  padding: 14px;
+  align-items: center;
+}
+
+.attentionGrid .attentionIcon {
+  grid-row: 1 / span 2;
+  grid-column: 1;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: #fff0df;
+  color: #e38600;
+}
+
+.attentionGrid button>strong {
+  grid-column: 2;
+  font-size: 22px;
+}
+
+.attentionGrid button>span {
+  grid-column: 2;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.attentionGrid button[data-kind="FINANCE"] .attentionIcon {
+  background: #eaf0ff;
+  color: #2563ff;
+}
+
+.attentionGrid button[data-kind="RECONCILIATION"] .attentionIcon {
+  background: #f0eaff;
+  color: #773dff;
+}
+
+.attentionGrid button[data-kind="REJECTED"] .attentionIcon {
+  background: #fff0f2;
+  color: #df1743;
+}
+
+@media (max-width: 650px) {
+  .insightGrid>section {
+    padding: 16px;
+  }
+
+  .paymentOverview.paymentOverview.paymentOverview th,
+  .paymentOverview.paymentOverview.paymentOverview td {
+    padding: 8px 4px;
+  }
+}
+
+/* Select eligible approvals across pages; review uses existing per-request actions. */
+.selectionCell.selectionCell.selectionCell {
+  width: 42px;
+  min-width: 42px;
+  max-width: 42px;
+  padding: 9px;
+  text-align: center;
+}
+
+.selectionCell input {
+  width: 15px;
+  height: 15px;
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+  accent-color: #203b60;
+  vertical-align: middle;
+  cursor: pointer;
+}
+
+.selectionCell input:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.selectedBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  background: #f7f9fc;
+  border-top: 1px solid #dbe5f1;
+  padding: 16px 20px;
+  color: #203b60;
+  font-size: 13px;
+}
+
+.selectedBar>div,
+.reviewQueueNav>div {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.selectedBar>div>span {
+  color: #687f9f;
+  font-weight: 700;
+}
+
+.selectedBar button,
+.reviewQueueNav button {
+  border: 1px solid #cbd9ee;
+  border-radius: 9px;
+  background: white;
+  color: #203b60;
+  padding: 10px 14px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.selectedBar .reviewSelectedButton {
+  background: #203b60;
+  color: white;
+  border-color: #203b60;
+}
+
+.selectedBar button:hover,
+.reviewQueueNav button:not(:disabled):hover {
+  background: #142e50;
+  color: white;
+  border-color: #142e50;
+}
+
+.reviewQueueNav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 0 18px;
+  color: #687f9f;
+  font-size: 12px;
+}
+
+.reviewQueueNav button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+@media (max-width: 650px) {
+
+  .selectedBar,
+  .reviewQueueNav {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .selectedBar {
+    padding: 14px;
+  }
+}
+
+.reviewDialog .reviewQueueNav button {
+  white-space: nowrap;
+}
+
+tr[data-selected="true"]>.selectionCell,
+tr[data-selected="true"]>.selectionCell~td {
+  background: #eef4ff;
+}
+
+.reviewLoading {
+  position: fixed;
+  z-index: 500;
+  inset: 20% 20%;
+  padding: 30px;
+  background: white;
+  color: #203b60;
+  border: 1px solid #dbe5f1;
+  border-radius: 16px;
+  box-shadow: 0 0 0 100vmax rgba(15, 35, 60, 0.4);
+}
+
+.reviewLoading button {
+  padding: 9px 14px;
+  border: 1px solid #cbd9ee;
+  border-radius: 8px;
+  background: white;
+  color: #203b60;
+  cursor: pointer;
+}
+
+.decisionMessage {
+  padding: 12px 16px;
+  background: #e8f7f0;
+  color: #00884c;
+  border: 1px solid #a9e4c5;
+  border-radius: 10px;
+  font-size: 13px;
+}
+
+/* Match the centred Claim loading state for every shared review request. */
+.reviewLoadingBackdrop {
+  position: fixed;
+  z-index: 500;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(15, 35, 60, 0.4);
+}
+
+.reviewLoading {
+  position: relative;
+  z-index: auto;
+  inset: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: min(720px, 100%);
+  min-height: 360px;
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  padding: 76px 24px;
+  background: #f7f9fc;
+  border: 1px solid #dbe5f1;
+  border-radius: 16px;
+  box-shadow: none;
+  text-align: center;
+}
+
+.reviewStateContent {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  max-width: 420px;
+}
+
+.reviewStateContent h2 {
+  margin: 0;
+  color: #203e64;
+  font-size: 16px;
+  font-weight: 650;
+  line-height: 1.4;
+}
+
+.reviewStateContent p {
+  margin: 0;
+  color: #6a7f9d;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.reviewSpinner {
+  display: block;
+  width: 30px;
+  height: 30px;
+  margin-bottom: 4px;
+  border: 3px solid #dce7f7;
+  border-top-color: #2861ed;
+  border-radius: 50%;
+  animation: reviewLoadingSpin 0.8s linear infinite;
+}
+
+.reviewLoading .reviewStateClose {
+  position: absolute;
+  top: 20px;
+  right: 20px;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border: 1px solid #d8e4f4;
+  border-radius: 50%;
+  background: white;
+  color: #203e64;
+  font: inherit;
+  font-size: 21px;
+  cursor: pointer;
+}
+
+.reviewLoading .reviewStateClose:hover {
+  background: #203e64;
+  color: white;
+}
+
+.reviewStateClose:focus-visible {
+  outline: 3px solid #8fb4f8;
+  outline-offset: 3px;
+}
+
+@keyframes reviewLoadingSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reviewSpinner {
+    animation: none;
+  }
+}
+
+@media (max-width: 650px) {
+  .reviewLoading {
+    min-height: 280px;
+    padding: 68px 20px;
+  }
+
+  .reviewLoading .reviewStateClose {
+    top: 14px;
+    right: 14px;
+  }
+}

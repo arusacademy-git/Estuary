@@ -1,5 +1,6 @@
 "use client";
 
+import { StaffDashboard } from "../staff/staff-dashboard";
 import { PersonalPaymentTracker } from "../shared/personal-payment-tracker";
 import Link from "next/link";
 import { useState } from "react";
@@ -50,7 +51,7 @@ function actionTone(record: ManagerDashboardRecord) {
   return "rose";
 }
 
-export function ManagerDashboardMyRequest({
+function LegacyRequesterView({
   account,
   records,
 }: {
@@ -107,7 +108,7 @@ export function ManagerDashboardMyRequest({
 
   return (
     <>
-<PersonalPaymentTracker accountId={account.id} records={records} />
+      <PersonalPaymentTracker accountId={account.id} records={records} />
       <section className={staffStyles.staffActionPanel}>
         <header className={staffStyles.staffActionHeader}>
           <div>
@@ -343,5 +344,27 @@ export function ManagerDashboardMyRequest({
         </div>
       </section>
     </>
+  );
+}
+
+// This existing entry point is also used by Director; preserve that requester view.
+export function ManagerDashboardMyRequest({
+  account,
+  records,
+}: {
+  account: BetaAccount;
+  records: ManagerDashboardRecord[];
+}) {
+  if (account.role !== "manager" && account.role !== "director")
+    return <LegacyRequesterView account={account} records={records} />;
+  return (
+    <StaffDashboard
+      key={account.id}
+      account={account}
+      embedded
+      suppliedRecords={records.filter(
+        (record) => record.requesterId === account.id,
+      )}
+    />
   );
 }
