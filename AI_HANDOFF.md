@@ -1,5 +1,10 @@
 # AI_HANDOFF.md
 
+## Session update - 18 Dec 2026 (Finance dashboard production build)
+
+- Issue #311 is assigned to `afiq-work`. Branch `agent/fix-penang-build-310` fixes the missing authenticated account prop at the Finance dashboard's organization overview call site.
+- The failed Penang build reached `7be163f` and stopped before replacing the app container. This fix has no database migration.
+
 ## Project Handoff Baseline
 
 - Current workspace (17 December 2026): manual copy-ready scaffold at `C:\Users\hp\code\Estuary`; live Next.js project at `C:\Users\hp\OneDrive\Documents\Estuary-main` is read-only during this collaboration. Generated files mirror live destinations under `generated/src`. This scaffold has no independent runtime, dependency manifest or database. Historical baseline notes below describe earlier project stages; current inspected source uses Google authentication, developer personas and Prisma-backed dashboard summaries.

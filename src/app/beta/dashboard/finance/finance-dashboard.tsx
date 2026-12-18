@@ -447,7 +447,7 @@ export function FinanceDashboard({ account }: { account: BetaAccount }) {
         </>
       ) : (
         <div className={styles.orgOverview}>
-          <DirectorDashboardOrgOverview now={now} records={records} />
+          <DirectorDashboardOrgOverview account={account} now={now} records={records} />
           <FinanceProgrammeBudgets accountId={account.id} />
         </div>
       )}
