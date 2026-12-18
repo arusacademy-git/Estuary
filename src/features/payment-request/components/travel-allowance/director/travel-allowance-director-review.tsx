@@ -344,6 +344,7 @@ export function TravelAllowanceDirectorReview({
 }
 
 type ReviewModalProps = {
+  readOnly?: boolean;
   record: TravelAllowanceRecord;
   position: string;
   saving?: boolean;
@@ -371,6 +372,7 @@ export function TravelAllowanceReviewModal({
   error,
   previousDisabled,
   nextDisabled,
+  readOnly = false,
   onClose,
   onPrevious,
   onNext,
@@ -441,66 +443,70 @@ export function TravelAllowanceReviewModal({
             <TravelAllowanceReviewDetails record={record} />
 
             <aside className={modalStyles.rail}>
-              <section className={modalStyles.actionCard}>
-                <p>Director action</p>
-                <h3>{rejectOpen ? "Return or reject" : "Approve or reject"}</h3>
-                <span>
-                  {rejectOpen
-                    ? "Explain what needs correction. The requester will see these remarks."
-                    : "Check the travel dates, staff, projects and meals. Approval sends this request to Finance."}
-                </span>
-                {rejectOpen ? (
-                  <div className={modalStyles.rejectPanel}>
-                    <label>
-                      <span>Reason for returning / rejecting *</span>
-                      <textarea
-                        autoFocus
-                        rows={4}
-                        value={rejectReason}
-                        onChange={(event) =>
-                          onRejectReasonChange(event.target.value)
-                        }
-                      />
-                    </label>
-                    <button
-                      className={modalStyles.confirmRejectButton}
-                      disabled={saving || !rejectReason.trim()}
-                      onClick={onReject}
-                      type="button"
-                    >
-                      Confirm return / reject
-                    </button>
-                    <button
-                      className={modalStyles.cancelRejectButton}
-                      disabled={saving}
-                      onClick={onCancelReject}
-                      type="button"
-                    >
-                      Back to approval
-                    </button>
-                  </div>
-                ) : (
-                  <>
-                    <button
-                      className={modalStyles.primaryButton}
-                      disabled={saving}
-                      onClick={onApprove}
-                      type="button"
-                    >
-                      {saving ? "Saving…" : "Approve"}
-                    </button>
-                    <button
-                      className={modalStyles.rejectButton}
-                      disabled={saving}
-                      onClick={onOpenReject}
-                      type="button"
-                    >
-                      Return / reject
-                    </button>
-                  </>
-                )}
-                {error && <p className={modalStyles.error}>{error}</p>}
-              </section>
+              {!readOnly && (
+                <section className={modalStyles.actionCard}>
+                  <p>Director action</p>
+                  <h3>
+                    {rejectOpen ? "Return or reject" : "Approve or reject"}
+                  </h3>
+                  <span>
+                    {rejectOpen
+                      ? "Explain what needs correction. The requester will see these remarks."
+                      : "Check the travel dates, staff, projects and meals. Approval sends this request to Finance."}
+                  </span>
+                  {rejectOpen ? (
+                    <div className={modalStyles.rejectPanel}>
+                      <label>
+                        <span>Reason for returning / rejecting *</span>
+                        <textarea
+                          autoFocus
+                          rows={4}
+                          value={rejectReason}
+                          onChange={(event) =>
+                            onRejectReasonChange(event.target.value)
+                          }
+                        />
+                      </label>
+                      <button
+                        className={modalStyles.confirmRejectButton}
+                        disabled={saving || !rejectReason.trim()}
+                        onClick={onReject}
+                        type="button"
+                      >
+                        Confirm return / reject
+                      </button>
+                      <button
+                        className={modalStyles.cancelRejectButton}
+                        disabled={saving}
+                        onClick={onCancelReject}
+                        type="button"
+                      >
+                        Back to approval
+                      </button>
+                    </div>
+                  ) : (
+                    <>
+                      <button
+                        className={modalStyles.primaryButton}
+                        disabled={saving}
+                        onClick={onApprove}
+                        type="button"
+                      >
+                        {saving ? "Saving…" : "Approve"}
+                      </button>
+                      <button
+                        className={modalStyles.rejectButton}
+                        disabled={saving}
+                        onClick={onOpenReject}
+                        type="button"
+                      >
+                        Return / reject
+                      </button>
+                    </>
+                  )}
+                  {error && <p className={modalStyles.error}>{error}</p>}
+                </section>
+              )}
               <TravelAllowanceApprovalTracker record={record} />
             </aside>
           </div>

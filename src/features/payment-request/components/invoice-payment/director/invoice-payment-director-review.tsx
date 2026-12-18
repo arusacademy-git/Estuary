@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import {
-  decideInvoicePaymentInBank,
   fetchInvoicePayment,
   returnInvoicePaymentByDirector,
   reviewInvoicePaymentByDirector,
@@ -38,10 +37,10 @@ function date(value: string) {
   return Number.isNaN(parsed.getTime())
     ? value
     : new Intl.DateTimeFormat("en-MY", {
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
-      }).format(parsed);
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+    }).format(parsed);
 }
 function downloadDocument(document: PaymentRequestDocument) {
   const link = window.document.createElement("a");
@@ -50,15 +49,18 @@ function downloadDocument(document: PaymentRequestDocument) {
   link.click();
 }
 
+import { invoiceBankStatus } from "../shared/invoice-payment-review-modal";
+
 export function InvoicePaymentDirectorReview({
   requestId,
 }: {
   requestId: string;
 }) {
-  const [account, setAccount] = useState<BetaAccount | null>(null);
+  const [account] = useState<BetaAccount | null>(() => readBetaSession());
   const [record, setRecord] = useState<InvoicePaymentRequestRecord | null>(
     null,
   );
+  const bankStatus = record ? invoiceBankStatus(record.status) : null;
   const [checked, setChecked] = useState(false);
   const [returnRemarks, setReturnRemarks] = useState("");
   const [error, setError] = useState("");
@@ -66,12 +68,42 @@ export function InvoicePaymentDirectorReview({
   const [isSaving, setIsSaving] = useState(false);
 
   useEffect(() => {
-    setAccount(readBetaSession());
-    fetchInvoicePayment(requestId)
-      .then(setRecord)
-      .finally(() => setChecked(true));
+    let active = true,
+      busy = false,
+      lastStatus = "";
+    async function refresh() {
+      if (busy) return;
+      busy = true;
+      try {
+        const value = await fetchInvoicePayment(requestId);
+        if (active) {
+          setRecord(value);
+          setError("");
+          if (lastStatus && lastStatus !== value.status)
+            window.dispatchEvent(new Event("estuary:finance-queue-changed"));
+          lastStatus = value.status;
+        }
+      } catch (error) {
+        if (active)
+          setError(
+            error instanceof Error
+              ? error.message
+              : "Could not refresh Invoice Payment.",
+          );
+      } finally {
+        busy = false;
+        if (active) setChecked(true);
+      }
+    }
+    void refresh();
+    const timer = window.setInterval(refresh, 15000);
+    window.addEventListener("focus", refresh);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+    };
   }, [requestId]);
-
   async function approve() {
     if (!record || !account) return;
     setError("");
@@ -89,35 +121,6 @@ export function InvoicePaymentDirectorReview({
         actionError instanceof Error
           ? actionError.message
           : "The request could not be approved.",
-      );
-    } finally {
-      setIsSaving(false);
-    }
-  }
-  async function bankDecision(
-    decision: "APPROVED_IN_BANK" | "RETURN_TO_FINANCE",
-  ) {
-    if (!record || !account) return;
-    setError("");
-    setIsSaving(true);
-    try {
-      const updated = await decideInvoicePaymentInBank(
-        record.id,
-        account.id,
-        decision,
-        returnRemarks,
-      );
-      setRecord(updated);
-      setSuccess(
-        decision === "APPROVED_IN_BANK"
-          ? "Bank approval recorded. Finance can upload proof."
-          : "Payment returned to Finance for correction.",
-      );
-      window.dispatchEvent(new Event("estuary:finance-queue-changed"));
-      window.dispatchEvent(new Event("estuary:action-counts-changed"));
-    } catch (caught) {
-      setError(
-        caught instanceof Error ? caught.message : "Bank decision failed.",
       );
     } finally {
       setIsSaving(false);
@@ -306,92 +309,75 @@ export function InvoicePaymentDirectorReview({
           </DetailSection>
         </div>
         <div className={styles.rightRail}>
-          {record.status === "PAYMENT_PROCESSED" && (
+          {bankStatus && (
             <aside className={styles.actionPanel}>
-              <p>Director bank action</p>
-              <h2>Confirm bank decision</h2>
-              <span>Confirm only after checking the payment in the bank.</span>
-              <button
-                className={styles.primaryAction}
-                disabled={isSaving}
-                onClick={() => bankDecision("APPROVED_IN_BANK")}
-                type="button"
-              >
-                Approved in bank
-              </button>
-              <label>
-                <span>Reason for returning to Finance</span>
-                <textarea
-                  value={returnRemarks}
-                  onChange={(event) => setReturnRemarks(event.target.value)}
-                />
-              </label>
-              <button
-                className={styles.returnAction}
-                disabled={isSaving || returnRemarks.trim().length < 5}
-                onClick={() => bankDecision("RETURN_TO_FINANCE")}
-                type="button"
-              >
-                Return to Finance
-              </button>
+              <p>Bank payment status</p>
+              <h2>{bankStatus.title}</h2>
+              <span>{bankStatus.copy}</span>
+              <span>
+                Updates automatically when Estuary receives the decision.
+              </span>
             </aside>
           )}
-          <aside className={styles.actionPanel}>
-            <p>Director action</p>
-            <h2>{canAct ? "Approve and forward" : "Review recorded"}</h2>
-            {canAct ? (
-              <>
-                <span>
-                  Confirm the request is appropriate and forward it to Finance.
-                  No signature is required.
-                </span>
-                <button
-                  className={styles.primaryAction}
-                  disabled={isSaving}
-                  type="button"
-                  onClick={approve}
-                >
-                  Approve and forward to Finance <b aria-hidden="true">→</b>
-                </button>
-                <div className={styles.actionDivider}>
-                  <span>or return with notes</span>
-                </div>
-                <label>
-                  <span>Reason for returning</span>
-                  <textarea
-                    rows={4}
-                    placeholder="Explain what Staff needs to correct"
-                    value={returnRemarks}
-                    onChange={(event) => setReturnRemarks(event.target.value)}
-                  />
-                </label>
-                <button
-                  className={styles.returnAction}
-                  disabled={isSaving || !returnRemarks.trim()}
-                  type="button"
-                  onClick={returnToStaff}
-                >
-                  Return to Staff
-                </button>
-              </>
-            ) : (
-              <>
-                <span>
-                  This request is now:{" "}
-                  <strong>{standardPaymentStatusLabel(record.status)}</strong>.
-                </span>
-                {record.directorReviewedAt && (
-                  <small>Reviewed {date(record.directorReviewedAt)}</small>
-                )}
-                {record.directorReturnRemarks && (
-                  <div className={styles.returnedReason}>
-                    <strong>Reason of rejection</strong>
-                    <p>{record.directorReturnRemarks}</p>
+          {!bankStatus && (
+            <aside className={styles.actionPanel}>
+              <p>Director action</p>
+              <h2>{canAct ? "Approve and forward" : "Review recorded"}</h2>
+              {canAct ? (
+                <>
+                  <span>
+                    Confirm the request is appropriate and forward it to
+                    Finance. No signature is required.
+                  </span>
+                  <button
+                    className={styles.primaryAction}
+                    disabled={isSaving}
+                    type="button"
+                    onClick={approve}
+                  >
+                    Approve and forward to Finance <b aria-hidden="true">→</b>
+                  </button>
+                  <div className={styles.actionDivider}>
+                    <span>or return with notes</span>
                   </div>
-                )}
-              </>
-            )}
-          </aside>
+                  <label>
+                    <span>Reason for returning</span>
+                    <textarea
+                      rows={4}
+                      placeholder="Explain what Staff needs to correct"
+                      value={returnRemarks}
+                      onChange={(event) => setReturnRemarks(event.target.value)}
+                    />
+                  </label>
+                  <button
+                    className={styles.returnAction}
+                    disabled={isSaving || !returnRemarks.trim()}
+                    type="button"
+                    onClick={returnToStaff}
+                  >
+                    Return to Staff
+                  </button>
+                </>
+              ) : (
+                <>
+                  <span>
+                    This request is now:{" "}
+                    <strong>{standardPaymentStatusLabel(record.status)}</strong>
+                    .
+                  </span>
+                  {record.directorReviewedAt && (
+                    <small>Reviewed {date(record.directorReviewedAt)}</small>
+                  )}
+                  {record.directorReturnRemarks && (
+                    <div className={styles.returnedReason}>
+                      <strong>Reason of rejection</strong>
+                      <p>{record.directorReturnRemarks}</p>
+                    </div>
+                  )}
+                </>
+              )}
+            </aside>
+          )}
           <Progress record={record} managerName={managerName} />
         </div>
       </div>

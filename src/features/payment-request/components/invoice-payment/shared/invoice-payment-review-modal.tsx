@@ -1,13 +1,51 @@
 "use client";
 
 import type { InvoicePaymentRequestRecord } from "@/domain/payment-requests/invoice-payment/types";
-import { betaAccounts } from "@/lib/auth/beta-accounts";
+
 import { InvoicePaymentTracker } from "@/features/payment-request/components/invoice-payment/invoice-payment-tracker";
 import { InvoicePaymentReviewDetails } from "./invoice-payment-review-details";
 
 import styles from "@/features/payment-voucher/components/shared/payment-voucher-review-modal.module.css";
 
+export function invoiceBankStatus(
+  status: string,
+): { title: string; copy: string } | null {
+  if (status === "PAYMENT_PROCESSED")
+    return {
+      title: "Awaiting bank approval via Slack",
+      copy: "Finance has processed this Invoice Payment. The assigned Director records the bank decision using the payment-list buttons in Slack.",
+    };
+  if (status === "APPROVED_IN_BANK")
+    return {
+      title: "Approved in bank",
+      copy: "The bank decision has been recorded. Finance can continue with payment proof and completion.",
+    };
+  if (status === "TRANSACTION_PROOF_UPLOADED")
+    return {
+      title: "Payment proof uploaded",
+      copy: "Finance has uploaded proof of payment. Follow the progress below for the remaining steps.",
+    };
+  if (["COMPLETED", "PAID", "ARCHIVED"].includes(status))
+    return {
+      title: "Completed",
+      copy: "Finance has completed this Invoice Payment.",
+    };
+  if (
+    [
+      "PENDING_FINANCE_REVIEW",
+      "PENDING_FINANCE_VERIFICATION",
+      "PENDING_FINANCE_PROCESSING",
+      "APPROVED_FOR_PAYMENT",
+    ].includes(status)
+  )
+    return {
+      title: "With Finance",
+      copy: "Follow the payment progress below. Bank decisions are recorded through the Slack payment list after Finance processes the Invoice Payment.",
+    };
+  return null;
+}
 type Props = {
+  readOnly?: boolean;
   record: InvoicePaymentRequestRecord;
   mode: "manager" | "director";
   position: string;
@@ -34,14 +72,10 @@ function displayDate(value?: string) {
   return Number.isNaN(parsed.getTime())
     ? value
     : parsed.toLocaleDateString("en-MY", {
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
-    });
-}
-
-function personName(id?: string) {
-  return betaAccounts.find((account) => account.id === id)?.name ?? id ?? "—";
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+      });
 }
 
 export function InvoicePaymentReviewModal({
@@ -54,6 +88,7 @@ export function InvoicePaymentReviewModal({
   error,
   previousDisabled,
   nextDisabled,
+  readOnly = false,
   onClose,
   onPrevious,
   onNext,
@@ -65,11 +100,11 @@ export function InvoicePaymentReviewModal({
   onReject,
 }: Props) {
   const isManager = mode === "manager";
-  const managerName = personName(record.managerApproverId);
+  const bankStatus = invoiceBankStatus(record.status);
 
   return (
     <div className={styles.backdrop} role="presentation">
-      <section aria-modal="true" className={styles.modal} role="dialog">
+      <section aria-modal="true" className={styles.modal} role="dialog" aria-label={record.requestNumber+" Invoice review"}>
         <header className={styles.header}>
           <span className={`${styles.typeTile} ${styles.invoiceTile}`}>
             INV
@@ -78,9 +113,11 @@ export function InvoicePaymentReviewModal({
             <div>
               <h2>{record.requestNumber}</h2>
               <span className={styles.statusBadge}>
-                {record.status === "PENDING_MANAGER_REVIEW"
-                  ? "Pending Manager approval"
-                  : "With Finance"}
+                {record.status
+                  .toLowerCase()
+                  .split("_")
+                  .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+                  .join(" ")}
               </span>
             </div>
             <p>
@@ -117,7 +154,7 @@ export function InvoicePaymentReviewModal({
             <InvoicePaymentReviewDetails record={record} />
 
             <aside className={styles.rail}>
-              {isManager && (
+              {isManager && !readOnly && !bankStatus && (
                 <section className={styles.actionCard}>
                   <p>Manager action</p>
                   <h3>
@@ -163,7 +200,7 @@ export function InvoicePaymentReviewModal({
                       <button
                         className={styles.primaryButton}
                         disabled={saving}
-                        onClick={onApprove}
+                        onClick={onApprove ?? onMarkSeen}
                         type="button"
                       >
                         {saving ? "Saving…" : "Approve"}
@@ -181,35 +218,86 @@ export function InvoicePaymentReviewModal({
                   {error && <p className={styles.error}>{error}</p>}
                 </section>
               )}
-              {!isManager && (
+              {!isManager && !readOnly && !bankStatus && (
                 <section className={styles.actionCard}>
-                  <p>Director · for information</p>
-                  <h3>With the Manager</h3>
+                  <p>Director action</p>
+                  <h3>
+                    {rejectOpen ? "Return or reject" : "Approve or reject"}
+                  </h3>
                   <span>
-                    {managerName} is responsible for approving this request.
-                    After approval it goes directly to Finance.
+                    {rejectOpen
+                      ? "Explain what needs correction. The requester will see these remarks."
+                      : "Check the invoice and line items. Approval sends it directly to Finance."}
                   </span>
-                  <div className={styles.personChip}>
-                    <b>{managerName.slice(0, 2).toUpperCase()}</b>
-                    <span>
-                      <strong>{managerName} · Manager</strong>
-                      <small>
-                        {record.managerReviewedAt
-                          ? "Approved"
-                          : "Reviewing now"}
-                      </small>
-                    </span>
-                    <em>{record.managerReviewedAt ? "Approved" : "Pending"}</em>
-                  </div>
-                  <button
-                    className={styles.seenButton}
-                    disabled={saving}
-                    onClick={onMarkSeen}
-                    type="button"
-                  >
-                    {saving ? "Saving…" : "Mark as seen"}
-                  </button>
+                  {rejectOpen ? (
+                    <div className={styles.rejectPanel}>
+                      <label>
+                        <span>Reason for returning / rejecting *</span>
+                        <textarea
+                          autoFocus
+                          rows={4}
+                          value={rejectReason}
+                          onChange={(event) =>
+                            onRejectReasonChange?.(event.target.value)
+                          }
+                        />
+                      </label>
+                      <button
+                        className={styles.confirmRejectButton}
+                        disabled={saving || !rejectReason.trim()}
+                        onClick={onReject}
+                        type="button"
+                      >
+                        Confirm return / reject
+                      </button>
+                      <button
+                        className={styles.cancelRejectButton}
+                        disabled={saving}
+                        onClick={onCancelReject}
+                        type="button"
+                      >
+                        Back to approval
+                      </button>
+                    </div>
+                  ) : (
+                    <>
+                      <button
+                        className={styles.primaryButton}
+                        disabled={saving}
+                        onClick={onApprove ?? onMarkSeen}
+                        type="button"
+                      >
+                        {saving ? "Saving…" : "Approve"}
+                      </button>
+                      <button
+                        className={styles.rejectButton}
+                        disabled={saving}
+                        onClick={onOpenReject}
+                        type="button"
+                      >
+                        Return / reject
+                      </button>
+                    </>
+                  )}
                   {error && <p className={styles.error}>{error}</p>}
+                </section>
+              )}
+              {bankStatus && (
+                <section
+                  className={styles.actionCard}
+                  aria-label="Bank payment status"
+                >
+                  <p>Bank payment status</p>
+                  <h3>{bankStatus.title}</h3>
+                  <span>{bankStatus.copy}</span>
+                  <span>
+                    Updates automatically when Estuary receives the decision.
+                  </span>
+                  {error && (
+                    <p className={styles.error} role="alert">
+                      {error}
+                    </p>
+                  )}
                 </section>
               )}
               <InvoicePaymentTracker record={record} />

@@ -8,6 +8,7 @@ import { PettyCashReviewDetails } from "./petty-cash-review-details";
 import styles from "@/features/payment-voucher/components/shared/payment-voucher-review-modal.module.css";
 
 type Props = {
+  readOnly?: boolean;
   record: PettyCashRecord;
   mode: "manager" | "director";
   position: string;
@@ -54,6 +55,7 @@ export function PettyCashReviewModal({
   error,
   previousDisabled,
   nextDisabled,
+  readOnly = false,
   onClose,
   onPrevious,
   onNext,
@@ -78,7 +80,11 @@ export function PettyCashReviewModal({
             <div>
               <h2>{record.requestNumber}</h2>
               <span className={styles.statusBadge}>
-                Pending Director approval
+                {record.status
+                  .toLowerCase()
+                  .split("_")
+                  .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+                  .join(" ")}
               </span>
             </div>
             <p>
@@ -117,98 +123,102 @@ export function PettyCashReviewModal({
             <PettyCashReviewDetails record={record} />
 
             <aside className={styles.rail}>
-              <section className={styles.actionCard}>
-                <p>
-                  {isDirector ? "Director action" : "Manager · for information"}
-                </p>
-                <h3>
-                  {isDirector
-                    ? rejectOpen
-                      ? "Return or reject"
-                      : "Approve or reject"
-                    : "With the Director"}
-                </h3>
-                <span>
-                  {isDirector
-                    ? rejectOpen
-                      ? "Explain what needs correction. The requester will see these remarks."
-                      : "Check the expenses and receipts. Approval sends this request directly to Finance."
-                    : `You were notified when ${record.requesterName} submitted this request. ${directorName} approves it and sends it to Finance.`}
-                </span>
-                {isDirector ? (
-                  rejectOpen ? (
-                    <div className={styles.rejectPanel}>
-                      <label>
-                        <span>Reason for returning / rejecting *</span>
-                        <textarea
-                          autoFocus
-                          placeholder="Explain what the requester needs to correct"
-                          rows={4}
-                          value={rejectReason}
-                          onChange={(event) =>
-                            onRejectReasonChange?.(event.target.value)
-                          }
-                        />
-                      </label>
-                      <button
-                        className={styles.confirmRejectButton}
-                        disabled={saving || !rejectReason.trim()}
-                        onClick={onReject}
-                        type="button"
-                      >
-                        {saving ? "Returning…" : "Confirm return / reject"}
-                      </button>
-                      <button
-                        className={styles.cancelRejectButton}
-                        disabled={saving}
-                        onClick={onCancelReject}
-                        type="button"
-                      >
-                        Back to approval
-                      </button>
-                    </div>
+              {!readOnly && (
+                <section className={styles.actionCard}>
+                  <p>
+                    {isDirector
+                      ? "Director action"
+                      : "Manager · for information"}
+                  </p>
+                  <h3>
+                    {isDirector
+                      ? rejectOpen
+                        ? "Return or reject"
+                        : "Approve or reject"
+                      : "With the Director"}
+                  </h3>
+                  <span>
+                    {isDirector
+                      ? rejectOpen
+                        ? "Explain what needs correction. The requester will see these remarks."
+                        : "Check the expenses and receipts. Approval sends this request directly to Finance."
+                      : `You were notified when ${record.requesterName} submitted this request. ${directorName} approves it and sends it to Finance.`}
+                  </span>
+                  {isDirector ? (
+                    rejectOpen ? (
+                      <div className={styles.rejectPanel}>
+                        <label>
+                          <span>Reason for returning / rejecting *</span>
+                          <textarea
+                            autoFocus
+                            placeholder="Explain what the requester needs to correct"
+                            rows={4}
+                            value={rejectReason}
+                            onChange={(event) =>
+                              onRejectReasonChange?.(event.target.value)
+                            }
+                          />
+                        </label>
+                        <button
+                          className={styles.confirmRejectButton}
+                          disabled={saving || !rejectReason.trim()}
+                          onClick={onReject}
+                          type="button"
+                        >
+                          {saving ? "Returning…" : "Confirm return / reject"}
+                        </button>
+                        <button
+                          className={styles.cancelRejectButton}
+                          disabled={saving}
+                          onClick={onCancelReject}
+                          type="button"
+                        >
+                          Back to approval
+                        </button>
+                      </div>
+                    ) : (
+                      <>
+                        <button
+                          className={styles.primaryButton}
+                          disabled={saving}
+                          onClick={onApprove}
+                          type="button"
+                        >
+                          {saving ? "Saving…" : "Approve"}
+                        </button>
+                        <button
+                          className={styles.rejectButton}
+                          disabled={saving}
+                          onClick={onOpenReject}
+                          type="button"
+                        >
+                          Return / reject
+                        </button>
+                      </>
+                    )
                   ) : (
                     <>
+                      <div className={styles.personChip}>
+                        <b>{directorName.slice(0, 2).toUpperCase()}</b>
+                        <span>
+                          <strong>{directorName} · Director</strong>
+                          <small>Reviewing now</small>
+                        </span>
+                        <em>Pending</em>
+                      </div>
                       <button
-                        className={styles.primaryButton}
+                        className={styles.seenButton}
                         disabled={saving}
-                        onClick={onApprove}
+                        onClick={onMarkSeen}
                         type="button"
                       >
-                        {saving ? "Saving…" : "Approve"}
-                      </button>
-                      <button
-                        className={styles.rejectButton}
-                        disabled={saving}
-                        onClick={onOpenReject}
-                        type="button"
-                      >
-                        Return / reject
+                        {saving ? "Saving…" : "Mark as seen"}
                       </button>
                     </>
-                  )
-                ) : (
-                  <>
-                    <div className={styles.personChip}>
-                      <b>{directorName.slice(0, 2).toUpperCase()}</b>
-                      <span>
-                        <strong>{directorName} · Director</strong>
-                        <small>Reviewing now</small>
-                      </span>
-                      <em>Pending</em>
-                    </div>
-                    <button
-                      className={styles.seenButton}
-                      disabled={saving}
-                      onClick={onMarkSeen}
-                      type="button"
-                    >
-                      {saving ? "Saving…" : "Mark as seen"}
-                    </button>
-                  </>
-                )}
-                {error && <p className={styles.error}>{error}</p>}
-              </section>
+                  )}
+                  {error && <p className={styles.error}>{error}</p>}
+                </section>
+              )}
               <PettyCashTracker record={record} />
             </aside>
           </div>

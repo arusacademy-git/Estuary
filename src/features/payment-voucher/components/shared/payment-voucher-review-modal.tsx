@@ -12,6 +12,7 @@ import styles from "./payment-voucher-review-modal.module.css";
 type DocumentLink = { name: string; href: string; download?: string };
 
 type Props = {
+  readOnly?: boolean;
   voucher: PaymentVoucherRecord;
   documents: DocumentLink[];
   mode: "manager" | "director";
@@ -242,6 +243,7 @@ export function PaymentVoucherReviewModal({
   error,
   previousDisabled,
   nextDisabled,
+  readOnly = false,
   onClose,
   onPrevious,
   onNext,
@@ -270,7 +272,11 @@ export function PaymentVoucherReviewModal({
             <div>
               <h2 id="pv-review-title">{voucher.voucherNumber}</h2>
               <span className={styles.statusBadge}>
-                Pending Director approval
+                {voucher.status
+                  .toLowerCase()
+                  .split("_")
+                  .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+                  .join(" ")}
               </span>
             </div>
             <p>
@@ -472,122 +478,129 @@ export function PaymentVoucherReviewModal({
             </article>
 
             <aside className={styles.rail}>
-              <section className={styles.actionCard}>
-                <p>
-                  {isDirector ? "Director action" : "Manager · for information"}
-                </p>
-                <h3>
-                  {isDirector
-                    ? rejectOpen
-                      ? "Return or reject"
-                      : "Approve or reject"
-                    : "With the Director"}
-                </h3>
-                <span>
-                  {isDirector
-                    ? rejectOpen
-                      ? "Explain what needs correction. The requester will see these remarks before amending the voucher."
-                      : "Check the payment and recipient details. Approving adds your signature and sends it to Finance."
-                    : `You were notified when this voucher was submitted. ${directorName} will approve it; it then goes to Finance.`}
-                </span>
-                {isDirector ? (
-                  rejectOpen ? (
-                    <div className={styles.rejectPanel}>
-                      <label>
-                        <span>Reason for returning / rejecting *</span>
-                        <textarea
-                          autoFocus
-                          placeholder="The requester will see this, e.g. Not within the approved project budget"
-                          rows={4}
-                          value={rejectReason}
-                          onChange={(event) =>
-                            onRejectReasonChange?.(event.target.value)
-                          }
-                        />
-                      </label>
-                      <button
-                        className={styles.confirmRejectButton}
-                        disabled={saving || !rejectReason.trim()}
-                        onClick={onReject}
-                        type="button"
-                      >
-                        {saving ? "Returning…" : "Confirm return / reject"}
-                      </button>
-                      <button
-                        className={styles.cancelRejectButton}
-                        disabled={saving}
-                        onClick={onCancelReject}
-                        type="button"
-                      >
-                        Back to approval
-                      </button>
-                    </div>
+              {!readOnly && (
+                <section className={styles.actionCard}>
+                  <p>
+                    {isDirector
+                      ? "Director action"
+                      : "Manager · for information"}
+                  </p>
+                  <h3>
+                    {isDirector
+                      ? rejectOpen
+                        ? "Return or reject"
+                        : "Approve or reject"
+                      : "With the Director"}
+                  </h3>
+                  <span>
+                    {isDirector
+                      ? rejectOpen
+                        ? "Explain what needs correction. The requester will see these remarks before amending the voucher."
+                        : "Check the payment and recipient details. Approving adds your signature and sends it to Finance."
+                      : `You were notified when this voucher was submitted. ${directorName} will approve it; it then goes to Finance.`}
+                  </span>
+                  {isDirector ? (
+                    rejectOpen ? (
+                      <div className={styles.rejectPanel}>
+                        <label>
+                          <span>Reason for returning / rejecting *</span>
+                          <textarea
+                            autoFocus
+                            placeholder="The requester will see this, e.g. Not within the approved project budget"
+                            rows={4}
+                            value={rejectReason}
+                            onChange={(event) =>
+                              onRejectReasonChange?.(event.target.value)
+                            }
+                          />
+                        </label>
+                        <button
+                          className={styles.confirmRejectButton}
+                          disabled={saving || !rejectReason.trim()}
+                          onClick={onReject}
+                          type="button"
+                        >
+                          {saving ? "Returning…" : "Confirm return / reject"}
+                        </button>
+                        <button
+                          className={styles.cancelRejectButton}
+                          disabled={saving}
+                          onClick={onCancelReject}
+                          type="button"
+                        >
+                          Back to approval
+                        </button>
+                      </div>
+                    ) : (
+                      <>
+                        <div className={styles.signatureBox}>
+                          <div>
+                            <span>Your signature</span>
+                            <Link href="/beta/settings/signature">
+                              Change in Settings
+                            </Link>
+                          </div>
+                          {signatureUrl ? (
+                            <img
+                              alt="Your saved signature"
+                              src={signatureUrl}
+                            />
+                          ) : (
+                            <p>No signature saved</p>
+                          )}
+                          <small>
+                            {directorName} · added to the PV when you approve
+                          </small>
+                        </div>
+                        {!signatureUrl && (
+                          <Link
+                            className={styles.signatureWarning}
+                            href="/beta/settings/signature"
+                          >
+                            Add your signature before approving
+                          </Link>
+                        )}
+                        <button
+                          className={styles.primaryButton}
+                          disabled={saving || !signatureUrl}
+                          onClick={onApprove}
+                          type="button"
+                        >
+                          {saving ? "Saving…" : "Approve & sign"}
+                        </button>
+                        <button
+                          className={styles.rejectButton}
+                          disabled={saving}
+                          onClick={onOpenReject}
+                          type="button"
+                        >
+                          Return / reject
+                        </button>
+                      </>
+                    )
                   ) : (
                     <>
-                      <div className={styles.signatureBox}>
-                        <div>
-                          <span>Your signature</span>
-                          <Link href="/beta/settings/signature">
-                            Change in Settings
-                          </Link>
-                        </div>
-                        {signatureUrl ? (
-                          <img alt="Your saved signature" src={signatureUrl} />
-                        ) : (
-                          <p>No signature saved</p>
-                        )}
-                        <small>
-                          {directorName} · added to the PV when you approve
-                        </small>
+                      <div className={styles.personChip}>
+                        <b>{directorName.slice(0, 2).toUpperCase()}</b>
+                        <span>
+                          <strong>{directorName} · Director</strong>
+                          <small>Reviewing now</small>
+                        </span>
+                        <em>Pending</em>
                       </div>
-                      {!signatureUrl && (
-                        <Link
-                          className={styles.signatureWarning}
-                          href="/beta/settings/signature"
-                        >
-                          Add your signature before approving
-                        </Link>
-                      )}
                       <button
-                        className={styles.primaryButton}
-                        disabled={saving || !signatureUrl}
-                        onClick={onApprove}
-                        type="button"
-                      >
-                        {saving ? "Saving…" : "Approve & sign"}
-                      </button>
-                      <button
-                        className={styles.rejectButton}
+                        className={styles.seenButton}
                         disabled={saving}
-                        onClick={onOpenReject}
+                        onClick={onMarkSeen}
                         type="button"
                       >
-                        Return / reject
+                        {saving ? "Saving…" : "Mark as seen"}
                       </button>
                     </>
-                  )
-                ) : (
-                  <>
-                    <div className={styles.personChip}>
-                      <b>{directorName.slice(0, 2).toUpperCase()}</b>
-                      <span>
-                        <strong>{directorName} · Director</strong>
-                        <small>Reviewing now</small>
-                      </span>
-                      <em>Pending</em>
-                    </div>
-                    <button
-                      className={styles.seenButton}
-                      disabled={saving}
-                      onClick={onMarkSeen}
-                      type="button"
-                    >
-                      {saving ? "Saving…" : "Mark as seen"}
-                    </button>
-                  </>
-                )}
-                {error && <p className={styles.error}>{error}</p>}
-              </section>
+                  )}
+                  {error && <p className={styles.error}>{error}</p>}
+                </section>
+              )}
               <PaymentVoucherTracker voucher={voucher} view="approval" />
             </aside>
           </div>
