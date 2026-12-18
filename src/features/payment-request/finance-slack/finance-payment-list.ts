@@ -326,7 +326,7 @@ export function verifySlackSignature(
     signature: string | null,
 ) {
     const secret = process.env.SLACK_SIGNING_SECRET;
-    if (!secret || !timestamp || !signature) return false;
+    if (!secret || !timestamp || !signature || !/^\d+$/.test(timestamp)) return false;
     if (Math.abs(Date.now() / 1000 - Number(timestamp)) > 60 * 5) return false;
     const expected = `v0=${createHmac("sha256", secret)
         .update(`v0:${timestamp}:${rawBody}`)
