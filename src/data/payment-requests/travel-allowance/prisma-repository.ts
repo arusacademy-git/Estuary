@@ -1,5 +1,7 @@
 import { ActorType, PaymentType, Prisma, StateGroup } from "@prisma/client";
 
+import type { DashboardSummaryRecord } from "@/domain/dashboard/types";
+import type { SessionBetaRole } from "@/lib/auth/types";
 import { prisma } from "@/lib/db/prisma";
 import { travelAllowancePaymentTarget } from "@/domain/payment-requests/travel-allowance/payment-timing";
 import type {
@@ -188,28 +190,129 @@ async function nextTravelAllowanceNumber(
   return `TA${shortYear}-${String(month).padStart(2, "0")}-${String(sequence.last_sequence).padStart(2, "0")}`;
 }
 
-export async function listTravelAllowancesFromDatabase(scope?: {
-  role: "staff" | "manager" | "director" | "finance";
+type TravelAllowanceViewer = {
+  organizationId: string;
+  role: SessionBetaRole;
   userId: string;
+};
+
+async function managedTravelProjects(viewer: TravelAllowanceViewer) {
+  const now = new Date();
+  const projects = viewer.role === "manager"
+    ? await prisma.project.findMany({
+        where: {
+          organization_id: viewer.organizationId,
+          is_active: true,
+          is_archived: false,
+          manager_assignments: {
+            some: {
+              is_active: true,
+              effective_from: { lte: now },
+              OR: [{ effective_until: null }, { effective_until: { gt: now } }],
+              membership: {
+                organization_id: viewer.organizationId,
+                user_id: viewer.userId,
+                is_active: true,
+                membership_status: "ACTIVE",
+              },
+            },
+          },
+        },
+        select: { id: true, code: true },
+      })
+    : [];
+  return {
+    ids: new Set(projects.map((project) => project.id)),
+    codes: new Set(projects.map((project) => project.code.trim().toUpperCase())),
+  };
+}
+
+function canViewTravelAllowance(
+  record: StoredTravelAllowance,
+  viewer: TravelAllowanceViewer,
+  projects: Awaited<ReturnType<typeof managedTravelProjects>>,
+) {
+  if (record.organization_id !== viewer.organizationId) return false;
+  if (viewer.role === "finance" || record.submitted_by_id === viewer.userId) return true;
+  if (viewer.role === "director") return record.travel_detail?.director_user_id === viewer.userId;
+
+  const snapshot = readSnapshot(record);
+  if (snapshot.lines.some((line) => line.employeeId === viewer.userId)) return true;
+  if (viewer.role !== "manager") return false;
+  if (record.current_state_code === "PENDING_MANAGER_REVIEW" &&
+      record.current_assignee_id === viewer.userId) return true;
+  if (record.lines.some((line) => line.project_id && projects.ids.has(line.project_id))) return true;
+
+  const linkedLineNumbers = new Set(
+    record.lines.filter((line) => line.project_id).map((line) => line.line_number),
+  );
+  return snapshot.lines.some(
+    (line, index) =>
+      !line.isOtherProject &&
+      !linkedLineNumbers.has(index + 1) &&
+      projects.codes.has(line.projectName.trim().toUpperCase()),
+  );
+}
+
+async function visibleTravelAllowances(scope: TravelAllowanceViewer) {
+  const [records, projects] = await Promise.all([
+    prisma.submission.findMany({
+      where: {
+        payment_type: PaymentType.TRAVEL_ALLOWANCE,
+        organization_id: scope.organizationId,
+      },
+      include: travelAllowanceInclude,
+      orderBy: { updated_at: "desc" },
+    }),
+    managedTravelProjects(scope),
+  ]);
+  return records.filter((record) => canViewTravelAllowance(record, scope, projects));
+}
+
+export async function listManagerTravelAllowanceSummaries(
+  scope: TravelAllowanceViewer,
+): Promise<DashboardSummaryRecord[]> {
+  const visible = await visibleTravelAllowances(scope);
+  return visible.map((record) => {
+    const snapshot = readSnapshot(record);
+    const project = record.lines.find((line) => line.project)?.project;
+    const savedCode = snapshot.lines.find((line) => !line.isOtherProject)?.projectName;
+    return {
+      id: record.id,
+      reference: record.submission_number ?? `TA-DRAFT-${record.id.slice(-6)}`,
+      paymentType: "TRAVEL_ALLOWANCE",
+      requesterId: record.submitted_by_id,
+      requesterName: snapshot.requesterName,
+      status: record.current_state_code,
+      amount: Number(record.total_amount),
+      purpose: record.description ?? "",
+      submittedAt: record.created_at.toISOString(),
+      updatedAt: record.updated_at.toISOString(),
+      projectCode: project?.code ?? savedCode,
+      projectName: project?.name ?? savedCode,
+      currentAssigneeId: record.current_assignee_id ?? undefined,
+      approverIds: record.approval_steps.flatMap((step) => step.assigned_user_id ? [step.assigned_user_id] : []),
+      managerViewed: false,
+      claimManagerPreviewed: false,
+      claimDirectorPreviewed: false,
+      recipientLinkIssued: false,
+    };
+  });
+}
+
+export async function listTravelAllowancesFromDatabase(scope: TravelAllowanceViewer & {
   month?: string;
   includeAll?: boolean;
+  approvalOnly?: boolean;
 }) {
-  const records = await prisma.submission.findMany({
-    where: { payment_type: PaymentType.TRAVEL_ALLOWANCE },
-    include: travelAllowanceInclude,
-    orderBy: { updated_at: "desc" },
-  });
-  const mapped = await Promise.all(records.map(mapTravelAllowance));
-  if (!scope) return mapped;
-
-  if (scope.role === "staff") {
-    return mapped.filter(
-      (record) =>
-        record.requesterId === scope.userId ||
-        record.lines.some((line) => line.employeeId === scope.userId),
-    );
+  const visible = await visibleTravelAllowances(scope);
+  if (scope.role === "manager" && scope.approvalOnly) {
+    return Promise.all(visible
+      .filter((record) => record.current_state_code === "PENDING_MANAGER_REVIEW" &&
+        record.current_assignee_id === scope.userId)
+      .map(mapTravelAllowance));
   }
-
+  const mapped = await Promise.all(visible.map(mapTravelAllowance));
   if (scope.role === "finance") {
     return mapped.filter((record) => {
       if (scope.includeAll) return true;
@@ -229,35 +332,35 @@ export async function listTravelAllowancesFromDatabase(scope?: {
     });
   }
 
-  if (scope.role === "manager") {
+  if (scope.role === "director") {
     return mapped.filter(
       (record) =>
-        record.managerApproverId === scope.userId ||
-        record.requesterId === scope.userId,
+        record.status !== "PENDING_MANAGER_REVIEW" &&
+        !(
+          record.status === "RETURNED_TO_STAFF" &&
+          record.managerReturnedAt &&
+          !record.directorReturnedAt
+        ),
     );
   }
-
-  return mapped.filter(
-    (record) =>
-      record.projectDirectorId === scope.userId &&
-      record.status !== "PENDING_MANAGER_REVIEW" &&
-      !(
-        record.status === "RETURNED_TO_STAFF" &&
-        record.managerReturnedAt &&
-        !record.directorReturnedAt
-      ),
-  );
+  return mapped;
 }
 
-export async function getTravelAllowanceFromDatabase(id: string) {
-  const record = await prisma.submission.findFirst({
-    where: {
-      payment_type: PaymentType.TRAVEL_ALLOWANCE,
-      OR: [{ id }, { submission_number: id }],
-    },
-    include: travelAllowanceInclude,
-  });
-  return record ? mapTravelAllowance(record) : null;
+export async function getTravelAllowanceFromDatabase(id: string, viewer: TravelAllowanceViewer) {
+  const [record, projects] = await Promise.all([
+    prisma.submission.findFirst({
+      where: {
+        payment_type: PaymentType.TRAVEL_ALLOWANCE,
+        organization_id: viewer.organizationId,
+        OR: [{ id }, { submission_number: id }],
+      },
+      include: travelAllowanceInclude,
+    }),
+    managedTravelProjects(viewer),
+  ]);
+  return record && canViewTravelAllowance(record, viewer, projects)
+    ? mapTravelAllowance(record)
+    : null;
 }
 
 export async function createTravelAllowanceInDatabase(
@@ -614,10 +717,11 @@ export async function resubmitTravelAllowanceInDatabase(
 export async function reviewTravelAllowanceByManagerInDatabase(
   id: string,
   managerId: string,
+  organizationId: string,
 ) {
   return prisma.$transaction(async (transaction) => {
     const current = await transaction.submission.findFirst({
-      where: { id, payment_type: PaymentType.TRAVEL_ALLOWANCE },
+      where: { id, organization_id: organizationId, payment_type: PaymentType.TRAVEL_ALLOWANCE },
       include: { travel_detail: true, approval_steps: true },
     });
     if (!current) throw new Error("Travel Allowance could not be found.");
@@ -696,6 +800,7 @@ export async function reviewTravelAllowanceByManagerInDatabase(
 export async function returnTravelAllowanceByManagerInDatabase(
   id: string,
   managerId: string,
+  organizationId: string,
   reason: string,
 ) {
   const cleanReason = reason.trim();
@@ -705,7 +810,7 @@ export async function returnTravelAllowanceByManagerInDatabase(
 
   return prisma.$transaction(async (transaction) => {
     const current = await transaction.submission.findFirst({
-      where: { id, payment_type: PaymentType.TRAVEL_ALLOWANCE },
+      where: { id, organization_id: organizationId, payment_type: PaymentType.TRAVEL_ALLOWANCE },
       include: { approval_steps: true },
     });
     if (!current) throw new Error("Travel Allowance could not be found.");

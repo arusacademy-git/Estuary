@@ -68,6 +68,8 @@ export default function AdministrationPage() {
     [filter, setFilter] = useState("all");
   const [page, setPage] = useState(1),
     [message, setMessage] = useState("");
+  const [saveError, setSaveError] = useState("");
+  const [saving, setSaving] = useState(false);
   const managers = useMemo(
     () =>
       settings.employees.filter(
@@ -110,17 +112,21 @@ export default function AdministrationPage() {
     };
   }, []);
   const commit = async (next: AdminSettings, text: string) => {
+    setSaveError("");
+    setSaving(true);
     try {
       const saved = await saveAdminSettings(next);
       setSettings(saved);
       setMessage(text);
       setModal(null);
     } catch (caught) {
-      setMessage(
-        caught instanceof Error
-          ? caught.message
-          : "Administration changes could not be saved.",
-      );
+      const detail = caught instanceof Error
+        ? caught.message
+        : "Administration changes could not be saved.";
+      if (modal) setSaveError(detail);
+      else setMessage(detail);
+    } finally {
+      setSaving(false);
     }
   };
   const applyBulk = async (next: AdminSettings, text: string) => {
@@ -385,8 +391,14 @@ export default function AdministrationPage() {
           modal={modal}
           managers={managers}
           settings={settings}
-          close={() => setModal(null)}
+          close={() => {
+            if (saving) return;
+            setSaveError("");
+            setModal(null);
+          }}
           save={commit}
+          saveError={saveError}
+          saving={saving}
         />
       )}
     </main>
@@ -528,12 +540,16 @@ function ModalOverlay({
   settings,
   close,
   save,
+  saveError,
+  saving,
 }: {
   modal: Modal;
   managers: AdminEmployee[];
   settings: AdminSettings;
   close: () => void;
   save: (next: AdminSettings, text: string) => Promise<void>;
+  saveError: string;
+  saving: boolean;
 }) {
   const [programme, setProgramme] = useState(
       modal.kind === "programme" ? modal.item : blankProgramme(),
@@ -647,6 +663,7 @@ function ModalOverlay({
           </button>
         </header>
         <div className={styles.modalBody}>
+          {saveError && <p className={styles.notice} role="alert">{saveError}</p>}
           {modal.kind === "programme" && (
             <>
               <Field label="Project code *">
@@ -824,8 +841,8 @@ function ModalOverlay({
           <button className={styles.cancel} onClick={close} type="button">
             Cancel
           </button>
-          <button onClick={submit} type="button">
-            Save changes
+          <button disabled={saving} onClick={submit} type="button">
+            {saving ? "Saving…" : "Save changes"}
           </button>
         </footer>
       </section>

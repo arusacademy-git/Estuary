@@ -42,6 +42,7 @@ import { TravelEntryDialog } from "./travel-entry-dialog";
 import {
   isProjectManagerAccount,
   projectManagerFor,
+  readAdminSettings,
   travelProjectCodesFor,
 } from "@/features/administration/admin-settings";
 import { EMPLOYEE_OPTIONS } from "@/shared/constants/employee-options";
@@ -188,9 +189,14 @@ export function TravelAllowanceForm({
     ],
     [lines],
   );
-  const managers = availableBetaAccounts(account).filter((item) =>
-    assignedManagerIds.includes(item.id),
-  );
+  const managerDirectory = readAdminSettings().programmes;
+  const knownAccounts = availableBetaAccounts(account);
+  const managers = assignedManagerIds.map((id) => ({
+    id,
+    name: managerDirectory.find((project) => project.managerId === id && project.managerName)?.managerName
+      ?? knownAccounts.find((person) => person.id === id)?.name
+      ?? "Assigned project manager",
+  }));
   const employees = EMPLOYEE_OPTIONS;
   const [managerApproverId, setManagerApproverId] = useState(
     initialRecord?.managerApproverId ?? "",
@@ -723,7 +729,7 @@ export function TravelAllowanceForm({
                     <option value="">Choose a Manager</option>
                     {managers.map((manager) => (
                       <option key={manager.id} value={manager.id}>
-                        {manager.name} - {manager.position}
+                        {manager.name}
                       </option>
                     ))}
                   </select>

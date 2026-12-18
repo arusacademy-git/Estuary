@@ -1,3 +1,4 @@
+import { auth } from "@/auth";
 import { z } from "zod";
 import { isProjectSubCode } from "@/shared/constants/payment-options";
 import {
@@ -11,9 +12,17 @@ export const dynamic = "force-dynamic";
 type RouteContext = { params: Promise<{ id: string }> };
 
 export async function GET(_request: Request, context: RouteContext) {
+  const session = await auth();
+  if (!session?.user) {
+    return Response.json({ message: "Sign in to view Travel Allowances." }, { status: 401 });
+  }
   try {
     const { id } = await context.params;
-    const record = await getTravelAllowanceFromDatabase(decodeURIComponent(id));
+    const record = await getTravelAllowanceFromDatabase(decodeURIComponent(id), {
+      role: session.user.primaryRole,
+      userId: session.user.userId,
+      organizationId: session.user.organizationId,
+    });
     if (!record) {
       return Response.json(
         {

@@ -1,3 +1,4 @@
+import type { DashboardSummaryRecord } from "@/domain/dashboard/types";
 import type {
   CreateTravelAllowanceInput,
   TravelAllowanceRecord,
@@ -39,6 +40,11 @@ export async function fetchTravelAllowances(scope?: { role: 'staff' | 'manager' 
     : '';
   const response = await fetch(`/api/v1/payment-requests/travel-allowance${query}`, { cache: 'no-store' });
   return read<TravelAllowanceRecord[]>(response);
+}
+
+export async function fetchManagerTravelAllowanceSummaries() {
+  const response = await fetch('/api/v1/payment-requests/travel-allowance?summary=1', { cache: 'no-store' });
+  return read<DashboardSummaryRecord[]>(response);
 }
 
 export async function reviewTravelAllowanceByManager(id: string, managerId: string) {

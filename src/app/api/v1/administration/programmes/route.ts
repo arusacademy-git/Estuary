@@ -27,11 +27,11 @@ const updateSchema = z.object({
 const projectInclude = {
   manager_assignments: {
     where: { is_active: true },
-    include: { membership: true },
+    include: { membership: { include: { user: { select: { name: true } } } } },
   },
 } as const;
 
-async function directory(): Promise<AdminProgramme[]> {
+async function directory(showManagerNames: boolean): Promise<AdminProgramme[]> {
   const rows = await prisma.project.findMany({
     where: {
       organization_id: betaOrganizationId,
@@ -52,6 +52,7 @@ async function directory(): Promise<AdminProgramme[]> {
             code: row.code,
             name: row.name,
             managerId: row.manager_assignments[0]?.membership.user_id ?? "",
+            managerName: showManagerNames ? row.manager_assignments[0]?.membership.user.name : undefined,
             active: row.is_active,
           }
         : item,
@@ -67,6 +68,7 @@ async function directory(): Promise<AdminProgramme[]> {
         code: row.code,
         name: row.name,
         managerId: row.manager_assignments[0]?.membership.user_id ?? "",
+        managerName: showManagerNames ? row.manager_assignments[0]?.membership.user.name : undefined,
         active: row.is_active,
       })),
   ];
@@ -74,7 +76,8 @@ async function directory(): Promise<AdminProgramme[]> {
 
 export async function GET() {
   try {
-    return dataResponse(await directory());
+    const session = await auth();
+    return dataResponse(await directory(session?.user?.organizationId === betaOrganizationId));
   } catch {
     return Response.json(
       { message: "Project settings could not be loaded." },
@@ -120,46 +123,10 @@ export async function PUT(request: Request) {
     const managerIds = [
       ...new Set(programmes.map((item) => item.managerId).filter(Boolean)),
     ];
-    const [organization, memberships, existingProjects] = await Promise.all([
-      prisma.organization.findUnique({
-        where: { id: betaOrganizationId },
-        select: { id: true },
-      }),
-      prisma.userOrgMembership.findMany({
-        where: {
-          organization_id: betaOrganizationId,
-          user_id: { in: managerIds },
-          is_active: true,
-          membership_status: "ACTIVE",
-        },
-        select: { id: true, user_id: true, roles: { where: { role: 'STAFF' }, select: { id: true } } },
-      }),
-      prisma.project.findMany({
-        where: { organization_id: betaOrganizationId },
-        include: projectInclude,
-      }),
-    ]);
-    if (!organization) throw new Error("The beta organization was not found.");
-
-    const managerUsers = await prisma.user.findMany({
-      where: { id: { in: [
-        ...new Set([
-          ...managerIds,
-          ...existingProjects.flatMap((project) => project.manager_assignments.map((assignment) => assignment.membership.user_id)),
-        ]),
-      ] } },
-      select: { id: true, name: true },
+    const existingProjects = await prisma.project.findMany({
+      where: { organization_id: betaOrganizationId },
+      include: projectInclude,
     });
-    const managerName = new Map(managerUsers.map((user) => [user.id, user.name]));
-
-    const membershipByUser = new Map(
-      memberships.filter((membership) => membership.roles.length > 0).map((membership) => [membership.user_id, membership.id]),
-    );
-    if (managerIds.some((id) => !membershipByUser.has(id))) {
-      throw new Error(
-        "A selected Manager must be active staff in this organization.",
-      );
-    }
 
     const existingById = new Map(
       existingProjects.map((project) => [project.id, project]),
@@ -196,6 +163,45 @@ export async function PUT(request: Request) {
             currentManagerIds[0] !== item.managerId
         : currentManagerIds.length > 0;
     });
+    const changedManagerIds = [
+      ...new Set(changedManagers.map((item) => item.managerId).filter(Boolean)),
+    ];
+    const memberships = changedManagerIds.length
+      ? await prisma.userOrgMembership.findMany({
+          where: {
+            organization_id: betaOrganizationId,
+            user_id: { in: changedManagerIds },
+            is_active: true,
+            membership_status: "ACTIVE",
+            roles: { none: { role: { in: ["DIRECTOR", "OWNER", "FINANCE_ADMIN"] } } },
+          },
+          select: { id: true, user_id: true },
+        })
+      : [];
+    const membershipByUser = new Map(
+      memberships.map((membership) => [membership.user_id, membership.id]),
+    );
+    const invalidManager = changedManagers.find(
+      (item) => item.managerId && !membershipByUser.has(item.managerId),
+    );
+    if (invalidManager) {
+      return Response.json(
+        { message: `Choose an active Staff account as the manager for ${invalidManager.code}.` },
+        { status: 400 },
+      );
+    }
+
+    const managerUsers = await prisma.user.findMany({
+      where: { id: { in: [
+        ...new Set([
+          ...managerIds,
+          ...existingProjects.flatMap((project) => project.manager_assignments.map((assignment) => assignment.membership.user_id)),
+        ]),
+      ] } },
+      select: { id: true, name: true },
+    });
+    const managerName = new Map(managerUsers.map((user) => [user.id, user.name]));
+
     const beforeValues = (project: (typeof existingProjects)[number] | undefined) => ({
       code: project?.code ?? null,
       name: project?.name ?? null,
@@ -330,7 +336,7 @@ export async function PUT(request: Request) {
       await writeAdminAudit(transaction, auditRows);
     });
 
-    return dataResponse(await directory());
+    return dataResponse(await directory(true));
   } catch (error) {
     return Response.json(
       {

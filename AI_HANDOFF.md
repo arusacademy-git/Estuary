@@ -5,6 +5,11 @@
 - Branch `agent/fix-staff-voucher-submission` addresses the voucher submission paths under issue #254. Creation, amendment, and draft submission use the Auth.js requester and organization. The database still requires an active membership with an eligible role.
 - Penang's reported account was not verified against its database. This change needs no migration.
 
+## Session update - 18 Dec 2026 (Project Manager assignment and Travel Allowance)
+
+- Branch `agent/fix-project-manager-travel-access` validates changed Project Manager assignments without revalidating unrelated rows. Travel Allowance reads use the signed-in organization and active project assignments. Legacy reviews still use their recorded assignee.
+- Related access work is tracked in #254. No migration is required. The reported Penang project was not edited during development.
+
 ## Session update - 18 Dec 2026 (Finance dashboard production build)
 
 - Issue #311 is assigned to `afiq-work`. Branch `agent/fix-penang-build-310` fixes the missing authenticated account prop at the Finance dashboard's organization overview call site.

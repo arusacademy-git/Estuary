@@ -6,7 +6,7 @@ export type { AdminClaimPolicy } from './claim-policy-settings';
 export const ADMIN_SETTINGS_KEY = 'estuary-beta-admin-settings-v1';
 export const ADMIN_SETTINGS_EVENT = 'estuary:admin-settings-changed';
 
-export type AdminProgramme = { id: string; code: string; name: string; managerId: string; active: boolean };
+export type AdminProgramme = { id: string; code: string; name: string; managerId: string; managerName?: string; active: boolean };
 export type AdminAccountingCode = { id: string; code: string; name: string; description: string; active: boolean };
 export type AdminEmployee = { id: string; name: string; email: string; role: 'staff' | 'director' | 'finance'; programmeId: string; joinedAt: string; employmentStartDate?: string | null; active: boolean };
 export type AdminClaimOverride = Partial<AdminClaimPolicy>;
