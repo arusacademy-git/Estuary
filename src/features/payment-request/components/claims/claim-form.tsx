@@ -13,6 +13,8 @@ import {
   claimLimit,
   claimLineAmount,
   claimTotal,
+  claimUsesProject,
+  normalizeClaimRouting,
   MEDICAL_ANNUAL_LIMIT,
   mileageRate,
 } from "@/domain/payment-requests/claims/policy";
@@ -116,6 +118,7 @@ export function ClaimForm({
   const [claimType, setClaimType] = useState<ClaimType>(
     initialRecord?.claimType ?? "EXPENSE",
   );
+  const usesProject = claimUsesProject(claimType);
   const [claimDate, setClaimDate] = useState(
     initialRecord?.claimDate ?? today(),
   );
@@ -156,10 +159,12 @@ export function ClaimForm({
       claimType,
       claimDate,
       contact,
-      managerId,
+      managerId: usesProject ? managerId : "",
       directorId,
       techExtended,
-      lines: lines.map((line) => ({ ...line })),
+      lines: lines.map((line) => usesProject
+        ? { ...line }
+        : { ...line, division: "", projectSubCode: undefined }),
       notes,
     }),
     restoreSnapshot: (snapshot) => {
@@ -216,7 +221,7 @@ export function ClaimForm({
   function buildInput(
     currentAccount: NonNullable<typeof account>,
   ): CreateClaimInput {
-    return {
+    return normalizeClaimRouting({
       organizationId: "beta-arus-org",
       requesterId: currentAccount.id,
       requesterName: currentAccount.name,
@@ -230,12 +235,14 @@ export function ClaimForm({
       techExtended: claimType === "TECH" && techExtended,
       lines,
       notes: notes.trim() || undefined,
-    };
+    });
   }
 
   function chooseType(next: ClaimType) {
     if (next === claimType) return;
     setClaimType(next);
+    setManagerId("");
+    setFieldErrors({});
     setTechExtended(false);
     setLines([]);
     setReceiptFiles({});
@@ -265,7 +272,8 @@ export function ClaimForm({
     if (!entryModal) return;
     const line = {
       ...entryModal.line,
-      projectSubCode: entryModal.line.projectSubCode ?? "",
+      division: usesProject ? entryModal.line.division : "",
+      projectSubCode: usesProject ? entryModal.line.projectSubCode ?? "" : undefined,
       internetCommuteKind:
         entryModal.line.internetCommuteKind ?? ("INTERNET" as const),
     };
@@ -329,7 +337,7 @@ export function ClaimForm({
     for (const line of lines) {
       const errors = validateClaimLine(
         claimType,
-        { ...line, projectSubCode: line.projectSubCode ?? "" },
+        { ...line, projectSubCode: usesProject ? line.projectSubCode ?? "" : undefined },
         Boolean(receiptFiles[line.id]),
       );
       if (hasValidationErrors(errors)) {
@@ -491,7 +499,7 @@ export function ClaimForm({
                   <dt>Claim type</dt>
                   <dd>{type.label}</dd>
                 </div>
-                {Array.from(
+                {usesProject && Array.from(
                   new Map(
                     lines.map((line) => [
                       JSON.stringify([
@@ -646,13 +654,13 @@ export function ClaimForm({
         onSubmit={review}
         ref={formRef}
       >
-        <ProjectBudgetWarning
+        {usesProject && <ProjectBudgetWarning
           accountId={account?.id}
           allocations={lines.map((line) => ({
             projectReference: line.division,
             amount: claimLineAmount(claimType, line),
           }))}
-        />
+        />}
         {error && (
           <div className={styles.error} role="alert">
             {error}
@@ -799,7 +807,7 @@ export function ClaimForm({
                     {fieldErrors.contact}
                   </FieldError>
                 </label>
-                {account && (
+                {account && usesProject && (
                   <label className={styles.halfField}>
                     <span>
                       Assigned Manager{" "}
@@ -964,8 +972,7 @@ export function ClaimForm({
                   placeholder="Add clear operational context that will help the reviewer understand this claim"
                 />
                 <small>
-                  Explain the business purpose to support Manager approval and
-                  Finance verification.
+                  Explain the business purpose for Finance verification.
                 </small>
               </label>
             </section>
@@ -1188,7 +1195,7 @@ function ClaimEntriesTable({
           <tr>
             <th>Date</th>
             <th>{claimType === "MILEAGE" ? "Trip" : "Expense"}</th>
-            <th>Project · sub-project</th>
+            {claimUsesProject(claimType) && <th>Project · sub-project</th>}
             <th>{claimType === "MILEAGE" ? "Distance" : "Receipt"}</th>
             <th>Amount</th>
             <th>Actions</th>
@@ -1205,18 +1212,16 @@ function ClaimEntriesTable({
                     ? `${line.from} → ${line.to}`
                     : line.supplier}
                 </span>
-              </td>
-              <td>
-                <strong>{line.division || "—"}</strong>
-                <span>{line.projectSubCode || "—"}</span>
                 {claimType === "INTERNET_COMMUTE" && (
-                  <span>
-                    {line.internetCommuteKind === "COMMUTE"
-                      ? "Commute"
-                      : "Internet"}
-                  </span>
+                  <span>{line.internetCommuteKind === "COMMUTE" ? "Commute" : "Internet"}</span>
                 )}
               </td>
+              {claimUsesProject(claimType) && (
+                <td>
+                  <strong>{line.division || "—"}</strong>
+                  <span>{line.projectSubCode || "—"}</span>
+                </td>
+              )}
               <td>
                 {claimType === "MILEAGE" ? (
                   `${line.kilometers} km`
@@ -1341,69 +1346,73 @@ function ClaimEntryModal({
         </header>
 
         <div className={styles.entryModalFields}>
-          <label className={styles.modalProjectField}>
-            <span>
-              Project name <em>*</em>
-            </span>
-            <select
-              aria-label="Project name"
-              value={line.division}
-              {...invalidFieldProps(
-                "claim-entry-project-error",
-                errors.division,
-              )}
-              onChange={(event) => onChange({ division: event.target.value })}
-            >
-              <option value="">Choose project</option>
-              {line.division &&
-                !(CLAIM_DIVISION_TYPES as readonly string[]).includes(
-                  line.division,
-                ) && (
-                  <option value={line.division}>
-                    {line.division} (saved value)
+          {claimUsesProject(claimType) && (
+            <>
+              <label className={styles.modalProjectField}>
+                <span>
+                  Project name <em>*</em>
+                </span>
+                <select
+                  aria-label="Project name"
+                  value={line.division}
+                  {...invalidFieldProps(
+                    "claim-entry-project-error",
+                    errors.division,
+                  )}
+                  onChange={(event) => onChange({ division: event.target.value })}
+                >
+                  <option value="">Choose project</option>
+                  {line.division &&
+                    !(CLAIM_DIVISION_TYPES as readonly string[]).includes(
+                      line.division,
+                    ) && (
+                      <option value={line.division}>
+                        {line.division} (saved value)
+                      </option>
+                    )}
+                  {CLAIM_DIVISION_TYPES.map((item) => (
+                    <option key={item} value={item}>
+                      {item}
+                    </option>
+                  ))}
+                </select>
+                <FieldError id="claim-entry-project-error">
+                  {errors.division}
+                </FieldError>
+              </label>
+              <label className={styles.modalSubCodeField}>
+                <span>
+                  Sub-project code <em>*</em>
+                </span>
+                <select
+                  aria-label="Sub-project code"
+                  value={line.projectSubCode ?? ""}
+                  disabled={!line.division}
+                  {...invalidFieldProps(
+                    "claim-entry-sub-code-error",
+                    errors.projectSubCode,
+                  )}
+                  onChange={(event) =>
+                    onChange({ projectSubCode: event.target.value })
+                  }
+                >
+                  <option value="">
+                    {line.division
+                      ? "Select sub-project code"
+                      : "Select a project first"}
                   </option>
-                )}
-              {CLAIM_DIVISION_TYPES.map((item) => (
-                <option key={item} value={item}>
-                  {item}
-                </option>
-              ))}
-            </select>
-            <FieldError id="claim-entry-project-error">
-              {errors.division}
-            </FieldError>
-          </label>
-          <label className={styles.modalSubCodeField}>
-            <span>
-              Sub-project code <em>*</em>
-            </span>
-            <select
-              aria-label="Sub-project code"
-              value={line.projectSubCode ?? ""}
-              disabled={!line.division}
-              {...invalidFieldProps(
-                "claim-entry-sub-code-error",
-                errors.projectSubCode,
-              )}
-              onChange={(event) =>
-                onChange({ projectSubCode: event.target.value })
-              }
-            >
-              <option value="">
-                {line.division
-                  ? "Select sub-project code"
-                  : "Select a project first"}
-              </option>
-              {PROJECT_SUB_CODE_OPTIONS.map((code) => (
-                <option key={code} value={code}>
-                  {code}
-                </option>
-              ))}
-            </select>
-            <FieldError id="claim-entry-sub-code-error">
-              {errors.projectSubCode}
-            </FieldError>
-          </label>
+                  {PROJECT_SUB_CODE_OPTIONS.map((code) => (
+                    <option key={code} value={code}>
+                      {code}
+                    </option>
+                  ))}
+                </select>
+                <FieldError id="claim-entry-sub-code-error">
+                  {errors.projectSubCode}
+                </FieldError>
+              </label>
+            </>
+          )}
           {claimType === "INTERNET_COMMUTE" && (
             <fieldset className={styles.claimForField}>
               <legend>

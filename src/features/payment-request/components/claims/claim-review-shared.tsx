@@ -77,9 +77,9 @@ export function ClaimReviewDetails({
             label="Claim type"
             value={claimTypeDetails(record.claimType).label}
           />
-          <Value label="Project" value={projects.join(", ") || "—"} />
+          {projects.length > 0 && <Value label="Project" value={projects.join(", ")} />}
           <Value label="Contact" value={record.requesterContact} />
-          <Value label="Manager (notified)" value={managerName} />
+          {record.managerApproverId && <Value label="Manager (notified)" value={managerName} />}
           <Value label="Director (payment approval)" value={directorName} />
           <Value
             label="Next payment run"
@@ -124,7 +124,7 @@ export function ClaimReviewDetails({
                 <th>Supplier</th>
                 <th>Purpose</th>
                 <th>Account</th>
-                <th>Project</th>
+                {projects.length > 0 && <th>Project</th>}
                 <th>Amount</th>
                 <th>Receipt</th>
               </tr>
@@ -142,19 +142,18 @@ export function ClaimReviewDetails({
                     </strong>
                   </td>
                   <td>{line.details || "—"}</td>
-                  <td>{line.accountType || "—"}</td>
                   <td>
-                    {line.division || "—"}
-                    <small>Sub-project: {line.projectSubCode || "—"}</small>
-                    {record.claimType === "INTERNET_COMMUTE" &&
-                      line.internetCommuteKind && (
-                        <small>
-                          {line.internetCommuteKind === "COMMUTE"
-                            ? "Commute"
-                            : "Internet"}
-                        </small>
-                      )}
+                    {line.accountType || "—"}
+                    {record.claimType === "INTERNET_COMMUTE" && (
+                      <small>{line.internetCommuteKind === "COMMUTE" ? "Commute" : "Internet"}</small>
+                    )}
                   </td>
+                  {projects.length > 0 && (
+                    <td>
+                      {line.division || "—"}
+                      <small>Sub-project: {line.projectSubCode || "—"}</small>
+                    </td>
+                  )}
                   <td>
                     <strong>
                       {money(claimLineAmount(record.claimType, line))}
@@ -342,18 +341,22 @@ export function ClaimReviewModal({
                     <dt>Claim type</dt>
                     <dd>{claimTypeDetails(record.claimType).label}</dd>
                   </div>
-                  <div>
-                    <dt>Project</dt>
-                    <dd>{projects.join(", ") || "—"}</dd>
-                  </div>
+                  {projects.length > 0 && (
+                    <div>
+                      <dt>Project</dt>
+                      <dd>{projects.join(", ")}</dd>
+                    </div>
+                  )}
                   <div>
                     <dt>Contact</dt>
                     <dd>{record.requesterContact}</dd>
                   </div>
-                  <div>
-                    <dt>Manager (notified)</dt>
-                    <dd>{managerName}</dd>
-                  </div>
+                  {record.managerApproverId && (
+                    <div>
+                      <dt>Manager (notified)</dt>
+                      <dd>{managerName}</dd>
+                    </div>
+                  )}
                   <div>
                     <dt>Director (payment approval)</dt>
                     <dd>{directorName}</dd>
@@ -401,7 +404,7 @@ export function ClaimReviewModal({
                         <th>Supplier</th>
                         <th>Purpose</th>
                         <th>Account</th>
-                        <th>Project</th>
+                        {projects.length > 0 && <th>Project</th>}
                         <th>Amount</th>
                         <th>Receipt</th>
                       </tr>
@@ -419,21 +422,20 @@ export function ClaimReviewModal({
                             </strong>
                           </td>
                           <td>{line.details || "—"}</td>
-                          <td>{line.accountType || "—"}</td>
                           <td>
-                            {line.division || "—"}
-                            <small>
-                              Sub-project: {line.projectSubCode || "—"}
-                            </small>
-                            {record.claimType === "INTERNET_COMMUTE" &&
-                              line.internetCommuteKind && (
-                                <small>
-                                  {line.internetCommuteKind === "COMMUTE"
-                                    ? "Commute"
-                                    : "Internet"}
-                                </small>
-                              )}
+                            {line.accountType || "—"}
+                            {record.claimType === "INTERNET_COMMUTE" && (
+                              <small>{line.internetCommuteKind === "COMMUTE" ? "Commute" : "Internet"}</small>
+                            )}
                           </td>
+                          {projects.length > 0 && (
+                            <td>
+                              {line.division || "—"}
+                              <small>
+                                Sub-project: {line.projectSubCode || "—"}
+                              </small>
+                            </td>
+                          )}
                           <td>
                             <strong>
                               {money(claimLineAmount(record.claimType, line))}
@@ -526,7 +528,7 @@ function ClaimApprovalTracker({ record }: { record: ClaimRecord }) {
     );
   const completed = record.status === "COMPLETED";
   const returned = record.status === "RETURNED_TO_CLAIMANT";
-  const stages: PaymentProgressStage[] = [
+  const stages: PaymentProgressStage[] = ([
     {
       id: "submission",
       title: "Claim submitted",
@@ -596,7 +598,9 @@ function ClaimApprovalTracker({ record }: { record: ClaimRecord }) {
         ? (record.financeProofUploadedAt ?? record.updatedAt)
         : undefined,
     },
-  ];
+  ] satisfies PaymentProgressStage[]).filter(
+    (stage) => stage.id !== "manager-info" || Boolean(record.managerApproverId || record.managerApproverIds?.length),
+  );
   // Closed historical records may predate the transition timestamps. Show the
   // final state without fabricating dates, actors, or a still-pending action.
   if (completed) {
@@ -608,8 +612,6 @@ function ClaimApprovalTracker({ record }: { record: ClaimRecord }) {
           ? "Historical notification timestamp is not recorded. No action is required."
           : "The Claim is completed. This historical stage timestamp is not recorded.";
         stage.badge = "Timestamp not recorded";
-        if (stage.id === "manager" && !record.managerApproverId)
-          stage.informational = true;
       }
     }
   }

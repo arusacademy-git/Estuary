@@ -6,9 +6,12 @@ import {
   normalizeTechAllowance,
   proratedAnnualEntitlement,
   requiresTechManagerApproval,
+  normalizeClaimRouting,
   validateClaimInput,
 } from './policy';
 import type { ClaimLine, ClaimType, CreateClaimInput } from './types';
+
+import { validateClaimLine, validateClaimRequest } from "./validation";
 
 function line(amount: number): ClaimLine {
   return {
@@ -54,22 +57,49 @@ describe('Claim account codes', () => {
 });
 
 describe('Claim project routing', () => {
-  it.each<ClaimType>(['EXPENSE', 'INTERNET_COMMUTE', 'MEDICAL', 'MILEAGE', 'PD', 'TECH'])(
-    'requires a division on %s entries',
+  it.each<ClaimType>(['EXPENSE', 'MILEAGE'])(
+    'requires a project and Manager for %s',
     (claimType) => {
-      const input = techClaim(50);
-      input.claimType = claimType;
+      const input = { ...techClaim(50), claimType };
+      expect(normalizeClaimRouting(input)).toEqual(input);
       input.lines[0].division = '';
-      expect(validateClaimInput(input, { medicalUsedThisYear: 0 })).toContain('Choose a division');
+      expect(validateClaimInput(input, { medicalUsedThisYear: 0 })).toContain('Choose a Project Name');
+      input.managerApproverId = undefined;
+      expect(validateClaimInput(input, { medicalUsedThisYear: 0 })).toContain('Choose the Manager');
     },
   );
 
-  it('allows a programme Manager to claim against their own code when a Director approves', () => {
-    const input = techClaim(50);
-    input.requesterId = 'manager-1';
-    input.requesterRole = 'manager';
-    expect(validateClaimInput(input, { medicalUsedThisYear: 0 })).toBe('');
-  });
+  it.each<ClaimType>(['INTERNET_COMMUTE', 'MEDICAL', 'PD', 'TECH'])(
+    'accepts %s without a Manager, Project or Subproject',
+    (claimType) => {
+      const input = { ...techClaim(50), claimType, managerApproverIds: ['legacy-manager'] };
+      input.lines[0].projectSubCode = 'A1';
+      const normalized = normalizeClaimRouting(input);
+      const context = { medicalUsedThisYear: 0 };
+      expect(normalized.managerApproverId).toBeUndefined();
+      expect(normalized.managerApproverIds).toBeUndefined();
+      expect(normalized.lines[0]).toMatchObject({
+        division: '',
+        projectSubCode: undefined,
+        accountType: input.lines[0].accountType,
+        receiptLink: input.lines[0].receiptLink,
+      });
+      expect(validateClaimInput(normalized, context)).toBe('');
+      expect(validateClaimLine(claimType, normalized.lines[0], false).division).toBeUndefined();
+      expect(validateClaimLine(claimType, normalized.lines[0], false).projectSubCode).toBeUndefined();
+      const errors = validateClaimRequest({
+        ...normalized,
+        context,
+        contact: normalized.requesterContact,
+        managerId: '',
+        directorId: normalized.directorApproverId,
+        confirmed: true,
+      });
+      expect(errors.managerId).toBeUndefined();
+      expect(errors.directorId).toBeUndefined();
+      expect(validateClaimInput({ ...normalized, directorApproverId: undefined }, context)).toContain('Choose the Director');
+    },
+  );
 });
 
 function techClaim(amount: number): CreateClaimInput {
