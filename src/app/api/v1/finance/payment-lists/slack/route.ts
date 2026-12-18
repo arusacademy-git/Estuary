@@ -1,3 +1,5 @@
+import { auth } from '@/auth';
+import { prepareFinancePaymentList } from '@/features/payment-request/finance-slack/finance-payment-list-preparation';
 import { z } from 'zod';
 
 import {
@@ -21,11 +23,13 @@ const item = z.object({
   type: z.enum(['PV', 'PC', 'INV', 'TA', 'CA', 'CL']),
 });
 const schema = z.object({
-  items: z.array(item).min(1),
-  financeId: z.string().min(1),
+  items: z.array(item).min(1).max(500),
+  financeId: z.string().optional(),
 });
 
 export async function POST(request: Request) {
+  const session = await auth();
+  if (!session?.user) return Response.json({ message: 'Sign in as Finance.' }, { status: 401 });
   const parsed = schema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
     return Response.json(
@@ -34,10 +38,11 @@ export async function POST(request: Request) {
     );
   }
   try {
+    await prepareFinancePaymentList(session.user, parsed.data.items);
     const groups = await partitionFinanceSlackItems(parsed.data.items);
     const results = [];
     for (const items of groups) {
-      const batch = await createFinanceSlackBatch(items, parsed.data.financeId);
+      const batch = await createFinanceSlackBatch(items, session.user.userId);
       const list: FinancePaymentList = {
         batchId: `PL-${batch.id}`,
         generatedAt: batch.created_at.toISOString(),
