@@ -659,6 +659,7 @@ export async function resubmitPaymentVoucherInDatabase(
       const voucher = await transaction.submission.findFirst({
         where: {
           payment_type: PaymentType.PAYMENT_VOUCHER,
+          organization_id: input.organizationId,
           OR: [{ id }, { submission_number: id }],
         },
         include: paymentVoucherInclude,
@@ -675,12 +676,6 @@ export async function resubmitPaymentVoucherInDatabase(
       if (voucher.submitted_by_id !== input.submitterId) {
         throw new Error(
           "Only the person who created this Payment Voucher can amend it.",
-        );
-      }
-
-      if (voucher.organization_id !== input.organizationId) {
-        throw new Error(
-          "The Payment Voucher organization cannot be changed during amendment.",
         );
       }
 
@@ -839,11 +834,13 @@ export async function resubmitPaymentVoucherInDatabase(
 export async function submitDraftPaymentVoucherInDatabase(
   id: string,
   staffId: string,
+  organizationId: string,
 ) {
   return prisma.$transaction(async (transaction) => {
     const voucher = await transaction.submission.findFirst({
       where: {
         payment_type: PaymentType.PAYMENT_VOUCHER,
+        organization_id: organizationId,
         OR: [{ id }, { submission_number: id }],
       },
       include: paymentVoucherInclude,
@@ -1060,6 +1057,14 @@ async function requireRequesterMembership(
   return membership;
 }
 
+export class PaymentVoucherRequesterMembershipError extends Error {
+  constructor() {
+    super(
+      "Only active Staff, Manager or Finance members can request a Payment Voucher.",
+    );
+  }
+}
+
 async function requirePaymentVoucherRequesterMembership(
   transaction: Prisma.TransactionClient,
   organizationId: string,
@@ -1085,9 +1090,7 @@ async function requirePaymentVoucherRequesterMembership(
   });
 
   if (!membership) {
-    throw new Error(
-      "Only active Staff, Manager or Finance members can request a Payment Voucher.",
-    );
+    throw new PaymentVoucherRequesterMembershipError();
   }
 
   return membership;

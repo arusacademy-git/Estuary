@@ -1,5 +1,10 @@
 # AI_HANDOFF.md
 
+## Session update - 18 Dec 2026 (Payment Voucher requester)
+
+- Branch `agent/fix-staff-voucher-submission` addresses the voucher submission paths under issue #254. Creation, amendment, and draft submission use the Auth.js requester and organization. The database still requires an active membership with an eligible role.
+- Penang's reported account was not verified against its database. This change needs no migration.
+
 ## Session update - 18 Dec 2026 (Finance dashboard production build)
 
 - Issue #311 is assigned to `afiq-work`. Branch `agent/fix-penang-build-310` fixes the missing authenticated account prop at the Finance dashboard's organization overview call site.

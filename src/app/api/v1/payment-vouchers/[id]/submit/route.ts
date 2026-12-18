@@ -1,6 +1,7 @@
-import { z } from 'zod';
+import { auth } from '@/auth';
 
 import {
+  PaymentVoucherRequesterMembershipError,
   submitDraftPaymentVoucherInDatabase,
 } from '@/data/payment-vouchers/prisma-payment-voucher-repository';
 import { dataResponse } from '@/lib/api/response';
@@ -14,20 +15,12 @@ type RouteContext = {
   }>;
 };
 
-const submitSchema = z.object({
-  staffId: z.string().trim().min(1),
-});
-
-export async function POST(request: Request, context: RouteContext) {
-  const parsed = submitSchema.safeParse(await request.json().catch(() => null));
-
-  if (!parsed.success) {
+export async function POST(_request: Request, context: RouteContext) {
+  const session = await auth();
+  if (!session?.user) {
     return Response.json(
-      {
-        error: 'INVALID_SUBMISSION',
-        message: 'The Staff account is required to submit this draft.',
-      },
-      { status: 400 },
+      { message: 'Sign in to submit a Payment Voucher.' },
+      { status: 401 },
     );
   }
 
@@ -35,7 +28,8 @@ export async function POST(request: Request, context: RouteContext) {
     const { id } = await context.params;
     const voucher = await submitDraftPaymentVoucherInDatabase(
       decodeURIComponent(id),
-      parsed.data.staffId,
+      session.user.userId,
+      session.user.organizationId,
     );
 
     scheduleSlackRequestNotice(voucher.id, 'submitted');
@@ -51,7 +45,8 @@ export async function POST(request: Request, context: RouteContext) {
 
     const status = message.includes('could not be found')
       ? 404
-      : message.includes('belongs to another Staff') ||
+      : error instanceof PaymentVoucherRequesterMembershipError ||
+          message.includes('belongs to another requester') ||
           message.includes('not an active Director')
         ? 403
         : 409;

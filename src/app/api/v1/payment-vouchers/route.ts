@@ -1,9 +1,11 @@
 import { isProjectSubCode } from "@/shared/constants/payment-options";
+import { auth } from "@/auth";
 import { z } from "zod";
 
 import {
   createPaymentVoucherInDatabase,
   listPaymentVouchersFromDatabase,
+  PaymentVoucherRequesterMembershipError,
 } from "@/data/payment-vouchers/prisma-payment-voucher-repository";
 import { dataResponse } from "@/lib/api/response";
 import { scheduleSlackRequestNotice } from "@/lib/slack/request-thread";
@@ -24,8 +26,6 @@ const lineSchema = z.object({
 
 const createPaymentVoucherSchema = z
   .object({
-    organizationId: z.string().trim().min(1),
-    submitterId: z.string().trim().min(1),
     directorId: z.string().trim().min(1),
     projectManagerId: z.string().trim().min(1).optional(),
     pvDate: z.string().trim().min(1),
@@ -95,7 +95,17 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  const parsed = createPaymentVoucherSchema.safeParse(await request.json());
+  const session = await auth();
+  if (!session?.user) {
+    return Response.json(
+      { message: "Sign in to submit a Payment Voucher." },
+      { status: 401 },
+    );
+  }
+
+  const parsed = createPaymentVoucherSchema.safeParse(
+    await request.json().catch(() => null),
+  );
 
   if (!parsed.success) {
     return Response.json(
@@ -112,12 +122,19 @@ export async function POST(request: Request) {
 
   try {
     const voucher = await createPaymentVoucherInDatabase(
-      input,
+      {
+        ...input,
+        organizationId: session.user.organizationId,
+        submitterId: session.user.userId,
+      },
       submitForApproval,
     );
     if (submitForApproval) scheduleSlackRequestNotice(voucher.id, "submitted");
     return dataResponse(voucher, { status: 201 });
   } catch (error) {
+    if (error instanceof PaymentVoucherRequesterMembershipError) {
+      return Response.json({ message: error.message }, { status: 403 });
+    }
     return databaseError(error);
   }
 }

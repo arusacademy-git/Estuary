@@ -1,7 +1,11 @@
 import { isProjectSubCode } from "@/shared/constants/payment-options";
 import { z } from "zod";
 
-import { resubmitPaymentVoucherInDatabase } from "@/data/payment-vouchers/prisma-payment-voucher-repository";
+import { auth } from "@/auth";
+import {
+  PaymentVoucherRequesterMembershipError,
+  resubmitPaymentVoucherInDatabase,
+} from "@/data/payment-vouchers/prisma-payment-voucher-repository";
 import { dataResponse } from "@/lib/api/response";
 import {
   bankAccountNumberError,
@@ -26,8 +30,6 @@ const lineSchema = z.object({
 
 const resubmitPaymentVoucherSchema = z
   .object({
-    organizationId: z.string().trim().min(1),
-    submitterId: z.string().trim().min(1),
     directorId: z.string().trim().min(1),
     projectManagerId: z.string().trim().min(1).optional(),
     pvDate: z.string().trim().min(1),
@@ -73,6 +75,14 @@ const resubmitPaymentVoucherSchema = z
   });
 
 export async function POST(request: Request, context: RouteContext) {
+  const session = await auth();
+  if (!session?.user) {
+    return Response.json(
+      { message: "Sign in to submit a Payment Voucher." },
+      { status: 401 },
+    );
+  }
+
   const parsed = resubmitPaymentVoucherSchema.safeParse(
     await request.json().catch(() => null),
   );
@@ -93,7 +103,11 @@ export async function POST(request: Request, context: RouteContext) {
     const { id } = await context.params;
     const voucher = await resubmitPaymentVoucherInDatabase(
       decodeURIComponent(id),
-      parsed.data,
+      {
+        ...parsed.data,
+        organizationId: session.user.organizationId,
+        submitterId: session.user.userId,
+      },
     );
 
     return dataResponse(voucher);
@@ -106,7 +120,8 @@ export async function POST(request: Request, context: RouteContext) {
         : "The Payment Voucher could not be resubmitted.";
     const status = message.includes("could not be found")
       ? 404
-      : message.includes("Only the person who created") ||
+      : error instanceof PaymentVoucherRequesterMembershipError ||
+          message.includes("Only the person who created") ||
           message.includes("not an active member")
         ? 403
         : 409;
