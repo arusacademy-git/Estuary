@@ -52,22 +52,6 @@ function date(value?: string) {
         timeZone: "Asia/Kuala_Lumpur",
       });
 }
-function canView(record: TravelAllowanceRecord, account: BetaAccount) {
-  if (account.role === "staff")
-    return (
-      record.requesterId === account.id ||
-      record.lines.some((line) => line.employeeId === account.id)
-    );
-  if (account.role === "manager")
-    return (
-      record.managerApproverId === account.id ||
-      record.requesterId === account.id
-    );
-  if (account.role === "director")
-    return record.projectDirectorId === account.id;
-  return account.role === "finance";
-}
-
 export function TravelAllowanceRecordDetail({
   requestId,
   embedded = false,
@@ -131,15 +115,6 @@ export function TravelAllowanceRecordDetail({
         copy={error || "The record could not be found in the database."}
       />
     );
-  if (!canView(record, account))
-    return (
-      <State
-        onClose={onClose}
-        title="Record access required"
-        copy="This Travel Allowance is not available to your account."
-      />
-    );
-
   if (record.status === "COMPLETED")
     return (
       <CompletedTravelAllowanceDetails

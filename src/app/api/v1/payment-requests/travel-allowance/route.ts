@@ -1,8 +1,10 @@
+import { auth } from "@/auth";
 import { z } from "zod";
 import { isProjectSubCode } from "@/shared/constants/payment-options";
 
 import {
   createTravelAllowanceInDatabase,
+  listManagerTravelAllowanceSummaries,
   listTravelAllowancesFromDatabase,
 } from "@/data/payment-requests/travel-allowance/prisma-repository";
 import { dataResponse } from "@/lib/api/response";
@@ -70,22 +72,29 @@ function databaseError(error: unknown) {
 }
 
 export async function GET(request: Request) {
+  const session = await auth();
+  if (!session?.user) {
+    return Response.json({ message: "Sign in to view Travel Allowances." }, { status: 401 });
+  }
   try {
     const url = new URL(request.url);
-    const role = url.searchParams.get("role");
-    const userId = url.searchParams.get("userId");
-    const month = url.searchParams.get("month") ?? undefined;
-    const includeAll = url.searchParams.get("includeAll") === "1";
-    const approvalOnly = url.searchParams.get("approvalOnly") === "1";
-    const scope =
-      (role === "staff" ||
-        role === "manager" ||
-        role === "director" ||
-        role === "finance") &&
-      userId
-        ? ({ role, userId, month, includeAll, approvalOnly } as const)
-        : undefined;
-    return dataResponse(await listTravelAllowancesFromDatabase(scope));
+    const viewer = {
+      role: session.user.primaryRole,
+      userId: session.user.userId,
+      organizationId: session.user.organizationId,
+    };
+    if (url.searchParams.get("summary") === "1") {
+      if (viewer.role !== "manager") {
+        return Response.json({ message: "Manager access required." }, { status: 403 });
+      }
+      return dataResponse(await listManagerTravelAllowanceSummaries(viewer));
+    }
+    return dataResponse(await listTravelAllowancesFromDatabase({
+      ...viewer,
+      month: url.searchParams.get("month") ?? undefined,
+      includeAll: url.searchParams.get("includeAll") === "1",
+      approvalOnly: url.searchParams.get("approvalOnly") === "1",
+    }));
   } catch (error) {
     return databaseError(error);
   }

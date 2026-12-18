@@ -33,6 +33,24 @@ export const DEFAULT_CLAIM_RULES: ClaimPolicyRules = {
   techExtendedLockYears: TECH_EXTENDED_LOCK_YEARS,
 };
 
+export function claimUsesProject(claimType: ClaimType) {
+  return claimType === "EXPENSE" || claimType === "MILEAGE";
+}
+
+export function normalizeClaimRouting(input: CreateClaimInput): CreateClaimInput {
+  if (claimUsesProject(input.claimType)) return input;
+  return {
+    ...input,
+    managerApproverId: undefined,
+    managerApproverIds: undefined,
+    lines: input.lines.map((line) => ({
+      ...line,
+      division: "",
+      projectSubCode: undefined,
+    })),
+  };
+}
+
 export function mileageRate(kilometers: number) {
   if (kilometers <= 0) return 0;
   return kilometers <= 500 ? 0.5 : 0.3;
@@ -81,6 +99,7 @@ export function validateClaimInput(
   if (!input.requesterContact.trim() || !input.claimDate)
     return "Complete the claim date and contact information.";
   if (
+    claimUsesProject(input.claimType) &&
     !options.legacyApproval &&
     !(input.managerApproverIds?.length || input.managerApproverId?.trim())
   )
@@ -98,6 +117,7 @@ export function validateClaimInput(
   if (input.lines.some((line) => !line.accountType?.trim()))
     return "Choose an account code for every claim entry.";
   if (
+    claimUsesProject(input.claimType) &&
     !options.legacyApproval &&
     input.lines.some((line) => !line.division?.trim())
   )

@@ -1,5 +1,25 @@
 # AI_HANDOFF.md
 
+## Session update - 18 Dec 2026 (Payment workflow integration)
+
+- Branch `agent/payment-workflow-fixes` combines the Payment Voucher requester, Project Manager and Travel Allowance, and entitlement Claim fixes for review together. Only the handoff entries needed conflict resolution.
+- The release contains no Prisma schema or migration changes.
+
+## Session update - 18 Dec 2026 (Payment Voucher requester)
+
+- Branch `agent/fix-staff-voucher-submission` addresses the voucher submission paths under issue #254. Creation, amendment, and draft submission use the Auth.js requester and organization. The database still requires an active membership with an eligible role.
+- Penang's reported account was not verified against its database. This change needs no migration.
+
+## Session update - 18 Dec 2026 (Project Manager assignment and Travel Allowance)
+
+- Branch `agent/fix-project-manager-travel-access` validates changed Project Manager assignments without revalidating unrelated rows. Travel Allowance reads use the signed-in organization and active project assignments. Legacy reviews still use their recorded assignee.
+- Related access work is tracked in #254. No migration is required. The reported Penang project was not edited during development.
+
+## Session update - 18 Dec 2026 (Claims without project assignment)
+
+- Issue #315 is assigned to `afiq-work`. The PD, Tech, Medical and Internet / Commute claim forms omit Manager, Project and Subproject. New submissions and updated drafts drop legacy routing fields. Expense and Mileage retain their project fields.
+- The Finance-first workflow and Director bank approval continue. No migration is required.
+
 ## Session update - 18 Dec 2026 (Finance dashboard production build)
 
 - Issue #311 is assigned to `afiq-work`. Branch `agent/fix-penang-build-310` fixes the missing authenticated account prop at the Finance dashboard's organization overview call site.

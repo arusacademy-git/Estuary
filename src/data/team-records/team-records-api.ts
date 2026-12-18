@@ -1,4 +1,5 @@
 import { fetchDashboardSummary } from "@/data/dashboard/api";
+import { fetchManagerTravelAllowanceSummaries } from "@/data/payment-requests/travel-allowance/api";
 import type {
     DashboardSummaryPaymentType,
     DashboardSummaryRecord,
@@ -88,7 +89,18 @@ function recordHref(type: DashboardSummaryPaymentType, id: string) {
 
 export async function fetchTeamRecords(account: BetaAccount) {
     const role = account.role === "staff" ? "manager" : account.role;
-    const records = await fetchDashboardSummary({ role, userId: account.id });
+    const [summary, travelAllowances] = await Promise.all([
+        fetchDashboardSummary({ role, userId: account.id }),
+        account.role === "manager"
+            ? fetchManagerTravelAllowanceSummaries()
+            : Promise.resolve(null),
+    ]);
+    const records = travelAllowances
+        ? [
+            ...summary.filter((record) => record.paymentType !== "TRAVEL_ALLOWANCE"),
+            ...travelAllowances,
+        ]
+        : summary;
     return records.map<TeamRecord>((record) => ({
         ...record,
         typeLabel: teamRecordTypeLabels[record.paymentType],

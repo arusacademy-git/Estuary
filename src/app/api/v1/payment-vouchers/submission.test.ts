@@ -1,0 +1,111 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const { auth, create, resubmit, submitDraft, notify } = vi.hoisted(() => ({
+  auth: vi.fn(),
+  create: vi.fn(),
+  resubmit: vi.fn(),
+  submitDraft: vi.fn(),
+  notify: vi.fn(),
+}));
+
+vi.mock('@/auth', () => ({ auth }));
+vi.mock('@/data/payment-vouchers/prisma-payment-voucher-repository', () => ({
+  createPaymentVoucherInDatabase: create,
+  resubmitPaymentVoucherInDatabase: resubmit,
+  submitDraftPaymentVoucherInDatabase: submitDraft,
+  PaymentVoucherRequesterMembershipError: class extends Error {},
+}));
+vi.mock('@/lib/slack/request-thread', () => ({
+  scheduleSlackRequestNotice: notify,
+}));
+
+import { PaymentVoucherRequesterMembershipError } from '@/data/payment-vouchers/prisma-payment-voucher-repository';
+import { POST as resubmitVoucher } from './[id]/resubmit/route';
+import { POST as submitVoucherDraft } from './[id]/submit/route';
+import { POST as createVoucher } from './route';
+
+const staff = { userId: 'signed-in-staff', organizationId: 'staff-org' };
+const voucher = { id: 'voucher-1' };
+const input = {
+  organizationId: 'beta-arus-org',
+  submitterId: 'stale-browser-user',
+  staffId: 'stale-browser-user',
+  directorId: 'director-1',
+  pvDate: '2026-12-18',
+  division: 'Project',
+  recipientName: 'Test recipient',
+  recipientEmail: 'test@example.com',
+  recipientIc: '012345678912',
+  recipientIsMalaysian: true,
+  paymentMethod: 'Cash',
+  purpose: 'Test voucher',
+  lines: [
+    {
+      accountCode: '123',
+      description: 'Item',
+      quantity: 1,
+      unitAmount: 10,
+      taxAmount: 0,
+    },
+  ],
+};
+
+function request() {
+  return new Request('http://localhost/api/v1/payment-vouchers', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+const context = { params: Promise.resolve({ id: voucher.id }) };
+
+describe('Payment Voucher requester', () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    auth.mockResolvedValue({ user: staff });
+    create.mockResolvedValue(voucher);
+    resubmit.mockResolvedValue(voucher);
+    submitDraft.mockResolvedValue(voucher);
+  });
+
+  it('uses the current Staff account and organization for every submission path', async () => {
+    expect((await createVoucher(request())).status).toBe(201);
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        organizationId: staff.organizationId,
+        submitterId: staff.userId,
+      }),
+      true
+    );
+    expect((await resubmitVoucher(request(), context)).status).toBe(200);
+    expect(resubmit).toHaveBeenCalledWith(
+      voucher.id,
+      expect.objectContaining({
+        organizationId: staff.organizationId,
+        submitterId: staff.userId,
+      })
+    );
+    expect((await submitVoucherDraft(request(), context)).status).toBe(200);
+    expect(submitDraft).toHaveBeenCalledWith(
+      voucher.id,
+      staff.userId,
+      staff.organizationId
+    );
+  });
+
+  it('requires sign-in before using the database', async () => {
+    auth.mockResolvedValue(null);
+    expect((await createVoucher(request())).status).toBe(401);
+    expect((await resubmitVoucher(request(), context)).status).toBe(401);
+    expect((await submitVoucherDraft(request(), context)).status).toBe(401);
+    expect(create).not.toHaveBeenCalled();
+    expect(resubmit).not.toHaveBeenCalled();
+    expect(submitDraft).not.toHaveBeenCalled();
+  });
+
+  it('reports an ineligible membership as forbidden and skips Slack', async () => {
+    create.mockRejectedValue(new PaymentVoucherRequesterMembershipError());
+    expect((await createVoucher(request())).status).toBe(403);
+    expect(notify).not.toHaveBeenCalled();
+  });
+});

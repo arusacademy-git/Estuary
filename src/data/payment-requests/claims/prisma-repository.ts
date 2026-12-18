@@ -14,6 +14,8 @@ import {
 import {
   claimPolicyContext,
   claimTotal,
+  claimUsesProject,
+  normalizeClaimRouting,
   validateClaimInput,
 } from "@/domain/payment-requests/claims/policy";
 import type {
@@ -400,10 +402,11 @@ export async function getClaimPolicyContextFromDatabase(input: {
 }
 
 export async function createClaimInDatabase(
-  input: CreateClaimInput,
+  rawInput: CreateClaimInput,
   receiptUploads: ClaimReceiptUpload[],
   mode: "draft" | "submit" = "submit",
 ) {
+  const input = normalizeClaimRouting(rawInput);
   const requiredLineIds =
     input.claimType === "MILEAGE" ? [] : input.lines.map((line) => line.id);
   if (
@@ -542,8 +545,7 @@ export async function createClaimInDatabase(
         throw new Error(
           "Select the Director who will approve the bank payment.",
         );
-      const managerId = input.managerApproverId;
-      if (mode === "submit" && !managerId)
+      if (mode === "submit" && claimUsesProject(input.claimType) && !input.managerApproverId)
         throw new Error("Select the Manager to notify about this Claim.");
       const firstState =
         mode === "draft" ? "DRAFT" : "PENDING_FINANCE_VERIFICATION";
@@ -637,10 +639,11 @@ export async function createClaimInDatabase(
 
 export async function updateClaimDraftInDatabase(
   id: string,
-  input: CreateClaimInput,
+  rawInput: CreateClaimInput,
   receiptUploads: ClaimReceiptUpload[],
   mode: "draft" | "submit",
 ) {
+  const input = normalizeClaimRouting(rawInput);
   for (const upload of receiptUploads) {
     if (
       !(upload.mimeType in receiptExtensions) ||
@@ -771,8 +774,7 @@ export async function updateClaimDraftInDatabase(
         throw new Error(
           "Select the Director who will approve the bank payment.",
         );
-      const managerId = input.managerApproverId;
-      if (mode === "submit" && !managerId)
+      if (mode === "submit" && claimUsesProject(input.claimType) && !input.managerApproverId)
         throw new Error("Select the Manager to notify about this Claim.");
       const nextState =
         mode === "draft" ? "DRAFT" : "PENDING_FINANCE_VERIFICATION";
@@ -965,6 +967,16 @@ export async function listClaimsFromDatabase(scope: {
     await Promise.all(
       records.map(async (record) => {
         try {
+          if (scope.role === "manager" && record.submitted_by_id !== scope.userId) {
+            const snapshot = readSnapshot(record);
+            if (
+              !claimUsesProject(snapshot.claimType) &&
+              snapshot.managerApproverId !== scope.userId &&
+              !snapshot.managerApproverIds?.includes(scope.userId)
+            ) {
+              return null;
+            }
+          }
           return await mapClaim(record);
         } catch {
           return null;

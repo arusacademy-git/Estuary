@@ -45,10 +45,10 @@ function formatCurrency(value: number) {
   }).format(value);
 }
 
-function workflowStages(): WorkflowStage[] {
+function workflowStages(hasManager: boolean): WorkflowStage[] {
   return [
     "submitted",
-    "managerNotified",
+    ...(hasManager ? ["managerNotified" as const] : []),
     "financeProcessing",
     "directorBankApproval",
     "financeClose",
@@ -116,7 +116,8 @@ export function ClaimConfirmation({
 }) {
   const [copied, setCopied] = useState(false);
   const isDraft = record.status === "DRAFT";
-  const stages = workflowStages();
+  const hasManager = Boolean(record.managerApproverId || record.managerApproverIds?.length);
+  const stages = workflowStages(hasManager);
   const director = record.directorApproverId
     ? getBetaAccount(record.directorApproverId)
     : null;
@@ -149,9 +150,9 @@ export function ClaimConfirmation({
     : ["PENDING_MANAGER_APPROVAL", "PENDING_DIRECTOR_APPROVAL"].includes(
       record.status,
     )
-      ? `Your claim was sent directly to Finance. ${manager?.name ?? "The Manager"} is notified for information only; Director payment approval follows Finance processing.`
+      ? "Your claim was sent directly to Finance. Director payment approval follows Finance processing."
       : record.status === "PENDING_FINANCE_VERIFICATION"
-        ? "Your claim was sent directly to Finance for verification and payment processing. The Manager is notified for information only."
+        ? `Your claim was sent directly to Finance for verification and payment processing.${hasManager ? " The Manager is notified for information only." : ""}`
         : record.status === "APPROVED_FOR_PAYMENT"
           ? "Finance has verified your claim and prepares its payment."
           : record.status === "PAYMENT_PROCESSED"
@@ -295,7 +296,7 @@ export function ClaimConfirmation({
       <p className={styles.note}>
         {isDraft
           ? "This Draft is private to your role and can be edited before submission."
-          : "The Manager is notified for information. Finance processes payment, the Director confirms payment through the existing Slack flow, then Finance uploads transaction proof and completes the Claim."}
+          : `${hasManager ? "The Manager is notified for information. " : ""}Finance processes payment, the Director confirms payment through Slack, then Finance uploads transaction proof and completes the Claim.`}
       </p>
     </main>
   );

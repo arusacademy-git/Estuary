@@ -21,12 +21,6 @@ type ViewMode = 'grid' | 'list';
 const statuses = STANDARD_PAYMENT_STATUS_OPTIONS;
 
 function money(value: number) { return new Intl.NumberFormat('en-MY', { style: 'currency', currency: 'MYR' }).format(value); }
-function canView(record: TravelAllowanceRecord, account: BetaAccount) {
-  if (account.role === 'staff') return record.requesterId === account.id || record.lines.some((line) => line.employeeId === account.id);
-  if (account.role === 'manager') return record.managerApproverId === account.id || record.requesterId === account.id;
-  if (account.role === 'director') return record.projectDirectorId === account.id;
-  return account.role === 'finance';
-}
 function needsAttention(record: TravelAllowanceRecord, account: BetaAccount) {
   if (account.role === 'staff') return record.status === 'RETURNED_TO_STAFF';
   if (account.role === 'manager') return record.status === 'PENDING_MANAGER_REVIEW' && record.managerApproverId === account.id;
@@ -76,7 +70,10 @@ export function TravelAllowanceRecords() {
     };
   }, [account]);
 
-  const visible = useMemo(() => account ? records.filter((record) => personalOnly ? record.requesterId === account.id : canView(record, account)) : [], [account, personalOnly, records]);
+  const visible = useMemo(
+    () => personalOnly ? records.filter((record) => record.requesterId === account?.id) : records,
+    [account, personalOnly, records],
+  );
   const filtered = useMemo(() => {
     const query = search.trim().toLowerCase();
     const matching = visible.filter((record) => {

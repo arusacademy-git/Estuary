@@ -5,7 +5,7 @@ import {
   validDate,
   validHttpUrl,
 } from "@/domain/validation/common-validation";
-import { claimLimit, claimTotal } from "./policy";
+import { claimLimit, claimTotal, claimUsesProject } from "./policy";
 import { isProjectSubCode } from "@/shared/constants/payment-options";
 import type { ClaimLine, ClaimPolicyContext, ClaimType } from "./types";
 
@@ -43,14 +43,11 @@ export function validateClaimLine(
     expenseDate: validDate(line.expenseDate, "Date"),
     details: requiredText(line.details, "Description and purpose"),
     accountType: requiredText(line.accountType, "Account code"),
-    division:
-      claimType === "EXPENSE" ||
-      claimType === "MILEAGE" ||
-      line.projectSubCode !== undefined
-        ? requiredText(line.division, "Project name")
-        : undefined,
+    division: claimUsesProject(claimType)
+      ? requiredText(line.division, "Project name")
+      : undefined,
     projectSubCode:
-      line.projectSubCode === undefined
+      !claimUsesProject(claimType) || line.projectSubCode === undefined
         ? undefined
         : (requiredText(line.projectSubCode, "Sub-project code") ??
           (isProjectSubCode(line.projectSubCode)
@@ -107,7 +104,9 @@ export function validateClaimRequest(input: {
   const errors: ClaimValidationErrors = {
     claimDate: validDate(input.claimDate, "Claim date"),
     contact: requiredText(input.contact, "Contact details"),
-    managerId: requiredText(input.managerId, "Manager to notify"),
+    managerId: claimUsesProject(input.claimType)
+      ? requiredText(input.managerId, "Manager to notify")
+      : undefined,
     directorId:
       requiredText(
         input.directorId ?? "",

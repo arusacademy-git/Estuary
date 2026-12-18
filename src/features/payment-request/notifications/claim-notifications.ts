@@ -46,18 +46,19 @@ function notifyFinance(
 
 export function notifyClaimSubmitted(record: ClaimRecord, actor: BetaAccount) {
   if (record.status !== "PENDING_FINANCE_VERIFICATION") return;
+  const managerIds = new Set(
+    [record.managerApproverId, ...(record.managerApproverIds ?? [])].filter(
+      (id): id is string => Boolean(id),
+    ),
+  );
   notifyFinance(
     record,
     actor,
     "CLAIM_SUBMITTED",
     "Claim ready for Finance processing",
-    `${record.claimNumber} was submitted for verification and payment processing. Manager is notified for information only.`,
+    `${record.claimNumber} was submitted for verification and payment processing.${managerIds.size ? " Manager is notified for information only." : ""}`,
   );
-  for (const managerId of new Set(
-    [record.managerApproverId, ...(record.managerApproverIds ?? [])].filter(
-      (id): id is string => Boolean(id),
-    ),
-  ))
+  for (const managerId of managerIds)
     createSafely({
       recipientId: managerId,
       actorId: actor.id,

@@ -4,6 +4,8 @@ import type {
   DashboardSummaryPaymentType,
   DashboardSummaryRecord,
 } from "@/domain/dashboard/types";
+import { claimUsesProject } from "@/domain/payment-requests/claims/policy";
+import type { ClaimType } from "@/domain/payment-requests/claims/types";
 import { prisma } from "@/lib/db/prisma";
 
 type DashboardScope = {
@@ -184,7 +186,7 @@ export async function listDashboardSummaryFromDatabase(scope: DashboardScope) {
     select: { id: true, organization_id: true, code: true, name: true },
   });
 
-  return records.map((record): DashboardSummaryRecord => {
+  return records.flatMap((record): DashboardSummaryRecord[] => {
     const managerViewed = record.transitions.some(
       (transition) => transition.action_code === "MANAGER_PREVIEW",
     );
@@ -232,6 +234,19 @@ export async function listDashboardSummaryFromDatabase(scope: DashboardScope) {
       isRecord(metadata) && isRecord(metadata.snapshot)
         ? metadata.snapshot
         : {};
+    if (
+      scope.role === "manager" &&
+      (!scope.view || scope.view === "ROLE") &&
+      claimTypes.includes(record.payment_type) &&
+      typeof requestSnapshot.claimType === "string" &&
+      !claimUsesProject(requestSnapshot.claimType as ClaimType) &&
+      record.submitted_by_id !== scope.userId &&
+      requestSnapshot.managerApproverId !== scope.userId &&
+      !(Array.isArray(requestSnapshot.managerApproverIds) &&
+        requestSnapshot.managerApproverIds.includes(scope.userId))
+    ) {
+      return [];
+    }
     const routedType = [
       "INVOICE_PAYMENT",
       "CASH_ADVANCE",
@@ -258,7 +273,7 @@ export async function listDashboardSummaryFromDatabase(scope: DashboardScope) {
       typeof requestSnapshot.directorApproverId === "string"
         ? requestSnapshot.directorApproverId
         : undefined;
-    return {
+    const summary: DashboardSummaryRecord = {
       id: record.id,
       reference: record.submission_number ?? fallbackReference(record),
       paymentType: normalizedType(record.payment_type),
@@ -297,5 +312,6 @@ export async function listDashboardSummaryFromDatabase(scope: DashboardScope) {
       claimDirectorPreviewed,
       recipientLinkIssued,
     };
+    return [summary];
   });
 }

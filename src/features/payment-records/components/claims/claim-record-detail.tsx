@@ -327,6 +327,7 @@ export function CompletedClaimRecordDetails({
 }) {
   const label = claimTypeDetails(record.claimType).label;
   const [supplierLabel, detailsLabel] = contentByType[record.claimType];
+  const projects = [...new Set(record.lines.map((line) => line.division).filter(Boolean))];
   const money = (amount: number) =>
     `RM ${amount.toLocaleString("en-MY", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   const name = (id?: string) =>
@@ -405,16 +406,9 @@ export function CompletedClaimRecordDetails({
                 {value("Claim type", label)}
                 {value("Position", record.requesterPosition)}
                 {value("Contact", record.requesterContact)}
-                {value("Manager", name(record.managerApproverId))}
+                {record.managerApproverId && value("Manager", name(record.managerApproverId))}
                 {value("Director (notified)", name(record.directorApproverId))}
-                {value(
-                  "Project",
-                  [
-                    ...new Set(
-                      record.lines.map((line) => line.division).filter(Boolean),
-                    ),
-                  ].join(", "),
-                )}
+                {projects.length > 0 && value("Project", projects.join(", "))}
                 {value(
                   "Completed on",
                   claimDate(record.financeProofUploadedAt ?? record.updatedAt),
@@ -451,7 +445,7 @@ export function CompletedClaimRecordDetails({
                         </>
                       )}
                       <th>Account</th>
-                      <th>Project</th>
+                      {projects.length > 0 && <th>Project</th>}
                       <th>Amount</th>
                     </tr>
                   </thead>
@@ -472,21 +466,20 @@ export function CompletedClaimRecordDetails({
                             <td>{money(mileageRate(line.kilometers))}</td>
                           </>
                         )}
-                        <td>{line.accountType || "Not recorded"}</td>
                         <td>
-                          {line.division || "Not recorded"}
-                          <small>
-                            Sub-project: {line.projectSubCode || "—"}
-                          </small>
-                          {record.claimType === "INTERNET_COMMUTE" &&
-                            line.internetCommuteKind && (
-                              <small>
-                                {line.internetCommuteKind === "COMMUTE"
-                                  ? "Commute"
-                                  : "Internet"}
-                              </small>
-                            )}
+                          {line.accountType || "Not recorded"}
+                          {record.claimType === "INTERNET_COMMUTE" && (
+                            <small>{line.internetCommuteKind === "COMMUTE" ? "Commute" : "Internet"}</small>
+                          )}
                         </td>
+                        {projects.length > 0 && (
+                          <td>
+                            {line.division || "Not recorded"}
+                            <small>
+                              Sub-project: {line.projectSubCode || "—"}
+                            </small>
+                          </td>
+                        )}
                         <td>
                           <strong>
                             {money(claimLineAmount(record.claimType, line))}

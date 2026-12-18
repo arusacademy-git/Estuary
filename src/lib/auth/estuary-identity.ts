@@ -123,9 +123,10 @@ export async function findEstuaryIdentityByEmail(
             where: {
               is_active: true,
               effective_from: { lte: now },
+              project: { is_active: true, is_archived: false },
               OR: [
                 { effective_until: null },
-                { effective_until: { gte: now } },
+                { effective_until: { gt: now } },
               ],
             },
             select: {
