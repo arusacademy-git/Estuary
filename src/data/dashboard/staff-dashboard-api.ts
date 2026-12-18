@@ -24,6 +24,7 @@ export type StaffDashboardRecord = {
   purpose: string;
   amount: number;
   updatedAt: string;
+  submittedAt?: string;
   href: string;
 };
 
@@ -117,12 +118,13 @@ export async function fetchStaffDashboardRecords(account: BetaAccount) {
     statusLabel:
       record.paymentType === "PAYMENT_VOUCHER"
         ? getPaymentVoucherStatusLabel(
-          record.status as PaymentVoucherRecord["status"],
-        )
+            record.status as PaymentVoucherRecord["status"],
+          )
         : titleCase(record.status),
     purpose: record.purpose,
     amount: record.amount,
     updatedAt: record.updatedAt,
+    submittedAt: record.submittedAt,
     href: staffRequestsHref(record.paymentType),
   }));
 }

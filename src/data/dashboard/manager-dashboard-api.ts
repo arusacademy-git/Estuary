@@ -24,6 +24,9 @@ export type ManagerDashboardRecord = {
   statusLabel: string;
   amount: number;
   updatedAt: string;
+  submittedAt?: string;
+  currentAssigneeId?: string;
+  approverIds?: string[];
   projectCode?: string;
   projectName?: string;
   notifiedToManager: boolean;
@@ -131,6 +134,7 @@ export async function fetchManagerDashboard(account: BetaAccount) {
           : titleCase(record.status),
       amount: record.amount,
       updatedAt: record.updatedAt,
+      submittedAt: record.submittedAt,
       projectCode: record.projectCode,
       projectName: record.projectName,
       notifiedToManager: [
