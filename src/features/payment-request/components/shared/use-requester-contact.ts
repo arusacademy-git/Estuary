@@ -2,11 +2,13 @@
 
 import { useEffect, useState } from 'react';
 
-export function useRequesterContact(requesterId?: string, savedContact?: string) {
+type RequesterProfile = { userId: string; phoneNumber: string | null; position: string | null };
+
+export function useRequesterProfile(requesterId?: string, savedContact?: string) {
   const [enteredContact, setContact] = useState<string | undefined>(
     () => savedContact?.trim() ? savedContact : undefined,
   );
-  const [profile, setProfile] = useState<{ userId: string; phoneNumber: string | null }>();
+  const [profile, setProfile] = useState<RequesterProfile>();
 
   useEffect(() => {
     if (!requesterId) return;
@@ -17,9 +19,7 @@ export function useRequesterContact(requesterId?: string, savedContact?: string)
       signal: controller.signal,
     }).then(async (response) => {
       if (!response.ok) return;
-      const { data } = await response.json() as {
-        data?: { userId: string; phoneNumber: string | null };
-      };
+      const { data } = await response.json() as { data?: RequesterProfile };
       if (!controller.signal.aborted && data?.userId === requesterId) setProfile(data);
     }).catch(() => {
       // The requester can still enter a contact number manually.
@@ -27,6 +27,15 @@ export function useRequesterContact(requesterId?: string, savedContact?: string)
     return () => controller.abort();
   }, [requesterId]);
 
-  const phoneNumber = profile?.userId === requesterId ? profile?.phoneNumber : null;
-  return [enteredContact ?? phoneNumber ?? '', setContact] as const;
+  const currentProfile = profile?.userId === requesterId ? profile : undefined;
+  return {
+    contact: enteredContact ?? currentProfile?.phoneNumber ?? '',
+    setContact,
+    position: currentProfile?.position,
+  };
+}
+
+export function useRequesterContact(requesterId?: string, savedContact?: string) {
+  const { contact, setContact } = useRequesterProfile(requesterId, savedContact);
+  return [contact, setContact] as const;
 }

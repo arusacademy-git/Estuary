@@ -1,6 +1,7 @@
 import { ActorType, PaymentType, Prisma, StateGroup } from "@prisma/client";
 
 import type { DashboardSummaryRecord } from "@/domain/dashboard/types";
+import { findActiveRequesterProfile } from "@/data/employees/requester-profile";
 import type { SessionBetaRole } from "@/lib/auth/types";
 import { singleProgrammeManagerId } from "@/data/payment-requests/shared/programme-managers";
 import { prisma } from "@/lib/db/prisma";
@@ -393,20 +394,20 @@ export async function createTravelAllowanceInDatabase(
     const managerApproverId = await singleProgrammeManagerId(
       transaction, rawInput.organizationId, rawInput.lines.map((line) => line.projectName),
     );
-    const input = { ...rawInput, managerApproverId, managerApproverIds: [managerApproverId] };
-    const [organization, requester, director] = await Promise.all([
+    const [organization, requester, director, profile] = await Promise.all([
       transaction.organization.findUnique({
-        where: { id: input.organizationId },
+        where: { id: rawInput.organizationId },
         select: { id: true },
       }),
       transaction.user.findUnique({
-        where: { id: input.requesterId },
+        where: { id: rawInput.requesterId },
         select: { id: true },
       }),
       transaction.user.findUnique({
-        where: { id: input.projectDirectorId },
+        where: { id: rawInput.projectDirectorId },
         select: { id: true },
       }),
+      findActiveRequesterProfile(transaction, rawInput.organizationId, rawInput.requesterId),
     ]);
 
     if (!organization)
@@ -415,6 +416,12 @@ export async function createTravelAllowanceInDatabase(
       throw new Error("The Staff requester was not found in PostgreSQL.");
     if (!director)
       throw new Error("The assigned Director was not found in PostgreSQL.");
+    const input = {
+      ...rawInput,
+      requesterPosition: profile?.position?.trim() || rawInput.requesterPosition,
+      managerApproverId,
+      managerApproverIds: [managerApproverId],
+    };
 
     const projectCodes = [
       ...new Set(input.lines.map((line) => line.projectName)),
@@ -569,13 +576,21 @@ export async function resubmitTravelAllowanceInDatabase(
       const managerApproverId = await singleProgrammeManagerId(
         transaction, current.organization_id, rawInput.lines.map((line) => line.projectName),
       );
-      const input = { ...rawInput, managerApproverId, managerApproverIds: [managerApproverId] };
-      const director = await transaction.user.findUnique({
-        where: { id: input.projectDirectorId },
-        select: { id: true },
-      });
+      const [director, profile] = await Promise.all([
+        transaction.user.findUnique({
+          where: { id: rawInput.projectDirectorId },
+          select: { id: true },
+        }),
+        findActiveRequesterProfile(transaction, current.organization_id, current.submitted_by_id),
+      ]);
       if (!director)
         throw new Error("The assigned Director was not found in PostgreSQL.");
+      const input = {
+        ...rawInput,
+        requesterPosition: profile?.position?.trim() || rawInput.requesterPosition,
+        managerApproverId,
+        managerApproverIds: [managerApproverId],
+      };
 
       const projectCodes = [
         ...new Set(input.lines.map((line) => line.projectName)),

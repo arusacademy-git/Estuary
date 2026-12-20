@@ -1,23 +1,27 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { findProject, findRequests, findRequest } = vi.hoisted(() => ({
+const { findProject, findRequests, findRequest, transaction } = vi.hoisted(() => ({
   findProject: vi.fn(),
   findRequests: vi.fn(),
   findRequest: vi.fn(),
+  transaction: vi.fn(),
 }));
 
 vi.mock('@/lib/db/prisma', () => ({
   prisma: {
+    $transaction: transaction,
     project: { findMany: findProject },
     submission: { findMany: findRequests, findFirst: findRequest },
   },
 }));
 
 import {
+  createTravelAllowanceInDatabase,
   getTravelAllowanceFromDatabase,
   listManagerTravelAllowanceSummaries,
   listTravelAllowancesFromDatabase,
 } from './prisma-repository';
+import type { CreateTravelAllowanceInput } from '@/domain/payment-requests/travel-allowance/types';
 
 const viewer = {
   role: 'manager' as const,
@@ -56,6 +60,57 @@ function request(id: string, projectId: string | null, code = 'PROJECT') {
     ],
   };
 }
+
+describe('Travel Allowance requester position', () => {
+  const input: CreateTravelAllowanceInput = {
+    organizationId: 'arus-org',
+    requesterId: 'requester',
+    requesterName: 'Requester',
+    requesterRole: 'manager',
+    requesterPosition: 'Project Manager',
+    requestDate: '2026-12-18',
+    contact: '0123456789',
+    projectDirectorId: 'director',
+    currency: 'MYR',
+    lines: [{
+      id: 'line-1', employeeId: 'employee', employeeName: 'Employee', travelDate: '2026-12-20',
+      projectName: 'PROJECT', isOtherProject: false, reason: 'Site visit', meals: ['LUNCH'], specialAllowance: 0,
+    }],
+    supportingDocuments: [],
+  };
+
+  it.each([
+    [' Programme Lead ', 'Programme Lead'],
+    [null, 'Project Manager'],
+  ])('stores the directory position %s with the form position as fallback', async (position, expected) => {
+    const findMembership = vi.fn().mockResolvedValue({ position });
+    transaction.mockImplementationOnce((run) => run({
+      organization: { findUnique: vi.fn().mockResolvedValue({ id: 'arus-org' }) },
+      user: { findUnique: vi.fn().mockResolvedValue({ id: 'employee' }) },
+      userOrgMembership: { findFirst: findMembership },
+      project: { findMany: vi.fn().mockResolvedValue([{
+        id: 'managed-project',
+        code: 'PROJECT',
+        manager_assignments: [{ membership: {
+          user_id: 'manager', organization_id: 'arus-org', is_active: true, membership_status: 'ACTIVE',
+        } }],
+      }]) },
+      documentSequence: { upsert: vi.fn().mockResolvedValue({ last_sequence: 1 }) },
+      submission: {
+        create: vi.fn().mockImplementation(async ({ data }) => ({
+          ...request('submitted', 'managed-project'),
+          transitions: [data.transitions.create],
+        })),
+      },
+      auditEvent: { create: vi.fn() },
+    }));
+
+    expect(await createTravelAllowanceInDatabase(input)).toMatchObject({ requesterPosition: expected });
+    expect(findMembership).toHaveBeenCalledWith(expect.objectContaining({
+      where: { organization_id: 'arus-org', user_id: 'requester', is_active: true, membership_status: 'ACTIVE' },
+    }));
+  });
+});
 
 describe('Travel Allowance access for a replacement project manager', () => {
   beforeEach(() => {

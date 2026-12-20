@@ -1,5 +1,9 @@
 # AI_HANDOFF.md
 
+## Session update - Travel Allowance employee position
+
+- Issue #331 is assigned to `afiq-work`. The signed-in contact endpoint also returns the position from the employee directory. Travel Allowance displays the position and refreshes it on submission or resubmission before saving the snapshot. No migration is required.
+
 ## Session update - Claim purpose field
 
 - Issue #329 is assigned to `afiq-work`. All Claim forms omit the standalone purpose field. Item descriptions and legacy notes continue to be stored with the claim.

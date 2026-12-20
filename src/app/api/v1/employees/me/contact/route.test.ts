@@ -11,7 +11,7 @@ vi.mock('@/lib/db/prisma', () => ({
 
 import { GET } from './route';
 
-describe('requester phone number', () => {
+describe('requester employee profile', () => {
   beforeEach(() => vi.resetAllMocks());
 
   it('requires a signed-in account', async () => {
@@ -21,9 +21,9 @@ describe('requester phone number', () => {
     expect(findFirst).not.toHaveBeenCalled();
   });
 
-  it('returns the number for the authenticated employee in their organization', async () => {
+  it('returns the phone and position for the authenticated employee in their organization', async () => {
     auth.mockResolvedValue({ user: { userId: 'staff-1', organizationId: 'org-1' } });
-    findFirst.mockResolvedValue({ phone_number: '0123456789' });
+    findFirst.mockResolvedValue({ phone_number: '0123456789', position: '  Programme Lead  ' });
 
     const response = await GET();
 
@@ -34,20 +34,20 @@ describe('requester phone number', () => {
         is_active: true,
         membership_status: 'ACTIVE',
       },
-      select: { phone_number: true },
+      select: { phone_number: true, position: true },
     });
     expect(response.headers.get('cache-control')).toBe('private, no-store');
     expect(await response.json()).toEqual({
-      data: { userId: 'staff-1', phoneNumber: '0123456789' },
+      data: { userId: 'staff-1', phoneNumber: '0123456789', position: 'Programme Lead' },
     });
   });
 
   it('provides a blank default for an employee with no number', async () => {
     auth.mockResolvedValue({ user: { userId: 'staff-1', organizationId: 'org-1' } });
-    findFirst.mockResolvedValue({ phone_number: null });
+    findFirst.mockResolvedValue({ phone_number: null, position: null });
 
     expect(await (await GET()).json()).toEqual({
-      data: { userId: 'staff-1', phoneNumber: null },
+      data: { userId: 'staff-1', phoneNumber: null, position: null },
     });
   });
 });
