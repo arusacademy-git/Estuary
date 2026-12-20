@@ -1,5 +1,9 @@
 # AI_HANDOFF.md
 
+## Session update - Claim purpose field
+
+- Issue #329 is assigned to `afiq-work`. All Claim forms omit the standalone purpose field. Item descriptions and legacy notes continue to be stored with the claim.
+
 ## Session update - Petty Cash supporting document
 
 - Issue #327 is assigned to `afiq-work`. The form accepts one optional PDF, JPG or PNG up to 2.5 MB. The attachment is retained in the owner's draft and on resubmission, and submitted files use private storage and existing submission evidence. No migration is required.

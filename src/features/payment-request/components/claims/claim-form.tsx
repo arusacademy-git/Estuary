@@ -246,6 +246,7 @@ export function ClaimForm({
     setFieldErrors({});
     setTechExtended(false);
     setLines([]);
+    setNotes("");
     setReceiptFiles({});
     setConfirmed(false);
     setError("");
@@ -539,10 +540,12 @@ export function ClaimForm({
                   <dt>Entries</dt>
                   <dd>{lines.length}</dd>
                 </div>
-                <div>
-                  <dt>Notes</dt>
-                  <dd>{notes || "—"}</dd>
-                </div>
+                {notes.trim() && (
+                  <div>
+                    <dt>Notes</dt>
+                    <dd>{notes}</dd>
+                  </div>
+                )}
               </dl>
             </section>
             <section className={styles.compactReviewSection}>
@@ -929,24 +932,6 @@ export function ClaimForm({
               <FieldError id="claim-total-error">
                 {fieldErrors.total}
               </FieldError>
-            </section>
-
-            <section className={styles.section}>
-              <SectionHeading
-                number="4"
-                title="Purpose & context justification"
-              />
-              <label className={styles.notesField}>
-                <textarea
-                  rows={4}
-                  value={notes}
-                  onChange={(event) => setNotes(event.target.value)}
-                  placeholder="Add clear operational context that will help the reviewer understand this claim"
-                />
-                <small>
-                  Explain the business purpose for Finance verification.
-                </small>
-              </label>
             </section>
           </article>
           <aside className={styles.claimSummaryCard}>
