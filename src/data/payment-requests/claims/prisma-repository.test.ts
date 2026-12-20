@@ -93,9 +93,14 @@ describe("Claim submission routing", () => {
     expect(isClaimManager(record, "manager-C")).toBe(true);
     expect(isClaimManager(record, "stale-manager")).toBe(false);
     expect(createNotifications).toHaveBeenCalledExactlyOnceWith({
-      data: ["A", "B", "C"].map((code) => expect.objectContaining({
+      data: [
+        ["A", "1 (PROJECT-A), 4 (PROJECT-A)"],
+        ["B", "2 (PROJECT-B)"],
+        ["C", "3 (PROJECT-C)"],
+      ].map(([code, items]) => expect.objectContaining({
         recipient_id: "manager-" + code,
         entity_id: "claim-one",
+        message: expect.stringContaining("Your project items: " + items + "."),
       })),
     });
   });
