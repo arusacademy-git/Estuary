@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { type ChangeEvent, type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 
 import {
   createPettyCashRequest,
@@ -23,9 +23,12 @@ import {
 import {
   PETTY_CASH_ACCOUNT_TYPES,
   PETTY_CASH_LOCATIONS,
+  PETTY_CASH_SUPPORTING_MAX_BYTES,
+  PETTY_CASH_SUPPORTING_TYPES,
   type CreatePettyCashInput,
   type PettyCashRecord,
   type PettyCashRequestLine,
+  type PettyCashSupportingUpload,
 } from "@/domain/payment-requests/petty-cash/types";
 import { availableBetaAccounts, readBetaSession } from "@/lib/auth/beta-accounts";
 import { useActiveDirectors } from "@/features/payment-request/components/shared/use-active-directors";
@@ -79,6 +82,12 @@ export function PettyCashForm({
     "manager" | "director" | "finance" | ""
   >(initialRecord?.financeReviewerRole ?? "");
   const [notes, setNotes] = useState(initialRecord?.notes ?? "");
+  const [supportingDocument, setSupportingDocument] = useState<PettyCashSupportingUpload | null>();
+  const [readingDocument, setReadingDocument] = useState(false);
+  const [documentError, setDocumentError] = useState("");
+  const supportingFileName = supportingDocument === undefined
+    ? initialRecord?.supportingDocument?.fileName
+    : supportingDocument?.fileName;
   const [lines, setLines] = useState<PettyCashRequestLine[]>(
     initialRecord?.lines ?? [makeLine()],
   );
@@ -116,6 +125,7 @@ export function PettyCashForm({
       financeReviewerRole,
       notes,
       lines,
+      supportingDocument,
     }),
     restoreSnapshot: (value: {
       requestDate?: string;
@@ -126,6 +136,7 @@ export function PettyCashForm({
       financeReviewerRole?: "manager" | "director" | "finance" | "";
       notes?: string;
       lines?: PettyCashRequestLine[];
+      supportingDocument?: PettyCashSupportingUpload | null;
     }) => {
       if (value.requestDate) setRequestDate(value.requestDate);
       setContact(value.contact?.trim() ? value.contact : undefined);
@@ -135,8 +146,36 @@ export function PettyCashForm({
       setFinanceReviewerRole(value.financeReviewerRole ?? "");
       setNotes(value.notes ?? "");
       setLines(value.lines?.length ? value.lines : [makeLine()]);
+      setSupportingDocument(value.supportingDocument);
     },
   });
+
+  async function selectSupportingDocument(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = "";
+    if (!file) return;
+    setDocumentError("");
+    const mimeType = PETTY_CASH_SUPPORTING_TYPES.find((type) => type === file.type);
+    if (!mimeType || !file.size || file.size > PETTY_CASH_SUPPORTING_MAX_BYTES || file.name.length > 255) {
+      setDocumentError("Choose a PDF, JPG or PNG file no larger than 2.5 MB.");
+      return;
+    }
+
+    setReadingDocument(true);
+    try {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result));
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(file);
+      });
+      setSupportingDocument({ fileName: file.name, mimeType, dataUrl });
+    } catch {
+      setDocumentError("The supporting document could not be read. Try selecting it again.");
+    } finally {
+      setReadingDocument(false);
+    }
+  }
 
   function updateLine(id: string, patch: Partial<PettyCashRequestLine>) {
     if ("division" in patch) patch = { ...patch, projectSubCode: "" };
@@ -222,11 +261,13 @@ export function PettyCashForm({
           : undefined,
       lines,
       notes: notes.trim() || undefined,
+      supportingDocument,
     };
   }
 
   function review(event: FormEvent) {
     event.preventDefault();
+    if (readingDocument) return;
     if (!account) {
       return setError("Sign in before submitting a Petty Cash request.");
     }
@@ -395,6 +436,12 @@ export function PettyCashForm({
             </section>
           </div>
           <aside className={styles.compactReviewAside}>
+            {supportingFileName && (
+              <div className={styles.compactNextStep}>
+                <span>Supporting document</span>
+                <p>{supportingFileName}</p>
+              </div>
+            )}
             <span>Total requested</span>
             <strong>RM {total.toFixed(2)}</strong>
             <small>
@@ -815,8 +862,7 @@ export function PettyCashForm({
                 ))}
               </div>
               <p className={styles.receiptNote}>
-                No receipt needed now. Upload purchase receipts when you
-                reconcile.
+                Upload purchase receipts during reconciliation.
               </p>
             </section>
             <section className={styles.pettySection}>
@@ -838,6 +884,32 @@ export function PettyCashForm({
                   placeholder="Add project context or an explanation for these expenses"
                 />
               </label>
+              <label className={styles.notesField}>
+                <span>Supporting document (optional)</span>
+                <span className={styles.reconciliationUpload}>
+                  <input
+                    type="file"
+                    accept={PETTY_CASH_SUPPORTING_TYPES.join(",")}
+                    disabled={readingDocument || saving || draft.isSavingDraft}
+                    onChange={selectSupportingDocument}
+                  />
+                </span>
+                <small>PDF, JPG or PNG · maximum 2.5 MB</small>
+              </label>
+              {documentError && <p role="alert">{documentError}</p>}
+              {supportingFileName && (
+                <div className={styles.reconciliationUpload}>
+                  <span>{supportingFileName}</span>
+                  <button
+                    className={styles.secondaryButton}
+                    disabled={readingDocument || saving || draft.isSavingDraft}
+                    type="button"
+                    onClick={() => { setSupportingDocument(null); setDocumentError(""); }}
+                  >
+                    Remove supporting document
+                  </button>
+                </div>
+              )}
             </section>
           </article>
           <aside className={styles.pettySummaryCard}>
@@ -908,14 +980,14 @@ export function PettyCashForm({
             <div className={styles.draftActions}>
               <button
                 className={styles.primaryButton}
-                disabled={saving}
+                disabled={saving || readingDocument}
                 type="submit"
               >
                 Continue to review →
               </button>
               <button
                 className={styles.secondaryButton}
-                disabled={draft.isSavingDraft || saving}
+                disabled={draft.isSavingDraft || saving || readingDocument}
                 type="button"
                 onClick={() =>
                   draft

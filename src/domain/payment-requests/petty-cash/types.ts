@@ -1,5 +1,16 @@
 export type PettyCashLocation = "PENANG" | "KUALA_LUMPUR";
 
+export const PETTY_CASH_SUPPORTING_TYPES = ["application/pdf", "image/png", "image/jpeg"] as const;
+export const PETTY_CASH_SUPPORTING_MAX_BYTES = 2.5 * 1024 * 1024;
+export type PettyCashSupportingUpload = {
+  fileName: string;
+  mimeType: typeof PETTY_CASH_SUPPORTING_TYPES[number];
+  dataUrl: string;
+};
+export type PettyCashSupportingDocument = Pick<PettyCashSupportingUpload, "fileName" | "mimeType"> & {
+  id: string;
+};
+
 export type PettyCashStatus =
   | "PENDING_MANAGER_APPROVAL"
   | "PENDING_DIRECTOR_APPROVAL"
@@ -43,9 +54,11 @@ export type CreatePettyCashInput = {
   financeReviewerRole?: "manager" | "director" | "finance";
   lines: PettyCashRequestLine[];
   notes?: string;
+  supportingDocument?: PettyCashSupportingUpload | null;
 };
 
-export type PettyCashRecord = CreatePettyCashInput & {
+export type PettyCashRecord = Omit<CreatePettyCashInput, "supportingDocument"> & {
+  supportingDocument?: PettyCashSupportingDocument;
   id: string;
   requestNumber: string;
   requestType: "PETTY_CASH_REQUEST";

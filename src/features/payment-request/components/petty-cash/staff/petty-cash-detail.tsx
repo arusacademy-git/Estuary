@@ -15,6 +15,7 @@ import {
   type BetaAccount,
 } from "@/lib/auth/beta-accounts";
 import { PettyCashStatusBadge } from "../petty-cash-status-badge";
+import { PettyCashSupportingDocumentLink, pettyCashSupportingDocumentUrl } from "../shared/petty-cash-supporting-document";
 import { PettyCashReconciliationForm } from "./petty-cash-reconciliation";
 import { PaymentRecordActionCard } from "@/features/payment-records/components/shared/payment-record-action-card";
 import { PaymentProgressTimeline } from "@/features/payment-records/components/shared/payment-progress-timeline";
@@ -209,6 +210,7 @@ export function PettyCashDetail({
 
             <section className={styles.reconciliationContextSection}>
               <h2>Planned expenses</h2>
+              <PettyCashSupportingDocumentLink record={record} />
               <div className={styles.reconciliationTableWrap}>
                 <table className={styles.reconciliationTable}>
                   <thead>
@@ -316,6 +318,11 @@ export function PettyCashDetail({
                 <Value label="Contact" value={record.requesterContact} />
               </dl>
             </DetailSection>
+            {record.supportingDocument && (
+              <DetailSection title="Supporting document">
+                <PettyCashSupportingDocumentLink record={record} />
+              </DetailSection>
+            )}
             <DetailSection title="Planned expenses">
               <div className={styles.tableWrap}>
                 <table className={styles.dataTable}>
@@ -633,6 +640,13 @@ export function CompletedPettyCashDetails({
       )
       : undefined;
   const files = (reconciliation?.receipts ?? []).map(receiptFile);
+  if (record.supportingDocument) {
+    files.push({
+      url: pettyCashSupportingDocumentUrl(record.id),
+      name: record.supportingDocument.fileName,
+      mime: record.supportingDocument.mimeType,
+    });
+  }
   for (const line of record.lines) {
     const link = pettyCashFileUrl(line.proofLink);
     if (link && !files.some((file) => file.url === link))

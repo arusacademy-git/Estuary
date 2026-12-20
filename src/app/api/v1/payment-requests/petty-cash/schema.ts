@@ -1,5 +1,12 @@
 import { z } from 'zod';
 import { isProjectSubCode } from '@/shared/constants/payment-options';
+import { PETTY_CASH_SUPPORTING_MAX_BYTES, PETTY_CASH_SUPPORTING_TYPES } from '@/domain/payment-requests/petty-cash/types';
+
+export const pettyCashSupportingUploadSchema = z.object({
+  fileName: z.string().trim().min(1).max(255),
+  mimeType: z.enum(PETTY_CASH_SUPPORTING_TYPES),
+  dataUrl: z.string().max(4 * Math.ceil(PETTY_CASH_SUPPORTING_MAX_BYTES / 3) + 64),
+});
 
 export const pettyCashInputSchema = z.object({
   organizationId: z.string().trim().min(1),
@@ -27,4 +34,5 @@ export const pettyCashInputSchema = z.object({
     amount: z.coerce.number().positive(),
   })).min(1),
   notes: z.string().trim().optional(),
+  supportingDocument: pettyCashSupportingUploadSchema.nullish(),
 });
