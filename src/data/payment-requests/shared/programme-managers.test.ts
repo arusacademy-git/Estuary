@@ -1,13 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Prisma } from '@prisma/client';
-import { programmeManagerIds, requireSameManagerIds } from './programme-managers';
+import { programmeManagerIds, requireSameManagerIds, singleProgrammeManagerId } from './programme-managers';
 
 function transaction(rows: Array<{ code: string; managers: string[] }>, active: string[]) {
   return {
     project: { findMany: vi.fn().mockResolvedValue(rows.map((row) => ({
       code: row.code,
       manager_assignments: row.managers.map((user_id) => ({ membership: {
-        user_id, is_active: active.includes(user_id), membership_status: 'ACTIVE',
+        user_id, organization_id: 'arus-org', is_active: active.includes(user_id), membership_status: 'ACTIVE',
       } })),
     }))) },
   } as unknown as Prisma.TransactionClient;
@@ -33,5 +33,17 @@ describe('programme Manager resolution', () => {
       .rejects.toThrow('Assign a Manager');
     await expect(programmeManagerIds(transaction([{ code: 'P-ONE', managers: ['manager-a', 'manager-b'] }], ['manager-a', 'manager-b']), 'arus-org', ['P-ONE']))
       .rejects.toThrow('exactly one');
+  });
+  it('never falls back to a manager on another project', async () => {
+    const tx = transaction([
+      { code: 'P-ONE', managers: [] },
+      { code: 'P-TWO', managers: ['manager-b'] },
+    ], ['manager-b']);
+    await expect(programmeManagerIds(tx, 'arus-org', ['P-ONE'], { allowUnassigned: true }))
+      .resolves.toEqual([]);
+    await expect(singleProgrammeManagerId(tx, 'arus-org', ['P-TWO']))
+      .resolves.toBe('manager-b');
+    await expect(singleProgrammeManagerId(tx, 'arus-org', ['P-ONE']))
+      .rejects.toThrow('P-ONE');
   });
 });

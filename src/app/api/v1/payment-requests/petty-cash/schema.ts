@@ -10,7 +10,7 @@ export const pettyCashInputSchema = z.object({
   requesterContact: z.string().trim().min(1),
   requestDate: z.string().trim().min(1),
   location: z.enum(['PENANG', 'KUALA_LUMPUR']),
-  managerApproverId: z.string().trim(),
+  managerApproverId: z.string().trim().default(""),
   managerApproverIds: z.array(z.string().trim().min(1)).optional(),
   directorApproverId: z.string().trim(),
   financeReviewerId: z.string().trim().optional(),

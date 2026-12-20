@@ -71,7 +71,6 @@ export const BULK_PAYMENT_VOUCHER_CSV_HEADERS = [
   "PV Date",
   "Division",
   "Director Email",
-  "Project Manager Email",
   "Recipient Name",
   "Recipient Email",
   "Recipient IC Number",
@@ -99,7 +98,6 @@ export const BULK_CSV_HEADER_TO_FIELD: Record<
 
   "Director Email": "directorEmail",
 
-  "Project Manager Email": "projectManagerEmail",
 
   "Recipient Name": "recipientName",
 
@@ -373,31 +371,6 @@ export function validateBulkPaymentVoucherRow(
     });
   }
 
-  if (row.projectManagerEmail && !isValidEmail(row.projectManagerEmail)) {
-    errors.push({
-      field: "projectManagerEmail",
-
-      message: "Project Manager email is not valid.",
-    });
-  }
-
-  const projectManager = row.projectManagerEmail
-    ? betaAccounts.find(
-        (account) =>
-          account.role === "manager" &&
-          account.email.toLowerCase() ===
-            row.projectManagerEmail.trim().toLowerCase(),
-      )
-    : undefined;
-
-  if (row.projectManagerEmail && !projectManager) {
-    errors.push({
-      field: "projectManagerEmail",
-
-      message: "Project Manager email does not match a Manager account.",
-    });
-  }
-
   addRequiredError(
     errors,
     "recipientName",
@@ -560,15 +533,6 @@ export function convertBulkRowToCreatePaymentVoucherInput(
     throw new Error("The selected Director account could not be found.");
   }
 
-  const projectManager = row.projectManagerEmail
-    ? betaAccounts.find(
-        (account) =>
-          account.role === "manager" &&
-          account.email.toLowerCase() ===
-            row.projectManagerEmail.trim().toLowerCase(),
-      )
-    : undefined;
-
   const quantity = parseNumber(row.quantity);
 
   const unitAmount = parseNumber(row.unitAmount);
@@ -581,7 +545,6 @@ export function convertBulkRowToCreatePaymentVoucherInput(
     submitterId,
     directorId: director.id,
 
-    projectManagerId: projectManager?.id,
 
     pvDate: row.pvDate.trim(),
     division: row.division.trim(),

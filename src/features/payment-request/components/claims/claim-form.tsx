@@ -41,10 +41,10 @@ import {
   type CreateClaimInput,
 } from "@/domain/payment-requests/claims/types";
 import {
-  availableBetaAccounts,
   readBetaSession,
 } from "@/lib/auth/beta-accounts";
 import { useActiveDirectors } from "@/features/payment-request/components/shared/use-active-directors";
+import { projectManagersFor, useProjectManagerDirectory } from "@/features/payment-request/components/shared/use-project-manager-directory";
 import { PROJECT_SUB_CODE_OPTIONS } from "@/shared/constants/payment-options";
 
 import { ClaimConfirmation } from "./claim-confirmation";
@@ -60,7 +60,6 @@ type ClaimDraftSnapshot = {
   claimType: ClaimType;
   claimDate: string;
   contact: string;
-  managerId: string;
   directorId?: string;
   techExtended: boolean;
   lines: ClaimLine[];
@@ -124,9 +123,6 @@ export function ClaimForm({
     initialRecord?.claimDate ?? today(),
   );
   const [contact, setContact] = useRequesterContact(account?.id, initialRecord?.requesterContact);
-  const [managerId, setManagerId] = useState(
-    initialRecord?.managerApproverId ?? "",
-  );
   const [techExtended, setTechExtended] = useState(
     initialRecord?.techExtended ?? false,
   );
@@ -160,7 +156,6 @@ export function ClaimForm({
       claimType,
       claimDate,
       contact,
-      managerId: usesProject ? managerId : "",
       directorId,
       techExtended,
       lines: lines.map((line) => usesProject
@@ -172,7 +167,6 @@ export function ClaimForm({
       setClaimType(snapshot.claimType ?? "EXPENSE");
       setClaimDate(snapshot.claimDate ?? today());
       setContact(snapshot.contact?.trim() ? snapshot.contact : undefined);
-      setManagerId(snapshot.managerId ?? "");
       setDirectorId(snapshot.directorId ?? "");
       setTechExtended(Boolean(snapshot.techExtended));
       setLines(
@@ -214,6 +208,10 @@ export function ClaimForm({
     };
   }, [account, claimDate]);
 
+  const projects = useProjectManagerDirectory();
+  const managers = usesProject ? projectManagersFor(projects, lines.map((line) => line.division)) : [];
+  const managerId = managers[0]?.id ?? "";
+  const managerName = managers.map((manager) => manager.name).join(", ");
   const total = useMemo(() => claimTotal(claimType, lines), [claimType, lines]);
   const limit = claimLimit({ claimType, techExtended }, context);
   const type = claimTypeDetails(claimType);
@@ -230,6 +228,7 @@ export function ClaimForm({
       requesterRole: currentAccount.role,
       requesterContact: contact.trim(),
       managerApproverId: managerId,
+      managerApproverIds: managers.map((manager) => manager.id),
       directorApproverId: directorId,
       claimDate,
       claimType,
@@ -242,7 +241,6 @@ export function ClaimForm({
   function chooseType(next: ClaimType) {
     if (next === claimType) return;
     setClaimType(next);
-    setManagerId("");
     setFieldErrors({});
     setTechExtended(false);
     setLines([]);
@@ -811,39 +809,15 @@ export function ClaimForm({
                 {account && usesProject && (
                   <label className={styles.halfField}>
                     <span>
-                      Assigned Manager{" "}
+                      Project Manager (notified){" "}
                       <em className={styles.requiredMark}>*</em>
                     </span>
-                    <select
-                      {...invalidFieldProps(
-                        "claim-manager-error",
-                        fieldErrors.managerId,
-                      )}
-                      value={managerId}
-                      onChange={(event) => {
-                        setManagerId(event.target.value);
-                        setFieldErrors((current) => ({
-                          ...current,
-                          managerId: undefined,
-                        }));
-                      }}
-                    >
-                      <option value="">Choose a Manager</option>
-                      {availableBetaAccounts(account)
-                        .filter(
-                          (item) =>
-                            (item.role === "manager" ||
-                              item.position
-                                .toLowerCase()
-                                .includes("manager")) &&
-                            item.id !== account.id,
-                        )
-                        .map((manager) => (
-                          <option key={manager.id} value={manager.id}>
-                            {manager.name} — {manager.position}
-                          </option>
-                        ))}
-                    </select>
+                    <input
+                    {...invalidFieldProps("claim-manager-error", fieldErrors.managerId)}
+                    readOnly
+                    value={managerName}
+                    placeholder="Assigned in Administration by project"
+                  />
                     <FieldError id="claim-manager-error">
                       {fieldErrors.managerId}
                     </FieldError>
@@ -1083,6 +1057,7 @@ export function ClaimForm({
       {entryModal && (
         <ClaimEntryModal
           claimType={claimType}
+          projectCodes={projects.map((project) => project.code)}
           errors={entryErrors}
           line={entryModal.line}
           mode={entryModal.mode}
@@ -1263,6 +1238,7 @@ function ClaimEntriesTable({
 
 function ClaimEntryModal({
   claimType,
+  projectCodes,
   errors,
   line,
   mode,
@@ -1273,6 +1249,7 @@ function ClaimEntryModal({
   onSave,
 }: {
   claimType: ClaimType;
+  projectCodes: string[];
   errors: ClaimLineValidationErrors;
   line: ClaimLine;
   mode: "ADD" | "EDIT";
@@ -1364,14 +1341,12 @@ function ClaimEntryModal({
                 >
                   <option value="">Choose project</option>
                   {line.division &&
-                    !(CLAIM_DIVISION_TYPES as readonly string[]).includes(
-                      line.division,
-                    ) && (
+                    !projectCodes.includes(line.division) && (
                       <option value={line.division}>
                         {line.division} (saved value)
                       </option>
                     )}
-                  {CLAIM_DIVISION_TYPES.map((item) => (
+                  {projectCodes.map((item) => (
                     <option key={item} value={item}>
                       {item}
                     </option>

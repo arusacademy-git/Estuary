@@ -32,30 +32,20 @@ function addError(
     if (message) errors.push({ field, message });
 }
 
-function accountEmailError(
+function directorEmailError(
     value: string,
-    role: "director" | "manager",
-    label: string,
     directors: BulkDirector[],
 ) {
     if (!value.trim())
-        return role === "director" ? `${label} is required.` : undefined;
-    const emailError = validEmail(value, `${label} email`);
+        return "Director is required.";
+    const emailError = validEmail(value, "Director email");
     if (emailError) return emailError;
-    const exists =
-        role === "director"
-            ? directors.some(
-                (account) =>
-                    account.email.toLowerCase() === value.trim().toLowerCase(),
-            )
-            : betaAccounts.some(
-                (account) =>
-                    account.role === role &&
-                    account.email.toLowerCase() === value.trim().toLowerCase(),
-            );
+    const exists = directors.some(
+        (account) => account.email.toLowerCase() === value.trim().toLowerCase(),
+    );
     return exists
         ? undefined
-        : `${label} email does not match a ${label} account.`;
+        : "Director email does not match a Director account.";
 }
 
 export function validateBulkPaymentVoucherRow(
@@ -105,12 +95,7 @@ export function validateBulkPaymentVoucherRow(
     addError(
         errors,
         "directorEmail",
-        accountEmailError(row.directorEmail, "director", "Director", directors),
-    );
-    addError(
-        errors,
-        "projectManagerEmail",
-        accountEmailError(row.projectManagerEmail, "manager", "Manager", directors),
+        directorEmailError(row.directorEmail, directors),
     );
     addError(
         errors,

@@ -11,6 +11,7 @@ import {
   StateGroup,
 } from "@prisma/client";
 
+import { programmeManagerIds } from "@/data/payment-requests/shared/programme-managers";
 import { prisma } from "@/lib/db/prisma";
 
 import type {
@@ -123,7 +124,8 @@ function readSnapshot(voucher: StoredPaymentVoucher): PaymentVoucherSnapshot {
     .find((transition) => {
       if (
         transition.action_code !== "CREATE" &&
-        transition.action_code !== "RESUBMIT"
+        transition.action_code !== "RESUBMIT" &&
+        transition.action_code !== "SUBMIT"
       ) {
         return false;
       }
@@ -548,11 +550,14 @@ export async function createPaymentVoucherInDatabase(
     );
     const recipientReference = voucherNumber;
 
+    const [projectManagerId] = await programmeManagerIds(
+      transaction, input.organizationId, [input.division], { allowUnassigned: true },
+    );
     const snapshot: PaymentVoucherSnapshot = {
       division: input.division,
       ...(input.projectSubCode ? { projectSubCode: input.projectSubCode } : {}),
       directorId: input.directorId,
-      projectManagerId: input.projectManagerId,
+      projectManagerId,
       pvDate: input.pvDate,
       recipientReference,
       recipientIsMalaysian: input.recipientIsMalaysian,
@@ -716,13 +721,16 @@ export async function resubmitPaymentVoucherInDatabase(
       );
 
       const recipientReference = voucher.submission_number ?? voucher.id;
+      const [projectManagerId] = await programmeManagerIds(
+        transaction, input.organizationId, [input.division], { allowUnassigned: true },
+      );
       const snapshot: PaymentVoucherSnapshot = {
         division: input.division,
         ...(input.projectSubCode
           ? { projectSubCode: input.projectSubCode }
           : {}),
         directorId: input.directorId,
-        projectManagerId: input.projectManagerId,
+        projectManagerId,
         pvDate: input.pvDate,
         recipientReference,
         recipientIsMalaysian: input.recipientIsMalaysian,
@@ -865,6 +873,11 @@ export async function submitDraftPaymentVoucherInDatabase(
     );
 
     const snapshot = readSnapshot(voucher);
+    const [projectManagerId] = snapshot.division
+      ? await programmeManagerIds(
+          transaction, voucher.organization_id, [snapshot.division], { allowUnassigned: true },
+        )
+      : [];
     const directorId = snapshot.directorId?.trim();
 
     if (!directorId) {
@@ -903,6 +916,7 @@ export async function submitDraftPaymentVoucherInDatabase(
         to_state_code: "PENDING_DIRECTOR_APPROVAL",
         actor_type: ActorType.INTERNAL_USER,
         actor_user_id: staffId,
+        metadata_json: { snapshot: { ...snapshot, projectManagerId } } as Prisma.InputJsonValue,
       },
     });
 
@@ -980,11 +994,6 @@ async function requireManagerMembership(
       user_id: managerId,
       is_active: true,
       membership_status: "ACTIVE",
-      roles: {
-        some: {
-          role: "MANAGER",
-        },
-      },
     },
     select: {
       id: true,
@@ -993,7 +1002,7 @@ async function requireManagerMembership(
 
   if (!membership) {
     throw new Error(
-      "The viewing user is not an active Manager for this organization.",
+      "The viewing user is not an active member of this organization.",
     );
   }
 
@@ -1099,10 +1108,12 @@ async function requirePaymentVoucherRequesterMembership(
 export async function markPaymentVoucherManagerViewedInDatabase(
   id: string,
   managerId: string,
+  organizationId: string,
 ) {
   return prisma.$transaction(async (transaction) => {
     const voucher = await transaction.submission.findFirst({
       where: {
+        organization_id: organizationId,
         payment_type: PaymentType.PAYMENT_VOUCHER,
         OR: [{ id }, { submission_number: id }],
       },

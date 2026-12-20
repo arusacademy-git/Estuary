@@ -19,6 +19,7 @@ import { useRequesterContact } from "@/features/payment-request/components/share
 import { ManualDraftStatus } from "@/features/payment-request/components/shared/manual-draft-status";
 import { ProjectBudgetWarning } from "@/features/payment-request/components/shared/project-budget-warning";
 import { useActiveDirectors } from "@/features/payment-request/components/shared/use-active-directors";
+import { projectManagersFor, useProjectManagerDirectory } from "@/features/payment-request/components/shared/use-project-manager-directory";
 import { cashAdvanceRequestedTotal } from "@/domain/payment-requests/cash-advance/policy";
 import {
   type CashAdvanceValidationErrors,
@@ -30,13 +31,11 @@ import {
   invalidFieldProps,
 } from "@/features/validation/field-error";
 import {
-  CASH_ADVANCE_PROJECTS,
   type CashAdvanceDocument,
   type CashAdvanceRecord,
   type CashAdvanceRequestLine,
 } from "@/domain/payment-requests/cash-advance/types";
-import { availableBetaAccounts, readBetaSession } from "@/lib/auth/beta-accounts";
-import { isProjectManagerAccount } from "@/features/administration/admin-settings";
+import { readBetaSession } from "@/lib/auth/beta-accounts";
 import { useUserSignature } from "@/features/signatures/hooks/use-user-signature";
 import { BANK_NAME_SELECT_OPTIONS, PROJECT_SUB_CODE_OPTIONS } from "@/shared/constants/payment-options";
 import { CashAdvanceConfirmation } from "./cash-advance-confirmation";
@@ -113,9 +112,6 @@ export function CashAdvanceForm({
   const [isOtherProject, setIsOtherProject] = useState(
     initialRecord?.isOtherProject ?? false,
   );
-  const [managerId, setManagerId] = useState(
-    initialRecord?.managerApproverId ?? "",
-  );
   const [directorId, setDirectorId] = useState(
     initialRecord?.directorApproverId ?? "",
   );
@@ -155,7 +151,6 @@ export function CashAdvanceForm({
       projectSubCode,
       otherProject,
       isOtherProject,
-      managerId,
       directorId,
       purpose,
       remarks,
@@ -172,7 +167,6 @@ export function CashAdvanceForm({
       projectSubCode?: string;
       otherProject?: string;
       isOtherProject?: boolean;
-      managerId?: string;
       directorId?: string;
       purpose?: string;
       remarks?: string;
@@ -188,7 +182,6 @@ export function CashAdvanceForm({
       setProjectSubCode(value.projectSubCode ?? "");
       setOtherProject(value.otherProject ?? "");
       setIsOtherProject(value.isOtherProject ?? false);
-      setManagerId(value.managerId ?? "");
       setDirectorId(value.directorId ?? "");
       setPurpose(value.purpose ?? "");
       setRemarks(value.remarks ?? "");
@@ -198,11 +191,10 @@ export function CashAdvanceForm({
   });
 
   const { signature: activeSignature } = useUserSignature(account?.id);
-  const managers = availableBetaAccounts(account).filter(
-    (item) =>
-      item.role !== "director" &&
-      (item.role === "manager" || isProjectManagerAccount(item)),
-  );
+  const projects = useProjectManagerDirectory();
+  const [manager] = projectManagersFor(projects, [isOtherProject ? otherProject : projectName]);
+  const managerId = manager?.id ?? "";
+  const managerName = manager?.name ?? "";
   const { directors, directorDirectoryError } = useActiveDirectors(account);
   const total = useMemo(() => cashAdvanceRequestedTotal(lines), [lines]);
 
@@ -275,11 +267,6 @@ export function CashAdvanceForm({
       bankAccountNumber,
       lines,
     });
-    // Revalidate restored drafts too: a former Manager may now be a Director.
-    if (managerId && !managers.some((item) => item.id === managerId)) {
-      errors.managerId =
-        "Choose a notified Manager. Directors cannot be selected here.";
-    }
     return errors;
   }
 
@@ -390,9 +377,7 @@ export function CashAdvanceForm({
         }
         error={error}
         lines={lines}
-        managerName={
-          managers.find((item) => item.id === managerId)?.name ?? managerId
-        }
+        managerName={managerName}
         onBack={() => setStage("FORM")}
         onConfirmedChange={setConfirmed}
         onSubmit={submit}
@@ -527,7 +512,7 @@ export function CashAdvanceForm({
                     }}
                   >
                     <option value="">Choose project</option>
-                    {CASH_ADVANCE_PROJECTS.map((project) => (
+                    {projects.map(({ code: project }) => (
                       <option key={project}>{project}</option>
                     ))}
                     <option value="__OTHER__">Other</option>
@@ -576,24 +561,12 @@ export function CashAdvanceForm({
                     Manager (notified){" "}
                     <em className={styles.requiredMark}>*</em>
                   </label>
-                  <select
-                    {...invalidFieldProps(
-                      "cash-manager-error",
-                      fieldErrors.managerId,
-                    )}
-                    value={managerId}
-                    onChange={(e) => {
-                      setManagerId(e.target.value);
-                      clearFieldError("managerId");
-                    }}
-                  >
-                    <option value="">Choose Manager</option>
-                    {managers.map((item) => (
-                      <option key={item.id} value={item.id}>
-                        {item.name}
-                      </option>
-                    ))}
-                  </select>
+                  <input
+                    {...invalidFieldProps("cash-manager-error", fieldErrors.managerId)}
+                    readOnly
+                    value={managerName}
+                    placeholder="Assigned in Administration by project"
+                  />
                   <FieldError id="cash-manager-error">
                     {fieldErrors.managerId}
                   </FieldError>

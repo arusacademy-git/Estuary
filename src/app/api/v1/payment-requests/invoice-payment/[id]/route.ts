@@ -58,7 +58,7 @@ const resubmitSchema = z.object({
   transferType: z.enum(["GIRO", "INSTANT"]),
   paymentPortion: z.enum(["UPFRONT_50", "BALANCE_50", "FULL", "OTHER"]),
   paymentPortionOther: z.string().optional(),
-  managerApproverId: z.string().min(1),
+  managerApproverId: z.string().min(1).default(""),
   directorApproverId: z.string().min(1),
   currency: z.literal("MYR"),
   invoiceTotal: z.number().positive(),

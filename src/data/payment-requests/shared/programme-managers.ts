@@ -4,10 +4,11 @@ export async function programmeManagerIds(
   tx: Prisma.TransactionClient,
   organizationId: string,
   programmeCodes: string[],
+  { allowUnassigned = false }: { allowUnassigned?: boolean } = {},
 ) {
   const codes = [...new Set(programmeCodes.map((code) => code.trim().toUpperCase()))];
   if (!codes.length || codes.some((code) => !code)) {
-    throw new Error('Choose a programme code for every request item.');
+    throw new Error('Choose a project code for every request item.');
   }
   const now = new Date();
   const programmes = await tx.project.findMany({
@@ -21,7 +22,7 @@ export async function programmeManagerIds(
           OR: [{ effective_until: null }, { effective_until: { gt: now } }],
         },
         select: {
-          membership: { select: { user_id: true, is_active: true, membership_status: true } },
+          membership: { select: { user_id: true, organization_id: true, is_active: true, membership_status: true } },
         },
       },
     },
@@ -29,15 +30,30 @@ export async function programmeManagerIds(
   const byCode = new Map(programmes.map((programme) => [
     programme.code,
     programme.manager_assignments
-      .filter((assignment) => assignment.membership.is_active && assignment.membership.membership_status === 'ACTIVE')
+      .filter((assignment) => assignment.membership.organization_id === organizationId && assignment.membership.is_active && assignment.membership.membership_status === 'ACTIVE')
       .map((assignment) => assignment.membership.user_id),
   ]));
   for (const code of codes) {
     const assigned = byCode.get(code);
-    if (!assigned?.length) throw new Error(`Assign a Manager to programme ${code} in Settings before submitting.`);
-    if (assigned.length !== 1) throw new Error(`Programme ${code} must have exactly one active Manager.`);
+    if (!assigned?.length) {
+      if (allowUnassigned) continue;
+      throw new Error(`Assign a Manager to project ${code} in Administration before submitting.`);
+    }
+    if (assigned.length !== 1) throw new Error(`Project ${code} must have exactly one active Manager.`);
   }
-  return [...new Set(codes.map((code) => byCode.get(code)![0]))];
+  return [...new Set(codes.flatMap((code) => byCode.get(code) ?? []))];
+}
+
+export async function singleProgrammeManagerId(
+  tx: Prisma.TransactionClient,
+  organizationId: string,
+  projectCodes: string[],
+) {
+  const [managerId, ...otherManagers] = await programmeManagerIds(tx, organizationId, projectCodes);
+  if (otherManagers.length) {
+    throw new Error('The selected projects have different Managers. Submit a separate request for each Manager.');
+  }
+  return managerId;
 }
 
 export function requireSameManagerIds(assigned: string[], submitted: string[]) {

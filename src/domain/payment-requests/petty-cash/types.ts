@@ -37,6 +37,7 @@ export type CreatePettyCashInput = {
   requestDate: string;
   location: PettyCashLocation;
   managerApproverId: string;
+  managerApproverIds?: string[];
   directorApproverId: string;
   financeReviewerId?: string;
   financeReviewerRole?: "manager" | "director" | "finance";

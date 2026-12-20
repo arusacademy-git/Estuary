@@ -7,6 +7,7 @@ import {
   StateGroup,
 } from "@prisma/client";
 
+import { programmeManagerIds } from "@/data/payment-requests/shared/programme-managers";
 import { prisma } from "@/lib/db/prisma";
 import { paymentVoucherProofDueAt } from "@/domain/payment-vouchers/payment-timing";
 import {
@@ -389,12 +390,11 @@ async function prepareRouting(
         : input.financeReviewerRole === "director"
           ? OrgRole.DIRECTOR
           : OrgRole.FINANCE_ADMIN;
-    await requireRole(
-      tx,
-      input.organizationId,
-      input.financeReviewerId,
-      reviewerRole,
-    );
+    if (reviewerRole === OrgRole.MANAGER) {
+      await requireActiveMembership(tx, input.organizationId, input.financeReviewerId);
+    } else {
+      await requireRole(tx, input.organizationId, input.financeReviewerId, reviewerRole);
+    }
     steps.push({
       step_number: 1,
       required_role: reviewerRole,
@@ -471,12 +471,30 @@ async function getStored(tx: Prisma.TransactionClient, id: string) {
   return record;
 }
 
-export async function createPettyCashInDatabase(input: CreatePettyCashInput) {
-  const validation = validatePettyCashInput(input);
-  if (validation) throw new Error(validation);
-  const total = pettyCashTotal(input.lines);
+async function pettyCashProjectRouting(tx: Prisma.TransactionClient, input: CreatePettyCashInput) {
+  const projects = input.lines.map((line) => line.division);
+  if (input.requesterRole === "staff") {
+    const managerApproverIds = await programmeManagerIds(tx, input.organizationId, projects);
+    return { ...input, managerApproverId: managerApproverIds[0], managerApproverIds };
+  }
+  const financeManager = input.requesterRole === "finance" && input.financeReviewerRole === "manager";
+  const managerIds = await programmeManagerIds(tx, input.organizationId, projects, { allowUnassigned: !financeManager });
+  if (financeManager && (!input.financeReviewerId || !managerIds.includes(input.financeReviewerId))) {
+    throw new Error("Choose a Manager assigned to one of the selected projects.");
+  }
+  const managerApproverId = financeManager
+    ? input.financeReviewerId ?? ""
+    : managerIds.length === 1 ? managerIds[0] : "";
+  return { ...input, managerApproverId, managerApproverIds: undefined };
+}
 
+export async function createPettyCashInDatabase(rawInput: CreatePettyCashInput) {
   return prisma.$transaction(async (tx) => {
+    const input = await pettyCashProjectRouting(tx, rawInput);
+    const validation = validatePettyCashInput(input);
+    if (validation) throw new Error(validation);
+    const total = pettyCashTotal(input.lines);
+
     await requireActiveMembership(tx, input.organizationId, input.requesterId);
     const routing = await prepareRouting(tx, input);
     const float = await getOrCreateFloat(
@@ -508,7 +526,7 @@ export async function createPettyCashInDatabase(input: CreatePettyCashInput) {
         petty_cash_detail: {
           create: {
             petty_cash_float_id: float.id,
-            manager_user_id: input.managerApproverId,
+            manager_user_id: input.managerApproverId || null,
           },
         },
         lines: {
@@ -566,6 +584,7 @@ export async function listPettyCashFromDatabase(scope: ListScope) {
       item.requesterId === scope.userId ||
       (scope.role === "manager" &&
         (item.managerApproverId === scope.userId ||
+          item.managerApproverIds?.includes(scope.userId) ||
           item.financeReviewerId === scope.userId)) ||
       (scope.role === "director" &&
         (item.directorApproverId === scope.userId ||
@@ -593,6 +612,7 @@ export async function approvePettyCashByManagerInDatabase(
     const snapshot = readSnapshot(record);
     const assignedToManager =
       snapshot.managerApproverId === managerId ||
+      snapshot.managerApproverIds?.includes(managerId) ||
       (snapshot.requesterRole === "finance" &&
         snapshot.financeReviewerRole === "manager" &&
         snapshot.financeReviewerId === managerId);
@@ -611,7 +631,11 @@ export async function approvePettyCashByManagerInDatabase(
       throw new Error(
         "A returned request is not available for Manager preview.",
       );
-    await requireRole(tx, record.organization_id, managerId, OrgRole.MANAGER);
+    if (record.current_state_code === "PENDING_MANAGER_APPROVAL") {
+      await requireRole(tx, record.organization_id, managerId, OrgRole.MANAGER);
+    } else {
+      await requireActiveMembership(tx, record.organization_id, managerId);
+    }
     const managerStep = record.approval_steps.find(
       (step) =>
         step.required_role === OrgRole.MANAGER &&
@@ -967,16 +991,17 @@ export const returnPettyCashByFinanceInDatabase = (
 
 export async function resubmitPettyCashInDatabase(
   id: string,
-  input: CreatePettyCashInput,
+  rawInput: CreatePettyCashInput,
 ) {
-  const validation = validatePettyCashInput(input);
-  if (validation) throw new Error(validation);
   return prisma.$transaction(async (tx) => {
     const record = await getStored(tx, id);
     if (record.current_state_code !== "RETURNED_TO_STAFF")
       throw new Error("Only a returned request can be resubmitted.");
-    if (record.submitted_by_id !== input.requesterId)
+    if (record.submitted_by_id !== rawInput.requesterId)
       throw new Error("Only the original requester can resubmit this request.");
+    const input = await pettyCashProjectRouting(tx, { ...rawInput, organizationId: record.organization_id });
+    const validation = validatePettyCashInput(input);
+    if (validation) throw new Error(validation);
     await requireActiveMembership(
       tx,
       record.organization_id,
@@ -1009,7 +1034,7 @@ export async function resubmitPettyCashInDatabase(
           petty_cash_detail: {
             update: {
               petty_cash_float_id: float.id,
-              manager_user_id: input.managerApproverId,
+              manager_user_id: input.managerApproverId || null,
             },
           },
           lines: {

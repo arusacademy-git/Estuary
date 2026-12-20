@@ -105,7 +105,7 @@ export function validateClaimRequest(input: {
     claimDate: validDate(input.claimDate, "Claim date"),
     contact: requiredText(input.contact, "Contact details"),
     managerId: claimUsesProject(input.claimType)
-      ? requiredText(input.managerId, "Manager to notify")
+      ? (input.managerId ? undefined : "Select a project with a Manager assigned in Administration.")
       : undefined,
     directorId:
       requiredText(

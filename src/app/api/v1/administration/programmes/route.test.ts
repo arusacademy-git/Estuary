@@ -48,8 +48,13 @@ describe('programme Settings API', () => {
         is_archived: false,
         manager_assignments: [
           {
+            effective_from: new Date(0),
+            effective_until: null,
             membership: {
               user_id: 'nadia-hassan',
+              organization_id: 'beta-arus-org',
+              is_active: true,
+              membership_status: 'ACTIVE',
               user: { name: 'Nadia Hassan' },
             },
           },
@@ -64,7 +69,7 @@ describe('programme Settings API', () => {
         manager_assignments: [],
       },
     ]);
-    const response = await GET();
+    const response = await GET(new Request('http://localhost/api/v1/administration/programmes?routing=1'));
     const body = (await response.json()) as {
       data: Array<{ code: string; managerId: string }>;
     };

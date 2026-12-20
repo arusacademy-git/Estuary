@@ -20,17 +20,20 @@ export function notifyPettyCashSubmitted(
   actor: BetaAccount,
 ) {
   if (record.requesterRole === "staff") {
-    createSafely({
-      recipientId: record.managerApproverId,
-      actorId: actor.id,
-      type: "PETTY_CASH_SUBMITTED",
-      entityType: "PETTY_CASH",
-      entityId: record.id,
-      referenceNumber: record.requestNumber,
-      title: "Petty Cash request · for your information",
-      message: `${actor.name} submitted ${record.requestNumber}. The Director will approve it; no action is required from you.`,
-      href: `/beta/project-manager/payment-requests/petty-cash/${encodeURIComponent(record.requestNumber)}`,
-    });
+    for (const managerId of new Set(record.managerApproverIds ?? [record.managerApproverId])) {
+      if (!managerId || managerId === actor.id) continue;
+      createSafely({
+        recipientId: managerId,
+        actorId: actor.id,
+        type: "PETTY_CASH_SUBMITTED",
+        entityType: "PETTY_CASH",
+        entityId: record.id,
+        referenceNumber: record.requestNumber,
+        title: "Petty Cash request · for your information",
+        message: `${actor.name} submitted ${record.requestNumber}. The Director will approve it; no action is required from you.`,
+        href: `/beta/project-manager/payment-requests/petty-cash/${encodeURIComponent(record.requestNumber)}`,
+      });
+    }
     createSafely({
       recipientId: record.directorApproverId,
       actorId: actor.id,

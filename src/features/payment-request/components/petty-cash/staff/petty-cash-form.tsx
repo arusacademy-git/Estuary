@@ -21,7 +21,6 @@ import {
   invalidFieldProps,
 } from "@/features/validation/field-error";
 import {
-  DIVISION_TYPES,
   PETTY_CASH_ACCOUNT_TYPES,
   PETTY_CASH_LOCATIONS,
   type CreatePettyCashInput,
@@ -30,8 +29,8 @@ import {
 } from "@/domain/payment-requests/petty-cash/types";
 import { availableBetaAccounts, readBetaSession } from "@/lib/auth/beta-accounts";
 import { useActiveDirectors } from "@/features/payment-request/components/shared/use-active-directors";
+import { projectManagersFor, useProjectManagerDirectory } from "@/features/payment-request/components/shared/use-project-manager-directory";
 import { PROJECT_SUB_CODE_OPTIONS } from "@/shared/constants/payment-options";
-import { isProjectManagerAccount } from "@/features/administration/admin-settings";
 import { notifyPettyCashSubmitted } from "@/features/payment-request/notifications/petty-cash-notifications";
 import { ManualDraftConfirmation } from "../../shared/manual-draft-confirmation";
 import { ManualDraftStatus } from "../../shared/manual-draft-status";
@@ -70,9 +69,6 @@ export function PettyCashForm({
   const [location, setLocation] = useState<CreatePettyCashInput["location"]>(
     initialRecord?.location ?? "PENANG",
   );
-  const [managerId, setManagerId] = useState(
-    initialRecord?.managerApproverId ?? "",
-  );
   const [directorId, setDirectorId] = useState(
     initialRecord?.directorApproverId ?? "",
   );
@@ -96,18 +92,16 @@ export function PettyCashForm({
   const [stage, setStage] = useState<"FORM" | "REVIEW">("FORM");
 
   useEffect(() => setAccount(readBetaSession()), []);
-  const managers = availableBetaAccounts(account).filter(
-    (item) =>
-      item.role !== "director" &&
-      (item.role === "manager" || isProjectManagerAccount(item)),
-  );
+  const projects = useProjectManagerDirectory();
+  const managers = projectManagersFor(projects, lines.map((line) => line.division));
+  const managerId = managers[0]?.id ?? "";
+  const managerName = managers.map((manager) => manager.name).join(", ");
   const { directors, directorDirectoryError } = useActiveDirectors(account);
-  const financeReviewers = availableBetaAccounts(account).filter(
-    (item) =>
-      ["manager", "director"].includes(item.role) ||
-      isProjectManagerAccount(item) ||
-      (item.role === "finance" && item.id !== account?.id),
-  );
+  const financeReviewers = [
+    ...availableBetaAccounts(account).filter((item) => item.role === "finance" && item.id !== account?.id),
+    ...directors.map((item) => ({ ...item, role: "director" as const })),
+    ...managers.map((item) => ({ ...item, role: "manager" as const })),
+  ];
   const total = useMemo(() => pettyCashTotal(lines), [lines]);
   const draft = useManualFormDraft({
     paymentType: "PETTY_CASH",
@@ -117,7 +111,6 @@ export function PettyCashForm({
       requestDate,
       contact,
       location,
-      managerId,
       directorId,
       financeReviewerId,
       financeReviewerRole,
@@ -128,7 +121,6 @@ export function PettyCashForm({
       requestDate?: string;
       contact?: string;
       location?: CreatePettyCashInput["location"];
-      managerId?: string;
       directorId?: string;
       financeReviewerId?: string;
       financeReviewerRole?: "manager" | "director" | "finance" | "";
@@ -138,7 +130,6 @@ export function PettyCashForm({
       if (value.requestDate) setRequestDate(value.requestDate);
       setContact(value.contact?.trim() ? value.contact : undefined);
       setLocation(value.location ?? "PENANG");
-      setManagerId(value.managerId ?? "");
       setDirectorId(value.directorId ?? "");
       setFinanceReviewerId(value.financeReviewerId ?? "");
       setFinanceReviewerRole(value.financeReviewerRole ?? "");
@@ -191,13 +182,8 @@ export function PettyCashForm({
       lines: lines.map((line) => ({ ...line, projectSubCode: line.projectSubCode ?? "" })),
       confirmed,
     });
-    if (
-      account.role === "staff" &&
-      managerId &&
-      !managers.some((item) => item.id === managerId)
-    ) {
-      errors.managerId =
-        "Choose a notified Manager. Directors cannot be selected here.";
+    if (financeReviewerRole === "manager" && !managers.some((manager) => manager.id === financeReviewerId)) {
+      errors.financeReviewerId = "Choose a Manager assigned to a selected project.";
     }
     if (!initialRecord && directorId && !directors.some((director) => director.id === directorId)) {
       errors.directorId = "Choose an active Director from Administration.";
@@ -217,13 +203,9 @@ export function PettyCashForm({
       requesterContact: contact.trim(),
       requestDate,
       location,
-      managerApproverId:
-        currentAccount.role === "staff"
-          ? managerId
-          : currentAccount.role === "finance" &&
-              financeReviewerRole === "manager"
-            ? financeReviewerId
-            : currentAccount.id,
+      managerApproverId: currentAccount.role === "finance" && financeReviewerRole === "manager"
+        ? financeReviewerId
+        : managerId,
       directorApproverId:
         currentAccount.role === "staff" || currentAccount.role === "manager"
           ? directorId
@@ -231,6 +213,7 @@ export function PettyCashForm({
               financeReviewerRole === "director"
             ? financeReviewerId
             : currentAccount.id,
+      managerApproverIds: currentAccount.role === "staff" ? managers.map((manager) => manager.id) : undefined,
       financeReviewerId:
         currentAccount.role === "finance" ? financeReviewerId : undefined,
       financeReviewerRole:
@@ -610,24 +593,12 @@ export function PettyCashForm({
                       Manager (notified){" "}
                       <em className={styles.requiredMark}>*</em>
                     </span>
-                    <select
-                      {...invalidFieldProps(
-                        "petty-manager-error",
-                        fieldErrors.managerId,
-                      )}
-                      value={managerId}
-                      onChange={(event) => {
-                        setManagerId(event.target.value);
-                        clearFieldError("managerId");
-                      }}
-                    >
-                      <option value="">Choose Manager</option>
-                      {managers.map((item) => (
-                        <option key={item.id} value={item.id}>
-                          {item.name}
-                        </option>
-                      ))}
-                    </select>
+                    <input
+                    {...invalidFieldProps("petty-manager-error", fieldErrors.managerId)}
+                    readOnly
+                    value={managerName}
+                    placeholder="Assigned in Administration by project"
+                  />
                     <FieldError id="petty-manager-error">
                       {fieldErrors.managerId}
                     </FieldError>
@@ -662,9 +633,7 @@ export function PettyCashForm({
                         Choose another Finance user, Manager or Director
                       </option>
                       {financeReviewers.map((item) => {
-                        const reviewerRole = isProjectManagerAccount(item)
-                          ? "manager"
-                          : item.role;
+                        const reviewerRole = item.role;
                         return (
                           <option
                             key={item.id}
@@ -798,14 +767,12 @@ export function PettyCashForm({
                         >
                           <option value="">Choose project</option>
                           {line.division &&
-                            !DIVISION_TYPES.includes(
-                              line.division as (typeof DIVISION_TYPES)[number],
-                            ) && (
+                            !projects.some((project) => project.code === line.division) && (
                               <option value={line.division}>
                                 {line.division} (saved value)
                               </option>
                             )}
-                          {DIVISION_TYPES.map((item) => (
+                          {projects.map(({ code: item }) => (
                             <option key={item} value={item}>
                               {item}
                             </option>

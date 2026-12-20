@@ -12,6 +12,7 @@ import type {
   PaymentRequestDocument,
   PaymentRequestStatus,
 } from "@/domain/payment-requests/invoice-payment/types";
+import { singleProgrammeManagerId } from "@/data/payment-requests/shared/programme-managers";
 import { prisma } from "@/lib/db/prisma";
 import { paymentVoucherProofDueAt } from "@/domain/payment-vouchers/payment-timing";
 
@@ -221,14 +222,16 @@ export async function getInvoicePaymentFromDatabase(id: string) {
 }
 
 export async function createInvoicePaymentInDatabase(
-  input: CreateInvoicePaymentRequestInput,
+  rawInput: CreateInvoicePaymentRequestInput,
 ) {
-  if (input.requestedAmount <= 0 || input.requestedAmount > input.invoiceTotal)
+  if (rawInput.requestedAmount <= 0 || rawInput.requestedAmount > rawInput.invoiceTotal)
     throw new Error("Enter a valid requested amount.");
   const now = new Date();
   return prisma.$transaction(
     async (tx) => {
-      const [organization, staff, manager, director, project] =
+      const managerApproverId = await singleProgrammeManagerId(tx, rawInput.organizationId, [rawInput.projectName]);
+      const input = { ...rawInput, managerApproverId };
+      const [organization, staff, director, project] =
         await Promise.all([
           tx.organization.findUnique({
             where: { id: input.organizationId },
@@ -236,10 +239,6 @@ export async function createInvoicePaymentInDatabase(
           }),
           tx.user.findUnique({
             where: { id: input.staffId },
-            select: { id: true },
-          }),
-          tx.user.findUnique({
-            where: { id: input.managerApproverId },
             select: { id: true },
           }),
           tx.user.findUnique({
@@ -254,9 +253,9 @@ export async function createInvoicePaymentInDatabase(
             select: { id: true },
           }),
         ]);
-      if (!organization || !staff || !manager || !director)
+      if (!organization || !staff || !director)
         throw new Error(
-          "Organization, requester, Manager or Director was not found in PostgreSQL.",
+          "Organization, requester or Director was not found in PostgreSQL.",
         );
       const requestNumber = await nextNumber(
         tx,
@@ -337,9 +336,9 @@ export async function createInvoicePaymentInDatabase(
 
 export async function resubmitInvoicePaymentInDatabase(
   id: string,
-  input: CreateInvoicePaymentRequestInput,
+  rawInput: CreateInvoicePaymentRequestInput,
 ) {
-  if (input.requestedAmount <= 0 || input.requestedAmount > input.invoiceTotal)
+  if (rawInput.requestedAmount <= 0 || rawInput.requestedAmount > rawInput.invoiceTotal)
     throw new Error("Enter a valid requested amount.");
   return prisma.$transaction(
     async (tx) => {
@@ -352,16 +351,14 @@ export async function resubmitInvoicePaymentInDatabase(
         throw new Error(
           "Only an Invoice Payment returned for correction can be edited.",
         );
-      if (current.submitted_by_id !== input.staffId)
+      if (current.submitted_by_id !== rawInput.staffId)
         throw new Error(
           "Only the original requester can edit this Invoice Payment.",
         );
 
-      const [manager, director, project] = await Promise.all([
-        tx.user.findUnique({
-          where: { id: input.managerApproverId },
-          select: { id: true },
-        }),
+      const managerApproverId = await singleProgrammeManagerId(tx, current.organization_id, [rawInput.projectName]);
+      const input = { ...rawInput, managerApproverId };
+      const [director, project] = await Promise.all([
         tx.user.findUnique({
           where: { id: input.directorApproverId },
           select: { id: true },
@@ -374,9 +371,9 @@ export async function resubmitInvoicePaymentInDatabase(
           select: { id: true },
         }),
       ]);
-      if (!manager || !director)
+      if (!director)
         throw new Error(
-          "The selected Manager or Director was not found in PostgreSQL.",
+          "The selected Director was not found in PostgreSQL.",
         );
 
       const stepIds = current.approval_steps.map((step) => step.id);

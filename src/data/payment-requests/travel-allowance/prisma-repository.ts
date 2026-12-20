@@ -2,6 +2,7 @@ import { ActorType, PaymentType, Prisma, StateGroup } from "@prisma/client";
 
 import type { DashboardSummaryRecord } from "@/domain/dashboard/types";
 import type { SessionBetaRole } from "@/lib/auth/types";
+import { singleProgrammeManagerId } from "@/data/payment-requests/shared/programme-managers";
 import { prisma } from "@/lib/db/prisma";
 import { travelAllowancePaymentTarget } from "@/domain/payment-requests/travel-allowance/payment-timing";
 import type {
@@ -364,13 +365,9 @@ export async function getTravelAllowanceFromDatabase(id: string, viewer: TravelA
 }
 
 export async function createTravelAllowanceInDatabase(
-  input: CreateTravelAllowanceInput,
+  rawInput: CreateTravelAllowanceInput,
 ) {
-  if (input.requesterRole === "staff" && !input.managerApproverId) {
-    throw new Error("Select the Manager reviewer.");
-  }
-
-  const totalAmount = input.lines.reduce(
+  const totalAmount = rawInput.lines.reduce(
     (sum, line) =>
       sum +
       line.meals.reduce(
@@ -384,16 +381,20 @@ export async function createTravelAllowanceInDatabase(
     throw new Error("Travel Allowance total must be greater than RM 0.00.");
   }
 
-  const startDate = [...input.lines].map((line) => line.travelDate).sort()[0];
+  const startDate = [...rawInput.lines].map((line) => line.travelDate).sort()[0];
   const endDate =
-    [...input.lines]
+    [...rawInput.lines]
       .map((line) => line.travelDate)
       .sort()
       .at(-1) ?? startDate;
   const now = new Date();
 
   return prisma.$transaction(async (transaction) => {
-    const [organization, requester, manager, director] = await Promise.all([
+    const managerApproverId = await singleProgrammeManagerId(
+      transaction, rawInput.organizationId, rawInput.lines.map((line) => line.projectName),
+    );
+    const input = { ...rawInput, managerApproverId, managerApproverIds: [managerApproverId] };
+    const [organization, requester, director] = await Promise.all([
       transaction.organization.findUnique({
         where: { id: input.organizationId },
         select: { id: true },
@@ -402,12 +403,6 @@ export async function createTravelAllowanceInDatabase(
         where: { id: input.requesterId },
         select: { id: true },
       }),
-      input.managerApproverId
-        ? transaction.user.findUnique({
-          where: { id: input.managerApproverId },
-          select: { id: true },
-        })
-        : Promise.resolve(null),
       transaction.user.findUnique({
         where: { id: input.projectDirectorId },
         select: { id: true },
@@ -418,9 +413,6 @@ export async function createTravelAllowanceInDatabase(
       throw new Error("Travel Allowance organization was not found.");
     if (!requester)
       throw new Error("The Staff requester was not found in PostgreSQL.");
-    if (input.requesterRole === "staff" && !manager) {
-      throw new Error("The assigned Manager was not found in PostgreSQL.");
-    }
     if (!director)
       throw new Error("The assigned Director was not found in PostgreSQL.");
 
@@ -536,9 +528,9 @@ export async function createTravelAllowanceInDatabase(
 
 export async function resubmitTravelAllowanceInDatabase(
   id: string,
-  input: CreateTravelAllowanceInput,
+  rawInput: CreateTravelAllowanceInput,
 ) {
-  const totalAmount = input.lines.reduce(
+  const totalAmount = rawInput.lines.reduce(
     (sum, line) =>
       sum +
       line.meals.reduce(
@@ -551,9 +543,9 @@ export async function resubmitTravelAllowanceInDatabase(
   if (totalAmount <= 0)
     throw new Error("Travel Allowance total must be greater than RM 0.00.");
 
-  const startDate = [...input.lines].map((line) => line.travelDate).sort()[0];
+  const startDate = [...rawInput.lines].map((line) => line.travelDate).sort()[0];
   const endDate =
-    [...input.lines]
+    [...rawInput.lines]
       .map((line) => line.travelDate)
       .sort()
       .at(-1) ?? startDate;
@@ -569,25 +561,19 @@ export async function resubmitTravelAllowanceInDatabase(
         throw new Error(
           "Only a Travel Allowance returned for correction can be edited.",
         );
-      if (current.submitted_by_id !== input.requesterId)
+      if (current.submitted_by_id !== rawInput.requesterId)
         throw new Error(
           "Only the original requester can edit this Travel Allowance.",
         );
 
-      const [manager, director] = await Promise.all([
-        input.managerApproverId
-          ? transaction.user.findUnique({
-            where: { id: input.managerApproverId },
-            select: { id: true },
-          })
-          : Promise.resolve(null),
-        transaction.user.findUnique({
-          where: { id: input.projectDirectorId },
-          select: { id: true },
-        }),
-      ]);
-      if (input.requesterRole === "staff" && !manager)
-        throw new Error("The assigned Manager was not found in PostgreSQL.");
+      const managerApproverId = await singleProgrammeManagerId(
+        transaction, current.organization_id, rawInput.lines.map((line) => line.projectName),
+      );
+      const input = { ...rawInput, managerApproverId, managerApproverIds: [managerApproverId] };
+      const director = await transaction.user.findUnique({
+        where: { id: input.projectDirectorId },
+        select: { id: true },
+      });
       if (!director)
         throw new Error("The assigned Director was not found in PostgreSQL.");
 

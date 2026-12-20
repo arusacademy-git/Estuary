@@ -73,7 +73,9 @@ export function PettyCashManagerQueue() {
       records
         .filter(
           (record) =>
-            record.managerApproverId === account?.id || record.financeReviewerId === account?.id
+            record.managerApproverId === account?.id ||
+            Boolean(account && record.managerApproverIds?.includes(account.id)) ||
+            record.financeReviewerId === account?.id
         )
         .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()),
     [account, records]
