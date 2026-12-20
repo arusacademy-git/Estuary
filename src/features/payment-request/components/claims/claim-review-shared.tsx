@@ -1,3 +1,4 @@
+import { claimReceipts, claimReceiptLinks } from "@/domain/payment-requests/claims/receipts";
 import { claimLineAmount } from "@/domain/payment-requests/claims/policy";
 import {
   claimTypeDetails,
@@ -108,9 +109,7 @@ export function ClaimReviewDetails({
           <span>
             {record.lines.length} expenses ·{" "}
             {
-              record.lines.filter(
-                (line) => line.receiptDocumentId || line.receiptLink,
-              ).length
+              record.lines.flatMap(claimReceipts).length
             }{" "}
             receipts
           </span>
@@ -160,26 +159,16 @@ export function ClaimReviewDetails({
                     </strong>
                   </td>
                   <td>
-                    {line.receiptDocumentId ? (
-                      <DocumentReferenceChip
-                        href={`/api/v1/payment-requests/claims/documents/${encodeURIComponent(line.receiptDocumentId)}?userId=${encodeURIComponent(userId)}`}
-                        value={line.receiptFileName || "Preview receipt"}
-                      />
-                    ) : line.receiptLink ? (
-                      <DocumentReferenceChip
-                        href={line.receiptLink}
-                        value={line.receiptFileName || line.receiptLink}
-                      />
-                    ) : (
-                      "—"
-                    )}
+                    {claimReceiptLinks(line, userId).map((receipt, index) => (
+                      <DocumentReferenceChip key={index} href={receipt.href} value={receipt.name} />
+                    ))}
                   </td>
                 </tr>
               ))}
             </tbody>
             <tfoot>
               <tr>
-                <td colSpan={6}>Total to reimburse</td>
+                <td colSpan={projects.length ? 6 : 5}>Total to reimburse</td>
                 <td colSpan={2}>{money(record.totalAmount)}</td>
               </tr>
             </tfoot>
@@ -388,9 +377,7 @@ export function ClaimReviewModal({
                   <span>
                     {record.lines.length} expenses ·{" "}
                     {
-                      record.lines.filter(
-                        (line) => line.receiptDocumentId || line.receiptLink,
-                      ).length
+                      record.lines.flatMap(claimReceipts).length
                     }{" "}
                     receipts
                   </span>
@@ -442,32 +429,16 @@ export function ClaimReviewModal({
                             </strong>
                           </td>
                           <td>
-                            {line.receiptDocumentId ? (
-                              <a
-                                href={`/api/v1/payment-requests/claims/documents/${encodeURIComponent(line.receiptDocumentId)}?userId=${encodeURIComponent(userId)}`}
-                                rel="noreferrer"
-                                target="_blank"
-                              >
-                                {line.receiptFileName || "View"}
-                              </a>
-                            ) : line.receiptLink ? (
-                              <a
-                                href={line.receiptLink}
-                                rel="noreferrer"
-                                target="_blank"
-                              >
-                                {line.receiptFileName || "View"}
-                              </a>
-                            ) : (
-                              "—"
-                            )}
+                            {claimReceiptLinks(line, userId).map((receipt, index) => (
+                      <DocumentReferenceChip key={index} href={receipt.href} value={receipt.name} />
+                    ))}
                           </td>
                         </tr>
                       ))}
                     </tbody>
                     <tfoot>
                       <tr>
-                        <td colSpan={6}>Total to reimburse</td>
+                        <td colSpan={projects.length ? 6 : 5}>Total to reimburse</td>
                         <td colSpan={2}>{money(record.totalAmount)}</td>
                       </tr>
                     </tfoot>

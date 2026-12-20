@@ -1,5 +1,10 @@
 # AI_HANDOFF.md
 
+## Session update - Claim documents and routing
+
+- Issue #320 is assigned to `afiq-work`. Claim items accept up to two links or uploads, saved in the existing submission snapshot and document evidence model.
+- Expense and Mileage persist one notification per project Manager on submission. New and resubmitted entitlement claims use active Director `felicia@arusacademy.org.my`. No database migration is required.
+
 ## Session update - Project Manager routing
 
 - Issue #318 is assigned to `afiq-work`. New and resubmitted payments resolve the current project assignment in PostgreSQL. The form uses read-only Manager information. Older bulk voucher templates can still be imported.

@@ -1,5 +1,6 @@
 'use client';
 
+import { claimReceipts, claimReceiptLinks } from "@/domain/payment-requests/claims/receipts";
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 
@@ -327,7 +328,7 @@ function RequestPreviewModal({ currentRecords, record, reviewed, viewerId, onCha
   const previousRecord = currentIndex > 0 ? currentRecords[currentIndex - 1] : null;
   const nextRecord = currentIndex >= 0 && currentIndex < currentRecords.length - 1 ? currentRecords[currentIndex + 1] : null;
   const evidenceCount = isClaim(record)
-    ? record.lines.filter((line) => Boolean(line.receiptDocumentId || line.receiptLink)).length
+    ? record.lines.flatMap(claimReceipts).length
     : record.lines.filter((line) => Boolean(line.proofLink)).length;
   return <div className={modalStyles.backdrop} role="presentation" onMouseDown={(event) => { if (event.currentTarget === event.target) onClose(); }}>
     <section aria-label={`${reference(record)} preview`} aria-modal="true" className={modalStyles.modal} role="dialog">
@@ -351,17 +352,13 @@ function RequestPreviewModal({ currentRecords, record, reviewed, viewerId, onCha
           {record.notes && <section className={modalStyles.detailSection}><h3>Notes</h3><div className={modalStyles.longText}><p>{record.notes}</p></div></section>}
           <section className={modalStyles.detailSection}>
             <h3>Expense breakdown ({record.lines.length})</h3>
-            <div className={modalStyles.lineTableWrapper}>{isClaim(record) ? <table className={modalStyles.lineTable}><thead><tr><th>#</th><th>Date</th><th>Supplier / route</th><th>Details</th><th>Account</th><th>Division</th><th>Receipt</th><th>Amount</th></tr></thead><tbody>{record.lines.map((line, index) => <tr key={line.id}><td>{index + 1}</td><td>{date(line.expenseDate)}</td><td>{record.claimType === 'MILEAGE' ? `${line.from} → ${line.to}` : line.supplier || '—'}</td><td>{line.details}</td><td>{line.accountType || '—'}</td><td>{line.division || '—'}</td><td>{line.receiptDocumentId ? <a href={`/api/v1/payment-requests/claims/documents/${encodeURIComponent(line.receiptDocumentId)}?userId=${encodeURIComponent(viewerId)}`} rel="noreferrer" target="_blank">Preview ↗</a> : line.receiptLink ? <a href={line.receiptLink} rel="noreferrer" target="_blank">Open link ↗</a> : '—'}</td><td>{money(claimLineAmount(record.claimType, line))}</td></tr>)}</tbody></table> : <table className={modalStyles.lineTable}><thead><tr><th>#</th><th>Date</th><th>Supplier</th><th>Details</th><th>Account</th><th>Division</th><th>Proof</th><th>Amount</th></tr></thead><tbody>{record.lines.map((line, index) => <tr key={line.id}><td>{index + 1}</td><td>{date(line.expenseDate)}</td><td>{line.supplier}</td><td>{line.details}</td><td>{line.accountType}</td><td>{line.division}</td><td>{line.proofLink ? <a href={line.proofLink} rel="noreferrer" target="_blank">Open proof ↗</a> : '—'}</td><td>{money(line.amount)}</td></tr>)}</tbody></table>}</div>
+            <div className={modalStyles.lineTableWrapper}>{isClaim(record) ? <table className={modalStyles.lineTable}><thead><tr><th>#</th><th>Date</th><th>Supplier / route</th><th>Details</th><th>Account</th><th>Division</th><th>Receipt</th><th>Amount</th></tr></thead><tbody>{record.lines.map((line, index) => <tr key={line.id}><td>{index + 1}</td><td>{date(line.expenseDate)}</td><td>{record.claimType === 'MILEAGE' ? `${line.from} → ${line.to}` : line.supplier || '—'}</td><td>{line.details}</td><td>{line.accountType || '—'}</td><td>{line.division || '—'}</td><td>{claimReceiptLinks(line, viewerId).map((proof, index) => <div key={index}><a href={proof.href} rel="noreferrer" target="_blank">{proof.name}</a></div>)}</td><td>{money(claimLineAmount(record.claimType, line))}</td></tr>)}</tbody></table> : <table className={modalStyles.lineTable}><thead><tr><th>#</th><th>Date</th><th>Supplier</th><th>Details</th><th>Account</th><th>Division</th><th>Proof</th><th>Amount</th></tr></thead><tbody>{record.lines.map((line, index) => <tr key={line.id}><td>{index + 1}</td><td>{date(line.expenseDate)}</td><td>{line.supplier}</td><td>{line.details}</td><td>{line.accountType}</td><td>{line.division}</td><td>{line.proofLink ? <a href={line.proofLink} rel="noreferrer" target="_blank">Open proof ↗</a> : '—'}</td><td>{money(line.amount)}</td></tr>)}</tbody></table>}</div>
           </section>
           {evidenceCount > 0 && <section className={modalStyles.detailSection}>
             <h3>Receipts and supporting documents ({evidenceCount})</h3>
-            <div className={modalStyles.documents}>{isClaim(record) ? record.lines.map((line, index) => {
-              const href = line.receiptDocumentId
-                ? `/api/v1/payment-requests/claims/documents/${encodeURIComponent(line.receiptDocumentId)}?userId=${encodeURIComponent(viewerId)}`
-                : line.receiptLink;
-              if (!href) return null;
-              return <a href={href} key={line.id} rel="noreferrer" target="_blank"><span aria-hidden="true" className={modalStyles.documentIcon}>▧</span><div className={modalStyles.documentInfo}><strong>{line.receiptFileName || `Receipt ${index + 1}`}</strong><small>{line.receiptDocumentId ? `${line.receiptMimeType || 'Receipt'} · ${fileSize(line.receiptFileSize)}` : 'External receipt link'}</small></div><b>Open</b></a>;
-            }) : record.lines.map((line, index) => line.proofLink ? <a href={line.proofLink} key={line.id} rel="noreferrer" target="_blank"><span aria-hidden="true" className={modalStyles.documentIcon}>↗</span><div className={modalStyles.documentInfo}><strong>Expense proof {index + 1}</strong><small>{line.supplier || line.proofLink}</small></div><b>Open</b></a> : null)}</div>
+            <div className={modalStyles.documents}>{isClaim(record) ? record.lines.flatMap((line) => claimReceiptLinks(line, viewerId)).map((proof, index) => (
+              <a href={proof.href} key={index} rel="noreferrer" target="_blank"><span aria-hidden="true" className={modalStyles.documentIcon}>▧</span><div className={modalStyles.documentInfo}><strong>{proof.name}</strong><small>{proof.receiptDocumentId ? fileSize(proof.receiptFileSize) : 'External link'}</small></div><b>Open</b></a>
+            )) : record.lines.map((line, index) => line.proofLink ? <a href={line.proofLink} key={line.id} rel="noreferrer" target="_blank"><span aria-hidden="true" className={modalStyles.documentIcon}>↗</span><div className={modalStyles.documentInfo}><strong>Expense proof {index + 1}</strong><small>{line.supplier || line.proofLink}</small></div><b>Open</b></a> : null)}</div>
           </section>}
         </div>
       </div>

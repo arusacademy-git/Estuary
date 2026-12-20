@@ -58,18 +58,7 @@ export function notifyClaimSubmitted(record: ClaimRecord, actor: BetaAccount) {
     "Claim ready for Finance processing",
     `${record.claimNumber} was submitted for verification and payment processing.${managerIds.size ? " Manager is notified for information only." : ""}`,
   );
-  for (const managerId of managerIds)
-    createSafely({
-      recipientId: managerId,
-      actorId: actor.id,
-      type: "CLAIM_SUBMITTED",
-      entityType: "EXPENSE_CLAIM",
-      entityId: record.id,
-      referenceNumber: record.claimNumber,
-      title: "Claim submitted — for information",
-      message: `${record.claimNumber} was sent directly to Finance. No Manager approval or rejection is required.`,
-      href: recordHref(record),
-    });
+
 }
 
 export function notifyClaimManagerApproved(

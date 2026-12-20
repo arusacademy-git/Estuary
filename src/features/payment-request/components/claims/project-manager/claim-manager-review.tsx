@@ -1,5 +1,6 @@
 "use client";
 
+import { isClaimManager } from "@/domain/payment-requests/claims/policy";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
@@ -87,7 +88,7 @@ export function ClaimManagerReview({ requestId }: { requestId: string }) {
       />
     );
   if (
-    record.managerApproverId !== account.id &&
+    !isClaimManager(record, account.id) &&
     record.requesterId !== account.id
   )
     return (
