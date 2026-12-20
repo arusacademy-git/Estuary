@@ -6,6 +6,7 @@ import {
   validHttpUrl,
 } from "@/domain/validation/common-validation";
 import { claimLimit, claimTotal, claimUsesProject } from "./policy";
+import { claimReceipts } from "./receipts";
 import { isProjectSubCode } from "@/shared/constants/payment-options";
 import type { ClaimLine, ClaimPolicyContext, ClaimType } from "./types";
 
@@ -76,14 +77,15 @@ export function validateClaimLine(
     errors.division = requiredText(line.division, "Project name");
   }
 
-  const hasStoredReceipt = Boolean(
-    line.receiptDocumentId ||
-    (line.receiptFileName.trim() && line.receiptFileSize > 0),
-  );
-  if (!hasUploadedReceipt && !hasStoredReceipt && !line.receiptLink?.trim()) {
-    errors.receipt = "Receipt or proof is required.";
-  } else if (line.receiptLink?.trim()) {
-    errors.receipt = validHttpUrl(line.receiptLink, "Receipt link");
+  const receipts = claimReceipts(line);
+  if (!hasUploadedReceipt && !receipts.length) {
+    errors.receipt = "At least one supporting document is required.";
+  } else {
+    for (const receipt of receipts) {
+      if (!receipt.receiptLink?.trim()) continue;
+      errors.receipt = validHttpUrl(receipt.receiptLink, "Supporting document link");
+      if (errors.receipt) break;
+    }
   }
 
   return errors;
@@ -92,7 +94,7 @@ export function validateClaimLine(
 export function validateClaimRequest(input: {
   claimDate: string;
   contact: string;
-  managerId: string;
+  managerId?: string;
   directorId?: string;
   requesterId: string;
   claimType: ClaimType;
@@ -104,7 +106,7 @@ export function validateClaimRequest(input: {
   const errors: ClaimValidationErrors = {
     claimDate: validDate(input.claimDate, "Claim date"),
     contact: requiredText(input.contact, "Contact details"),
-    managerId: claimUsesProject(input.claimType)
+    managerId: claimUsesProject(input.claimType) && input.managerId !== undefined
       ? (input.managerId ? undefined : "Select a project with a Manager assigned in Administration.")
       : undefined,
     directorId:

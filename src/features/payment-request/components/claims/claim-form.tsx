@@ -14,6 +14,7 @@ import {
   claimLineAmount,
   claimTotal,
   claimUsesProject,
+  ENTITLEMENT_CLAIM_DIRECTOR_EMAIL,
   normalizeClaimRouting,
   MEDICAL_ANNUAL_LIMIT,
   mileageRate,
@@ -35,6 +36,7 @@ import {
   CLAIM_TYPES,
   claimTypeDetails,
   type ClaimLine,
+  type ClaimReceipt,
   type ClaimPolicyContext,
   type ClaimRecord,
   type ClaimType,
@@ -43,6 +45,7 @@ import {
 import {
   readBetaSession,
 } from "@/lib/auth/beta-accounts";
+import { CLAIM_RECEIPT_SLOTS, claimReceiptFileKey, claimReceipts, emptyClaimReceipt, type ClaimReceiptSlot } from "@/domain/payment-requests/claims/receipts";
 import { useActiveDirectors } from "@/features/payment-request/components/shared/use-active-directors";
 import { projectManagersFor, useProjectManagerDirectory } from "@/features/payment-request/components/shared/use-project-manager-directory";
 import { PROJECT_SUB_CODE_OPTIONS } from "@/shared/constants/payment-options";
@@ -135,7 +138,7 @@ export function ClaimForm({
     line: ClaimLine;
     mode: "ADD" | "EDIT";
   } | null>(null);
-  const [entryReceipt, setEntryReceipt] = useState<File | undefined>();
+  const [entryFiles, setEntryFiles] = useState<Partial<Record<ClaimReceiptSlot, File>>>({});
   const [notes, setNotes] = useState(initialRecord?.notes ?? "");
   const [confirmed, setConfirmed] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -209,7 +212,12 @@ export function ClaimForm({
   }, [account, claimDate]);
 
   const projects = useProjectManagerDirectory();
-  const managers = usesProject ? projectManagersFor(projects, lines.map((line) => line.division)) : [];
+  const managers = usesProject
+    ? [...new Map(lines.flatMap((line) => projectManagersFor(projects, [line.division]))
+        .map((manager) => [manager.id, manager])).values()]
+    : [];
+  const fixedDirector = directors.find((director) => director.email.toLowerCase() === ENTITLEMENT_CLAIM_DIRECTOR_EMAIL);
+  const selectedDirectorId = usesProject ? directorId : fixedDirector?.id ?? "";
   const managerId = managers[0]?.id ?? "";
   const managerName = managers.map((manager) => manager.name).join(", ");
   const total = useMemo(() => claimTotal(claimType, lines), [claimType, lines]);
@@ -229,7 +237,7 @@ export function ClaimForm({
       requesterContact: contact.trim(),
       managerApproverId: managerId,
       managerApproverIds: managers.map((manager) => manager.id),
-      directorApproverId: directorId,
+      directorApproverId: selectedDirectorId,
       claimDate,
       claimType,
       techExtended: claimType === "TECH" && techExtended,
@@ -251,20 +259,23 @@ export function ClaimForm({
 
   function openNewEntry() {
     setEntryErrors({});
-    setEntryReceipt(undefined);
+    setEntryFiles({});
     setEntryModal({ line: makeLine(), mode: "ADD" });
   }
 
   function openEditEntry(line: ClaimLine) {
     setEntryErrors({});
-    setEntryReceipt(receiptFiles[line.id]);
+    setEntryFiles({
+      1: receiptFiles[claimReceiptFileKey(line.id, 1)],
+      2: receiptFiles[claimReceiptFileKey(line.id, 2)],
+    });
     setEntryModal({ line: { ...line }, mode: "EDIT" });
   }
 
   function closeEntryModal() {
     setEntryErrors({});
     setEntryModal(null);
-    setEntryReceipt(undefined);
+    setEntryFiles({});
   }
 
   function saveEntry(addAnother = false) {
@@ -279,7 +290,7 @@ export function ClaimForm({
     const nextEntryErrors = validateClaimLine(
       claimType,
       line,
-      Boolean(entryReceipt),
+      Boolean(entryFiles[1] || entryFiles[2]),
     );
     if (hasValidationErrors(nextEntryErrors)) {
       setEntryErrors(nextEntryErrors);
@@ -292,20 +303,18 @@ export function ClaimForm({
         ? current.map((item) => (item.id === line.id ? line : item))
         : [...current, line],
     );
-    if (entryReceipt) {
-      setReceiptFiles((current) => ({
-        ...current,
-        [line.id]: entryReceipt,
-      }));
-    } else if (line.receiptLink?.trim()) {
-      setReceiptFiles((current) => {
-        const next = { ...current };
-        delete next[line.id];
-        return next;
-      });
-    }
+    setReceiptFiles((current) => {
+      const next = { ...current };
+      for (const slot of CLAIM_RECEIPT_SLOTS) {
+        const key = claimReceiptFileKey(line.id, slot);
+        const file = entryFiles[slot];
+        if (file) next[key] = file;
+        else delete next[key];
+      }
+      return next;
+    });
     if (addAnother) {
-      setEntryReceipt(undefined);
+      setEntryFiles({});
       setEntryModal({ line: makeLine(), mode: "ADD" });
       return;
     }
@@ -315,17 +324,21 @@ export function ClaimForm({
   function duplicateLine(line: ClaimLine) {
     const copy = { ...line, id: makeLine().id };
     setLines((current) => [...current, copy]);
-    const receipt = receiptFiles[line.id];
-    if (receipt) {
-      setReceiptFiles((current) => ({ ...current, [copy.id]: receipt }));
-    }
+    setReceiptFiles((current) => {
+      const next = { ...current };
+      for (const slot of CLAIM_RECEIPT_SLOTS) {
+        const file = current[claimReceiptFileKey(line.id, slot)];
+        if (file) next[claimReceiptFileKey(copy.id, slot)] = file;
+      }
+      return next;
+    });
   }
 
   function removeLine(id: string) {
     setLines((current) => current.filter((line) => line.id !== id));
     setReceiptFiles((current) => {
       const next = { ...current };
-      delete next[id];
+      for (const slot of CLAIM_RECEIPT_SLOTS) delete next[claimReceiptFileKey(id, slot)];
       return next;
     });
   }
@@ -337,7 +350,7 @@ export function ClaimForm({
       const errors = validateClaimLine(
         claimType,
         { ...line, projectSubCode: usesProject ? line.projectSubCode ?? "" : undefined },
-        Boolean(receiptFiles[line.id]),
+        CLAIM_RECEIPT_SLOTS.some((slot) => receiptFiles[claimReceiptFileKey(line.id, slot)]),
       );
       if (hasValidationErrors(errors)) {
         openEditEntry(line);
@@ -345,7 +358,9 @@ export function ClaimForm({
         return;
       }
     }
-    if (!initialRecord && !directors.length)
+    if (!usesProject && !fixedDirector)
+      return setError(directorDirectoryError || "Felicia must have an active Director role in Administration.");
+    if (usesProject && !initialRecord && !directors.length)
       return setError(
         directorDirectoryError ||
           "No active Director is assigned in Administration.",
@@ -354,9 +369,8 @@ export function ClaimForm({
     const nextFieldErrors = validateClaimRequest({
       claimDate,
       contact,
-      managerId,
       requesterId: account.id,
-      directorId,
+      directorId: selectedDirectorId,
       claimType,
       techExtended,
       lines,
@@ -379,7 +393,9 @@ export function ClaimForm({
 
   async function submit() {
     if (!account) return setError("Sign in before creating a claim.");
-    if (!initialRecord && !directors.length)
+    if (!usesProject && !fixedDirector)
+      return setError(directorDirectoryError || "Felicia must have an active Director role in Administration.");
+    if (usesProject && !initialRecord && !directors.length)
       return setError(
         directorDirectoryError ||
           "No active Director is assigned in Administration.",
@@ -387,9 +403,8 @@ export function ClaimForm({
     const nextFieldErrors = validateClaimRequest({
       claimDate,
       contact,
-      managerId,
       requesterId: account.id,
-      directorId,
+      directorId: selectedDirectorId,
       claimType,
       techExtended,
       lines,
@@ -427,12 +442,13 @@ export function ClaimForm({
     setSaving(true);
     setError("");
     try {
-      if (initialRecord) {
+      if (initialRecord || Object.keys(receiptFiles).length > 0) {
         const record = await saveClaimDraft(
           buildInput(account),
           receiptFiles,
-          initialRecord.id,
+          initialRecord?.id,
         );
+        if (!initialRecord) await draft.clearDraft();
         setCreated(record);
       } else {
         await draft.saveDraft();
@@ -573,8 +589,7 @@ export function ClaimForm({
                         </td>
                         <td>{line.details || "—"}</td>
                         <td>
-                          {line.receiptFileName ||
-                            (line.receiptLink ? "Receipt link" : "—")}
+                          {claimReceipts(line).map((receipt) => receipt.receiptFileName || "Document link").join(", ") || "—"}
                         </td>
                         <td>
                           <strong>
@@ -809,24 +824,27 @@ export function ClaimForm({
                 {account && usesProject && (
                   <label className={styles.halfField}>
                     <span>
-                      Project Manager (notified){" "}
-                      <em className={styles.requiredMark}>*</em>
+                      Project Managers (notified)
                     </span>
                     <input
                     {...invalidFieldProps("claim-manager-error", fieldErrors.managerId)}
                     readOnly
                     value={managerName}
-                    placeholder="Assigned in Administration by project"
+                    placeholder="Add claim items with project codes"
                   />
                     <FieldError id="claim-manager-error">
                       {fieldErrors.managerId}
                     </FieldError>
+                    <small>Each project’s assigned Manager is notified once.</small>
                   </label>
                 )}
                 <label className={styles.directorField}>
                   <span>
                     Director (bank payment approval) <em>*</em>
                   </span>
+                  {!usesProject ? (
+                    <input readOnly value={fixedDirector?.name ?? "Felicia Yoon Pui Shi"} />
+                  ) : (
                   <select
                     value={directorId}
                     {...invalidFieldProps(
@@ -859,6 +877,7 @@ export function ClaimForm({
                         </option>
                       ))}
                   </select>
+                  )}
                   <FieldError id="claim-director-error">
                     {fieldErrors.directorId || directorDirectoryError}
                   </FieldError>
@@ -971,9 +990,7 @@ export function ClaimForm({
                     ? 0
                     : lines.filter(
                         (line) =>
-                          !line.receiptFileName &&
-                          !line.receiptLink &&
-                          !line.receiptDocumentId,
+                          !claimReceipts(line).length,
                       ).length}
                 </dd>
               </div>
@@ -1061,7 +1078,6 @@ export function ClaimForm({
           errors={entryErrors}
           line={entryModal.line}
           mode={entryModal.mode}
-          receipt={entryReceipt}
           onCancel={closeEntryModal}
           onChange={(patch) => {
             if ("division" in patch) patch = { ...patch, projectSubCode: "" };
@@ -1099,50 +1115,24 @@ export function ClaimForm({
                 : current,
             );
           }}
-          onReceipt={(file) => {
-            if (!file) {
-              setEntryReceipt(undefined);
-              setEntryModal((current) =>
-                current
-                  ? {
-                      ...current,
-                      line: {
-                        ...current.line,
-                        receiptDocumentId: undefined,
-                        receiptFileName: "",
-                        receiptMimeType: "",
-                        receiptFileSize: 0,
-                      },
-                    }
-                  : current,
-              );
+          onReceipt={(slot, receipt, file) => {
+            if (file && (!RECEIPT_TYPES.includes(file.type) || !file.size || file.size > RECEIPT_MAX_SIZE)) {
+              setEntryErrors((current) => ({ ...current, receipt: "Each file must be a PDF, JPG or PNG up to 10 MB." }));
               return;
             }
-            if (!RECEIPT_TYPES.includes(file.type)) {
-              setError("Upload receipts as PDF, JPG or PNG files.");
-              return;
-            }
-            if (file.size > RECEIPT_MAX_SIZE) {
-              setError("Each receipt must be 10 MB or smaller.");
-              return;
-            }
-            setError("");
+            const proof = file ? {
+              receiptFileName: file.name,
+              receiptMimeType: file.type,
+              receiptFileSize: file.size,
+            } : receipt;
             setEntryErrors((current) => ({ ...current, receipt: undefined }));
-            setEntryReceipt(file);
-            setEntryModal((current) =>
-              current
-                ? {
-                    ...current,
-                    line: {
-                      ...current.line,
-                      receiptLink: undefined,
-                      receiptFileName: file.name,
-                      receiptMimeType: file.type,
-                      receiptFileSize: file.size,
-                    },
-                  }
-                : current,
-            );
+            setEntryFiles((current) => ({ ...current, [slot]: file }));
+            setEntryModal((current) => current ? {
+              ...current,
+              line: slot === 1
+                ? { ...current.line, receiptDocumentId: undefined, receiptLink: undefined, ...proof }
+                : { ...current.line, additionalReceipt: proof },
+            } : current);
           }}
           onSave={saveEntry}
         />
@@ -1202,7 +1192,7 @@ function ClaimEntriesTable({
                 {claimType === "MILEAGE" ? (
                   `${line.kilometers} km`
                 ) : (
-                  <span className={styles.uploadedBadge}>Uploaded</span>
+                  <span className={styles.uploadedBadge}>{claimReceipts(line).length} attached</span>
                 )}
               </td>
               <td>
@@ -1242,7 +1232,6 @@ function ClaimEntryModal({
   errors,
   line,
   mode,
-  receipt,
   onCancel,
   onChange,
   onReceipt,
@@ -1253,18 +1242,14 @@ function ClaimEntryModal({
   errors: ClaimLineValidationErrors;
   line: ClaimLine;
   mode: "ADD" | "EDIT";
-  receipt?: File;
   onCancel: () => void;
   onChange: (patch: Partial<ClaimLine>) => void;
-  onReceipt: (file?: File) => void;
+  onReceipt: (slot: ClaimReceiptSlot, receipt: ClaimReceipt, file?: File) => void;
   onSave: (addAnother?: boolean) => void;
 }) {
   const mileage = claimType === "MILEAGE";
   const generalExpense = claimType === "EXPENSE";
   const entryLabel = claimEntryLabel(claimType);
-  const [proofMode, setProofMode] = useState<"UPLOAD" | "DRIVE">(() =>
-    line.receiptLink ? "DRIVE" : "UPLOAD",
-  );
   const modalRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -1559,73 +1544,13 @@ function ClaimEntryModal({
               className={styles.modalFullField}
               tabIndex={errors.receipt ? -1 : undefined}
             >
-              <span>
-                Receipt / proof <em>*</em>
-              </span>
-              <div
-                aria-label="Proof method"
-                className={styles.proofMethodTabs}
-                role="group"
-              >
-                <button
-                  aria-pressed={proofMode === "UPLOAD"}
-                  onClick={() => {
-                    setProofMode("UPLOAD");
-                    onChange({ receiptLink: undefined });
-                  }}
-                  type="button"
-                >
-                  Upload file
-                </button>
-                <button
-                  aria-pressed={proofMode === "DRIVE"}
-                  onClick={() => {
-                    setProofMode("DRIVE");
-                    onReceipt(undefined);
-                  }}
-                  type="button"
-                >
-                  Google Drive link
-                </button>
-              </div>
-              {proofMode === "UPLOAD" ? (
-                <label className={styles.modalReceiptUpload}>
-                  <input
-                    accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
-                    onChange={(event) => onReceipt(event.target.files?.[0])}
-                    type="file"
-                  />
-                  <b>Choose file</b>
-                  <small>
-                    {receipt?.name ||
-                      line.receiptFileName ||
-                      "No file chosen · PDF, PNG or JPG · max 1 file · 10 MB"}
-                  </small>
-                </label>
-              ) : (
-                <div className={styles.driveProofField}>
-                  <p>
-                    Paste a Google Drive link to the receipt, invoice or
-                    e-receipt for this expense.
-                  </p>
-                  <div>
-                    <input
-                      inputMode="url"
-                      placeholder="https://drive.google.com/file/d/.../view"
-                      type="url"
-                      value={line.receiptLink ?? ""}
-                      onChange={(event) =>
-                        onChange({ receiptLink: event.target.value })
-                      }
-                    />
-                    {line.receiptLink?.trim() && <b>Link added</b>}
-                  </div>
-                  <small>
-                    Share the file with Finance, or set it to “Anyone with the
-                    link can view”.
-                  </small>
-                </div>
-              )}
+              <span>Supporting documents <em>*</em></span>
+              <small>Add up to two files or Google Drive links.</small>
+              <ClaimProofInput slot={1} receipt={line} onChange={onReceipt} />
+              <details open={Boolean(line.additionalReceipt?.receiptLink || line.additionalReceipt?.receiptFileName) || undefined}>
+                <summary>Second supporting document</summary>
+                <ClaimProofInput slot={2} receipt={line.additionalReceipt} onChange={onReceipt} />
+              </details>
               <FieldError id="claim-entry-receipt-error">
                 {errors.receipt}
               </FieldError>
@@ -1667,6 +1592,58 @@ function ClaimEntryModal({
         </footer>
       </section>
     </div>
+  );
+}
+
+function ClaimProofInput({ slot, receipt, onChange }: {
+  slot: ClaimReceiptSlot;
+  receipt?: ClaimReceipt;
+  onChange: (slot: ClaimReceiptSlot, receipt: ClaimReceipt, file?: File) => void;
+}) {
+  const [mode, setMode] = useState<"UPLOAD" | "DRIVE">(receipt?.receiptLink ? "DRIVE" : "UPLOAD");
+  function changeMode(next: "UPLOAD" | "DRIVE") {
+    if (mode === next) return;
+    setMode(next);
+    onChange(slot, emptyClaimReceipt());
+  }
+
+  return (
+    <>
+      <div aria-label={"Supporting document " + slot + " method"} className={styles.proofMethodTabs} role="group">
+        <button type="button" aria-pressed={mode === "UPLOAD"} onClick={() => changeMode("UPLOAD")}>Upload file</button>
+        <button type="button" aria-pressed={mode === "DRIVE"} onClick={() => changeMode("DRIVE")}>Google Drive link</button>
+      </div>
+      {mode === "UPLOAD" ? (
+        <label className={styles.modalReceiptUpload}>
+          <input
+            aria-label={"Upload supporting document " + slot}
+            accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              if (file) onChange(slot, emptyClaimReceipt(), file);
+              event.target.value = "";
+            }}
+            type="file"
+          />
+          <b>Choose file</b>
+          <small>{receipt?.receiptFileName || "PDF, PNG or JPG up to 10 MB"}</small>
+        </label>
+      ) : (
+        <div className={styles.driveProofField}>
+          <input
+            aria-label={"Google Drive link " + slot}
+            placeholder="https://drive.google.com/file/d/.../view"
+            type="url"
+            value={receipt?.receiptLink ?? ""}
+            onChange={(event) => onChange(slot, { ...emptyClaimReceipt(), receiptLink: event.target.value || undefined })}
+          />
+          <small>Share the document with Finance.</small>
+        </div>
+      )}
+      {receipt?.receiptFileName && (
+        <button type="button" onClick={() => onChange(slot, emptyClaimReceipt())}>Remove file</button>
+      )}
+    </>
   );
 }
 

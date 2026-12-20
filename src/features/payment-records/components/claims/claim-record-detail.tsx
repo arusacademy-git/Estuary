@@ -1,5 +1,8 @@
 "use client";
 
+import { isClaimManager } from "@/domain/payment-requests/claims/policy";
+import { claimReceiptLinks } from "@/domain/payment-requests/claims/receipts";
+
 import Link from "next/link";
 import Image from "next/image";
 import c from "../invoice-payment/invoice-payment-records.module.css";
@@ -32,7 +35,7 @@ function visible(record: ClaimRecord, account: BetaAccount) {
   if (account.role === "manager")
     return (
       record.requesterId === account.id ||
-      record.managerApproverId === account.id
+      isClaimManager(record, account.id)
     );
   if (account.role === "director")
     return (
@@ -243,16 +246,6 @@ const contentByType = {
   PD: ["Training provider", "Activity / purpose"],
   TECH: ["Vendor", "Equipment / purpose"],
 };
-function safeUrl(value?: string) {
-  if (!value) return undefined;
-  if (value.startsWith("/") && !value.startsWith("//")) return value;
-  try {
-    const url = new URL(value);
-    return ["http:", "https:"].includes(url.protocol) ? url.href : undefined;
-  } catch {
-    return undefined;
-  }
-}
 function DocumentCard({
   name,
   url,
@@ -345,15 +338,10 @@ export function CompletedClaimRecordDetails({
     financeProofFileName?: string;
   };
   const formUrl = `/api/v1/payment-requests/claims/${encodeURIComponent(record.claimNumber)}?form=1`;
-  const receipts = record.lines.filter(
-    (line, index, all) =>
-      (line.receiptDocumentId || safeUrl(line.receiptLink)) &&
-      all.findIndex(
-        (other) =>
-          (other.receiptDocumentId || other.receiptLink) ===
-          (line.receiptDocumentId || line.receiptLink),
-      ) === index,
-  );
+  const receipts = [...new Map(
+    record.lines.flatMap((line) => claimReceiptLinks(line, userId))
+      .map((receipt) => [receipt.href, receipt]),
+  ).values()];
   return (
     <main
       className={`${c.completedPage} ${embedded ? c.completedEmbedded : ""}`}
@@ -556,15 +544,11 @@ export function CompletedClaimRecordDetails({
               <div className={c.completedDocuments}>
                 <p className={c.completedLabel}>RECEIPTS FROM THE REQUESTER</p>
                 {receipts.length ? (
-                  receipts.map((line, index) => (
+                  receipts.map((receipt, index) => (
                     <DocumentCard
-                      key={line.receiptDocumentId || index}
-                      name={line.receiptFileName || `Receipt ${index + 1}`}
-                      url={
-                        line.receiptDocumentId
-                          ? docUrl(line.receiptDocumentId)
-                          : safeUrl(line.receiptLink)!
-                      }
+                      key={receipt.href}
+                      name={receipt.receiptFileName || `Supporting document ${index + 1}`}
+                      url={receipt.href}
                       icon="receipt-tile.png"
                     />
                   ))

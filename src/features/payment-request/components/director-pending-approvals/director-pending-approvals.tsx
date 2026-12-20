@@ -1,5 +1,6 @@
 "use client";
 
+import { claimReceiptLinks } from "@/domain/payment-requests/claims/receipts";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
@@ -423,25 +424,7 @@ export function DirectorPendingApprovals() {
                   description: line.details,
                   amount: line.amount,
                 })),
-                documents: r.lines.flatMap((line, index) => {
-                  if (line.receiptDocumentId)
-                    return [
-                      {
-                        name:
-                          line.receiptFileName || `Claim receipt ${index + 1}`,
-                        href: `/api/v1/payment-requests/claims/documents/${encodeURIComponent(line.receiptDocumentId)}?userId=${encodeURIComponent(account.id)}`,
-                      },
-                    ];
-                  if (line.receiptLink?.trim())
-                    return [
-                      {
-                        name:
-                          line.receiptFileName || `Claim receipt ${index + 1}`,
-                        href: line.receiptLink!,
-                      },
-                    ];
-                  return [];
-                }),
+                documents: r.lines.flatMap((line) => claimReceiptLinks(line, account.id)),
               }),
             ),
         ]);

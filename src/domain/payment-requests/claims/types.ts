@@ -8,16 +8,20 @@ export type ClaimType =
   | "PD"
   | "TECH";
 
-export type ClaimLine = {
-  id: string;
-  expenseDate: string;
-  supplier: string;
-  details: string;
+export type ClaimReceipt = {
   receiptDocumentId?: string;
   receiptLink?: string;
   receiptFileName: string;
   receiptMimeType: string;
   receiptFileSize: number;
+};
+
+export type ClaimLine = ClaimReceipt & {
+  id: string;
+  expenseDate: string;
+  supplier: string;
+  details: string;
+  additionalReceipt?: ClaimReceipt;
   accountType: string;
   division: string;
   projectSubCode?: string;
@@ -106,6 +110,7 @@ export type ClaimPolicyContext = {
 
 export type ClaimReceiptUpload = {
   lineId: string;
+  slot?: 1 | 2;
   fileName: string;
   mimeType: "application/pdf" | "image/png" | "image/jpeg";
   bytes: Uint8Array;

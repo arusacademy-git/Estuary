@@ -1,3 +1,4 @@
+import { claimReceipts } from "@/domain/payment-requests/claims/receipts";
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 
@@ -245,7 +246,13 @@ function drawLine(
     drawCell(page, font, mileageRate(Number(line.kilometers)).toFixed(2), layout.rate!, y, 6.2, 'right');
   } else {
     drawCell(page, font, line.supplier, layout.supplier!, y, 6.1);
-    drawCell(page, font, line.receiptLink || (line.receiptFileName ? `Attached: ${line.receiptFileName}` : '-'), layout.receipt!, y, line.receiptLink ? 4.8 : 5.7);
+    const receipts = claimReceipts(line);
+    if (!receipts.length) drawCell(page, font, '-', layout.receipt!, y);
+    receipts.forEach((receipt, index) => {
+      const text = receipt.receiptLink || "Attached: " + receipt.receiptFileName;
+      const receiptY = receipts.length === 1 ? y : y + 2 - index * 5;
+      drawCell(page, font, text, layout.receipt!, receiptY, receipts.length === 1 && !receipt.receiptLink ? 5.7 : 4.8);
+    });
     if (layout.account) drawCell(page, font, line.accountType || '-', layout.account, y, 5.5);
     if (layout.division) drawCell(page, font, line.division || '-', layout.division, y, 5.5);
   }

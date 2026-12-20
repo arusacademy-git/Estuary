@@ -1,3 +1,4 @@
+import { CLAIM_RECEIPT_SLOTS, claimReceiptFileKey } from "@/domain/payment-requests/claims/receipts";
 import type {
   ClaimPolicyContext,
   ClaimFinanceInput,
@@ -29,8 +30,11 @@ async function writeClaim(
   form.set("mode", mode);
   if (claimId) form.set("claimId", claimId);
   input.lines.forEach((line) => {
-    const file = receiptFiles[line.id];
-    if (file) form.set(`receipt:${line.id}`, file, file.name);
+    for (const slot of CLAIM_RECEIPT_SLOTS) {
+      const key = claimReceiptFileKey(line.id, slot);
+      const file = receiptFiles[key];
+      if (file) form.set("receipt:" + key, file, file.name);
+    }
   });
   return read<ClaimRecord>(
     await fetch("/api/v1/payment-requests/claims", {

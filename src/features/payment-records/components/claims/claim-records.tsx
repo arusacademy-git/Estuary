@@ -1,5 +1,6 @@
 "use client";
 
+import { isClaimManager } from "@/domain/payment-requests/claims/policy";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
@@ -67,7 +68,7 @@ function needsAttention(record: ClaimRecord, account: BetaAccount) {
 function href(record: ClaimRecord, account: BetaAccount) {
   if (record.status === "DRAFT" && record.requesterId === account.id)
     return `/beta/payment-requests/claims/${encodeURIComponent(record.claimNumber)}/edit`;
-  if (account.role === "manager" && record.managerApproverId === account.id)
+  if (account.role === "manager" && isClaimManager(record, account.id))
     return `/beta/project-manager/payment-requests/claims/${encodeURIComponent(record.claimNumber)}`;
   if (
     account.role === "director" &&

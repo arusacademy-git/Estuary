@@ -13,13 +13,16 @@ import {
 
 import {
   claimPolicyContext,
+  ENTITLEMENT_CLAIM_DIRECTOR_EMAIL,
   claimTotal,
   claimUsesProject,
+  isClaimManager,
   normalizeClaimRouting,
   validateClaimInput,
 } from "@/domain/payment-requests/claims/policy";
 import type {
   ClaimPolicyContext,
+  ClaimReceipt,
   ClaimFinanceInput,
   ClaimReceiptUpload,
   ClaimRecord,
@@ -28,6 +31,8 @@ import type {
   CreateClaimInput,
 } from "@/domain/payment-requests/claims/types";
 import { programmeManagerIds } from "@/data/payment-requests/shared/programme-managers";
+import { claimReceiptFileKey, claimReceipts, emptyClaimReceipt } from "@/domain/payment-requests/claims/receipts";
+import { validHttpUrl } from "@/domain/validation/common-validation";
 import { prisma } from "@/lib/db/prisma";
 import { parseClaimPolicy, parseClaimPolicyOverride } from "@/features/administration/claim-policy-settings";
 import {
@@ -403,11 +408,119 @@ export async function getClaimPolicyContextFromDatabase(input: {
 }
 
 async function claimProjectRouting(tx: Prisma.TransactionClient, input: CreateClaimInput, mode: "draft" | "submit") {
-  if (mode === "draft" || !claimUsesProject(input.claimType)) return input;
+  if (mode === "draft") return input;
+  if (!claimUsesProject(input.claimType)) {
+    const director = await tx.user.findFirst({
+      where: {
+        email: { equals: ENTITLEMENT_CLAIM_DIRECTOR_EMAIL, mode: "insensitive" },
+        memberships: { some: {
+          organization_id: input.organizationId,
+          is_active: true,
+          membership_status: "ACTIVE",
+          roles: { some: { role: OrgRole.DIRECTOR } },
+        } },
+      },
+      select: { id: true },
+    });
+    if (!director) throw new Error("Felicia must have an active Director role in Administration.");
+    return { ...input, directorApproverId: director.id };
+  }
   const managerApproverIds = await programmeManagerIds(
     tx, input.organizationId, input.lines.map((line) => line.division),
   );
   return { ...input, managerApproverId: managerApproverIds[0], managerApproverIds };
+}
+
+type PreparedClaimReceipt = ClaimReceiptUpload & { storageKey: string };
+
+async function storeClaimReceipts(
+  tx: Prisma.TransactionClient,
+  input: CreateClaimInput,
+  uploads: PreparedClaimReceipt[],
+  previous?: CreateClaimInput,
+) {
+  const savedIds = new Set(previous?.lines.flatMap(claimReceipts).map((receipt) => receipt.receiptDocumentId) ?? []);
+  const documents = new Map<string, ClaimReceipt>();
+  for (const upload of uploads) {
+    const key = claimReceiptFileKey(upload.lineId, upload.slot ?? 1);
+    if (documents.has(key)) throw new Error("Only one file can be uploaded for each supporting document.");
+    const document = await tx.document.create({
+      data: {
+        organization_id: input.organizationId,
+        document_type: "SUPPORTING_DOC",
+        storage_bucket: "local-private",
+        storage_key: upload.storageKey,
+        original_file_name: upload.fileName,
+        mime_type: upload.mimeType,
+        file_size_bytes: upload.bytes.length,
+        sha256_hash: createHash("sha256").update(upload.bytes).digest("hex"),
+        uploaded_by_id: input.requesterId,
+      },
+    });
+    documents.set(key, {
+      receiptDocumentId: document.id,
+      receiptFileName: upload.fileName,
+      receiptMimeType: upload.mimeType,
+      receiptFileSize: upload.bytes.length,
+    });
+  }
+  function receiptFor(lineId: string, slot: 1 | 2, source?: ClaimReceipt): ClaimReceipt {
+    const uploaded = documents.get(claimReceiptFileKey(lineId, slot));
+    if (uploaded) {
+      if (source?.receiptLink?.trim()) throw new Error("Use a file or a link for each supporting document.");
+      return uploaded;
+    }
+    if (source?.receiptDocumentId) {
+      if (!savedIds.has(source.receiptDocumentId)) throw new Error("The supporting document is not part of this claim.");
+      if (source.receiptLink?.trim()) throw new Error("Use a file or a link for each supporting document.");
+      return {
+        receiptDocumentId: source.receiptDocumentId,
+        receiptFileName: source.receiptFileName,
+        receiptMimeType: source.receiptMimeType,
+        receiptFileSize: source.receiptFileSize,
+      };
+    }
+    const link = source?.receiptLink?.trim();
+    if (link) {
+      const error = validHttpUrl(link, "Supporting document link");
+      if (error) throw new Error(error);
+    }
+    return { ...emptyClaimReceipt(), receiptLink: link || undefined };
+  }
+  const lines = input.lines.map((line) => {
+    const primary = receiptFor(line.id, 1, line);
+    const secondary = receiptFor(line.id, 2, line.additionalReceipt);
+    return {
+      ...line,
+      receiptDocumentId: primary.receiptDocumentId,
+      receiptLink: primary.receiptLink,
+      receiptFileName: primary.receiptFileName,
+      receiptMimeType: primary.receiptMimeType,
+      receiptFileSize: primary.receiptFileSize,
+      additionalReceipt: secondary.receiptDocumentId || secondary.receiptLink ? secondary : undefined,
+    };
+  });
+  return { lines, documentIds: [...documents.values()].flatMap((receipt) => receipt.receiptDocumentId ? [receipt.receiptDocumentId] : []) };
+}
+
+async function notifyClaimProjectManagers(tx: Prisma.TransactionClient, record: StoredClaim, input: CreateClaimInput) {
+  const recipients = input.managerApproverIds ?? [];
+  if (!recipients.length) return;
+  const reference = record.submission_number ?? record.id;
+  await tx.inAppNotification.createMany({
+    data: recipients.map((recipientId) => ({
+      id: randomUUID(),
+      recipient_id: recipientId,
+      actor_id: input.requesterId,
+      type: "CLAIM_SUBMITTED",
+      entity_type: "EXPENSE_CLAIM",
+      entity_id: record.id,
+      reference_number: reference,
+      title: "Claim submitted for information",
+      message: reference + " was sent directly to Finance.",
+      href: "/beta/payment-records/claims/" + encodeURIComponent(reference),
+    })),
+  });
 }
 
 export async function createClaimInDatabase(
@@ -416,18 +529,6 @@ export async function createClaimInDatabase(
   mode: "draft" | "submit" = "submit",
 ) {
   const draftInput = normalizeClaimRouting(rawInput);
-  const requiredLineIds =
-    draftInput.claimType === "MILEAGE" ? [] : draftInput.lines.map((line) => line.id);
-  if (
-    mode === "submit" &&
-    requiredLineIds.some(
-      (id) =>
-        !receiptUploads.some((upload) => upload.lineId === id) &&
-        !draftInput.lines.find((line) => line.id === id)?.receiptLink?.trim(),
-    )
-  ) {
-    throw new Error("Provide one receipt link or upload for every claim item.");
-  }
   for (const upload of receiptUploads) {
     if (
       !(upload.mimeType in receiptExtensions) ||
@@ -472,6 +573,8 @@ export async function createClaimInDatabase(
             "Choose another Director to approve the bank payment.",
           );
       }
+      const receipts = await storeClaimReceipts(tx, input, prepared);
+      const storedInput = { ...input, lines: receipts.lines };
       const context = await policyContextInTransaction(
         tx,
         input.organizationId,
@@ -479,44 +582,8 @@ export async function createClaimInDatabase(
         input.claimDate,
       );
       const validation =
-        mode === "submit" ? validateClaimInput(input, context) : "";
+        mode === "submit" ? validateClaimInput(storedInput, context) : "";
       if (validation) throw new Error(validation);
-
-      const receiptDocuments = new Map<string, string>();
-      for (const upload of prepared) {
-        const document = await tx.document.create({
-          data: {
-            organization_id: input.organizationId,
-            document_type: "SUPPORTING_DOC",
-            storage_bucket: "local-private",
-            storage_key: upload.storageKey,
-            original_file_name: upload.fileName,
-            mime_type: upload.mimeType,
-            file_size_bytes: upload.bytes.length,
-            sha256_hash: createHash("sha256")
-              .update(upload.bytes)
-              .digest("hex"),
-            uploaded_by_id: input.requesterId,
-          },
-        });
-        receiptDocuments.set(upload.lineId, document.id);
-      }
-      const storedInput: CreateClaimInput = {
-        ...input,
-        lines: input.lines.map((line) => ({
-          ...line,
-          receiptDocumentId: receiptDocuments.get(line.id),
-          receiptFileName:
-            prepared.find((upload) => upload.lineId === line.id)?.fileName ??
-            "",
-          receiptMimeType:
-            prepared.find((upload) => upload.lineId === line.id)?.mimeType ??
-            "",
-          receiptFileSize:
-            prepared.find((upload) => upload.lineId === line.id)?.bytes
-              .length ?? 0,
-        })),
-      };
 
       const total = claimTotal(storedInput.claimType, storedInput.lines);
       const claimNumber = await nextClaimNumber(
@@ -594,7 +661,7 @@ export async function createClaimInDatabase(
           },
           approval_steps: undefined,
           evidence: {
-            create: [...receiptDocuments.values()].map((documentId) => ({
+            create: receipts.documentIds.map((documentId) => ({
               document_id: documentId,
               evidence_type_code: "SUPPORTING_DOC",
             })),
@@ -614,10 +681,11 @@ export async function createClaimInDatabase(
             claimType: storedInput.claimType,
             techExtended: storedInput.techExtended,
             totalAmount: total,
-            receiptCount: receiptDocuments.size,
+            receiptCount: storedInput.lines.flatMap(claimReceipts).length,
           } as Prisma.InputJsonValue,
         },
       });
+      if (mode === "submit") await notifyClaimProjectManagers(tx, submission, storedInput);
       return mapClaim(submission);
     });
   } catch (error) {
@@ -692,51 +760,8 @@ export async function updateClaimDraftInDatabase(
           );
       }
 
-      const receiptDocuments = new Map<string, string>();
-      for (const upload of prepared) {
-        const document = await tx.document.create({
-          data: {
-            organization_id: input.organizationId,
-            document_type: "SUPPORTING_DOC",
-            storage_bucket: "local-private",
-            storage_key: upload.storageKey,
-            original_file_name: upload.fileName,
-            mime_type: upload.mimeType,
-            file_size_bytes: upload.bytes.length,
-            sha256_hash: createHash("sha256")
-              .update(upload.bytes)
-              .digest("hex"),
-            uploaded_by_id: input.requesterId,
-          },
-        });
-        receiptDocuments.set(upload.lineId, document.id);
-      }
-      const storedInput: CreateClaimInput = {
-        ...input,
-        lines: input.lines.map((line) => {
-          const upload = prepared.find((item) => item.lineId === line.id);
-          return upload
-            ? {
-              ...line,
-              receiptDocumentId: receiptDocuments.get(line.id),
-              receiptFileName: upload.fileName,
-              receiptMimeType: upload.mimeType,
-              receiptFileSize: upload.bytes.length,
-            }
-            : line;
-        }),
-      };
-      if (
-        mode === "submit" &&
-        storedInput.claimType !== "MILEAGE" &&
-        storedInput.lines.some(
-          (line) => !line.receiptDocumentId && !line.receiptLink?.trim(),
-        )
-      ) {
-        throw new Error(
-          "Provide one receipt link or upload for every claim item.",
-        );
-      }
+      const receipts = await storeClaimReceipts(tx, input, prepared, readSnapshot(existing));
+      const storedInput = { ...input, lines: receipts.lines };
       const context = await policyContextInTransaction(
         tx,
         input.organizationId,
@@ -777,65 +802,65 @@ export async function updateClaimDraftInDatabase(
       await tx.approvalStep.deleteMany({
         where: { submission_id: existing.id },
       });
-      return mapClaim(
-        await tx.submission.update({
-          where: { id: existing.id },
-          data: {
-            payment_type: paymentTypeForClaim(storedInput.claimType),
-            current_state_code: nextState,
-            current_state_group:
-              mode === "draft"
-                ? StateGroup.DRAFT
-                : StateGroup.PENDING_VERIFICATION,
-            current_assignee_id: assignee,
-            submitted_at: mode === "submit" ? new Date() : null,
-            total_amount: new Prisma.Decimal(total.toFixed(2)),
-            description: storedInput.notes || storedInput.lines[0]?.details,
-            claim_detail: {
-              update: {
-                claim_period_start: claimPeriodStart,
-                claim_period_end: claimPeriodEnd,
-                claim_notes: storedInput.notes,
-              },
+      const submission = await tx.submission.update({
+        where: { id: existing.id },
+        data: {
+          payment_type: paymentTypeForClaim(storedInput.claimType),
+          current_state_code: nextState,
+          current_state_group:
+            mode === "draft"
+              ? StateGroup.DRAFT
+              : StateGroup.PENDING_VERIFICATION,
+          current_assignee_id: assignee,
+          submitted_at: mode === "submit" ? new Date() : null,
+          total_amount: new Prisma.Decimal(total.toFixed(2)),
+          description: storedInput.notes || storedInput.lines[0]?.details,
+          claim_detail: {
+            update: {
+              claim_period_start: claimPeriodStart,
+              claim_period_end: claimPeriodEnd,
+              claim_notes: storedInput.notes,
             },
-            lines: {
-              create: storedInput.lines.map((line, index) => ({
-                line_number: index + 1,
-                description: line.details,
-                amount: new Prisma.Decimal(
-                  (storedInput.claimType === "MILEAGE"
-                    ? Number(line.kilometers) *
-                    (Number(line.kilometers) <= 500 ? 0.5 : 0.3)
-                    : Number(line.amount)
-                  ).toFixed(2),
-                ),
-              })),
-            },
-            approval_steps: undefined,
-            transitions: {
-              create: {
-                from_state_code: existing.current_state_code,
-                to_state_code: nextState,
-                action_code: mode === "draft" ? "SAVE_DRAFT" : "SUBMIT_DRAFT",
-                actor_type: ActorType.INTERNAL_USER,
-                actor_user_id: input.requesterId,
-                metadata_json: {
-                  snapshot: storedInput,
-                } as unknown as Prisma.InputJsonValue,
-              },
-            },
-            evidence: receiptDocuments.size
-              ? {
-                create: [...receiptDocuments.values()].map((documentId) => ({
-                  document_id: documentId,
-                  evidence_type_code: "SUPPORTING_DOC",
-                })),
-              }
-              : undefined,
           },
-          include,
-        }),
-      );
+          lines: {
+            create: storedInput.lines.map((line, index) => ({
+              line_number: index + 1,
+              description: line.details,
+              amount: new Prisma.Decimal(
+                (storedInput.claimType === "MILEAGE"
+                  ? Number(line.kilometers) *
+                  (Number(line.kilometers) <= 500 ? 0.5 : 0.3)
+                  : Number(line.amount)
+                ).toFixed(2),
+              ),
+            })),
+          },
+          approval_steps: undefined,
+          transitions: {
+            create: {
+              from_state_code: existing.current_state_code,
+              to_state_code: nextState,
+              action_code: mode === "draft" ? "SAVE_DRAFT" : "SUBMIT_DRAFT",
+              actor_type: ActorType.INTERNAL_USER,
+              actor_user_id: input.requesterId,
+              metadata_json: {
+                snapshot: storedInput,
+              } as unknown as Prisma.InputJsonValue,
+            },
+          },
+          evidence: receipts.documentIds.length
+            ? {
+              create: receipts.documentIds.map((documentId) => ({
+                document_id: documentId,
+                evidence_type_code: "SUPPORTING_DOC",
+              })),
+            }
+            : undefined,
+        },
+        include,
+      });
+      if (mode === "submit") await notifyClaimProjectManagers(tx, submission, storedInput);
+      return mapClaim(submission);
     });
   } catch (error) {
     await Promise.all(
@@ -945,9 +970,9 @@ export async function listClaimsFromDatabase(scope: {
           if (scope.role === "manager" && record.submitted_by_id !== scope.userId) {
             const snapshot = readSnapshot(record);
             if (
-              !claimUsesProject(snapshot.claimType) &&
-              snapshot.managerApproverId !== scope.userId &&
-              !snapshot.managerApproverIds?.includes(scope.userId)
+              !isClaimManager(snapshot, scope.userId) &&
+              record.current_assignee_id !== scope.userId &&
+              !record.approval_steps.some((step) => step.assigned_user_id === scope.userId && step.required_role === OrgRole.MANAGER)
             ) {
               return null;
             }
@@ -1374,27 +1399,27 @@ export async function returnClaimByFinanceInDatabase(
 export async function readClaimReceiptFromDatabase(
   documentId: string,
   userId: string,
+  organizationId: string,
 ) {
   const document = await prisma.document.findFirst({
     where: {
       id: documentId,
       document_type: { in: ["SUPPORTING_DOC", "PAYMENT_PROOF"] },
       evidence: {
-        some: { submission: { payment_type: { in: CLAIM_PAYMENT_TYPES } } },
+        some: { submission: { organization_id: organizationId, payment_type: { in: CLAIM_PAYMENT_TYPES } } },
       },
     },
     include: {
       evidence: {
-        where: { submission: { payment_type: { in: CLAIM_PAYMENT_TYPES } } },
+        where: { submission: { organization_id: organizationId, payment_type: { in: CLAIM_PAYMENT_TYPES } } },
         include: { submission: { select: { organization_id: true } } },
         take: 1,
       },
     },
   });
-  const organizationId = document?.evidence[0]?.submission.organization_id;
   if (
     !document ||
-    !organizationId ||
+    !document.evidence.length ||
     document.storage_bucket !== "local-private"
   )
     return null;

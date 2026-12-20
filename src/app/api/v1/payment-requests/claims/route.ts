@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CLAIM_RECEIPT_SLOTS, claimReceiptFileKey } from "@/domain/payment-requests/claims/receipts";
 import { isProjectSubCode } from "@/shared/constants/payment-options";
 
 import {
@@ -26,6 +27,13 @@ const lineSchema = z.object({
   receiptFileSize: z.coerce.number().nonnegative(),
   receiptDocumentId: z.string().optional(),
   receiptLink: z.string().trim().min(1).optional(),
+  additionalReceipt: z.object({
+    receiptFileName: z.string(),
+    receiptMimeType: z.string(),
+    receiptFileSize: z.coerce.number().nonnegative(),
+    receiptDocumentId: z.string().optional(),
+    receiptLink: z.string().trim().min(1).optional(),
+  }).optional(),
   accountType: z.string(),
   division: z.string().default(""),
   projectSubCode: z
@@ -60,7 +68,7 @@ const claimSchema = z.object({
     "TECH",
   ]),
   techExtended: z.boolean(),
-  lines: z.array(lineSchema).min(1),
+  lines: z.array(lineSchema).min(1).refine((lines) => new Set(lines.map((line) => line.id)).size === lines.length, "Claim items must have unique IDs."),
   notes: z.string().trim().optional(),
 });
 
@@ -146,14 +154,19 @@ export async function POST(request: Request) {
     const input = parsed.data as CreateClaimInput;
     const uploads: ClaimReceiptUpload[] = [];
     for (const line of input.lines) {
-      const value = form?.get(`receipt:${line.id}`);
-      if (!(value instanceof File)) continue;
-      uploads.push({
-        lineId: line.id,
-        fileName: value.name,
-        mimeType: value.type as ClaimReceiptUpload["mimeType"],
-        bytes: new Uint8Array(await value.arrayBuffer()),
-      });
+      for (const slot of CLAIM_RECEIPT_SLOTS) {
+        const values = form?.getAll("receipt:" + claimReceiptFileKey(line.id, slot)) ?? [];
+        if (values.length > 1) throw new Error("Provide at most two supporting documents per claim item.");
+        const value = values[0];
+        if (!(value instanceof File)) continue;
+        uploads.push({
+          lineId: line.id,
+          slot,
+          fileName: value.name,
+          mimeType: value.type as ClaimReceiptUpload["mimeType"],
+          bytes: new Uint8Array(await value.arrayBuffer()),
+        });
+      }
     }
     const record = claimId
       ? await updateClaimDraftInDatabase(claimId, input, uploads, mode)

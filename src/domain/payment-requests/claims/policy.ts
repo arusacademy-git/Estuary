@@ -6,6 +6,10 @@ import type {
   CreateClaimInput,
 } from "./types";
 
+import { claimReceipts } from "./receipts";
+
+export const ENTITLEMENT_CLAIM_DIRECTOR_EMAIL = "felicia@arusacademy.org.my";
+
 export const INTERNET_COMMUTE_LIMIT = 70;
 export const MEDICAL_ANNUAL_LIMIT = 500;
 export const PD_LIMIT = 500;
@@ -35,6 +39,13 @@ export const DEFAULT_CLAIM_RULES: ClaimPolicyRules = {
 
 export function claimUsesProject(claimType: ClaimType) {
   return claimType === "EXPENSE" || claimType === "MILEAGE";
+}
+
+export function isClaimManager(
+  claim: Pick<CreateClaimInput, "managerApproverId" | "managerApproverIds">,
+  userId: string,
+) {
+  return claim.managerApproverId === userId || Boolean(claim.managerApproverIds?.includes(userId));
 }
 
 export function normalizeClaimRouting(input: CreateClaimInput): CreateClaimInput {
@@ -133,11 +144,7 @@ export function validateClaimInput(
         Number(line.kilometers) <= 0
       );
     }
-    const hasReceipt = Boolean(
-      line.receiptDocumentId ||
-      line.receiptLink?.trim() ||
-      (line.receiptFileName.trim() && Number(line.receiptFileSize) > 0),
-    );
+    const hasReceipt = claimReceipts(line).length > 0;
     if (!line.supplier.trim() || !hasReceipt || Number(line.amount) <= 0)
       return true;
     if (input.claimType === "EXPENSE") return !line.division.trim();
