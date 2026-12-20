@@ -12,7 +12,7 @@ vi.mock("@/lib/db/prisma", () => ({ prisma: { $transaction: transaction } }));
 
 import type { CreateClaimInput } from "@/domain/payment-requests/claims/types";
 import { isClaimManager } from "@/domain/payment-requests/claims/policy";
-import { createClaimInDatabase } from "./prisma-repository";
+import { createClaimInDatabase, deleteClaimDraftFromDatabase } from "./prisma-repository";
 
 const line = {
   id: "one",
@@ -45,6 +45,52 @@ const input: CreateClaimInput = {
   techExtended: false,
   lines: [line],
 };
+
+describe("Claim draft deletion", () => {
+  it("deletes only a never-submitted draft owned by the claimant and scopes receipt cleanup", async () => {
+    const findDraft = vi.fn().mockResolvedValue({ evidence: [{ document_id: "receipt-one" }] });
+    const deleteDraft = vi.fn().mockResolvedValue({ count: 1 });
+    const findDocuments = vi.fn().mockResolvedValue([]);
+    const deleteDocuments = vi.fn().mockResolvedValue({ count: 0 });
+    transaction.mockImplementationOnce((run) => run({
+      submission: { findFirst: findDraft, deleteMany: deleteDraft },
+      document: { findMany: findDocuments, deleteMany: deleteDocuments },
+    }));
+
+    await expect(deleteClaimDraftFromDatabase("claim-one", "arus-org", "staff-1")).resolves.toBe(true);
+    expect(deleteDraft).toHaveBeenCalledWith({ where: {
+      id: "claim-one",
+      organization_id: "arus-org",
+      submitted_by_id: "staff-1",
+      payment_type: { in: expect.arrayContaining(["EXPENSE_CLAIM", "MILEAGE_CLAIM"]) },
+      current_state_code: "DRAFT",
+      submitted_at: null,
+      transitions: { none: { to_state_code: { not: "DRAFT" } } },
+    } });
+    expect(findDocuments).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({
+        id: { in: ["receipt-one"] },
+        evidence: { none: {} },
+        organization_id: "arus-org",
+        uploaded_by_id: "staff-1",
+      }),
+    }));
+  });
+
+  it("preserves receipts if the draft was submitted before it could be deleted", async () => {
+    const findDocuments = vi.fn();
+    transaction.mockImplementationOnce((run) => run({
+      submission: {
+        findFirst: vi.fn().mockResolvedValue({ evidence: [{ document_id: "receipt-one" }] }),
+        deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
+      },
+      document: { findMany: findDocuments },
+    }));
+
+    await expect(deleteClaimDraftFromDatabase("claim-one", "arus-org", "staff-1")).resolves.toBe(false);
+    expect(findDocuments).not.toHaveBeenCalled();
+  });
+});
 
 describe("Claim submission routing", () => {
   beforeEach(() => {

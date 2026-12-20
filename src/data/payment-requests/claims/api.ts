@@ -92,6 +92,14 @@ export async function fetchClaimRequest(id: string) {
   );
 }
 
+export async function deleteClaimDraft(id: string) {
+  return read<{ deleted: boolean }>(
+    await fetch(`/api/v1/payment-requests/claims/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    }),
+  );
+}
+
 export async function approveClaimByManager(id: string, managerId: string) {
   return read<ClaimRecord>(
     await fetch(
