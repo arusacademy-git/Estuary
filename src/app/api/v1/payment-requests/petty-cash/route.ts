@@ -1,3 +1,4 @@
+import { auth } from '@/auth';
 import {
   createPettyCashInDatabase,
   listPettyCashFromDatabase,
@@ -56,6 +57,12 @@ export async function POST(request: Request) {
       { status: 400 }
     );
   try {
+    if (parsed.data.supportingDocument) {
+      const user = (await auth())?.user;
+      if (user?.userId !== parsed.data.requesterId || user.organizationId !== parsed.data.organizationId) {
+        return Response.json({ message: 'Sign in as the requester to attach a supporting document.' }, { status: 403 });
+      }
+    }
     const record = await createPettyCashInDatabase(parsed.data as CreatePettyCashInput);
     scheduleSlackRequestNotice(record.id, 'submitted');
     return dataResponse(record, { status: 201 });

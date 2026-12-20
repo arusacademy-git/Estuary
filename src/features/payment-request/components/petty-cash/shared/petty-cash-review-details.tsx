@@ -1,5 +1,6 @@
 import type { PettyCashRecord } from "@/domain/payment-requests/petty-cash/types";
 import { betaAccounts } from "@/lib/auth/beta-accounts";
+import { PettyCashSupportingDocumentLink } from "./petty-cash-supporting-document";
 
 import styles from "@/features/payment-voucher/components/shared/payment-voucher-review-modal.module.css";
 
@@ -92,6 +93,13 @@ export function PettyCashReviewDetails({
           </div>
         </div>
       </section>
+
+      {record.supportingDocument && (
+        <section className={styles.section}>
+          <div className={styles.sectionHeading}><h3>Supporting document</h3></div>
+          <PettyCashSupportingDocumentLink record={record} />
+        </section>
+      )}
 
       <section className={styles.section}>
         <div className={styles.sectionHeading}>

@@ -1,5 +1,9 @@
 # AI_HANDOFF.md
 
+## Session update - Petty Cash supporting document
+
+- Issue #327 is assigned to `afiq-work`. The form accepts one optional PDF, JPG or PNG up to 2.5 MB. The attachment is retained in the owner's draft and on resubmission, and submitted files use private storage and existing submission evidence. No migration is required.
+
 ## Session update - Delete saved Claim drafts
 
 - Issue #324 is assigned to `afiq-work`. My Requests deletes Claim submissions saved as drafts through the Claims API and checks the result of manual draft deletion. The Claims API scopes deletion to the signed-in owner and never-submitted drafts. No migration is required.

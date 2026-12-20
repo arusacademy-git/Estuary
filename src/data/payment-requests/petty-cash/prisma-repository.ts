@@ -9,6 +9,8 @@ import {
 
 import { programmeManagerIds } from "@/data/payment-requests/shared/programme-managers";
 import { prisma } from "@/lib/db/prisma";
+import type { EstuarySessionUser } from "@/lib/auth/types";
+import { readPettyCashSupportingFile, withPettyCashSupportingUpload } from "./supporting-document";
 import { paymentVoucherProofDueAt } from "@/domain/payment-vouchers/payment-timing";
 import {
   PETTY_CASH_MONTHLY_ALLOCATION,
@@ -26,6 +28,7 @@ import type {
   PettyCashReconciliationInput,
   PettyCashRecord,
   PettyCashRole,
+  PettyCashSupportingDocument,
   PettyCashTopupInput,
 } from "@/domain/payment-requests/petty-cash/types";
 
@@ -41,6 +44,9 @@ const include = {
 } satisfies Prisma.SubmissionInclude;
 
 type StoredPettyCash = Prisma.SubmissionGetPayload<{ include: typeof include }>;
+type PettyCashSnapshot = Omit<CreatePettyCashInput, "supportingDocument"> & {
+  supportingDocument?: PettyCashSupportingDocument;
+};
 type ListScope = {
   role: PettyCashRole;
   userId: string;
@@ -63,7 +69,7 @@ function latestTransition(record: StoredPettyCash, action: string) {
     .find((item) => item.action_code === action);
 }
 
-function readSnapshot(record: StoredPettyCash): CreatePettyCashInput {
+function readSnapshot(record: StoredPettyCash): PettyCashSnapshot {
   const transition = [...record.transitions].reverse().find((item) => {
     if (!["CREATE", "RESUBMIT"].includes(item.action_code)) return false;
     return (
@@ -74,7 +80,20 @@ function readSnapshot(record: StoredPettyCash): CreatePettyCashInput {
   if (!isRecord(metadata) || !isRecord(metadata.snapshot)) {
     throw new Error("Petty Cash request details are incomplete.");
   }
-  return metadata.snapshot as unknown as CreatePettyCashInput;
+  return metadata.snapshot as unknown as PettyCashSnapshot;
+}
+
+async function createSupportingDocument(
+  tx: Prisma.TransactionClient,
+  data?: Prisma.DocumentUncheckedCreateInput,
+): Promise<PettyCashSupportingDocument | undefined> {
+  if (!data) return undefined;
+  const document = await tx.document.create({ data });
+  return {
+    id: document.id,
+    fileName: document.original_file_name,
+    mimeType: document.mime_type as PettyCashSupportingDocument["mimeType"],
+  };
 }
 
 function readVerification(record: StoredPettyCash) {
@@ -489,7 +508,7 @@ async function pettyCashProjectRouting(tx: Prisma.TransactionClient, input: Crea
 }
 
 export async function createPettyCashInDatabase(rawInput: CreatePettyCashInput) {
-  return prisma.$transaction(async (tx) => {
+  return withPettyCashSupportingUpload(rawInput.supportingDocument, rawInput.organizationId, rawInput.requesterId, (document) => prisma.$transaction(async (tx) => {
     const input = await pettyCashProjectRouting(tx, rawInput);
     const validation = validatePettyCashInput(input);
     if (validation) throw new Error(validation);
@@ -507,6 +526,7 @@ export async function createPettyCashInDatabase(rawInput: CreatePettyCashInput) 
       input.organizationId,
       input.requestDate,
     );
+    const supportingDocument = await createSupportingDocument(tx, document);
     const submission = await tx.submission.create({
       data: {
         organization_id: input.organizationId,
@@ -539,6 +559,9 @@ export async function createPettyCashInDatabase(rawInput: CreatePettyCashInput) 
         approval_steps: routing.steps.length
           ? { create: routing.steps }
           : undefined,
+        evidence: supportingDocument ? {
+          create: { document_id: supportingDocument.id, evidence_type_code: "SUPPORTING_DOC" },
+        } : undefined,
         transitions: {
           create: {
             from_state_code: "DRAFT",
@@ -547,7 +570,7 @@ export async function createPettyCashInDatabase(rawInput: CreatePettyCashInput) 
             actor_type: ActorType.INTERNAL_USER,
             actor_user_id: input.requesterId,
             metadata_json: {
-              snapshot: input,
+              snapshot: { ...input, supportingDocument },
             } as unknown as Prisma.InputJsonValue,
           },
         },
@@ -564,7 +587,7 @@ export async function createPettyCashInDatabase(rawInput: CreatePettyCashInput) 
       },
     });
     return mapPettyCash(submission);
-  });
+  }));
 }
 
 export async function listPettyCashFromDatabase(scope: ListScope) {
@@ -601,6 +624,33 @@ export async function getPettyCashFromDatabase(id: string) {
     include,
   });
   return record ? mapPettyCash(record) : null;
+}
+
+export async function readPettyCashSupportingDocument(id: string, user: EstuarySessionUser) {
+  const record = await prisma.submission.findFirst({
+    where: { id, organization_id: user.organizationId, payment_type: PaymentType.PETTY_CASH_TOPUP },
+    include,
+  });
+  if (!record) return null;
+  const snapshot = readSnapshot(record);
+  const document = snapshot.supportingDocument;
+  if (!document || !(record.submitted_by_id === user.userId ||
+    snapshot.managerApproverId === user.userId ||
+    snapshot.managerApproverIds?.includes(user.userId) ||
+    snapshot.directorApproverId === user.userId ||
+    snapshot.financeReviewerId === user.userId ||
+    user.roles.includes("FINANCE_ADMIN"))) return null;
+
+  const stored = await prisma.document.findFirst({
+    where: {
+      id: document.id,
+      organization_id: user.organizationId,
+      storage_bucket: "local-private",
+      evidence: { some: { submission_id: id, evidence_type_code: "SUPPORTING_DOC" } },
+    },
+    select: { storage_key: true },
+  });
+  return stored ? { ...document, bytes: await readPettyCashSupportingFile(stored.storage_key) } : null;
 }
 
 export async function approvePettyCashByManagerInDatabase(
@@ -993,12 +1043,14 @@ export async function resubmitPettyCashInDatabase(
   id: string,
   rawInput: CreatePettyCashInput,
 ) {
-  return prisma.$transaction(async (tx) => {
+  return withPettyCashSupportingUpload(rawInput.supportingDocument, rawInput.organizationId, rawInput.requesterId, (document) => prisma.$transaction(async (tx) => {
     const record = await getStored(tx, id);
     if (record.current_state_code !== "RETURNED_TO_STAFF")
       throw new Error("Only a returned request can be resubmitted.");
     if (record.submitted_by_id !== rawInput.requesterId)
       throw new Error("Only the original requester can resubmit this request.");
+    if (record.organization_id !== rawInput.organizationId)
+      throw new Error("The Petty Cash request does not belong to this organization.");
     const input = await pettyCashProjectRouting(tx, { ...rawInput, organizationId: record.organization_id });
     const validation = validatePettyCashInput(input);
     if (validation) throw new Error(validation);
@@ -1019,6 +1071,10 @@ export async function resubmitPettyCashInDatabase(
       where: { approval_step: { submission_id: record.id } },
     });
     await tx.approvalStep.deleteMany({ where: { submission_id: record.id } });
+    const uploaded = await createSupportingDocument(tx, document);
+    const supportingDocument = rawInput.supportingDocument === undefined
+      ? readSnapshot(record).supportingDocument
+      : uploaded;
     return mapPettyCash(
       await tx.submission.update({
         where: { id: record.id },
@@ -1047,6 +1103,9 @@ export async function resubmitPettyCashInDatabase(
           approval_steps: routing.steps.length
             ? { create: routing.steps }
             : undefined,
+          evidence: uploaded ? {
+            create: { document_id: uploaded.id, evidence_type_code: "SUPPORTING_DOC" },
+          } : undefined,
           transitions: {
             create: {
               from_state_code: record.current_state_code,
@@ -1055,7 +1114,7 @@ export async function resubmitPettyCashInDatabase(
               actor_type: ActorType.INTERNAL_USER,
               actor_user_id: input.requesterId,
               metadata_json: {
-                snapshot: input,
+                snapshot: { ...input, supportingDocument },
               } as unknown as Prisma.InputJsonValue,
             },
           },
@@ -1063,7 +1122,7 @@ export async function resubmitPettyCashInDatabase(
         include,
       }),
     );
-  });
+  }));
 }
 
 export async function decidePettyCashInBankInDatabase(
