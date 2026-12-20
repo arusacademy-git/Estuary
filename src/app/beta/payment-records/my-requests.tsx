@@ -1155,11 +1155,14 @@ export function MyRequests() {
                           requestedRequest === row.reference)
                       }
                       label={actionLabel(row)}
-                      onDraftDeleted={(id) =>
+                      onDraftDeleted={(id) => {
                         setDraftRows((current) =>
                           current.filter((draft) => draft.id !== id),
-                        )
-                      }
+                        );
+                        setOtherRows((current) =>
+                          current.filter((draft) => !(draft.type === row.type && draft.id === id)),
+                        );
+                      }}
                       organizationId="beta-arus-org"
                       record={row}
                       requesterId={account.id}

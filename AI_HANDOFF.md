@@ -1,5 +1,9 @@
 # AI_HANDOFF.md
 
+## Session update - Delete saved Claim drafts
+
+- Issue #324 is assigned to `afiq-work`. My Requests deletes Claim submissions saved as drafts through the Claims API and checks the result of manual draft deletion. The Claims API scopes deletion to the signed-in owner and never-submitted drafts. No migration is required.
+
 ## Session update - Claim item Project Managers
 
 - Issue #322 is assigned to `afiq-work`. Expense and Mileage show the assigned Project Manager on each item. On submission, each Manager receives one in-app notification with their line numbers and project codes. No migration.

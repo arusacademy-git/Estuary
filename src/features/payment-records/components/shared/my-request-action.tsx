@@ -3,8 +3,10 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 
-import { deleteManualFormDraft } from "@/data/payment-requests/manual-drafts/api";
+import { deleteClaimDraft } from "@/data/payment-requests/claims/api";
+import { deleteManualFormDraft, MANUAL_DRAFTS_CHANGED_EVENT } from "@/data/payment-requests/manual-drafts/api";
 import { CashAdvancePaymentRecordDetail } from "@/features/payment-records/components/cash-advance/cash-advance-detail";
 import { ClaimRecordDetail } from "@/features/payment-records/components/claims/claim-record-detail";
 import { InvoicePaymentRecordDetail } from "@/features/payment-records/components/invoice-payment/invoice-payment-record-detail";
@@ -127,10 +129,17 @@ export function MyRequestAction({
     setDeleting(true);
     setError("");
     try {
-      const draftId = record.id.replace(/^draft-/, "");
-      await deleteManualFormDraft(draftId, organizationId, requesterId);
+      const manual = record.id.startsWith("draft-");
+      const result = !manual && record.type === "CLAIM"
+        ? await deleteClaimDraft(record.id)
+        : await deleteManualFormDraft(record.id.replace(/^draft-/, ""), organizationId, requesterId);
+      if (!result.deleted) {
+        throw new Error("The draft could not be found. Refresh My Requests and try again.");
+      }
       onDraftDeleted(record.id);
       setDeleteOpen(false);
+      window.dispatchEvent(new Event(MANUAL_DRAFTS_CHANGED_EVENT));
+      window.dispatchEvent(new Event("estuary:action-counts-changed"));
     } catch (caught) {
       setError(
         caught instanceof Error
@@ -155,10 +164,10 @@ export function MyRequestAction({
     return (
       <div className={styles.draftActions}>
         <Link href={record.href}>Continue draft</Link>
-        <button onClick={() => setDeleteOpen(true)} type="button">
+        <button onClick={() => { setError(""); setDeleteOpen(true); }} type="button">
           Delete draft
         </button>
-        {deleteOpen && (
+        {deleteOpen && createPortal(
           <div className={styles.backdrop} role="presentation">
             <section
               aria-labelledby="delete-draft-title"
@@ -189,7 +198,8 @@ export function MyRequestAction({
                 </button>
               </footer>
             </section>
-          </div>
+          </div>,
+          document.body,
         )}
       </div>
     );

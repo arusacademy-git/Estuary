@@ -1,8 +1,26 @@
-import { getClaimFromDatabase } from '@/data/payment-requests/claims/prisma-repository';
+import { auth } from '@/auth';
+import { deleteClaimDraftFromDatabase, getClaimFromDatabase } from '@/data/payment-requests/claims/prisma-repository';
 import { buildClaimPdf } from '@/features/payment-request/pdf/claims/build-claim-pdf';
 import { dataResponse } from '@/lib/api/response';
 
 type Context = { params: Promise<{ id: string }> };
+
+export async function DELETE(_request: Request, context: Context) {
+  const user = (await auth())?.user;
+  if (!user) return Response.json({ message: 'Sign in to delete a Claim draft.' }, { status: 401 });
+
+  try {
+    const { id } = await context.params;
+    const deleted = await deleteClaimDraftFromDatabase(id, user.organizationId, user.userId);
+    if (!deleted) {
+      return Response.json({ message: 'This unsubmitted Claim draft could not be found. Refresh My Requests and try again.' }, { status: 404 });
+    }
+    return dataResponse({ deleted: true });
+  } catch (error) {
+    console.error('Claim draft deletion failed.', error);
+    return Response.json({ message: 'The Claim draft could not be deleted. Please try again.' }, { status: 500 });
+  }
+}
 
 export async function GET(request: Request, context: Context) {
   try {

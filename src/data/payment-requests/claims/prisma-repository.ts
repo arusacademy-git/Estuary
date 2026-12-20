@@ -1013,6 +1013,70 @@ export async function getClaimFromDatabase(id: string) {
   return record ? mapClaim(record) : null;
 }
 
+export async function deleteClaimDraftFromDatabase(
+  id: string,
+  organizationId: string,
+  requesterId: string,
+) {
+  const deletedFiles = await prisma.$transaction(async (tx) => {
+    const where = {
+      id,
+      organization_id: organizationId,
+      submitted_by_id: requesterId,
+      payment_type: { in: CLAIM_PAYMENT_TYPES },
+      current_state_code: "DRAFT",
+      submitted_at: null,
+      transitions: { none: { to_state_code: { not: "DRAFT" } } },
+    } satisfies Prisma.SubmissionWhereInput;
+    const draft = await tx.submission.findFirst({
+      where,
+      select: { evidence: { select: { document_id: true } } },
+    });
+    if (!draft) return null;
+    const deleted = await tx.submission.deleteMany({ where });
+    if (!deleted.count) return null;
+    if (!draft.evidence.length) return [];
+
+    const documents = await tx.document.findMany({
+      where: {
+        id: { in: draft.evidence.map((item) => item.document_id) },
+        organization_id: organizationId,
+        uploaded_by_id: requesterId,
+        document_type: "SUPPORTING_DOC",
+        storage_bucket: "local-private",
+        evidence: { none: {} },
+        signature_events: { none: {} },
+        export_files: { none: {} },
+      },
+      select: { id: true, storage_key: true },
+    });
+    const removedDocuments = await tx.document.deleteMany({
+      where: {
+        id: { in: documents.map((document) => document.id) },
+        evidence: { none: {} },
+        signature_events: { none: {} },
+        export_files: { none: {} },
+      },
+    });
+    if (removedDocuments.count !== documents.length) {
+      throw new Error("The draft attachments changed. Try deleting the draft again.");
+    }
+    return documents;
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+  if (!deletedFiles) return false;
+
+  for (const document of deletedFiles) {
+    try {
+      await unlink(resolvePrivateFile(document.storage_key));
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+        console.error("Could not remove a deleted Claim draft attachment.", document.id, error);
+      }
+    }
+  }
+  return true;
+}
+
 async function getStoredClaim(tx: Prisma.TransactionClient, id: string) {
   const record = await tx.submission.findFirst({
     where: {
