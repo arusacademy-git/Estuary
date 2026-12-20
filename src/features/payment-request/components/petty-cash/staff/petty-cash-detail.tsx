@@ -50,6 +50,7 @@ function canView(record: PettyCashRecord, account: BetaAccount) {
   if (account.role === "manager")
     return (
       record.managerApproverId === account.id ||
+      record.managerApproverIds?.includes(account.id) ||
       record.financeReviewerId === account.id
     );
   if (account.role === "director")

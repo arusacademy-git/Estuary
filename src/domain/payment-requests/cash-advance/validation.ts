@@ -64,7 +64,7 @@ export function validateCashAdvance(
     otherProject: input.isOtherProject
       ? requiredText(input.otherProject, "Other project name")
       : undefined,
-    managerId: requiredText(input.managerId, "Manager approver"),
+    managerId: input.managerId ? undefined : "Select a project with a Manager assigned in Administration.",
     directorId: requiredText(input.directorId, "Director approver"),
     purpose: requiredText(input.purpose, "Purpose of Cash Advance"),
     accountHolderName: requiredText(

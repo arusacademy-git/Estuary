@@ -31,7 +31,7 @@ const projectInclude = {
   },
 } as const;
 
-async function directory(showManagerNames: boolean): Promise<AdminProgramme[]> {
+async function directory(showManagerNames: boolean, routing = false): Promise<AdminProgramme[]> {
   const rows = await prisma.project.findMany({
     where: {
       organization_id: betaOrganizationId,
@@ -40,44 +40,48 @@ async function directory(showManagerNames: boolean): Promise<AdminProgramme[]> {
     orderBy: { code: "asc" },
     include: projectInclude,
   });
+  const now = new Date();
   const byCode = new Map(rows.map((row) => [row.code, row]));
+  const toProgramme = (row: (typeof rows)[number]): AdminProgramme => {
+    const assignments = row.manager_assignments.filter(
+      (assignment) =>
+        assignment.effective_from <= now &&
+        (!assignment.effective_until || assignment.effective_until > now) &&
+        assignment.membership.organization_id === betaOrganizationId &&
+        assignment.membership.is_active &&
+        assignment.membership.membership_status === "ACTIVE",
+    );
+    const manager = routing
+      ? (assignments.length === 1 ? assignments[0].membership : undefined)
+      : row.manager_assignments[0]?.membership;
+    return {
+      id: row.id,
+      code: row.code,
+      name: row.name,
+      managerId: manager?.user_id ?? "",
+      managerName: showManagerNames ? manager?.user.name : undefined,
+      active: row.is_active,
+    };
+  };
   const defaults = createDefaultAdminSettings().programmes;
   const listed = defaults.flatMap((item) => {
     const row = byCode.get(item.code);
-    if (row?.is_archived) return [];
-    return [
-      row
-        ? {
-            id: row.id,
-            code: row.code,
-            name: row.name,
-            managerId: row.manager_assignments[0]?.membership.user_id ?? "",
-            managerName: showManagerNames ? row.manager_assignments[0]?.membership.user.name : undefined,
-            active: row.is_active,
-          }
-        : item,
-    ];
+    return row?.is_archived ? [] : [row ? toProgramme(row) : item];
   });
   const defaultCodes = new Set(defaults.map((item) => item.code));
   return [
     ...listed,
     ...rows
       .filter((row) => !row.is_archived && !defaultCodes.has(row.code))
-      .map((row) => ({
-        id: row.id,
-        code: row.code,
-        name: row.name,
-        managerId: row.manager_assignments[0]?.membership.user_id ?? "",
-        managerName: showManagerNames ? row.manager_assignments[0]?.membership.user.name : undefined,
-        active: row.is_active,
-      })),
+      .map(toProgramme),
   ];
 }
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
     const session = await auth();
-    return dataResponse(await directory(session?.user?.organizationId === betaOrganizationId));
+    const routing = new URL(request.url).searchParams.get("routing") === "1";
+    return dataResponse(await directory(session?.user?.organizationId === betaOrganizationId, routing));
   } catch {
     return Response.json(
       { message: "Project settings could not be loaded." },

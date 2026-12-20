@@ -9,7 +9,6 @@ const columnWidths = [
   14, // PV Date
   18, // Division
   28, // Director Email
-  30, // Project Manager Email
   24, // Recipient Name
   30, // Recipient Email
   22, // Recipient IC Number
@@ -29,9 +28,8 @@ const sampleValues: Array<
   string | number | Date
 > = [
   new Date(2026, 7, 29),
-  'Programme',
+  'N-AOC-UNDP',
   'amir@arus.example',
-  'nadia@arus.example',
   'Demo Recipient',
   'recipient@example.com',
   '000000000000',
@@ -54,13 +52,12 @@ const sampleValues: Array<
  */
 const textColumnNumbers = [
   3,  // Director Email
-  4,  // Project Manager Email
-  5,  // Recipient Name
-  6,  // Recipient Email
-  7,  // Recipient IC Number
-  10, // Bank Name
-  11, // Bank Account Number
-  13, // Account Code
+  4,  // Recipient Name
+  5,  // Recipient Email
+  6,  // Recipient IC Number
+  9,  // Bank Name
+  10, // Bank Account Number
+  12, // Account Code
 ];
 
 function downloadBlob(
@@ -134,6 +131,7 @@ export async function downloadPaymentVoucherExcelTemplate() {
   const headerRow = worksheet.getRow(1);
 
   headerRow.height = 34;
+  headerRow.getCell(2).note = "Use an active project code from Estuary Administration.";
 
   headerRow.eachCell((cell) => {
     cell.font = {
@@ -204,13 +202,13 @@ export async function downloadPaymentVoucherExcelTemplate() {
   /*
    * Numeric formatting.
    */
-  worksheet.getColumn(15).numFmt =
+  worksheet.getColumn(14).numFmt =
     '0.00';
 
-  worksheet.getColumn(16).numFmt =
+  worksheet.getColumn(15).numFmt =
     '#,##0.00';
 
-  worksheet.getColumn(17).numFmt =
+  worksheet.getColumn(16).numFmt =
     '#,##0.00';
 
   /*
@@ -236,35 +234,19 @@ export async function downloadPaymentVoucherExcelTemplate() {
       },
     );
 
-    row.getCell(15).numFmt =
+    row.getCell(14).numFmt =
       '0.00';
+
+    row.getCell(15).numFmt =
+      '#,##0.00';
 
     row.getCell(16).numFmt =
       '#,##0.00';
 
-    row.getCell(17).numFmt =
-      '#,##0.00';
-
-    /*
-     * Division dropdown.
-     */
-    row.getCell(2).dataValidation = {
-      type: 'list',
-      allowBlank: false,
-      formulae: [
-        '"Programme,Finance,Operations"',
-      ],
-      showErrorMessage: true,
-      errorTitle:
-        'Invalid division',
-      error:
-        'Select a division from the list.',
-    };
-
     /*
      * Malaysian dropdown.
      */
-    row.getCell(8).dataValidation = {
+    row.getCell(7).dataValidation = {
       type: 'list',
       allowBlank: false,
       formulae: [
@@ -280,7 +262,7 @@ export async function downloadPaymentVoucherExcelTemplate() {
     /*
      * Payment method dropdown.
      */
-    row.getCell(9).dataValidation = {
+    row.getCell(8).dataValidation = {
       type: 'list',
       allowBlank: false,
       formulae: [

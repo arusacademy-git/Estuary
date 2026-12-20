@@ -95,6 +95,7 @@ model UserOrgMembership {
   slack_user_id     String? // Slack identity for this organization
   employment_start_date DateTime? @db.Date // Set by an administrator; used for Claim proration
   position              String?   @db.VarChar(120)
+  phone_number          String?   @db.VarChar(40)
   claim_policy_override Json? // Per-employee Claim entitlement exceptions
   is_active         Boolean          @default(true)
   created_at        DateTime         @default(now())

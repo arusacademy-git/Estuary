@@ -118,15 +118,6 @@ export function projectManagerFor(
   return programme?.managerId || undefined;
 }
 
-export function activeProjectManagerAccounts(settings = readAdminSettings()) {
-  const ids = new Set(
-    settings.programmes
-      .filter((programme) => programme.active && programme.managerId)
-      .map((programme) => programme.managerId),
-  );
-  return betaAccounts.filter((account) => ids.has(account.id));
-}
-
 export async function loadSharedProgrammes() {
   const [programmeResponse, accountResponse, claimResponse, overrideResponse] = await Promise.all([
     fetch('/api/v1/administration/programmes', { cache: 'no-store' }),

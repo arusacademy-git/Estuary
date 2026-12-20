@@ -6,6 +6,7 @@ import {
   StateGroup,
 } from "@prisma/client";
 
+import { singleProgrammeManagerId } from "@/data/payment-requests/shared/programme-managers";
 import { prisma } from "@/lib/db/prisma";
 import { paymentVoucherProofDueAt } from "@/domain/payment-vouchers/payment-timing";
 import {
@@ -385,6 +386,7 @@ export async function listCashAdvancesFromDatabase(scope?: ListScope) {
 export async function acknowledgeCashAdvanceByManagerInDatabase(
   id: string,
   managerId: string,
+  organizationId: string,
   signatureKey: string,
 ) {
   if (!signatureKey.trim())
@@ -394,6 +396,7 @@ export async function acknowledgeCashAdvanceByManagerInDatabase(
   return prisma.$transaction(
     async (tx) => {
       const record = await getStored(tx, id);
+      if (record.organization_id !== organizationId) throw new Error("Cash Advance could not be found.");
       const snapshot = readSnapshot(record);
       if (snapshot.managerApproverId !== managerId)
         throw new Error(
@@ -464,24 +467,20 @@ export async function getCashAdvanceFromDatabase(id: string) {
 }
 
 export async function createCashAdvanceInDatabase(
-  input: CreateCashAdvanceInput,
+  rawInput: CreateCashAdvanceInput,
 ) {
-  const validation = validateCashAdvanceRequest(input.lines);
+  const validation = validateCashAdvanceRequest(rawInput.lines);
   if (validation) throw new Error(validation);
-  if (!input.staffSignatureKey.trim())
+  if (!rawInput.staffSignatureKey.trim())
     throw new Error("Staff signature is required.");
-  const total = input.lines.reduce((sum, line) => sum + line.amount, 0);
+  const total = rawInput.lines.reduce((sum, line) => sum + line.amount, 0);
 
   return prisma.$transaction(
     async (tx) => {
+      const managerApproverId = await singleProgrammeManagerId(tx, rawInput.organizationId, [rawInput.projectName]);
+      const input = { ...rawInput, managerApproverId };
       const [staffMembership] = await Promise.all([
         requireActiveMembership(tx, input.organizationId, input.requesterId),
-        requireActiveMembership(
-          tx,
-          input.organizationId,
-          input.managerApproverId,
-          "The selected Manager",
-        ),
         requireRole(
           tx,
           input.organizationId,
@@ -1010,9 +1009,9 @@ export async function payCashAdvanceByFinanceInDatabase(
 
 export async function resubmitCashAdvanceInDatabase(
   id: string,
-  input: CreateCashAdvanceInput,
+  rawInput: CreateCashAdvanceInput,
 ) {
-  const validation = validateCashAdvanceRequest(input.lines);
+  const validation = validateCashAdvanceRequest(rawInput.lines);
   if (validation) throw new Error(validation);
   return prisma.$transaction(
     async (tx) => {
@@ -1024,18 +1023,14 @@ export async function resubmitCashAdvanceInDatabase(
       ) {
         throw new Error("Only a returned Cash Advance request can be amended.");
       }
-      if (record.submitted_by_id !== input.requesterId)
+      if (record.submitted_by_id !== rawInput.requesterId)
         throw new Error(
           "Only the original Staff requester can amend this Cash Advance.",
         );
+      const managerApproverId = await singleProgrammeManagerId(tx, record.organization_id, [rawInput.projectName]);
+      const input = { ...rawInput, managerApproverId };
       const [staffMembership] = await Promise.all([
         requireRole(tx, record.organization_id, input.requesterId, "STAFF"),
-        requireActiveMembership(
-          tx,
-          record.organization_id,
-          input.managerApproverId,
-          "The selected Manager",
-        ),
         requireRole(
           tx,
           record.organization_id,
@@ -1090,7 +1085,7 @@ export async function resubmitCashAdvanceInDatabase(
           },
         ],
       });
-      const total = input.lines.reduce((sum, line) => sum + line.amount, 0);
+      const total = rawInput.lines.reduce((sum, line) => sum + line.amount, 0);
       await tx.submissionTransition.create({
         data: {
           submission_id: record.id,

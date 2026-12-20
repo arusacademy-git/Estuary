@@ -92,7 +92,7 @@ export function PettyCashManagerReview({ requestId }: PettyCashManagerReviewProp
   if (!record) {
     return <StatePage title="Petty Cash request not found" copy={error || 'The request could not be found.'} />;
   }
-  if (record.managerApproverId !== account.id && record.financeReviewerId !== account.id) {
+  if (record.managerApproverId !== account.id && !record.managerApproverIds?.includes(account.id) && record.financeReviewerId !== account.id) {
     return <StatePage title="Request assigned to another Manager" copy="You cannot preview this Petty Cash request." />;
   }
 

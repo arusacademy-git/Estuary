@@ -10,6 +10,7 @@ import { notifyTravelAllowanceSubmitted } from "@/features/payment-request/notif
 import { ManualDraftConfirmation } from "../../shared/manual-draft-confirmation";
 import { ManualDraftStatus } from "../../shared/manual-draft-status";
 import { useManualFormDraft } from "@/features/payment-request/components/shared/use-manual-form-draft";
+import { useRequesterContact } from "@/features/payment-request/components/shared/use-requester-contact";
 import { ProjectBudgetWarning } from "@/features/payment-request/components/shared/project-budget-warning";
 import {
   type TravelAllowanceValidationErrors,
@@ -28,22 +29,18 @@ import type {
 } from "@/domain/payment-requests/travel-allowance/types";
 import {
   TRAVEL_MEAL_RATES,
-  TRAVEL_ALLOWANCE_PROJECTS,
   travelLineMealSubtotal,
   travelLineTotal,
 } from "@/domain/payment-requests/travel-allowance/types";
 import {
-  availableBetaAccounts,
   readBetaSession,
 } from "@/lib/auth/beta-accounts";
 import { useActiveDirectors } from "@/features/payment-request/components/shared/use-active-directors";
+import { projectManagersFor, useProjectManagerDirectory } from "@/features/payment-request/components/shared/use-project-manager-directory";
 import { PROJECT_SUB_CODE_OPTIONS } from "@/shared/constants/payment-options";
 import { TravelEntryDialog } from "./travel-entry-dialog";
 import {
   isProjectManagerAccount,
-  projectManagerFor,
-  readAdminSettings,
-  travelProjectCodesFor,
 } from "@/features/administration/admin-settings";
 import { EMPLOYEE_OPTIONS } from "@/shared/constants/employee-options";
 import { TravelAllowanceConfirmation } from "./travel-allowance-confirmation";
@@ -132,7 +129,7 @@ export function TravelAllowanceForm({
   const [requestDate, setRequestDate] = useState(
     initialRecord?.requestDate ?? today(),
   );
-  const [contact, setContact] = useState(initialRecord?.contact ?? "");
+  const [contact, setContact] = useRequesterContact(account?.id, initialRecord?.contact);
   const [projectDirectorId, setProjectDirectorId] = useState(
     initialRecord?.projectDirectorId ?? "",
   );
@@ -160,55 +157,17 @@ export function TravelAllowanceForm({
   const [editingGroup, setEditingGroup] = useState<string | null>(null);
   const beforeEdit = useRef<EditableTravelLine[]>([]);
 
-  useEffect(() => {
-    const session = readBetaSession();
-    setAccount(session);
-    if (
-      session &&
-      isProjectManagerAccount(session) &&
-      requestMode === "manager" &&
-      !initialRecord
-    ) {
-      setManagerApproverId(session.id);
-    }
-  }, [initialRecord, requestMode]);
+  useEffect(() => setAccount(readBetaSession()), []);
 
   const { directors, directorDirectoryError } = useActiveDirectors(account);
   const isDirector = account?.role === "director";
-  const availableProjects = useMemo(
-    () => [...new Set([...TRAVEL_ALLOWANCE_PROJECTS, ...travelProjectCodesFor(account)])],
-    [account],
-  );
-  const assignedManagerIds = useMemo(
-    () => [
-      ...new Set(
-        lines
-          .map((line) => projectManagerFor(line.projectName))
-          .filter((id): id is string => Boolean(id)),
-      ),
-    ],
-    [lines],
-  );
-  const managerDirectory = readAdminSettings().programmes;
-  const knownAccounts = availableBetaAccounts(account);
-  const managers = assignedManagerIds.map((id) => ({
-    id,
-    name: managerDirectory.find((project) => project.managerId === id && project.managerName)?.managerName
-      ?? knownAccounts.find((person) => person.id === id)?.name
-      ?? "Assigned project manager",
-  }));
+  const projects = useProjectManagerDirectory();
+  const availableProjects = projects.map((project) => project.code);
+  const managers = projectManagersFor(projects, lines.map((line) => line.projectName));
+  const assignedManagerIds = managers.map((manager) => manager.id);
+  const managerApproverId = assignedManagerIds.length === 1 ? assignedManagerIds[0] : "";
+  const managerName = managers.map((manager) => manager.name).join(", ");
   const employees = EMPLOYEE_OPTIONS;
-  const [managerApproverId, setManagerApproverId] = useState(
-    initialRecord?.managerApproverId ?? "",
-  );
-  useEffect(() => {
-    if (initialRecord || requestMode === "manager") return;
-    queueMicrotask(() =>
-      setManagerApproverId(
-        assignedManagerIds.length === 1 ? assignedManagerIds[0] : "",
-      ),
-    );
-  }, [assignedManagerIds, initialRecord, requestMode]);
   const draft = useManualFormDraft({
     paymentType: "TRAVEL_ALLOWANCE",
     requesterId: account?.id,
@@ -226,15 +185,13 @@ export function TravelAllowanceForm({
       requestDate?: string;
       contact?: string;
       projectDirectorId?: string;
-      managerApproverId?: string;
       lines?: EditableTravelLine[];
       documents?: PaymentRequestDocument[];
       remarks?: string;
     }) => {
       if (value.requestDate) setRequestDate(value.requestDate);
-      setContact(value.contact ?? "");
+      setContact(value.contact?.trim() ? value.contact : undefined);
       setProjectDirectorId(value.projectDirectorId ?? "");
-      setManagerApproverId(value.managerApproverId ?? "");
       setLines(
         (value.lines ?? []).map((line) => ({
           ...line,
@@ -420,6 +377,11 @@ export function TravelAllowanceForm({
       isDirector,
       assignedManagerCount: assignedManagerIds.length,
     });
+    if (requestMode === "manager" && !managerApproverId) {
+      errors.managerApproverId = managers.length > 1
+        ? "Submit separate requests for projects with different Managers."
+        : "Select a project with a Manager assigned in Administration.";
+    }
     if (
       !initialRecord &&
       projectDirectorId &&
@@ -523,8 +485,7 @@ export function TravelAllowanceForm({
         requesterRole: requestMode,
         requesterPosition: account.position,
         contact: contact.trim(),
-        managerApproverId:
-          requestMode === "staff" ? managerApproverId : account.id,
+        managerApproverId,
         projectDirectorId,
         currency: "MYR",
         lines: lines.map(submissionLine),
@@ -710,30 +671,14 @@ export function TravelAllowanceForm({
               </label>
               <label>
                 <span>
-                  Manager reviewer <em>*</em>
+                  Project Manager (notified) <em>*</em>
                 </span>
-                {requestMode === "manager" ? (
-                  <input disabled value={account?.name ?? "Loading…"} />
-                ) : (
-                  <select
-                    {...invalidFieldProps(
-                      "travel-manager-error",
-                      fieldErrors.managerApproverId,
-                    )}
-                    value={managerApproverId}
-                    onChange={(event) => {
-                      setManagerApproverId(event.target.value);
-                      clearFieldError("managerApproverId");
-                    }}
-                  >
-                    <option value="">Choose a Manager</option>
-                    {managers.map((manager) => (
-                      <option key={manager.id} value={manager.id}>
-                        {manager.name}
-                      </option>
-                    ))}
-                  </select>
-                )}
+                <input
+                    {...invalidFieldProps("travel-manager-error", fieldErrors.managerApproverId)}
+                    readOnly
+                    value={managerName}
+                    placeholder="Assigned in Administration by project"
+                  />
                 <FieldError id="travel-manager-error">
                   {fieldErrors.managerApproverId}
                 </FieldError>

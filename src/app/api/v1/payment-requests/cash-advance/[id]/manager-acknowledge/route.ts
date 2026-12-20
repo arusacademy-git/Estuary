@@ -1,3 +1,4 @@
+import { auth } from "@/auth";
 import { z } from "zod";
 import { acknowledgeCashAdvanceByManagerInDatabase } from "@/data/payment-requests/cash-advance/prisma-cash-advance-repository";
 import { cashAdvanceError } from "@/data/payment-requests/cash-advance/cash-advance-validation";
@@ -5,14 +6,15 @@ import { dataResponse } from "@/lib/api/response";
 
 type Context = { params: Promise<{ id: string }> };
 const schema = z.object({
-    managerId: z.string().min(1),
     signatureKey: z.string().trim().min(1),
 });
 export async function POST(request: Request, context: Context) {
+    const user = (await auth())?.user;
+    if (!user) return Response.json({ message: "Sign in to acknowledge this Cash Advance." }, { status: 401 });
     const parsed = schema.safeParse(await request.json().catch(() => null));
     if (!parsed.success)
         return Response.json(
-            { message: "Manager and acknowledgement signature are required." },
+            { message: "An acknowledgement signature is required." },
             { status: 400 },
         );
     try {
@@ -20,7 +22,8 @@ export async function POST(request: Request, context: Context) {
         return dataResponse(
             await acknowledgeCashAdvanceByManagerInDatabase(
                 decodeURIComponent(id),
-                parsed.data.managerId,
+                user.userId,
+                user.organizationId,
                 parsed.data.signatureKey,
             ),
         );

@@ -47,7 +47,7 @@ const createSchema = z.object({
   requesterRole: z.enum(["staff", "manager"]),
   requesterPosition: z.string().trim().min(1),
   contact: z.string().trim().min(1),
-  managerApproverId: z.string().min(1),
+  managerApproverId: z.string().min(1).default(""),
   managerApproverIds: z.array(z.string().min(1)).optional(),
   projectDirectorId: z.string().min(1),
   currency: z.literal("MYR"),

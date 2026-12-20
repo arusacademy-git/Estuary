@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { auth } from '@/auth';
 
 import {
   markPaymentVoucherManagerViewedInDatabase,
@@ -13,30 +13,16 @@ type RouteContext = {
   }>;
 };
 
-const managerPreviewSchema = z.object({
-  managerId: z.string().trim().min(1),
-});
-
-export async function POST(request: Request, context: RouteContext) {
-  const parsed = managerPreviewSchema.safeParse(
-    await request.json().catch(() => null),
-  );
-
-  if (!parsed.success) {
-    return Response.json(
-      {
-        error: 'INVALID_MANAGER_PREVIEW',
-        message: 'Project Manager information is required.',
-      },
-      { status: 400 },
-    );
-  }
+export async function POST(_request: Request, context: RouteContext) {
+  const user = (await auth())?.user;
+  if (!user) return Response.json({ message: 'Sign in to acknowledge this Payment Voucher.' }, { status: 401 });
 
   try {
     const { id } = await context.params;
     const voucher = await markPaymentVoucherManagerViewedInDatabase(
       decodeURIComponent(id),
-      parsed.data.managerId,
+      user.userId,
+      user.organizationId,
     );
 
     return dataResponse(voucher);
@@ -51,7 +37,7 @@ export async function POST(request: Request, context: RouteContext) {
     const status = message.includes('could not be found')
       ? 404
       : message.includes('another Project Manager') ||
-          message.includes('not an active Manager')
+          message.includes('not an active member')
         ? 403
         : 409;
 

@@ -46,7 +46,7 @@ export function validatePettyCash(
         contact: requiredText(input.contact, "Contact"),
         managerId:
             input.requesterRole === "staff"
-                ? requiredText(input.managerId, "Manager reviewer")
+                ? (input.managerId ? undefined : "Select a project with a Manager assigned in Administration.")
                 : undefined,
         directorId:
             input.requesterRole === "staff" || input.requesterRole === "manager"

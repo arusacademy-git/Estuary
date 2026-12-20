@@ -27,6 +27,7 @@ import type {
   ClaimType,
   CreateClaimInput,
 } from "@/domain/payment-requests/claims/types";
+import { programmeManagerIds } from "@/data/payment-requests/shared/programme-managers";
 import { prisma } from "@/lib/db/prisma";
 import { parseClaimPolicy, parseClaimPolicyOverride } from "@/features/administration/claim-policy-settings";
 import {
@@ -401,20 +402,28 @@ export async function getClaimPolicyContextFromDatabase(input: {
   );
 }
 
+async function claimProjectRouting(tx: Prisma.TransactionClient, input: CreateClaimInput, mode: "draft" | "submit") {
+  if (mode === "draft" || !claimUsesProject(input.claimType)) return input;
+  const managerApproverIds = await programmeManagerIds(
+    tx, input.organizationId, input.lines.map((line) => line.division),
+  );
+  return { ...input, managerApproverId: managerApproverIds[0], managerApproverIds };
+}
+
 export async function createClaimInDatabase(
   rawInput: CreateClaimInput,
   receiptUploads: ClaimReceiptUpload[],
   mode: "draft" | "submit" = "submit",
 ) {
-  const input = normalizeClaimRouting(rawInput);
+  const draftInput = normalizeClaimRouting(rawInput);
   const requiredLineIds =
-    input.claimType === "MILEAGE" ? [] : input.lines.map((line) => line.id);
+    draftInput.claimType === "MILEAGE" ? [] : draftInput.lines.map((line) => line.id);
   if (
     mode === "submit" &&
     requiredLineIds.some(
       (id) =>
         !receiptUploads.some((upload) => upload.lineId === id) &&
-        !input.lines.find((line) => line.id === id)?.receiptLink?.trim(),
+        !draftInput.lines.find((line) => line.id === id)?.receiptLink?.trim(),
     )
   ) {
     throw new Error("Provide one receipt link or upload for every claim item.");
@@ -432,7 +441,7 @@ export async function createClaimInDatabase(
   }
 
   const prepared = receiptUploads.map((upload) => {
-    const storageKey = `claims/${safeSegment(input.organizationId)}/${safeSegment(input.requesterId)}/${randomUUID()}.${receiptExtensions[upload.mimeType]}`;
+    const storageKey = `claims/${safeSegment(draftInput.organizationId)}/${safeSegment(draftInput.requesterId)}/${randomUUID()}.${receiptExtensions[upload.mimeType]}`;
     return { ...upload, storageKey, filePath: resolvePrivateFile(storageKey) };
   });
   try {
@@ -449,25 +458,9 @@ export async function createClaimInDatabase(
 
   try {
     return await prisma.$transaction(async (tx) => {
-      await requireActiveMembership(
-        tx,
-        input.organizationId,
-        input.requesterId,
-      );
+      await requireActiveMembership(tx, draftInput.organizationId, draftInput.requesterId);
+      const input = await claimProjectRouting(tx, draftInput, mode);
       if (mode === "submit") {
-        // Manager recipients are information-only; project Managers may hold STAFF membership.
-        for (const managerId of new Set(
-          [input.managerApproverId, ...(input.managerApproverIds ?? [])].filter(
-            (id): id is string => Boolean(id?.trim()),
-          ),
-        )) {
-          await requireActiveMembership(
-            tx,
-            input.organizationId,
-            managerId,
-            "The notified Manager",
-          );
-        }
         await requireRole(
           tx,
           input.organizationId,
@@ -545,8 +538,6 @@ export async function createClaimInDatabase(
         throw new Error(
           "Select the Director who will approve the bank payment.",
         );
-      if (mode === "submit" && claimUsesProject(input.claimType) && !input.managerApproverId)
-        throw new Error("Select the Manager to notify about this Claim.");
       const firstState =
         mode === "draft" ? "DRAFT" : "PENDING_FINANCE_VERIFICATION";
       const firstAssignee =
@@ -643,7 +634,7 @@ export async function updateClaimDraftInDatabase(
   receiptUploads: ClaimReceiptUpload[],
   mode: "draft" | "submit",
 ) {
-  const input = normalizeClaimRouting(rawInput);
+  const draftInput = normalizeClaimRouting(rawInput);
   for (const upload of receiptUploads) {
     if (
       !(upload.mimeType in receiptExtensions) ||
@@ -656,7 +647,7 @@ export async function updateClaimDraftInDatabase(
     }
   }
   const prepared = receiptUploads.map((upload) => {
-    const storageKey = `claims/${safeSegment(input.organizationId)}/${safeSegment(input.requesterId)}/${randomUUID()}.${receiptExtensions[upload.mimeType]}`;
+    const storageKey = `claims/${safeSegment(draftInput.organizationId)}/${safeSegment(draftInput.requesterId)}/${randomUUID()}.${receiptExtensions[upload.mimeType]}`;
     return { ...upload, storageKey, filePath: resolvePrivateFile(storageKey) };
   });
   try {
@@ -674,35 +665,21 @@ export async function updateClaimDraftInDatabase(
   try {
     return await prisma.$transaction(async (tx) => {
       const existing = await getStoredClaim(tx, id);
+      if (existing.organization_id !== draftInput.organizationId)
+        throw new Error("The Claim request could not be found.");
       if (
         !["DRAFT", "RETURNED_TO_CLAIMANT"].includes(existing.current_state_code)
       )
         throw new Error(
           "Only a Draft or returned Claim can be updated from the form.",
         );
-      if (existing.submitted_by_id !== input.requesterId)
+      if (existing.submitted_by_id !== draftInput.requesterId)
         throw new Error(
           "Only the claimant who created this Draft can update it.",
         );
-      await requireActiveMembership(
-        tx,
-        input.organizationId,
-        input.requesterId,
-      );
+      await requireActiveMembership(tx, existing.organization_id, draftInput.requesterId);
+      const input = await claimProjectRouting(tx, draftInput, mode);
       if (mode === "submit") {
-        // Manager recipients are information-only; project Managers may hold STAFF membership.
-        for (const managerId of new Set(
-          [input.managerApproverId, ...(input.managerApproverIds ?? [])].filter(
-            (id): id is string => Boolean(id?.trim()),
-          ),
-        )) {
-          await requireActiveMembership(
-            tx,
-            input.organizationId,
-            managerId,
-            "The notified Manager",
-          );
-        }
         await requireRole(
           tx,
           input.organizationId,
@@ -774,8 +751,6 @@ export async function updateClaimDraftInDatabase(
         throw new Error(
           "Select the Director who will approve the bank payment.",
         );
-      if (mode === "submit" && claimUsesProject(input.claimType) && !input.managerApproverId)
-        throw new Error("Select the Manager to notify about this Claim.");
       const nextState =
         mode === "draft" ? "DRAFT" : "PENDING_FINANCE_VERIFICATION";
       const assignee =

@@ -12,7 +12,6 @@ import {
   BANK_NAME_OPTIONS as bankNameOptions,
   PROJECT_SUB_CODE_OPTIONS,
   DIVISION_LABELS as divisionLabels,
-  DIVISION_OPTIONS as divisionOptions,
   PAYMENT_METHOD_LABELS as paymentMethodLabels,
   PAYMENT_METHOD_OPTIONS as paymentMethodOptions,
   PAYMENT_VOUCHER_ACCOUNT_CODES as knownAccountCodes,
@@ -31,6 +30,7 @@ import {
   invalidFieldProps,
 } from "@/features/validation/field-error";
 import { useManualFormDraft } from "@/features/payment-request/components/shared/use-manual-form-draft";
+import { useProjectManagerDirectory } from "@/features/payment-request/components/shared/use-project-manager-directory";
 import { useActiveDirectors } from "@/features/payment-request/components/shared/use-active-directors";
 import { ManualDraftConfirmation } from "../../../payment-request/components/shared/manual-draft-confirmation";
 import { ManualDraftStatus } from "../../../payment-request/components/shared/manual-draft-status";
@@ -135,6 +135,7 @@ export function PaymentVoucherForm({
 }: PaymentVoucherFormProps) {
   const paymentVoucherAccountOptions = useAdminAccountingOptions();
   const [account] = useState(() => readBetaSession());
+  const divisionOptions = useProjectManagerDirectory().map((project) => project.code);
   const { directors, directorDirectoryError } = useActiveDirectors(account);
   const [division, setDivision] = useState(initialVoucher?.division ?? "");
   const [projectSubCode, setProjectSubCode] = useState(
@@ -352,11 +353,9 @@ export function PaymentVoucherForm({
        */
       directorId: isAmendment ? initialVoucher.directorId : directorId,
 
-      projectManagerId: initialVoucher?.projectManagerId ?? "nadia-hassan",
-
       pvDate: String(formData.get("pvDate") ?? "").trim(),
 
-      division: divisionLabels[divisionValue] ?? divisionValue,
+      division: divisionValue,
       projectSubCode: String(formData.get("projectSubCode") ?? "").trim(),
 
       recipientName: String(formData.get("recipientName") ?? "").trim(),

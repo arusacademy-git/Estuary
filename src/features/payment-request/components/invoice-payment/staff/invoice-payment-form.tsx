@@ -23,7 +23,7 @@ import {
   FieldError,
   invalidFieldProps,
 } from "@/features/validation/field-error";
-import { availableBetaAccounts, getBetaAccount, readBetaSession } from "@/lib/auth/beta-accounts";
+import { readBetaSession } from "@/lib/auth/beta-accounts";
 import { amountToMalayWords } from "@/lib/currency/amount-words";
 import { notifyManagerInvoicePaymentSubmitted } from "@/features/payment-request/notifications/invoice-payment-notifications";
 import { ManualDraftConfirmation } from "../../shared/manual-draft-confirmation";
@@ -31,10 +31,7 @@ import { ManualDraftStatus } from "../../shared/manual-draft-status";
 import { ProjectBudgetWarning } from "../../shared/project-budget-warning";
 import { useManualFormDraft } from "@/features/payment-request/components/shared/use-manual-form-draft";
 import { useActiveDirectors } from "@/features/payment-request/components/shared/use-active-directors";
-import {
-  activeProjectManagerAccounts,
-  projectManagerFor,
-} from "@/features/administration/admin-settings";
+import { projectManagersFor, useProjectManagerDirectory } from "@/features/payment-request/components/shared/use-project-manager-directory";
 
 import { InvoicePaymentReview } from "./invoice-payment-review";
 import { InvoicePaymentConfirmation } from "./invoice-payment-confirmation";
@@ -125,9 +122,6 @@ export function InvoicePaymentForm({
   const [paymentPortionOther, setPaymentPortionOther] = useState(
     initialRecord?.paymentPortionOther ?? "",
   );
-  const [managerApproverId, setManagerApproverId] = useState(
-    initialRecord?.managerApproverId ?? "",
-  );
   const [directorApproverId, setDirectorApproverId] = useState(
     initialRecord?.directorApproverId ?? "",
   );
@@ -174,7 +168,6 @@ export function InvoicePaymentForm({
       transferType,
       paymentPortion,
       paymentPortionOther,
-      managerApproverId,
       directorApproverId,
       remarks,
       invoiceTotal,
@@ -192,7 +185,6 @@ export function InvoicePaymentForm({
       transferType?: InvoiceTransferType | "";
       paymentPortion?: InvoicePaymentPortion | "";
       paymentPortionOther?: string;
-      managerApproverId?: string;
       directorApproverId?: string;
       remarks?: string;
       invoiceTotal?: string;
@@ -209,7 +201,6 @@ export function InvoicePaymentForm({
       setTransferType(value.transferType ?? "");
       setPaymentPortion(value.paymentPortion ?? "");
       setPaymentPortionOther(value.paymentPortionOther ?? "");
-      setManagerApproverId(value.managerApproverId ?? "");
       setDirectorApproverId(value.directorApproverId ?? "");
       setRemarks(value.remarks ?? "");
       setInvoiceTotal(value.invoiceTotal ?? "");
@@ -220,17 +211,10 @@ export function InvoicePaymentForm({
 
   const projectName =
     projectSelection === "OTHER" ? otherProjectName.trim() : projectSelection;
-  const managers = availableBetaAccounts(account).filter((item) =>
-    item.role !== "director" && (item.role === "manager" ||
-      activeProjectManagerAccounts().some((manager) => manager.id === item.id)),
-  );
-
-  useEffect(() => {
-    if (initialRecord) return;
-    const assignedManager = projectManagerFor(projectName);
-    const fallbackManager = activeProjectManagerAccounts()[0]?.id;
-    setManagerApproverId(assignedManager ?? fallbackManager ?? "");
-  }, [initialRecord, projectName]);
+  const projects = useProjectManagerDirectory();
+  const [manager] = projectManagersFor(projects, [projectName]);
+  const managerApproverId = manager?.id ?? "";
+  const managerName = manager?.name ?? "";
 
   const requestedAmount = useMemo(() => {
     const total = Number(invoiceTotal) || 0;
@@ -547,7 +531,7 @@ export function InvoicePaymentForm({
                   }}
                 >
                   <option value="">Select a project</option>
-                  {INVOICE_PAYMENT_PROJECTS.map((project) => (
+                  {projects.map(({ code: project }) => (
                     <option key={project} value={project}>
                       {project}
                     </option>
@@ -920,19 +904,12 @@ export function InvoicePaymentForm({
                 label="Project manager (notified)"
                 required
               >
-                <select
-                  {...invalidFieldProps(
-                    "invoice-manager-error",
-                    fieldErrors.managerApproverId,
-                  )}
-                  value={managerApproverId}
-                  onChange={(event) => { setManagerApproverId(event.target.value); clearFieldError("managerApproverId"); }}
-                >
-                  <option value="">Choose Manager</option>
-                  {managerApproverId && !managers.some((item) => item.id === managerApproverId) &&
-                    <option value={managerApproverId}>{getBetaAccount(managerApproverId)?.name ?? managerApproverId} (assigned)</option>}
-                  {managers.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-                </select>
+                <input
+                    {...invalidFieldProps("invoice-manager-error", fieldErrors.managerApproverId)}
+                    readOnly
+                    value={managerName}
+                    placeholder="Assigned in Administration by project"
+                  />
               </Field>
               <Field
                 error={fieldErrors.directorApproverId}
