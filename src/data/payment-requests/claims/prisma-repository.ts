@@ -30,7 +30,7 @@ import type {
   ClaimType,
   CreateClaimInput,
 } from "@/domain/payment-requests/claims/types";
-import { programmeManagerIds } from "@/data/payment-requests/shared/programme-managers";
+import { programmeManagersByCode } from "@/data/payment-requests/shared/programme-managers";
 import { claimReceiptFileKey, claimReceipts, emptyClaimReceipt } from "@/domain/payment-requests/claims/receipts";
 import { validHttpUrl } from "@/domain/validation/common-validation";
 import { prisma } from "@/lib/db/prisma";
@@ -408,7 +408,8 @@ export async function getClaimPolicyContextFromDatabase(input: {
 }
 
 async function claimProjectRouting(tx: Prisma.TransactionClient, input: CreateClaimInput, mode: "draft" | "submit") {
-  if (mode === "draft") return input;
+  const itemsByManager = new Map<string, string[]>();
+  if (mode === "draft") return { input, itemsByManager };
   if (!claimUsesProject(input.claimType)) {
     const director = await tx.user.findFirst({
       where: {
@@ -423,12 +424,23 @@ async function claimProjectRouting(tx: Prisma.TransactionClient, input: CreateCl
       select: { id: true },
     });
     if (!director) throw new Error("Felicia must have an active Director role in Administration.");
-    return { ...input, directorApproverId: director.id };
+    return { input: { ...input, directorApproverId: director.id }, itemsByManager };
   }
-  const managerApproverIds = await programmeManagerIds(
-    tx, input.organizationId, input.lines.map((line) => line.division),
-  );
-  return { ...input, managerApproverId: managerApproverIds[0], managerApproverIds };
+  const codes = input.lines.map((line) => line.division.trim().toUpperCase());
+  const managersByCode = await programmeManagersByCode(tx, input.organizationId, codes);
+  codes.forEach((code, index) => {
+    const managerId = managersByCode.get(code);
+    if (!managerId) return;
+    const item = (index + 1) + " (" + code + ")";
+    const items = itemsByManager.get(managerId);
+    if (items) items.push(item);
+    else itemsByManager.set(managerId, [item]);
+  });
+  const managerApproverIds = [...itemsByManager.keys()];
+  return {
+    input: { ...input, managerApproverId: managerApproverIds[0], managerApproverIds },
+    itemsByManager,
+  };
 }
 
 type PreparedClaimReceipt = ClaimReceiptUpload & { storageKey: string };
@@ -503,21 +515,25 @@ async function storeClaimReceipts(
   return { lines, documentIds: [...documents.values()].flatMap((receipt) => receipt.receiptDocumentId ? [receipt.receiptDocumentId] : []) };
 }
 
-async function notifyClaimProjectManagers(tx: Prisma.TransactionClient, record: StoredClaim, input: CreateClaimInput) {
-  const recipients = input.managerApproverIds ?? [];
-  if (!recipients.length) return;
+async function notifyClaimProjectManagers(
+  tx: Prisma.TransactionClient,
+  record: StoredClaim,
+  requesterId: string,
+  itemsByManager: Map<string, string[]>,
+) {
+  if (!itemsByManager.size) return;
   const reference = record.submission_number ?? record.id;
   await tx.inAppNotification.createMany({
-    data: recipients.map((recipientId) => ({
+    data: [...itemsByManager].map(([recipientId, items]) => ({
       id: randomUUID(),
       recipient_id: recipientId,
-      actor_id: input.requesterId,
+      actor_id: requesterId,
       type: "CLAIM_SUBMITTED",
       entity_type: "EXPENSE_CLAIM",
       entity_id: record.id,
       reference_number: reference,
       title: "Claim submitted for information",
-      message: reference + " was sent directly to Finance.",
+      message: reference + " was sent directly to Finance. Your project items: " + items.join(", ") + ".",
       href: "/beta/payment-records/claims/" + encodeURIComponent(reference),
     })),
   });
@@ -560,7 +576,7 @@ export async function createClaimInDatabase(
   try {
     return await prisma.$transaction(async (tx) => {
       await requireActiveMembership(tx, draftInput.organizationId, draftInput.requesterId);
-      const input = await claimProjectRouting(tx, draftInput, mode);
+      const { input, itemsByManager } = await claimProjectRouting(tx, draftInput, mode);
       if (mode === "submit") {
         await requireRole(
           tx,
@@ -685,7 +701,7 @@ export async function createClaimInDatabase(
           } as Prisma.InputJsonValue,
         },
       });
-      if (mode === "submit") await notifyClaimProjectManagers(tx, submission, storedInput);
+      await notifyClaimProjectManagers(tx, submission, storedInput.requesterId, itemsByManager);
       return mapClaim(submission);
     });
   } catch (error) {
@@ -746,7 +762,7 @@ export async function updateClaimDraftInDatabase(
           "Only the claimant who created this Draft can update it.",
         );
       await requireActiveMembership(tx, existing.organization_id, draftInput.requesterId);
-      const input = await claimProjectRouting(tx, draftInput, mode);
+      const { input, itemsByManager } = await claimProjectRouting(tx, draftInput, mode);
       if (mode === "submit") {
         await requireRole(
           tx,
@@ -859,7 +875,7 @@ export async function updateClaimDraftInDatabase(
         },
         include,
       });
-      if (mode === "submit") await notifyClaimProjectManagers(tx, submission, storedInput);
+      await notifyClaimProjectManagers(tx, submission, storedInput.requesterId, itemsByManager);
       return mapClaim(submission);
     });
   } catch (error) {

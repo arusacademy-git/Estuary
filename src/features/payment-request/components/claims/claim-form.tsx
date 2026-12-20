@@ -212,14 +212,10 @@ export function ClaimForm({
   }, [account, claimDate]);
 
   const projects = useProjectManagerDirectory();
-  const managers = usesProject
-    ? [...new Map(lines.flatMap((line) => projectManagersFor(projects, [line.division]))
-        .map((manager) => [manager.id, manager])).values()]
-    : [];
+  const managerNameFor = (projectCode: string) =>
+    projectManagersFor(projects, [projectCode])[0]?.name ?? "No Manager assigned";
   const fixedDirector = directors.find((director) => director.email.toLowerCase() === ENTITLEMENT_CLAIM_DIRECTOR_EMAIL);
   const selectedDirectorId = usesProject ? directorId : fixedDirector?.id ?? "";
-  const managerId = managers[0]?.id ?? "";
-  const managerName = managers.map((manager) => manager.name).join(", ");
   const total = useMemo(() => claimTotal(claimType, lines), [claimType, lines]);
   const limit = claimLimit({ claimType, techExtended }, context);
   const type = claimTypeDetails(claimType);
@@ -235,8 +231,6 @@ export function ClaimForm({
       requesterPosition: currentAccount.position,
       requesterRole: currentAccount.role,
       requesterContact: contact.trim(),
-      managerApproverId: managerId,
-      managerApproverIds: managers.map((manager) => manager.id),
       directorApproverId: selectedDirectorId,
       claimDate,
       claimType,
@@ -821,23 +815,6 @@ export function ClaimForm({
                     {fieldErrors.contact}
                   </FieldError>
                 </label>
-                {account && usesProject && (
-                  <label className={styles.halfField}>
-                    <span>
-                      Project Managers (notified)
-                    </span>
-                    <input
-                    {...invalidFieldProps("claim-manager-error", fieldErrors.managerId)}
-                    readOnly
-                    value={managerName}
-                    placeholder="Add claim items with project codes"
-                  />
-                    <FieldError id="claim-manager-error">
-                      {fieldErrors.managerId}
-                    </FieldError>
-                    <small>Each project’s assigned Manager is notified once.</small>
-                  </label>
-                )}
                 <label className={styles.directorField}>
                   <span>
                     Director (bank payment approval) <em>*</em>
@@ -912,6 +889,7 @@ export function ClaimForm({
                 <ClaimEntriesTable
                   claimType={claimType}
                   lines={lines}
+                  managerNameFor={managerNameFor}
                   onDuplicate={duplicateLine}
                   onEdit={openEditEntry}
                   onRemove={removeLine}
@@ -1075,6 +1053,7 @@ export function ClaimForm({
         <ClaimEntryModal
           claimType={claimType}
           projectCodes={projects.map((project) => project.code)}
+          managerNameFor={managerNameFor}
           errors={entryErrors}
           line={entryModal.line}
           mode={entryModal.mode}
@@ -1144,12 +1123,14 @@ export function ClaimForm({
 function ClaimEntriesTable({
   claimType,
   lines,
+  managerNameFor,
   onDuplicate,
   onEdit,
   onRemove,
 }: {
   claimType: ClaimType;
   lines: ClaimLine[];
+  managerNameFor: (projectCode: string) => string;
   onDuplicate: (line: ClaimLine) => void;
   onEdit: (line: ClaimLine) => void;
   onRemove: (id: string) => void;
@@ -1186,6 +1167,7 @@ function ClaimEntriesTable({
                 <td>
                   <strong>{line.division || "—"}</strong>
                   <span>{line.projectSubCode || "—"}</span>
+                  <span>Manager to notify: {managerNameFor(line.division)}</span>
                 </td>
               )}
               <td>
@@ -1229,6 +1211,7 @@ function ClaimEntriesTable({
 function ClaimEntryModal({
   claimType,
   projectCodes,
+  managerNameFor,
   errors,
   line,
   mode,
@@ -1239,6 +1222,7 @@ function ClaimEntryModal({
 }: {
   claimType: ClaimType;
   projectCodes: string[];
+  managerNameFor: (projectCode: string) => string;
   errors: ClaimLineValidationErrors;
   line: ClaimLine;
   mode: "ADD" | "EDIT";
@@ -1371,6 +1355,13 @@ function ClaimEntryModal({
                 <FieldError id="claim-entry-sub-code-error">
                   {errors.projectSubCode}
                 </FieldError>
+              </label>
+              <label className={styles.modalProjectManagerField}>
+                <span>Project Manager (notified)</span>
+                <input
+                  readOnly
+                  value={line.division ? managerNameFor(line.division) : "Choose a project first"}
+                />
               </label>
             </>
           )}

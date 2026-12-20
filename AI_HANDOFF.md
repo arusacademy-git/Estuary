@@ -1,5 +1,9 @@
 # AI_HANDOFF.md
 
+## Session update - Claim item Project Managers
+
+- Issue #322 is assigned to `afiq-work`. Expense and Mileage show the assigned Project Manager on each item. On submission, each Manager receives one in-app notification with their line numbers and project codes. No migration.
+
 ## Session update - Claim documents and routing
 
 - Issue #320 is assigned to `afiq-work`. Claim items accept up to two links or uploads, saved in the existing submission snapshot and document evidence model.

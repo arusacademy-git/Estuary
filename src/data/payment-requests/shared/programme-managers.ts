@@ -1,6 +1,6 @@
 import type { Prisma } from '@prisma/client';
 
-export async function programmeManagerIds(
+export async function programmeManagersByCode(
   tx: Prisma.TransactionClient,
   organizationId: string,
   programmeCodes: string[],
@@ -33,6 +33,7 @@ export async function programmeManagerIds(
       .filter((assignment) => assignment.membership.organization_id === organizationId && assignment.membership.is_active && assignment.membership.membership_status === 'ACTIVE')
       .map((assignment) => assignment.membership.user_id),
   ]));
+  const managerByCode = new Map<string, string>();
   for (const code of codes) {
     const assigned = byCode.get(code);
     if (!assigned?.length) {
@@ -40,8 +41,19 @@ export async function programmeManagerIds(
       throw new Error(`Assign a Manager to project ${code} in Administration before submitting.`);
     }
     if (assigned.length !== 1) throw new Error(`Project ${code} must have exactly one active Manager.`);
+    managerByCode.set(code, assigned[0]);
   }
-  return [...new Set(codes.flatMap((code) => byCode.get(code) ?? []))];
+  return managerByCode;
+}
+
+export async function programmeManagerIds(
+  tx: Prisma.TransactionClient,
+  organizationId: string,
+  programmeCodes: string[],
+  options?: { allowUnassigned?: boolean },
+) {
+  const managerByCode = await programmeManagersByCode(tx, organizationId, programmeCodes, options);
+  return [...new Set(managerByCode.values())];
 }
 
 export async function singleProgrammeManagerId(
