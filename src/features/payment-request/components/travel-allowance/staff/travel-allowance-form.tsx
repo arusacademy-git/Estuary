@@ -10,7 +10,7 @@ import { notifyTravelAllowanceSubmitted } from "@/features/payment-request/notif
 import { ManualDraftConfirmation } from "../../shared/manual-draft-confirmation";
 import { ManualDraftStatus } from "../../shared/manual-draft-status";
 import { useManualFormDraft } from "@/features/payment-request/components/shared/use-manual-form-draft";
-import { useRequesterContact } from "@/features/payment-request/components/shared/use-requester-contact";
+import { useRequesterProfile } from "@/features/payment-request/components/shared/use-requester-contact";
 import { ProjectBudgetWarning } from "@/features/payment-request/components/shared/project-budget-warning";
 import {
   type TravelAllowanceValidationErrors,
@@ -129,7 +129,8 @@ export function TravelAllowanceForm({
   const [requestDate, setRequestDate] = useState(
     initialRecord?.requestDate ?? today(),
   );
-  const [contact, setContact] = useRequesterContact(account?.id, initialRecord?.contact);
+  const { contact, setContact, position } = useRequesterProfile(account?.id, initialRecord?.contact);
+  const requesterPosition = position || account?.position || "";
   const [projectDirectorId, setProjectDirectorId] = useState(
     initialRecord?.projectDirectorId ?? "",
   );
@@ -483,7 +484,7 @@ export function TravelAllowanceForm({
         requesterId: account.id,
         requesterName: account.name,
         requesterRole: requestMode,
-        requesterPosition: account.position,
+        requesterPosition,
         contact: contact.trim(),
         managerApproverId,
         projectDirectorId,
@@ -536,6 +537,7 @@ export function TravelAllowanceForm({
     return (
       <TravelAllowanceReview
         accountName={account?.name ?? ""}
+        requesterPosition={requesterPosition}
         contact={contact}
         directorName={
           directors.find((item) => item.id === projectDirectorId)?.name ?? ""
@@ -647,7 +649,7 @@ export function TravelAllowanceForm({
               </label>
               <label>
                 <span>Position</span>
-                <input disabled value={account?.position ?? "Loading…"} />
+                <input disabled value={requesterPosition || "Loading…"} />
               </label>
               <label>
                 <span>
@@ -1525,6 +1527,7 @@ function DecimalInput({
 
 function TravelAllowanceReview({
   accountName,
+  requesterPosition,
   contact,
   directorName,
   lines,
@@ -1536,6 +1539,7 @@ function TravelAllowanceReview({
   onSubmit,
 }: {
   accountName: string;
+  requesterPosition: string;
   contact: string;
   directorName: string;
   lines: TravelAllowanceLine[];
@@ -1589,6 +1593,10 @@ function TravelAllowanceReview({
               <div>
                 <dt>Submitted by</dt>
                 <dd>{accountName}</dd>
+              </div>
+              <div>
+                <dt>Position</dt>
+                <dd>{requesterPosition}</dd>
               </div>
               <div>
                 <dt>Contact</dt>
