@@ -52,6 +52,7 @@ import { ClaimAccountPicker } from "./claim-account-picker";
 import { ManualDraftConfirmation } from "../shared/manual-draft-confirmation";
 import { ManualDraftStatus } from "../shared/manual-draft-status";
 import { useManualFormDraft } from "../shared/use-manual-form-draft";
+import { useRequesterContact } from "@/features/payment-request/components/shared/use-requester-contact";
 import { ProjectBudgetWarning } from "../shared/project-budget-warning";
 import styles from "./claims.module.css";
 
@@ -122,7 +123,7 @@ export function ClaimForm({
   const [claimDate, setClaimDate] = useState(
     initialRecord?.claimDate ?? today(),
   );
-  const [contact, setContact] = useState(initialRecord?.requesterContact ?? "");
+  const [contact, setContact] = useRequesterContact(account?.id, initialRecord?.requesterContact);
   const [managerId, setManagerId] = useState(
     initialRecord?.managerApproverId ?? "",
   );
@@ -170,7 +171,7 @@ export function ClaimForm({
     restoreSnapshot: (snapshot) => {
       setClaimType(snapshot.claimType ?? "EXPENSE");
       setClaimDate(snapshot.claimDate ?? today());
-      setContact(snapshot.contact ?? "");
+      setContact(snapshot.contact?.trim() ? snapshot.contact : undefined);
       setManagerId(snapshot.managerId ?? "");
       setDirectorId(snapshot.directorId ?? "");
       setTechExtended(Boolean(snapshot.techExtended));

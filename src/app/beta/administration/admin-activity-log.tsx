@@ -43,6 +43,7 @@ const fieldLabels: Record<string, string> = {
   techExtendedLockYears: 'Tech lock years',
   employmentStartDate: 'Employment start date',
   position: 'Position',
+  phoneNumber: 'Phone number',
 };
 
 function valueText(value: Change['before']) {

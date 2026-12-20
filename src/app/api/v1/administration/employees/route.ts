@@ -3,6 +3,7 @@ import { z } from 'zod';
 
 import { auth } from '@/auth';
 import {
+  EMPLOYEE_PHONE_MAX_LENGTH,
   EMPLOYEE_POSITION_MAX_LENGTH,
   type EmployeeAccessRecord,
   type EmployeeAccessRole,
@@ -33,6 +34,13 @@ const employeeSchema = z.object({
   email: z.string().trim().email().max(320),
   role: z.enum(['staff', 'director', 'finance']),
   position: z.string().trim().max(EMPLOYEE_POSITION_MAX_LENGTH).nullable().optional(),
+  phoneNumber: z.string().trim()
+    .max(EMPLOYEE_PHONE_MAX_LENGTH, 'Phone number can contain up to 40 characters.')
+    .refine((value) => !value || (/^\+?[0-9 ().-]+$/.test(value) && /[0-9]/.test(value)), {
+      message: 'Enter a valid phone number.',
+    })
+    .nullable()
+    .optional(),
   active: z.boolean(),
   employmentStartDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((value) =>
     !Number.isNaN(Date.parse(`${value}T00:00:00Z`)) &&
@@ -88,6 +96,7 @@ async function directory(): Promise<EmployeeAccessRecord[]> {
           created_at: true,
           employment_start_date: true,
           position: true,
+          phone_number: true,
           slack_user_id: true,
           roles: { select: { role: true } },
         },
@@ -112,6 +121,7 @@ async function directory(): Promise<EmployeeAccessRecord[]> {
         joinedAt: membership.created_at.toISOString().slice(0, 10),
         employmentStartDate: membership.employment_start_date?.toISOString().slice(0, 10) ?? null,
         position: membership.position,
+        phoneNumber: membership.phone_number,
         slackUserId: membership.slack_user_id,
       },
     ];
@@ -188,7 +198,10 @@ export async function POST(request: Request) {
     .safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
     return Response.json(
-      { message: 'Check the employee details. Position can contain up to 120 characters.' },
+      {
+        message: parsed.error.issues.find((issue) => issue.path[0] === 'phoneNumber')?.message
+          ?? 'Check the employee details. Position can contain up to 120 characters.',
+      },
       { status: 400 }
     );
   }
@@ -209,6 +222,7 @@ export async function POST(request: Request) {
           create: {
             organization_id: organizationId(),
             position: input.position || null,
+            phone_number: input.phoneNumber || null,
             employment_start_date: input.employmentStartDate ? new Date(`${input.employmentStartDate}T00:00:00Z`) : null,
             is_active: input.active,
             membership_status: input.active
@@ -227,6 +241,7 @@ export async function POST(request: Request) {
           create: {
             organization_id: organizationId(),
             position: input.position || null,
+            phone_number: input.phoneNumber || null,
             employment_start_date: input.employmentStartDate ? new Date(`${input.employmentStartDate}T00:00:00Z`) : null,
             is_active: input.active,
             membership_status: input.active
@@ -245,8 +260,8 @@ export async function POST(request: Request) {
       subjectId: created.id,
       subject: `${input.name} (${email})`,
       changes: changedFields(
-        { name: null, email: null, role: null, active: null, employmentStartDate: null, position: null },
-        { name: input.name, email, role: input.role, active: input.active, employmentStartDate: input.employmentStartDate, position: input.position || null },
+        { name: null, email: null, role: null, active: null, employmentStartDate: null, position: null, phoneNumber: null },
+        { name: input.name, email, role: input.role, active: input.active, employmentStartDate: input.employmentStartDate, position: input.position || null, phoneNumber: input.phoneNumber || null },
       ),
     })]);
     });
@@ -271,7 +286,10 @@ export async function PATCH(request: Request) {
     .safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
     return Response.json(
-      { message: 'Check the employee details. Position can contain up to 120 characters.' },
+      {
+        message: parsed.error.issues.find((issue) => issue.path[0] === 'phoneNumber')?.message
+          ?? 'Check the employee details. Position can contain up to 120 characters.',
+      },
       { status: 400 }
     );
   }
@@ -310,6 +328,7 @@ export async function PATCH(request: Request) {
         is_active: true,
         employment_start_date: true,
         position: true,
+        phone_number: true,
         user: { select: { name: true, email: true } },
         roles: { select: { role: true } },
       },
@@ -323,9 +342,10 @@ export async function PATCH(request: Request) {
 
     const oldRole = accessRole(membership.roles.map(({ role }) => role));
     const position = input.position === undefined ? membership.position : input.position || null;
+    const phoneNumber = input.phoneNumber === undefined ? membership.phone_number : input.phoneNumber || null;
     const changes = changedFields(
-      { name: membership.user.name, email: membership.user.email, role: oldRole, active: membership.is_active, employmentStartDate: membership.employment_start_date?.toISOString().slice(0, 10) ?? null, position: membership.position },
-      { name: input.name, email, role: input.role, active: input.active, employmentStartDate: input.employmentStartDate, position },
+      { name: membership.user.name, email: membership.user.email, role: oldRole, active: membership.is_active, employmentStartDate: membership.employment_start_date?.toISOString().slice(0, 10) ?? null, position: membership.position, phoneNumber: membership.phone_number },
+      { name: input.name, email, role: input.role, active: input.active, employmentStartDate: input.employmentStartDate, position, phoneNumber },
     );
     await prisma.$transaction(async (tx) => {
       await tx.user.update({
@@ -337,6 +357,7 @@ export async function PATCH(request: Request) {
         data: {
           is_active: input.active,
           ...(input.position !== undefined ? { position } : {}),
+          ...(input.phoneNumber !== undefined ? { phone_number: phoneNumber } : {}),
           employment_start_date: input.employmentStartDate ? new Date(`${input.employmentStartDate}T00:00:00Z`) : null,
           membership_status: input.active
             ? MembershipStatus.ACTIVE

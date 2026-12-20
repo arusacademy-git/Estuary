@@ -1,5 +1,10 @@
 # AI_HANDOFF.md
 
+## Session update - Employee phone prefill
+
+- Issue #317 is assigned to `afiq-work`. Administration can manage employee phone numbers on organization memberships. A private, signed-in contact endpoint feeds Cash Advance, Travel Allowance, Petty Cash and Claims. Existing entered contacts take precedence.
+- Penang requires migration `20261218120000_add_employee_phone_number` before the new build is started.
+
 ## Session update - 18 Dec 2026 (Payment workflow integration)
 
 - Branch `agent/payment-workflow-fixes` combines the Payment Voucher requester, Project Manager and Travel Allowance, and entitlement Claim fixes for review together. Only the handoff entries needed conflict resolution.

@@ -113,7 +113,7 @@ describe('employee access administration API', () => {
     const response = await POST(new Request('http://localhost/api/v1/administration/employees', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: 'New Staff', email: 'new@arusacademy.org.my', role: 'staff', active: true, employmentStartDate: '2026-07-01', position: ' Programme Coordinator ' }),
+      body: JSON.stringify({ name: 'New Staff', email: 'new@arusacademy.org.my', role: 'staff', active: true, employmentStartDate: '2026-07-01', position: ' Programme Coordinator ', phoneNumber: ' +60 12-345 6789 ' }),
     }));
     expect(response.status).toBe(201);
     expect(auditCreateMany).toHaveBeenCalledWith({ data: [expect.objectContaining({
@@ -121,7 +121,7 @@ describe('employee access administration API', () => {
     })] });
     expect(userUpsert).toHaveBeenCalledWith(expect.objectContaining({
       create: expect.objectContaining({
-        memberships: { create: expect.objectContaining({ employment_start_date: new Date('2026-07-01T00:00:00Z'), position: 'Programme Coordinator' }) },
+        memberships: { create: expect.objectContaining({ employment_start_date: new Date('2026-07-01T00:00:00Z'), position: 'Programme Coordinator', phone_number: '+60 12-345 6789' }) },
       }),
     }));
   });
@@ -141,21 +141,21 @@ describe('employee access administration API', () => {
     expect(membershipDelete).not.toHaveBeenCalled();
   });
 
-  it('saves and audits edits to the employment start date and position', async () => {
+  it('saves and audits employment details and clears an employee phone number', async () => {
     auth.mockResolvedValue(administrator);
     membershipFindUnique.mockResolvedValue({
-      id: 'member-one', is_active: true, employment_start_date: null, position: 'Intern',
+      id: 'member-one', is_active: true, employment_start_date: null, position: 'Intern', phone_number: '0123456789',
       user: { name: 'New Staff', email: 'new@arusacademy.org.my' },
       roles: [{ role: 'STAFF' }],
     });
     userFindMany.mockResolvedValue([]);
     const response = await PATCH(new Request('http://localhost/api/v1/administration/employees', {
       method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id: 'new-staff', name: 'New Staff', email: 'new@arusacademy.org.my', role: 'staff', active: true, employmentStartDate: '2026-07-01', position: 'Programme Coordinator' }),
+      body: JSON.stringify({ id: 'new-staff', name: 'New Staff', email: 'new@arusacademy.org.my', role: 'staff', active: true, employmentStartDate: '2026-07-01', position: 'Programme Coordinator', phoneNumber: '' }),
     }));
     expect(response.status).toBe(200);
     expect(membershipUpdate).toHaveBeenCalledWith(expect.objectContaining({
-      data: expect.objectContaining({ employment_start_date: new Date('2026-07-01T00:00:00Z'), position: 'Programme Coordinator' }),
+      data: expect.objectContaining({ employment_start_date: new Date('2026-07-01T00:00:00Z'), position: 'Programme Coordinator', phone_number: null }),
     }));
     expect(roleDeleteMany).not.toHaveBeenCalled();
     expect(roleCreate).not.toHaveBeenCalled();
@@ -164,6 +164,7 @@ describe('employee access administration API', () => {
       payload_json: expect.objectContaining({ changes: [
         { field: 'employmentStartDate', before: null, after: '2026-07-01' },
         { field: 'position', before: 'Intern', after: 'Programme Coordinator' },
+        { field: 'phoneNumber', before: '0123456789', after: null },
       ] }),
     })] });
   });

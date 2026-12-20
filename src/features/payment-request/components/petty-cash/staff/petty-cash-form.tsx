@@ -36,6 +36,7 @@ import { notifyPettyCashSubmitted } from "@/features/payment-request/notificatio
 import { ManualDraftConfirmation } from "../../shared/manual-draft-confirmation";
 import { ManualDraftStatus } from "../../shared/manual-draft-status";
 import { useManualFormDraft } from "@/features/payment-request/components/shared/use-manual-form-draft";
+import { useRequesterContact } from "@/features/payment-request/components/shared/use-requester-contact";
 import styles from "../petty-cash.module.css";
 import { PettyCashConfirmation } from "./petty-cash-confirmation";
 
@@ -65,7 +66,7 @@ export function PettyCashForm({
   const [requestDate, setRequestDate] = useState(
     initialRecord?.requestDate ?? today(),
   );
-  const [contact, setContact] = useState(initialRecord?.requesterContact ?? "");
+  const [contact, setContact] = useRequesterContact(account?.id, initialRecord?.requesterContact);
   const [location, setLocation] = useState<CreatePettyCashInput["location"]>(
     initialRecord?.location ?? "PENANG",
   );
@@ -135,7 +136,7 @@ export function PettyCashForm({
       lines?: PettyCashRequestLine[];
     }) => {
       if (value.requestDate) setRequestDate(value.requestDate);
-      setContact(value.contact ?? "");
+      setContact(value.contact?.trim() ? value.contact : undefined);
       setLocation(value.location ?? "PENANG");
       setManagerId(value.managerId ?? "");
       setDirectorId(value.directorId ?? "");

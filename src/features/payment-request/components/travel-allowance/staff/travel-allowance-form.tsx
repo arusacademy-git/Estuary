@@ -10,6 +10,7 @@ import { notifyTravelAllowanceSubmitted } from "@/features/payment-request/notif
 import { ManualDraftConfirmation } from "../../shared/manual-draft-confirmation";
 import { ManualDraftStatus } from "../../shared/manual-draft-status";
 import { useManualFormDraft } from "@/features/payment-request/components/shared/use-manual-form-draft";
+import { useRequesterContact } from "@/features/payment-request/components/shared/use-requester-contact";
 import { ProjectBudgetWarning } from "@/features/payment-request/components/shared/project-budget-warning";
 import {
   type TravelAllowanceValidationErrors,
@@ -132,7 +133,7 @@ export function TravelAllowanceForm({
   const [requestDate, setRequestDate] = useState(
     initialRecord?.requestDate ?? today(),
   );
-  const [contact, setContact] = useState(initialRecord?.contact ?? "");
+  const [contact, setContact] = useRequesterContact(account?.id, initialRecord?.contact);
   const [projectDirectorId, setProjectDirectorId] = useState(
     initialRecord?.projectDirectorId ?? "",
   );
@@ -232,7 +233,7 @@ export function TravelAllowanceForm({
       remarks?: string;
     }) => {
       if (value.requestDate) setRequestDate(value.requestDate);
-      setContact(value.contact ?? "");
+      setContact(value.contact?.trim() ? value.contact : undefined);
       setProjectDirectorId(value.projectDirectorId ?? "");
       setManagerApproverId(value.managerApproverId ?? "");
       setLines(

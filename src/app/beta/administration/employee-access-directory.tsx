@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 
 import {
+  EMPLOYEE_PHONE_MAX_LENGTH,
   EMPLOYEE_POSITION_MAX_LENGTH,
   type EmployeeAccessRecord,
   type EmployeeAccessRole,
@@ -16,6 +17,7 @@ type Editor = {
   email: string;
   role: EmployeeAccessRole;
   position: string;
+  phoneNumber: string;
   active: boolean;
   employmentStartDate: string | null;
 };
@@ -25,6 +27,7 @@ const blankEditor = (): Editor => ({
   email: '',
   role: 'staff',
   position: '',
+  phoneNumber: '',
   active: true,
   employmentStartDate: null,
 });
@@ -281,6 +284,7 @@ export function EmployeeAccessDirectory() {
               <tr>
                 <th>Employee</th>
                 <th>Google email</th>
+                <th>Phone number</th>
                 <th>Slack</th>
                 <th>Role</th>
                 <th>Position</th>
@@ -297,6 +301,7 @@ export function EmployeeAccessDirectory() {
                     <strong>{employee.name}</strong>
                   </td>
                   <td>{employee.email}</td>
+                  <td>{employee.phoneNumber ?? 'Not set'}</td>
                   <td>{employee.slackUserId ?? 'Not linked'}</td>
                   <td>{employee.role}</td>
                   <td>{employee.position ?? 'Not set'}</td>
@@ -340,6 +345,7 @@ export function EmployeeAccessDirectory() {
                           email: employee.email,
                           role: employee.role,
                           position: employee.position ?? '',
+                          phoneNumber: employee.phoneNumber ?? '',
                           active: employee.active,
                           employmentStartDate: employee.employmentStartDate,
                         })
@@ -361,7 +367,7 @@ export function EmployeeAccessDirectory() {
               ))}
               {!filtered.length && (
                 <tr>
-                  <td colSpan={9}>No employees match this filter.</td>
+                  <td colSpan={10}>No employees match this filter.</td>
                 </tr>
               )}
             </tbody>
@@ -440,6 +446,17 @@ export function EmployeeAccessDirectory() {
                   onChange={(event) => setEditor({ ...editor, position: event.target.value })}
                   value={editor.position}
                 />
+              </label>
+              <label className={styles.field}>
+                <span>Phone number</span>
+                <input
+                  autoComplete="off"
+                  maxLength={EMPLOYEE_PHONE_MAX_LENGTH}
+                  onChange={(event) => setEditor({ ...editor, phoneNumber: event.target.value })}
+                  type="tel"
+                  value={editor.phoneNumber}
+                />
+                <small>Prefills contact details on payment requests.</small>
               </label>
               <label className={styles.field}>
                 <span>Employment start date</span>

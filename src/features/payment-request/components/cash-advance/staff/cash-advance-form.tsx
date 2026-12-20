@@ -15,6 +15,7 @@ import {
 import { notifyCashAdvanceSubmitted } from "@/features/payment-request/notifications/cash-advance-notifications";
 import { ManualDraftConfirmation } from "../../shared/manual-draft-confirmation";
 import { useManualFormDraft } from "@/features/payment-request/components/shared/use-manual-form-draft";
+import { useRequesterContact } from "@/features/payment-request/components/shared/use-requester-contact";
 import { ManualDraftStatus } from "@/features/payment-request/components/shared/manual-draft-status";
 import { ProjectBudgetWarning } from "@/features/payment-request/components/shared/project-budget-warning";
 import { useActiveDirectors } from "@/features/payment-request/components/shared/use-active-directors";
@@ -92,7 +93,7 @@ export function CashAdvanceForm({
   const [requestDate, setRequestDate] = useState(
     initialRecord?.requestDate ?? today(),
   );
-  const [contact, setContact] = useState(initialRecord?.requesterContact ?? "");
+  const [contact, setContact] = useRequesterContact(account?.id, initialRecord?.requesterContact);
   const [accountHolderName, setAccountHolderName] = useState(
     initialRecord?.accountHolderName ?? account?.name ?? "",
   );
@@ -179,7 +180,7 @@ export function CashAdvanceForm({
       documents?: CashAdvanceDocument[];
     }) => {
       if (value.requestDate) setRequestDate(value.requestDate);
-      setContact(value.contact ?? "");
+      setContact(value.contact?.trim() ? value.contact : undefined);
       setAccountHolderName(value.accountHolderName ?? "");
       setBankName(normalizeBankName(value.bankName));
       setBankAccountNumber(value.bankAccountNumber ?? "");
