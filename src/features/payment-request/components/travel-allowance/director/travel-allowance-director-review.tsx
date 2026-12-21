@@ -5,7 +5,6 @@ import { useEffect, useState } from "react";
 
 import {
   approveTravelAllowanceByDirector,
-  decideTravelAllowanceInBank,
   fetchTravelAllowance,
   returnTravelAllowanceByDirector,
 } from "@/data/payment-requests/travel-allowance/api";
@@ -17,11 +16,7 @@ import type { TravelAllowanceRecord } from "@/domain/payment-requests/travel-all
 import { TravelAllowanceGroupedTable } from "../travel-allowance-grouped-table";
 import { TravelAllowanceReviewDetails } from "../shared/travel-allowance-review-details";
 import { standardPaymentStatusLabel } from "@/domain/payment-requests/standard-payment-status";
-import {
-  betaAccounts,
-  readBetaSession,
-  type BetaAccount,
-} from "@/lib/auth/beta-accounts";
+import { betaAccounts, readBetaSession } from "@/lib/auth/beta-accounts";
 import { PaymentProgressTimeline } from "@/features/payment-records/components/shared/payment-progress-timeline";
 import {
   elapsedMinutesBetween,
@@ -46,12 +41,51 @@ function statusLabel(status: TravelAllowanceRecord["status"]) {
   return standardPaymentStatusLabel(status);
 }
 
+export function travelAllowanceBankStatus(
+  status: string,
+): { title: string; copy: string } | null {
+  if (status === "PAYMENT_PROCESSED")
+    return {
+      title: "Awaiting bank approval via Slack",
+      copy: "Finance has processed this Travel Allowance. The assigned Director records the bank decision using the payment-list buttons in Slack.",
+    };
+  if (status === "APPROVED_IN_BANK")
+    return {
+      title: "Approved in bank",
+      copy: "The bank decision has been recorded. Finance can continue with transaction proof and payment completion.",
+    };
+  if (status === "TRANSACTION_PROOF_UPLOADED")
+    return {
+      title: "Payment proof uploaded",
+      copy: "Finance has uploaded proof of payment. Follow the progress below for completion.",
+    };
+  if (["COMPLETED", "PAID", "ARCHIVED"].includes(status))
+    return {
+      title: "Completed",
+      copy: "The Travel Allowance payment is completed.",
+    };
+  if (
+    [
+      "PENDING_FINANCE_VERIFICATION",
+      "PENDING_FINANCE_PROCESSING",
+      "PENDING_FINANCE_REVIEW",
+      "PENDING_FINANCE_PAYMENT",
+      "APPROVED_FOR_PAYMENT",
+    ].includes(status)
+  )
+    return {
+      title: "With Finance",
+      copy: "Follow the payment progress below. Bank decisions are recorded through the Slack payment list after Finance processes the allowance.",
+    };
+  return null;
+}
+
 export function TravelAllowanceDirectorReview({
   requestId,
 }: {
   requestId: string;
 }) {
-  const [account, setAccount] = useState<BetaAccount | null>(null);
+  const [account] = useState(() => readBetaSession());
   const [record, setRecord] = useState<TravelAllowanceRecord | null>(null);
   const [checked, setChecked] = useState(false);
   const [remarks, setRemarks] = useState("");
@@ -60,53 +94,42 @@ export function TravelAllowanceDirectorReview({
   const [isSaving, setIsSaving] = useState(false);
 
   useEffect(() => {
-    const session = readBetaSession();
-    setAccount(session);
-    if (!session || session.role !== "director") {
-      setChecked(true);
-      return;
+    let active = true,
+      busy = false,
+      lastStatus = "";
+    async function refresh() {
+      if (busy) return;
+      busy = true;
+      try {
+        const value = await fetchTravelAllowance(requestId);
+        if (active) {
+          setRecord(value);
+          setError("");
+          if (lastStatus && lastStatus !== value.status)
+            window.dispatchEvent(new Event("estuary:finance-queue-changed"));
+          lastStatus = value.status;
+        }
+      } catch (error) {
+        if (active)
+          setError(
+            error instanceof Error
+              ? error.message
+              : "Travel Allowance could not be refreshed.",
+          );
+      } finally {
+        busy = false;
+        if (active) setChecked(true);
+      }
     }
-    fetchTravelAllowance(requestId)
-      .then(setRecord)
-      .catch((caught: unknown) =>
-        setError(
-          caught instanceof Error
-            ? caught.message
-            : "Request could not be loaded.",
-        ),
-      )
-      .finally(() => setChecked(true));
+    void refresh();
+    const timer = window.setInterval(refresh, 15000);
+    window.addEventListener("focus", refresh);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+    };
   }, [requestId]);
-
-  async function bankDecision(
-    decision: "APPROVED_IN_BANK" | "RETURN_TO_FINANCE",
-  ) {
-    if (!record || !account) return;
-    setIsSaving(true);
-    setError("");
-    try {
-      const updated = await decideTravelAllowanceInBank(
-        record.id,
-        account.id,
-        decision,
-        remarks,
-      );
-      setRecord(updated);
-      setSuccess(
-        decision === "APPROVED_IN_BANK"
-          ? "Bank approval recorded. Finance can upload proof."
-          : "Payment returned to Finance for correction.",
-      );
-      window.dispatchEvent(new Event("estuary:finance-queue-changed"));
-      window.dispatchEvent(new Event("estuary:action-counts-changed"));
-    } catch (caught) {
-      setError(
-        caught instanceof Error ? caught.message : "Bank decision failed.",
-      );
-    } finally {
-      setIsSaving(false);
-    }
-  }
 
   async function approve() {
     if (!record || !account) return;
@@ -187,6 +210,7 @@ export function TravelAllowanceDirectorReview({
       />
     );
 
+  const bankStatus = travelAllowanceBankStatus(record.status);
   const canAct = record.status === "PENDING_DIRECTOR_APPROVAL";
   return (
     <main className={styles.page}>
@@ -269,37 +293,16 @@ export function TravelAllowanceDirectorReview({
         <aside className={styles.rail}>
           <section className={styles.actionCard}>
             <p>Director action</p>
-            {record.status === "PAYMENT_PROCESSED" &&
-              record.projectDirectorId === account.id && (
-                <>
-                  <h2>Confirm bank decision</h2>
-                  <p>Confirm only after checking this payment in the bank.</p>
-                  <button
-                    className={styles.primary}
-                    disabled={isSaving}
-                    onClick={() => bankDecision("APPROVED_IN_BANK")}
-                    type="button"
-                  >
-                    Approved in bank
-                  </button>
-                  <label>
-                    <span>Reason for returning to Finance</span>
-                    <textarea
-                      value={remarks}
-                      onChange={(event) => setRemarks(event.target.value)}
-                    />
-                  </label>
-                  <button
-                    className={styles.returnButton}
-                    disabled={isSaving || remarks.trim().length < 5}
-                    onClick={() => bankDecision("RETURN_TO_FINANCE")}
-                    type="button"
-                  >
-                    Return to Finance
-                  </button>
-                </>
-              )}
-            <h2>{canAct ? "Approve or return" : "Action recorded"}</h2>
+            {bankStatus && (
+              <>
+                <h2>{bankStatus.title}</h2>
+                <span>{bankStatus.copy}</span>
+                <span>
+                  Status updates automatically after the Slack decision is
+                  recorded.
+                </span>
+              </>
+            )}
             {canAct ? (
               <>
                 <span>
@@ -333,7 +336,9 @@ export function TravelAllowanceDirectorReview({
                 </button>
               </>
             ) : (
-              <span>This request is now {statusLabel(record.status)}.</span>
+              !bankStatus && (
+                <span>This request is now {statusLabel(record.status)}.</span>
+              )
             )}
           </section>
           <Progress record={record} />
@@ -382,6 +387,7 @@ export function TravelAllowanceReviewModal({
   onRejectReasonChange,
   onReject,
 }: ReviewModalProps) {
+  const bankStatus = travelAllowanceBankStatus(record.status);
   const dates = [
     ...new Set(record.lines.map((line) => line.travelDate)),
   ].sort();
@@ -401,7 +407,7 @@ export function TravelAllowanceReviewModal({
             <div>
               <h2>{record.requestNumber}</h2>
               <span className={modalStyles.statusBadge}>
-                Pending Director approval
+                {statusLabel(record.status)}
               </span>
             </div>
             <p>
@@ -443,7 +449,19 @@ export function TravelAllowanceReviewModal({
             <TravelAllowanceReviewDetails record={record} />
 
             <aside className={modalStyles.rail}>
-              {!readOnly && (
+              {bankStatus && (
+                <section className={modalStyles.actionCard}>
+                  <p>Payment status</p>
+                  <h3>{bankStatus.title}</h3>
+                  <span>{bankStatus.copy}</span>
+                  <span>
+                    Status updates automatically after the Slack decision is
+                    recorded.
+                  </span>
+                  {error && <p className={modalStyles.error}>{error}</p>}
+                </section>
+              )}
+              {!readOnly && !bankStatus && (
                 <section className={modalStyles.actionCard}>
                   <p>Director action</p>
                   <h3>
@@ -600,7 +618,7 @@ function TravelAllowanceApprovalTracker({
       id: "bank",
       title: "Director bank approval",
       description:
-        "The assigned Director confirms approval in the bank or returns payment to Finance.",
+        "The assigned Director records approval in bank or returns payment to Finance using the Slack payment-list buttons.",
       actorName: directorName,
       actorRole: "Director",
       state: record.bankApprovedAt
@@ -637,7 +655,15 @@ function TravelAllowanceApprovalTracker({
   const waitingSince =
     record.directorReviewedAt ?? record.managerReviewedAt ?? record.createdAt;
   const summaries: PaymentProgressSummary[] = [
-    { label: "Waiting with", value: directorDone ? "Finance" : "Director" },
+    {
+      label: "Waiting with",
+      value:
+        record.status === "PAYMENT_PROCESSED"
+          ? "Director (bank approval via Slack)"
+          : directorDone
+            ? "Finance"
+            : "Director",
+    },
     {
       label: "Waiting for",
       value: formatElapsedDuration(
