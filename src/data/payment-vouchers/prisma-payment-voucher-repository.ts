@@ -1,3 +1,7 @@
+import {
+  bankTransaction,
+  assertBankReservation,
+} from "@/features/payment-request/finance-slack/finance-bank-reservation";
 import { createHash, randomBytes } from "node:crypto";
 import { mkdir, writeFile, unlink, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -551,7 +555,10 @@ export async function createPaymentVoucherInDatabase(
     const recipientReference = voucherNumber;
 
     const [projectManagerId] = await programmeManagerIds(
-      transaction, input.organizationId, [input.division], { allowUnassigned: true },
+      transaction,
+      input.organizationId,
+      [input.division],
+      { allowUnassigned: true },
     );
     const snapshot: PaymentVoucherSnapshot = {
       division: input.division,
@@ -722,7 +729,10 @@ export async function resubmitPaymentVoucherInDatabase(
 
       const recipientReference = voucher.submission_number ?? voucher.id;
       const [projectManagerId] = await programmeManagerIds(
-        transaction, input.organizationId, [input.division], { allowUnassigned: true },
+        transaction,
+        input.organizationId,
+        [input.division],
+        { allowUnassigned: true },
       );
       const snapshot: PaymentVoucherSnapshot = {
         division: input.division,
@@ -875,7 +885,10 @@ export async function submitDraftPaymentVoucherInDatabase(
     const snapshot = readSnapshot(voucher);
     const [projectManagerId] = snapshot.division
       ? await programmeManagerIds(
-          transaction, voucher.organization_id, [snapshot.division], { allowUnassigned: true },
+          transaction,
+          voucher.organization_id,
+          [snapshot.division],
+          { allowUnassigned: true },
         )
       : [];
     const directorId = snapshot.directorId?.trim();
@@ -916,7 +929,9 @@ export async function submitDraftPaymentVoucherInDatabase(
         to_state_code: "PENDING_DIRECTOR_APPROVAL",
         actor_type: ActorType.INTERNAL_USER,
         actor_user_id: staffId,
-        metadata_json: { snapshot: { ...snapshot, projectManagerId } } as Prisma.InputJsonValue,
+        metadata_json: {
+          snapshot: { ...snapshot, projectManagerId },
+        } as Prisma.InputJsonValue,
       },
     });
 
@@ -1213,7 +1228,8 @@ export async function startPaymentVoucherFinanceProcessingInDatabase(
   id: string,
   financeId: string,
 ) {
-  return prisma.$transaction(async (transaction) => {
+  return bankTransaction(async (transaction) => {
+    await assertBankReservation(transaction, id);
     const voucher = await transaction.submission.findFirst({
       where: {
         payment_type: PaymentType.PAYMENT_VOUCHER,
@@ -1446,7 +1462,8 @@ export async function savePaymentVoucherFinanceInformationInDatabase(
     throw new Error("Enter a valid payment date.");
   }
 
-  return prisma.$transaction(async (transaction) => {
+  return bankTransaction(async (transaction) => {
+    await assertBankReservation(transaction, id);
     const voucher = await transaction.submission.findFirst({
       where: {
         payment_type: PaymentType.PAYMENT_VOUCHER,
@@ -1563,7 +1580,8 @@ export async function markPaymentVoucherPaymentProcessedInDatabase(
   id: string,
   financeId: string,
 ) {
-  return prisma.$transaction(async (transaction) => {
+  return bankTransaction(async (transaction) => {
+    await assertBankReservation(transaction, id);
     const voucher = await transaction.submission.findFirst({
       where: {
         payment_type: PaymentType.PAYMENT_VOUCHER,

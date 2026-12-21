@@ -1,3 +1,7 @@
+import {
+  bankTransaction,
+  assertBankReservation,
+} from "@/features/payment-request/finance-slack/finance-bank-reservation";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -31,10 +35,17 @@ import type {
   CreateClaimInput,
 } from "@/domain/payment-requests/claims/types";
 import { programmeManagersByCode } from "@/data/payment-requests/shared/programme-managers";
-import { claimReceiptFileKey, claimReceipts, emptyClaimReceipt } from "@/domain/payment-requests/claims/receipts";
+import {
+  claimReceiptFileKey,
+  claimReceipts,
+  emptyClaimReceipt,
+} from "@/domain/payment-requests/claims/receipts";
 import { validHttpUrl } from "@/domain/validation/common-validation";
 import { prisma } from "@/lib/db/prisma";
-import { parseClaimPolicy, parseClaimPolicyOverride } from "@/features/administration/claim-policy-settings";
+import {
+  parseClaimPolicy,
+  parseClaimPolicyOverride,
+} from "@/features/administration/claim-policy-settings";
 import {
   nextClaimPaymentRun,
   isClaimPaymentRunDate,
@@ -48,9 +59,9 @@ import {
  */
 const PRIVATE_ROOT = path.resolve(
   process.env.ESTUARY_PRIVATE_STORAGE_ROOT ??
-  (process.env.NODE_ENV === "production"
-    ? path.join(tmpdir(), "estuary-private")
-    : path.join(process.cwd(), "runtime", "private")),
+    (process.env.NODE_ENV === "production"
+      ? path.join(tmpdir(), "estuary-private")
+      : path.join(process.cwd(), "runtime", "private")),
 );
 const RECEIPT_MAX_SIZE = 10 * 1024 * 1024;
 const receiptExtensions: Record<ClaimReceiptUpload["mimeType"], string> = {
@@ -161,8 +172,8 @@ async function mapClaim(record: StoredClaim): Promise<
   const financeMetadata = financeProcessing?.metadata_json;
   const runReference =
     financeProcessing &&
-      isRecord(financeMetadata) &&
-      typeof financeMetadata.paymentDate === "string"
+    isRecord(financeMetadata) &&
+    typeof financeMetadata.paymentDate === "string"
       ? financeMetadata.paymentDate
       : (record.submitted_at ?? record.created_at);
   let paymentRunCalendarWarning: string | undefined;
@@ -175,8 +186,8 @@ async function mapClaim(record: StoredClaim): Promise<
   }
   const paymentRunAt =
     financeProcessing &&
-      isRecord(financeMetadata) &&
-      typeof financeMetadata.paymentDate === "string"
+    isRecord(financeMetadata) &&
+    typeof financeMetadata.paymentDate === "string"
       ? `${financeMetadata.paymentDate}T17:00:00+08:00`
       : calculatedRun;
   return {
@@ -218,12 +229,12 @@ async function mapClaim(record: StoredClaim): Promise<
     financeProcessedById: financeProcessing?.actor_user_id ?? undefined,
     paymentDate:
       isRecord(financeMetadata) &&
-        typeof financeMetadata.paymentDate === "string"
+      typeof financeMetadata.paymentDate === "string"
         ? financeMetadata.paymentDate
         : undefined,
     paymentReference:
       isRecord(financeMetadata) &&
-        typeof financeMetadata.paymentReference === "string"
+      typeof financeMetadata.paymentReference === "string"
         ? financeMetadata.paymentReference
         : undefined,
     paymentNotes:
@@ -377,7 +388,12 @@ async function policyContextInTransaction(
     select: { claim_policy: true },
   });
   const membership = await tx.userOrgMembership.findUnique({
-    where: { user_id_organization_id: { user_id: requesterId, organization_id: organizationId } },
+    where: {
+      user_id_organization_id: {
+        user_id: requesterId,
+        organization_id: organizationId,
+      },
+    },
     select: { employment_start_date: true, claim_policy_override: true },
   });
   return claimPolicyContext(
@@ -407,38 +423,61 @@ export async function getClaimPolicyContextFromDatabase(input: {
   );
 }
 
-async function claimProjectRouting(tx: Prisma.TransactionClient, input: CreateClaimInput, mode: "draft" | "submit") {
+async function claimProjectRouting(
+  tx: Prisma.TransactionClient,
+  input: CreateClaimInput,
+  mode: "draft" | "submit",
+) {
   const itemsByManager = new Map<string, string[]>();
   if (mode === "draft") return { input, itemsByManager };
   if (!claimUsesProject(input.claimType)) {
     const director = await tx.user.findFirst({
       where: {
-        email: { equals: ENTITLEMENT_CLAIM_DIRECTOR_EMAIL, mode: "insensitive" },
-        memberships: { some: {
-          organization_id: input.organizationId,
-          is_active: true,
-          membership_status: "ACTIVE",
-          roles: { some: { role: OrgRole.DIRECTOR } },
-        } },
+        email: {
+          equals: ENTITLEMENT_CLAIM_DIRECTOR_EMAIL,
+          mode: "insensitive",
+        },
+        memberships: {
+          some: {
+            organization_id: input.organizationId,
+            is_active: true,
+            membership_status: "ACTIVE",
+            roles: { some: { role: OrgRole.DIRECTOR } },
+          },
+        },
       },
       select: { id: true },
     });
-    if (!director) throw new Error("Felicia must have an active Director role in Administration.");
-    return { input: { ...input, directorApproverId: director.id }, itemsByManager };
+    if (!director)
+      throw new Error(
+        "Felicia must have an active Director role in Administration.",
+      );
+    return {
+      input: { ...input, directorApproverId: director.id },
+      itemsByManager,
+    };
   }
   const codes = input.lines.map((line) => line.division.trim().toUpperCase());
-  const managersByCode = await programmeManagersByCode(tx, input.organizationId, codes);
+  const managersByCode = await programmeManagersByCode(
+    tx,
+    input.organizationId,
+    codes,
+  );
   codes.forEach((code, index) => {
     const managerId = managersByCode.get(code);
     if (!managerId) return;
-    const item = (index + 1) + " (" + code + ")";
+    const item = index + 1 + " (" + code + ")";
     const items = itemsByManager.get(managerId);
     if (items) items.push(item);
     else itemsByManager.set(managerId, [item]);
   });
   const managerApproverIds = [...itemsByManager.keys()];
   return {
-    input: { ...input, managerApproverId: managerApproverIds[0], managerApproverIds },
+    input: {
+      ...input,
+      managerApproverId: managerApproverIds[0],
+      managerApproverIds,
+    },
     itemsByManager,
   };
 }
@@ -451,11 +490,18 @@ async function storeClaimReceipts(
   uploads: PreparedClaimReceipt[],
   previous?: CreateClaimInput,
 ) {
-  const savedIds = new Set(previous?.lines.flatMap(claimReceipts).map((receipt) => receipt.receiptDocumentId) ?? []);
+  const savedIds = new Set(
+    previous?.lines
+      .flatMap(claimReceipts)
+      .map((receipt) => receipt.receiptDocumentId) ?? [],
+  );
   const documents = new Map<string, ClaimReceipt>();
   for (const upload of uploads) {
     const key = claimReceiptFileKey(upload.lineId, upload.slot ?? 1);
-    if (documents.has(key)) throw new Error("Only one file can be uploaded for each supporting document.");
+    if (documents.has(key))
+      throw new Error(
+        "Only one file can be uploaded for each supporting document.",
+      );
     const document = await tx.document.create({
       data: {
         organization_id: input.organizationId,
@@ -476,15 +522,22 @@ async function storeClaimReceipts(
       receiptFileSize: upload.bytes.length,
     });
   }
-  function receiptFor(lineId: string, slot: 1 | 2, source?: ClaimReceipt): ClaimReceipt {
+  function receiptFor(
+    lineId: string,
+    slot: 1 | 2,
+    source?: ClaimReceipt,
+  ): ClaimReceipt {
     const uploaded = documents.get(claimReceiptFileKey(lineId, slot));
     if (uploaded) {
-      if (source?.receiptLink?.trim()) throw new Error("Use a file or a link for each supporting document.");
+      if (source?.receiptLink?.trim())
+        throw new Error("Use a file or a link for each supporting document.");
       return uploaded;
     }
     if (source?.receiptDocumentId) {
-      if (!savedIds.has(source.receiptDocumentId)) throw new Error("The supporting document is not part of this claim.");
-      if (source.receiptLink?.trim()) throw new Error("Use a file or a link for each supporting document.");
+      if (!savedIds.has(source.receiptDocumentId))
+        throw new Error("The supporting document is not part of this claim.");
+      if (source.receiptLink?.trim())
+        throw new Error("Use a file or a link for each supporting document.");
       return {
         receiptDocumentId: source.receiptDocumentId,
         receiptFileName: source.receiptFileName,
@@ -509,10 +562,18 @@ async function storeClaimReceipts(
       receiptFileName: primary.receiptFileName,
       receiptMimeType: primary.receiptMimeType,
       receiptFileSize: primary.receiptFileSize,
-      additionalReceipt: secondary.receiptDocumentId || secondary.receiptLink ? secondary : undefined,
+      additionalReceipt:
+        secondary.receiptDocumentId || secondary.receiptLink
+          ? secondary
+          : undefined,
     };
   });
-  return { lines, documentIds: [...documents.values()].flatMap((receipt) => receipt.receiptDocumentId ? [receipt.receiptDocumentId] : []) };
+  return {
+    lines,
+    documentIds: [...documents.values()].flatMap((receipt) =>
+      receipt.receiptDocumentId ? [receipt.receiptDocumentId] : [],
+    ),
+  };
 }
 
 async function notifyClaimProjectManagers(
@@ -533,7 +594,11 @@ async function notifyClaimProjectManagers(
       entity_id: record.id,
       reference_number: reference,
       title: "Claim submitted for information",
-      message: reference + " was sent directly to Finance. Your project items: " + items.join(", ") + ".",
+      message:
+        reference +
+        " was sent directly to Finance. Your project items: " +
+        items.join(", ") +
+        ".",
       href: "/beta/payment-records/claims/" + encodeURIComponent(reference),
     })),
   });
@@ -575,8 +640,16 @@ export async function createClaimInDatabase(
 
   try {
     return await prisma.$transaction(async (tx) => {
-      await requireActiveMembership(tx, draftInput.organizationId, draftInput.requesterId);
-      const { input, itemsByManager } = await claimProjectRouting(tx, draftInput, mode);
+      await requireActiveMembership(
+        tx,
+        draftInput.organizationId,
+        draftInput.requesterId,
+      );
+      const { input, itemsByManager } = await claimProjectRouting(
+        tx,
+        draftInput,
+        mode,
+      );
       if (mode === "submit") {
         await requireRole(
           tx,
@@ -657,7 +730,7 @@ export async function createClaimInDatabase(
               amount: new Prisma.Decimal(
                 (storedInput.claimType === "MILEAGE"
                   ? Number(line.kilometers) *
-                  (Number(line.kilometers) <= 500 ? 0.5 : 0.3)
+                    (Number(line.kilometers) <= 500 ? 0.5 : 0.3)
                   : Number(line.amount)
                 ).toFixed(2),
               ),
@@ -701,7 +774,12 @@ export async function createClaimInDatabase(
           } as Prisma.InputJsonValue,
         },
       });
-      await notifyClaimProjectManagers(tx, submission, storedInput.requesterId, itemsByManager);
+      await notifyClaimProjectManagers(
+        tx,
+        submission,
+        storedInput.requesterId,
+        itemsByManager,
+      );
       return mapClaim(submission);
     });
   } catch (error) {
@@ -761,8 +839,16 @@ export async function updateClaimDraftInDatabase(
         throw new Error(
           "Only the claimant who created this Draft can update it.",
         );
-      await requireActiveMembership(tx, existing.organization_id, draftInput.requesterId);
-      const { input, itemsByManager } = await claimProjectRouting(tx, draftInput, mode);
+      await requireActiveMembership(
+        tx,
+        existing.organization_id,
+        draftInput.requesterId,
+      );
+      const { input, itemsByManager } = await claimProjectRouting(
+        tx,
+        draftInput,
+        mode,
+      );
       if (mode === "submit") {
         await requireRole(
           tx,
@@ -776,7 +862,12 @@ export async function updateClaimDraftInDatabase(
           );
       }
 
-      const receipts = await storeClaimReceipts(tx, input, prepared, readSnapshot(existing));
+      const receipts = await storeClaimReceipts(
+        tx,
+        input,
+        prepared,
+        readSnapshot(existing),
+      );
       const storedInput = { ...input, lines: receipts.lines };
       const context = await policyContextInTransaction(
         tx,
@@ -845,7 +936,7 @@ export async function updateClaimDraftInDatabase(
               amount: new Prisma.Decimal(
                 (storedInput.claimType === "MILEAGE"
                   ? Number(line.kilometers) *
-                  (Number(line.kilometers) <= 500 ? 0.5 : 0.3)
+                    (Number(line.kilometers) <= 500 ? 0.5 : 0.3)
                   : Number(line.amount)
                 ).toFixed(2),
               ),
@@ -866,16 +957,21 @@ export async function updateClaimDraftInDatabase(
           },
           evidence: receipts.documentIds.length
             ? {
-              create: receipts.documentIds.map((documentId) => ({
-                document_id: documentId,
-                evidence_type_code: "SUPPORTING_DOC",
-              })),
-            }
+                create: receipts.documentIds.map((documentId) => ({
+                  document_id: documentId,
+                  evidence_type_code: "SUPPORTING_DOC",
+                })),
+              }
             : undefined,
         },
         include,
       });
-      await notifyClaimProjectManagers(tx, submission, storedInput.requesterId, itemsByManager);
+      await notifyClaimProjectManagers(
+        tx,
+        submission,
+        storedInput.requesterId,
+        itemsByManager,
+      );
       return mapClaim(submission);
     });
   } catch (error) {
@@ -895,82 +991,82 @@ export async function listClaimsFromDatabase(scope: {
       payment_type: { in: CLAIM_PAYMENT_TYPES },
       ...(scope.role === "manager"
         ? {
-          OR: [
-            {
-              transitions: {
-                some: {
-                  metadata_json: {
-                    path: ["snapshot", "managerApproverId"],
-                    equals: scope.userId,
-                  },
-                },
-              },
-            },
-            {
-              transitions: {
-                some: {
-                  metadata_json: {
-                    path: ["snapshot", "managerApproverIds"],
-                    array_contains: [scope.userId],
-                  },
-                },
-              },
-            },
-            { current_assignee_id: scope.userId },
-            { approval_steps: { some: { assigned_user_id: scope.userId } } },
-            { submitted_by_id: scope.userId },
-          ],
-        }
-        : scope.role === "director"
-          ? {
             OR: [
               {
                 transitions: {
                   some: {
                     metadata_json: {
-                      path: ["snapshot", "directorApproverId"],
+                      path: ["snapshot", "managerApproverId"],
                       equals: scope.userId,
                     },
                   },
                 },
               },
-              { current_assignee_id: scope.userId },
               {
-                approval_steps: { some: { assigned_user_id: scope.userId } },
+                transitions: {
+                  some: {
+                    metadata_json: {
+                      path: ["snapshot", "managerApproverIds"],
+                      array_contains: [scope.userId],
+                    },
+                  },
+                },
               },
+              { current_assignee_id: scope.userId },
+              { approval_steps: { some: { assigned_user_id: scope.userId } } },
               { submitted_by_id: scope.userId },
             ],
           }
-          : scope.role === "finance"
-            ? {
+        : scope.role === "director"
+          ? {
               OR: [
-                { current_assignee_id: scope.userId },
-                {
-                  current_state_code: {
-                    in: [
-                      "PENDING_MANAGER_APPROVAL",
-                      "PENDING_DIRECTOR_APPROVAL",
-                      "PENDING_FINANCE_PROCESSING",
-                      "PENDING_FINANCE_VERIFICATION",
-                      "APPROVED_FOR_PAYMENT",
-                      "PAYMENT_PROCESSED",
-                      "APPROVED_IN_BANK",
-                    ],
-                  },
-                },
-                { submitted_by_id: scope.userId },
                 {
                   transitions: {
                     some: {
-                      actor_user_id: scope.userId,
-                      action_code: {
-                        in: ["VERIFY_BY_FINANCE", "PROCESS_BY_FINANCE"],
+                      metadata_json: {
+                        path: ["snapshot", "directorApproverId"],
+                        equals: scope.userId,
                       },
                     },
                   },
                 },
+                { current_assignee_id: scope.userId },
+                {
+                  approval_steps: { some: { assigned_user_id: scope.userId } },
+                },
+                { submitted_by_id: scope.userId },
               ],
             }
+          : scope.role === "finance"
+            ? {
+                OR: [
+                  { current_assignee_id: scope.userId },
+                  {
+                    current_state_code: {
+                      in: [
+                        "PENDING_MANAGER_APPROVAL",
+                        "PENDING_DIRECTOR_APPROVAL",
+                        "PENDING_FINANCE_PROCESSING",
+                        "PENDING_FINANCE_VERIFICATION",
+                        "APPROVED_FOR_PAYMENT",
+                        "PAYMENT_PROCESSED",
+                        "APPROVED_IN_BANK",
+                      ],
+                    },
+                  },
+                  { submitted_by_id: scope.userId },
+                  {
+                    transitions: {
+                      some: {
+                        actor_user_id: scope.userId,
+                        action_code: {
+                          in: ["VERIFY_BY_FINANCE", "PROCESS_BY_FINANCE"],
+                        },
+                      },
+                    },
+                  },
+                ],
+              }
             : scope.role === "staff"
               ? { submitted_by_id: scope.userId }
               : {}),
@@ -983,12 +1079,19 @@ export async function listClaimsFromDatabase(scope: {
     await Promise.all(
       records.map(async (record) => {
         try {
-          if (scope.role === "manager" && record.submitted_by_id !== scope.userId) {
+          if (
+            scope.role === "manager" &&
+            record.submitted_by_id !== scope.userId
+          ) {
             const snapshot = readSnapshot(record);
             if (
               !isClaimManager(snapshot, scope.userId) &&
               record.current_assignee_id !== scope.userId &&
-              !record.approval_steps.some((step) => step.assigned_user_id === scope.userId && step.required_role === OrgRole.MANAGER)
+              !record.approval_steps.some(
+                (step) =>
+                  step.assigned_user_id === scope.userId &&
+                  step.required_role === OrgRole.MANAGER,
+              )
             ) {
               return null;
             }
@@ -1018,51 +1121,56 @@ export async function deleteClaimDraftFromDatabase(
   organizationId: string,
   requesterId: string,
 ) {
-  const deletedFiles = await prisma.$transaction(async (tx) => {
-    const where = {
-      id,
-      organization_id: organizationId,
-      submitted_by_id: requesterId,
-      payment_type: { in: CLAIM_PAYMENT_TYPES },
-      current_state_code: "DRAFT",
-      submitted_at: null,
-      transitions: { none: { to_state_code: { not: "DRAFT" } } },
-    } satisfies Prisma.SubmissionWhereInput;
-    const draft = await tx.submission.findFirst({
-      where,
-      select: { evidence: { select: { document_id: true } } },
-    });
-    if (!draft) return null;
-    const deleted = await tx.submission.deleteMany({ where });
-    if (!deleted.count) return null;
-    if (!draft.evidence.length) return [];
-
-    const documents = await tx.document.findMany({
-      where: {
-        id: { in: draft.evidence.map((item) => item.document_id) },
+  const deletedFiles = await prisma.$transaction(
+    async (tx) => {
+      const where = {
+        id,
         organization_id: organizationId,
-        uploaded_by_id: requesterId,
-        document_type: "SUPPORTING_DOC",
-        storage_bucket: "local-private",
-        evidence: { none: {} },
-        signature_events: { none: {} },
-        export_files: { none: {} },
-      },
-      select: { id: true, storage_key: true },
-    });
-    const removedDocuments = await tx.document.deleteMany({
-      where: {
-        id: { in: documents.map((document) => document.id) },
-        evidence: { none: {} },
-        signature_events: { none: {} },
-        export_files: { none: {} },
-      },
-    });
-    if (removedDocuments.count !== documents.length) {
-      throw new Error("The draft attachments changed. Try deleting the draft again.");
-    }
-    return documents;
-  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+        submitted_by_id: requesterId,
+        payment_type: { in: CLAIM_PAYMENT_TYPES },
+        current_state_code: "DRAFT",
+        submitted_at: null,
+        transitions: { none: { to_state_code: { not: "DRAFT" } } },
+      } satisfies Prisma.SubmissionWhereInput;
+      const draft = await tx.submission.findFirst({
+        where,
+        select: { evidence: { select: { document_id: true } } },
+      });
+      if (!draft) return null;
+      const deleted = await tx.submission.deleteMany({ where });
+      if (!deleted.count) return null;
+      if (!draft.evidence.length) return [];
+
+      const documents = await tx.document.findMany({
+        where: {
+          id: { in: draft.evidence.map((item) => item.document_id) },
+          organization_id: organizationId,
+          uploaded_by_id: requesterId,
+          document_type: "SUPPORTING_DOC",
+          storage_bucket: "local-private",
+          evidence: { none: {} },
+          signature_events: { none: {} },
+          export_files: { none: {} },
+        },
+        select: { id: true, storage_key: true },
+      });
+      const removedDocuments = await tx.document.deleteMany({
+        where: {
+          id: { in: documents.map((document) => document.id) },
+          evidence: { none: {} },
+          signature_events: { none: {} },
+          export_files: { none: {} },
+        },
+      });
+      if (removedDocuments.count !== documents.length) {
+        throw new Error(
+          "The draft attachments changed. Try deleting the draft again.",
+        );
+      }
+      return documents;
+    },
+    { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+  );
   if (!deletedFiles) return false;
 
   for (const document of deletedFiles) {
@@ -1070,7 +1178,11 @@ export async function deleteClaimDraftFromDatabase(
       await unlink(resolvePrivateFile(document.storage_key));
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
-        console.error("Could not remove a deleted Claim draft attachment.", document.id, error);
+        console.error(
+          "Could not remove a deleted Claim draft attachment.",
+          document.id,
+          error,
+        );
       }
     }
   }
@@ -1194,7 +1306,8 @@ export async function processClaimByFinanceInDatabase(
     throw new Error(
       "Claims must use the 15th or 30th calendar-date payment run (February: month-end), including weekends and public holidays.",
     );
-  return prisma.$transaction(async (tx) => {
+  return bankTransaction(async (tx) => {
+    await assertBankReservation(tx, id);
     const record = await getStoredClaim(tx, id);
     if (
       ![
@@ -1486,12 +1599,22 @@ export async function readClaimReceiptFromDatabase(
       id: documentId,
       document_type: { in: ["SUPPORTING_DOC", "PAYMENT_PROOF"] },
       evidence: {
-        some: { submission: { organization_id: organizationId, payment_type: { in: CLAIM_PAYMENT_TYPES } } },
+        some: {
+          submission: {
+            organization_id: organizationId,
+            payment_type: { in: CLAIM_PAYMENT_TYPES },
+          },
+        },
       },
     },
     include: {
       evidence: {
-        where: { submission: { organization_id: organizationId, payment_type: { in: CLAIM_PAYMENT_TYPES } } },
+        where: {
+          submission: {
+            organization_id: organizationId,
+            payment_type: { in: CLAIM_PAYMENT_TYPES },
+          },
+        },
         include: { submission: { select: { organization_id: true } } },
         take: 1,
       },

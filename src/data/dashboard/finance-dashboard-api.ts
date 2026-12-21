@@ -32,9 +32,13 @@ export const financeCompletedStatuses = new Set([
   "CLOSED",
   "PAID",
   "RECONCILED",
+  "ARCHIVED",
 ]);
 
-export function financeNeedsProcessing(record: ManagerDashboardRecord) {
+export function financeNeedsProcessing(
+  record: Pick<ManagerDashboardRecord, "type" | "status">,
+) {
+  if (record.status === "PAYMENT_PROCESSED") return false;
   const statuses: Record<ManagerDashboardRecord["type"], string[]> = {
     PAYMENT_VOUCHER: [
       "APPROVED_IN_BANK",
@@ -102,13 +106,113 @@ export async function fetchFinanceDashboard(account: BetaAccount) {
     statusLabel:
       record.paymentType === "PAYMENT_VOUCHER"
         ? getPaymentVoucherStatusLabel(
-            record.status as PaymentVoucherRecord["status"],
-          )
+          record.status as PaymentVoucherRecord["status"],
+        )
         : titleCase(record.status),
     amount: record.amount,
     updatedAt: record.updatedAt,
+    submittedAt: record.submittedAt,
+    currentAssigneeId: record.currentAssigneeId,
+    approverIds: record.approverIds,
     projectCode: record.projectCode,
     projectName: record.projectName,
     href: financeRecordHref(record.paymentType, record.id),
   }));
+}
+
+export type FinanceOverviewGroup =
+  | "PENDING"
+  | "SENT"
+  | "REJECTED"
+  | "UNRECONCILED"
+  | "COMPLETED";
+export function financeOverviewGroup(
+  record: Pick<ManagerDashboardRecord, "type" | "status">,
+): FinanceOverviewGroup | "OTHER" {
+  if (["REJECTED", "PAYMENT_REJECTED"].includes(record.status))
+    return "REJECTED";
+  if (financeCompletedStatuses.has(record.status)) return "COMPLETED";
+  if (record.status === "PAYMENT_PROCESSED") return "SENT";
+  if (financeNeedsProcessing(record)) return "PENDING";
+  if (
+    ["CASH_ADVANCE", "PETTY_CASH"].includes(record.type) &&
+    [
+      "PENDING_RECONCILIATION",
+      "RECON_PENDING_CHILD_CLOSURE",
+      "RECONCILIATION_DUE",
+    ].includes(record.status)
+  )
+    return "UNRECONCILED";
+  return "OTHER";
+}
+export function financeOverviewAction(record: ManagerDashboardRecord): string {
+  if (!financeNeedsProcessing(record)) return "VIEW";
+  if (
+    record.status === "PENDING_FINANCE_VERIFICATION" &&
+    record.type !== "PAYMENT_VOUCHER"
+  )
+    return "VERIFY_REQUEST";
+  if (record.status === "PENDING_FINANCE_RECONCILIATION") return "RECONCILE";
+  if (record.status === "APPROVED_IN_BANK")
+    return record.type === "PAYMENT_VOUCHER" ? "GENERATE_PV" : "UPLOAD_PROOF";
+  if (record.status === "TRANSACTION_PROOF_UPLOADED") return "REVIEW_PROOF";
+  if (
+    record.type === "PAYMENT_VOUCHER" &&
+    record.status === "PENDING_FINANCE_VERIFICATION"
+  )
+    return "VERIFY_SIGNED_PV";
+  if (record.status === "FINANCE_VERIFIED") return "UPLOAD_PROOF";
+  return "PROCESS";
+}
+
+export type FinancePreparedPayment = {
+  paymentDate: string;
+  paymentReference: string;
+  notes?: string;
+};
+export type FinanceBankGroup = {
+  id: string;
+  status: string;
+  method: "individual" | "bulk";
+  createdAt: string;
+  items: Array<
+    FinancePreparedPayment & {
+      key: string;
+      type: "PV" | "INV" | "TA" | "CA" | "PC" | "CL";
+      expectedUpdatedAt: string;
+      amount: number;
+      reference: string;
+      requester: string;
+      projectName: string;
+      purpose: string;
+      status: string;
+      released?: boolean;
+      bankAccepted?: boolean;
+      bankRejected?: boolean;
+      slackSent?: boolean;
+    }
+  >;
+};
+export async function fetchFinanceBankGroups(): Promise<FinanceBankGroup[]> {
+  const response = await fetch("/api/v1/finance/payment-batches", {
+    cache: "no-store",
+  });
+  const body = await response.json();
+  if (!response.ok)
+    throw new Error(body.message || "Could not load bank groups.");
+  return body.data;
+}
+export async function saveFinanceBankGroup(
+  input: unknown,
+): Promise<{ id: string; status: string }> {
+  const response = await fetch("/api/v1/finance/payment-batches", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  const body = await response.json();
+  if (!response.ok)
+    throw new Error(body.message || "The bank preparation could not be saved.");
+  window.dispatchEvent(new Event("estuary:finance-queue-changed"));
+  return body.data;
 }
