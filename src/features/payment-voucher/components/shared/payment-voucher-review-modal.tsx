@@ -9,6 +9,62 @@ import { amountToMalayWords } from "@/lib/currency/amount-words";
 
 import styles from "./payment-voucher-review-modal.module.css";
 
+export function paymentVoucherBankStatus(
+  status: string,
+): { title: string; copy: string } | null {
+  if (status === "PAYMENT_PROCESSED")
+    return {
+      title: "Awaiting bank approval via Slack",
+      copy: "Finance has processed this Payment Voucher. The assigned Director records the bank decision using the payment-list buttons in Slack.",
+    };
+  if (status === "APPROVED_IN_BANK")
+    return {
+      title: "Approved in bank",
+      copy: "The bank decision has been recorded. Finance can continue with PV generation and payment proof. Recipient signing and final verification follow through the existing workflow.",
+    };
+  if (status === "TRANSACTION_PROOF_UPLOADED")
+    return {
+      title: "Payment proof uploaded",
+      copy: "Finance has uploaded payment proof. Follow the progress below for PV generation, signatures and final verification.",
+    };
+  if (["COMPLETED", "PAID", "ARCHIVED"].includes(status))
+    return {
+      title: "Completed",
+      copy: "The Payment Voucher workflow is completed.",
+    };
+  if (["FINANCE_PROCESSING", "APPROVED_FOR_PAYMENT"].includes(status))
+    return {
+      title: "With Finance",
+      copy: "Finance processes the payment before the assigned Director records the bank decision through Slack.",
+    };
+  if (
+    [
+      "AWAITING_RECIPIENT_SIGNATURE",
+      "AWAITING_SIGNATURE",
+      "AWAITING_SIGNED_PV_UPLOAD",
+    ].includes(status)
+  )
+    return {
+      title: "Awaiting recipient signature",
+      copy: "Continue the existing recipient signing or signed-PV upload process. Bank approval does not replace the recipient signature.",
+    };
+  if (
+    ["AWAITING_STAFF_CONFIRMATION", "AWAITING_STAFF_VERIFICATION"].includes(
+      status,
+    )
+  )
+    return {
+      title: "Awaiting requester confirmation",
+      copy: "The requester reviews the signed Payment Voucher through the existing confirmation flow.",
+    };
+  if (status === "PENDING_FINANCE_VERIFICATION")
+    return {
+      title: "Awaiting Finance verification",
+      copy: "Finance verifies the signed Payment Voucher before completing the record.",
+    };
+  return null;
+}
+
 type DocumentLink = { name: string; href: string; download?: string };
 
 type Props = {
@@ -254,6 +310,7 @@ export function PaymentVoucherReviewModal({
   onRejectReasonChange,
   onReject,
 }: Props) {
+  const bankStatus = paymentVoucherBankStatus(voucher.status);
   const isDirector = mode === "director";
   const managerName = personName(voucher.projectManagerId);
   const directorName = personName(voucher.directorId);
@@ -478,7 +535,21 @@ export function PaymentVoucherReviewModal({
             </article>
 
             <aside className={styles.rail}>
-              {!readOnly && (
+              {bankStatus && (
+                <section className={styles.actionCard}>
+                  <p>Payment status</p>
+                  <h3>{bankStatus.title}</h3>
+                  <span>{bankStatus.copy}</span>
+                  {voucher.status === "PAYMENT_PROCESSED" && (
+                    <span>
+                      Status updates automatically after the Slack decision is
+                      recorded.
+                    </span>
+                  )}
+                  {error && <p className={styles.error}>{error}</p>}
+                </section>
+              )}
+              {!readOnly && !bankStatus && (
                 <section className={styles.actionCard}>
                   <p>
                     {isDirector

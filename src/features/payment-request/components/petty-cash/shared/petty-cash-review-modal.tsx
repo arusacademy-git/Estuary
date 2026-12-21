@@ -7,6 +7,53 @@ import { PettyCashReviewDetails } from "./petty-cash-review-details";
 
 import styles from "@/features/payment-voucher/components/shared/payment-voucher-review-modal.module.css";
 
+export function pettyCashBankStatus(
+  status: string,
+): { title: string; copy: string } | null {
+  if (status === "PAYMENT_PROCESSED")
+    return {
+      title: "Awaiting bank approval via Slack",
+      copy: "Finance has processed this Petty Cash. The assigned Director records the bank decision using the payment-list buttons in Slack.",
+    };
+  if (status === "APPROVED_IN_BANK")
+    return {
+      title: "Approved in bank",
+      copy: "The bank decision has been recorded. Finance can continue with payment proof and release.",
+    };
+  if (status === "TRANSACTION_PROOF_UPLOADED")
+    return {
+      title: "Payment proof uploaded",
+      copy: "Finance has uploaded proof of payment. Follow the progress below for release and reconciliation.",
+    };
+  if (status === "PENDING_RECONCILIATION")
+    return {
+      title: "Pending reconciliation",
+      copy: "The funds have been released. The requester records expenses, receipts and any unused balance through the existing reconciliation flow.",
+    };
+  if (status === "PENDING_FINANCE_RECONCILIATION")
+    return {
+      title: "Reconciliation with Finance",
+      copy: "The reconciliation has been submitted for Finance review.",
+    };
+  if (["COMPLETED", "PAID", "RECONCILED", "ARCHIVED"].includes(status))
+    return {
+      title: "Completed",
+      copy: "The Petty Cash is fully completed or reconciled.",
+    };
+  if (
+    [
+      "PENDING_FINANCE_PROCESSING",
+      "PENDING_FINANCE_REVIEW",
+      "PENDING_FINANCE_PAYMENT",
+      "APPROVED_FOR_PAYMENT",
+    ].includes(status)
+  )
+    return {
+      title: "With Finance",
+      copy: "Follow the payment progress below. Bank decisions are recorded through the Slack payment list after Finance processes the Petty Cash.",
+    };
+  return null;
+}
 type Props = {
   readOnly?: boolean;
   record: PettyCashRecord;
@@ -66,6 +113,7 @@ export function PettyCashReviewModal({
   onRejectReasonChange,
   onReject,
 }: Props) {
+  const bankStatus = pettyCashBankStatus(record.status);
   const isDirector = mode === "director";
   const directorName = personName(record.directorApproverId);
 
@@ -123,7 +171,19 @@ export function PettyCashReviewModal({
             <PettyCashReviewDetails record={record} />
 
             <aside className={styles.rail}>
-              {!readOnly && (
+              {bankStatus && (
+                <section className={styles.actionCard}>
+                  <p>Payment status</p>
+                  <h3>{bankStatus.title}</h3>
+                  <span>{bankStatus.copy}</span>
+                  <span>
+                    Status updates automatically after the Slack decision is
+                    recorded.
+                  </span>
+                  {error && <p className={styles.error}>{error}</p>}
+                </section>
+              )}
+              {!readOnly && !bankStatus && (
                 <section className={styles.actionCard}>
                   <p>
                     {isDirector
