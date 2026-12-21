@@ -49,9 +49,16 @@ export function TravelAllowanceFinanceReview({
   requestId,
   embedded = false,
   initialRecord,
+  onPreparePayment,
 }: {
   requestId: string;
   embedded?: boolean;
+  onPreparePayment?: (details: {
+    paymentDate: string;
+    paymentReference: string;
+    notes?: string;
+  }) => void | Promise<void>;
+
   initialRecord?: TravelAllowanceRecord;
 }) {
   const [account, setAccount] = useState<BetaAccount | null>(null);
@@ -138,6 +145,17 @@ export function TravelAllowanceFinanceReview({
     setSuccess("");
     setIsSaving(true);
     try {
+      if (onPreparePayment && !isProofStage && !isCompletionStage) {
+        await onPreparePayment({
+          paymentDate: paymentDate,
+          paymentReference: paymentReference.trim(),
+          notes: financeRemarks,
+        });
+        setSuccess(
+          "Details verified. Continue to bank payment steps below; payment is still pending.",
+        );
+        return;
+      }
       if (transactionProof && transactionProof.size > 2.5 * 1024 * 1024) {
         throw new Error("The transaction proof must not exceed 2.5 MB.");
       }
@@ -288,7 +306,9 @@ export function TravelAllowanceFinanceReview({
                 : isCompletionStage
                   ? "Complete payment record"
                   : canAct
-                    ? "Mark payment as processed"
+                    ? onPreparePayment
+                      ? "Verify payment details"
+                      : "Mark payment as processed"
                     : record.status === "PAYMENT_PROCESSED"
                       ? "Waiting for Director bank approval"
                       : "Payment completed"}
@@ -300,7 +320,9 @@ export function TravelAllowanceFinanceReview({
                     ? "The transaction proof is uploaded. Confirm completion to archive this request in Payment Records."
                     : isProofStage
                       ? "The payment is recorded. Upload its transaction proof now or close and return later."
-                      : "Check the payment details, then confirm that it has been processed."}
+                      : onPreparePayment
+                        ? "Check the Travel Allowance and payment details. Verify details opens the next selected request automatically, including other payment types. After the last request, choose one-by-one or bulk bank processing."
+                        : "Check the payment details, then confirm that it has been processed."}
                 </span>
                 <div className={styles.financeFields}>
                   <label>
@@ -356,7 +378,11 @@ export function TravelAllowanceFinanceReview({
                       }
                       type="checkbox"
                     />
-                    <span>I confirm that this payment has been processed.</span>
+                    <span>
+                      {onPreparePayment
+                        ? "I checked the request, beneficiary and payment details."
+                        : "I confirm that this payment has been processed."}
+                    </span>
                   </label>
                 ) : null}
                 <button
@@ -377,7 +403,9 @@ export function TravelAllowanceFinanceReview({
                     ? "Complete and move to Payment Records →"
                     : isProofStage
                       ? "Upload transaction proof →"
-                      : "Mark as payment processed →"}
+                      : onPreparePayment
+                        ? "Verify details →"
+                        : "Mark as payment processed →"}
                 </button>
                 {!isProofStage && !isCompletionStage && (
                   <>

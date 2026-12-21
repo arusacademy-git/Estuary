@@ -46,9 +46,16 @@ export function CashAdvanceFinanceReview({
   id,
   embedded = false,
   initialRecord,
+  onPreparePayment,
 }: {
   id: string;
   embedded?: boolean;
+  onPreparePayment?: (details: {
+    paymentDate: string;
+    paymentReference: string;
+    notes?: string;
+  }) => void | Promise<void>;
+
   initialRecord?: CashAdvanceRecord;
 }) {
   const [record, setRecord] = useState<CashAdvanceRecord | null>(
@@ -125,6 +132,18 @@ export function CashAdvanceFinanceReview({
     setSaving(true);
     setError("");
     try {
+      if (
+        onPreparePayment &&
+        kind === "pay" &&
+        record?.status === "PENDING_FINANCE_PROCESSING"
+      ) {
+        await onPreparePayment({
+          paymentDate: date,
+          paymentReference: reference.trim(),
+          notes: reason,
+        });
+        return;
+      }
       let updated: CashAdvanceRecord;
       if (kind === "pay") {
         if (transactionProof && transactionProof.size > 2.5 * 1024 * 1024) {
@@ -172,11 +191,32 @@ export function CashAdvanceFinanceReview({
   if (!record)
     return <div className={styles.notice}>Loading Cash Advance…</div>;
   let actions: React.ReactNode;
-  if (record.status === "PAYMENT_PROCESSED") actions = <section className={styles.sideCard}><h3>Waiting for Director bank approval</h3><p>The payment is processed. Finance can upload proof after the assigned Director confirms approval in the bank.</p><button className={styles.primary} disabled type="button">Waiting</button></section>;
+  if (record.status === "PAYMENT_PROCESSED")
+    actions = (
+      <section className={styles.sideCard}>
+        <h3>Waiting for Director bank approval</h3>
+        <p>
+          The payment is processed. Finance can upload proof after the assigned
+          Director confirms approval in the bank.
+        </p>
+        <button className={styles.primary} disabled type="button">
+          Waiting
+        </button>
+      </section>
+    );
   if (record.status === "PENDING_FINANCE_PROCESSING")
     actions = (
       <section className={styles.sideCard}>
-        <h3>Record payment</h3>
+        <h3>
+          {onPreparePayment ? "Verify payment details" : "Record payment"}
+        </h3>
+        {onPreparePayment && (
+          <p>
+            Verify details opens the next selected request automatically,
+            including other payment types. After the last request, choose
+            one-by-one or bulk bank processing.
+          </p>
+        )}
         {error && <div className={styles.error}>{error}</div>}
         <div className={styles.field}>
           <label>Payment date</label>
@@ -196,7 +236,11 @@ export function CashAdvanceFinanceReview({
             onChange={(event) => setPaymentProcessed(event.target.checked)}
             type="checkbox"
           />
-          <span>I confirm that this payment has been processed.</span>
+          <span>
+            {onPreparePayment
+              ? "I checked the request, beneficiary and payment details."
+              : "I confirm that this payment has been processed."}
+          </span>
         </label>
         <button
           className={styles.primary}
@@ -204,7 +248,7 @@ export function CashAdvanceFinanceReview({
           onClick={() => act("pay")}
           type="button"
         >
-          Mark as payment processed
+          {onPreparePayment ? "Verify details" : "Mark as payment processed"}
         </button>
         <div className={styles.field}>
           <label>Return remarks</label>

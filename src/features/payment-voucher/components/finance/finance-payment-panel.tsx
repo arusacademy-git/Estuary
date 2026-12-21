@@ -26,6 +26,12 @@ import type { BetaAccount } from "@/lib/auth/beta-accounts";
 import styles from "./finance-payment.module.css";
 
 type FinanceProcessingPanelProps = {
+  onPreparePayment?: (details: {
+    paymentDate: string;
+    paymentReference: string;
+    notes?: string;
+  }) => void | Promise<void>;
+
   finance: BetaAccount;
   voucher: PaymentVoucherRecord;
   onUpdated: () => void | Promise<void>;
@@ -42,6 +48,7 @@ export function FinanceProcessingPanel({
   voucher,
   onUpdated,
   onProcessingStarted,
+  onPreparePayment,
 }: FinanceProcessingPanelProps) {
   const [paymentDate, setPaymentDate] = useState(
     voucher.paymentDate || today(),
@@ -94,6 +101,17 @@ export function FinanceProcessingPanel({
     setError("");
 
     try {
+      if (onPreparePayment && true) {
+        await onPreparePayment({
+          paymentDate: paymentDate,
+          paymentReference: voucher.voucherNumber,
+          notes: financeRemarks.trim(),
+        });
+        setMessage(
+          "Details verified. Continue to bank payment steps below; payment is still pending.",
+        );
+        return;
+      }
       if (voucher.status === "APPROVED_FOR_PAYMENT") {
         await startPaymentVoucherFinanceProcessing(voucher.id, finance.id);
         onProcessingStarted?.(voucher.id);
@@ -369,7 +387,9 @@ export function FinanceProcessingPanel({
                 ? "Waiting for Director bank approval"
                 : isGenerationStage
                   ? "Generate Payment Voucher"
-                  : "Mark payment as processed"}
+                  : onPreparePayment
+                    ? "Verify payment details"
+                    : "Mark payment as processed"}
         </h3>
 
         {message && <div className={styles.success}>{message}</div>}
@@ -413,7 +433,11 @@ export function FinanceProcessingPanel({
                 onChange={(event) => setPaymentProcessed(event.target.checked)}
                 type="checkbox"
               />
-              <span>I confirm that this payment has been processed.</span>
+              <span>
+                {onPreparePayment
+                  ? "I checked the request, beneficiary and payment details."
+                  : "I confirm that this payment has been processed."}
+              </span>
             </label>
             <div className={styles.primaryActions}>
               <button
@@ -422,7 +446,11 @@ export function FinanceProcessingPanel({
                 onClick={markPaymentProcessed}
                 type="button"
               >
-                {processing ? "Saving…" : "Mark as payment processed"}
+                {processing
+                  ? "Saving…"
+                  : onPreparePayment
+                    ? "Verify details"
+                    : "Mark as payment processed"}
               </button>
               {canMarkInactive && voucher.status !== "INACTIVE" && (
                 <button
@@ -678,8 +706,9 @@ export function FinanceProcessingPanel({
 
         {isPaymentProcessingStage && (
           <small className={styles.helpText}>
-            Marking the payment as processed sends it to the Director bank
-            approval stage. The PV is generated only after bank approval.
+            {onPreparePayment
+              ? "Verify details opens the next selected request automatically, including other payment types. After the last request, choose one-by-one or bulk bank processing."
+              : "Marking the payment as processed sends it to the Director bank approval stage. The PV is generated only after bank approval."}
           </small>
         )}
 
@@ -705,7 +734,9 @@ export function FinanceProcessingPanel({
                   ? "Wait for the Director to approve the processed payment in the bank before generating the Payment Voucher."
                   : isGenerationStage
                     ? "Generate the Payment Voucher, then notify the requester to send it to the external recipient for signing."
-                    : "Verify the request, record the payment information and mark the payment as processed."}
+                    : onPreparePayment
+                      ? "Verify details opens the next selected request automatically, including other payment types. After the last request, choose one-by-one or bulk bank processing."
+                      : "Verify the request, record the payment information and mark the payment as processed."}
           </p>
         </section>
       </aside>

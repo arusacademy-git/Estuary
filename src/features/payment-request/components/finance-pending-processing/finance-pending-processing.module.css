@@ -380,8 +380,8 @@
 }
 
 .masterTable td:last-child .rowAction {
-    display: inline-flex;     
-    align-items: center;       
+    display: inline-flex;      
+    align-items: center;      
     justify-content: center;   
     min-width: 76px;
     min-height: 34px;
@@ -1181,5 +1181,539 @@
     .selectionBar>div {
         width: 100%;
         justify-content: flex-end;
+    }
+}
+
+/* Finance payment-method and Slack review overlays; overview typography. */
+.paymentMethodDialog.paymentMethodDialog,
+.slackEditableDialog.slackEditableDialog {
+    position: fixed;
+    inset: 0;
+    margin: auto;
+    width: min(820px, calc(100vw - 32px));
+    height: fit-content;
+    max-height: calc(100dvh - 32px);
+    padding: 24px;
+    overflow-y: auto;
+    box-sizing: border-box;
+    border: 1px solid #dce5f1;
+    border-radius: 20px;
+    background: white;
+    color: #203b60;
+    font-family: var(--font-body, "DM Sans"), Arial, sans-serif;
+    font-size: 13px;
+}
+
+.paymentMethodDialog::backdrop {
+    background: #10243a80;
+}
+
+.paymentMethodDialog>header,
+.slackEditableDialog>header {
+    padding: 0 0 18px;
+    border-bottom: 1px solid #e5edf7;
+}
+
+.paymentMethodDialog header h2,
+.slackEditableDialog header h2 {
+    font-size: 20px;
+    line-height: 1.3;
+}
+
+.paymentMethodDialog header p,
+.slackEditableDialog header p {
+    font-size: 12px;
+    line-height: 1.5;
+    margin-top: 6px;
+}
+
+.paymentMethodDialog button,
+.paymentMethodDialog a,
+.slackEditableDialog button {
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.paymentMethodDialog button,
+.slackEditableDialog button {
+    cursor: pointer;
+}
+
+.paymentMethodDialog button:disabled,
+.slackEditableDialog button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.paymentMethodDialog input,
+.slackEditableDialog input {
+    accent-color: #203e66;
+}
+
+.paymentMethodDialog button:focus-visible,
+.slackEditableDialog button:focus-visible,
+.paymentMethodDialog a:focus-visible {
+    outline: 3px solid #aac5ff;
+    outline-offset: 2px;
+}
+
+.flowSteps {
+    display: flex;
+    gap: 10px;
+    list-style: none;
+    padding: 0;
+    margin: 18px 0;
+    font-size: 11px;
+}
+
+.flowSteps li {
+    flex: 1;
+    border: 1px solid #dce5f2;
+    border-radius: 9px;
+    padding: 11px;
+    color: #778ba7;
+}
+
+.flowSteps li[data-active="true"] {
+    border-color: #7b95bb;
+    background: #f2f6fc;
+    color: #203e66;
+    font-weight: 600;
+}
+
+.flowTable {
+    border: 1px solid #dbe5f1;
+    border-radius: 10px;
+    overflow: auto;
+    margin: 16px 0;
+}
+
+.flowTable table {
+    border-collapse: collapse;
+    width: 100%;
+    font-size: 12px;
+    text-align: left;
+}
+
+.flowTable th {
+    background: #f3f6fb;
+    font-size: 10px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: #6d83a2;
+    font-weight: 600;
+}
+
+.flowTable th,
+.flowTable td {
+    padding: 11px 12px;
+    border-bottom: 1px solid #e5edf7;
+    vertical-align: middle;
+}
+
+.flowTable td:last-child,
+.flowTable th:last-child {
+    text-align: right;
+    white-space: nowrap;
+}
+
+.flowTable tr:last-child td {
+    border-bottom: 0;
+}
+
+.flowTable small {
+    display: block;
+    color: #7488a5;
+    font-size: 11px;
+    line-height: 1.5;
+    margin-top: 4px;
+}
+
+.flowTable .editorRow {
+    border: 0;
+    border-radius: 0;
+    padding: 0;
+}
+
+.flowTable .editorRow[data-included="true"] {
+    background: #f7faff;
+}
+
+.flowTable input[type="checkbox"] {
+    width: 16px;
+    height: 16px;
+}
+
+.flowTable .editorAssignment {
+    min-width: 170px;
+}
+
+.flowTable .editorAssignment label {
+    font-size: 11px;
+}
+
+.flowTable .editorAssignment select {
+    font-size: 12px;
+    min-height: 36px;
+}
+
+.flowTable .editorAssignment button {
+    min-height: 32px;
+    font-size: 12px;
+}
+
+.flowTypeTabs {
+    display: flex;
+    gap: 7px;
+    flex-wrap: wrap;
+    margin: 14px 0;
+}
+
+.flowTypeTabs button {
+    border: 1px solid #dbe5f1;
+    background: white;
+    color: #647e9e;
+    border-radius: 20px;
+    padding: 6px 10px;
+    min-height: 30px;
+}
+
+.flowTypeTabs button[aria-pressed="true"] {
+    background: #edf3ff;
+    color: #203e66;
+    border-color: #a9c2ec;
+}
+
+.flowTypeTabs small {
+    margin-left: 5px;
+}
+
+.methodChoices {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    border: 0;
+    padding: 0;
+    margin: 20px 0;
+}
+
+.methodChoices legend {
+    font-size: 12px;
+    font-weight: 600;
+    margin-bottom: 10px;
+}
+
+.methodChoices label {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    border: 1px solid #d6e1f1;
+    border-radius: 10px;
+    padding: 14px;
+    cursor: pointer;
+}
+
+.methodChoices label[data-selected="true"] {
+    background: #f4f7fd;
+    border-color: #7d96bb;
+}
+
+.methodChoices strong,
+.methodChoices small {
+    display: block;
+}
+
+.methodChoices small {
+    color: #778aa4;
+    font-size: 11px;
+    line-height: 1.4;
+    margin-top: 4px;
+}
+
+.bankInstructions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    margin: 16px 0;
+}
+
+.bankInstructions p {
+    margin: 0;
+    border: 1px solid #dce6f4;
+    border-radius: 10px;
+    padding: 14px;
+    font-size: 12px;
+    line-height: 1.6;
+}
+
+.bankInstructions b {
+    background: #203e66;
+    color: white;
+    border-radius: 50%;
+    padding: 3px 7px;
+    margin-right: 6px;
+}
+
+.bankInstructions button {
+    display: block;
+    margin-top: 10px;
+    border: 1px solid #cfdbec;
+    background: white;
+    color: #203e66;
+    border-radius: 7px;
+    padding: 6px 10px;
+}
+
+.bankConfirmation {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    border: 1px solid #a9bcda;
+    border-radius: 9px;
+    background: #f5f8fd;
+    padding: 12px;
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+.bankConfirmation input {
+    margin-top: 2px;
+}
+
+.workbookInstructions {
+    border: 1px solid #dce6f4;
+    background: #f9fbfe;
+    padding: 16px;
+    border-radius: 12px;
+    line-height: 1.6;
+}
+
+.workbookInstructions h3 {
+    font-size: 14px;
+    margin: 0 0 8px;
+}
+
+.workbookInstructions p {
+    font-size: 12px;
+    color: #687f9f;
+}
+
+.workbookInstructions a {
+    display: inline-block;
+    border: 1px solid #cbd9ed;
+    border-radius: 8px;
+    padding: 9px 12px;
+    text-decoration: none;
+    color: #203e66;
+    background: white;
+}
+
+.bankTotals {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    margin: 16px 0;
+}
+
+.bankTotals>div,
+.bankTotals>label,
+.bankTotals>span {
+    padding: 14px;
+    border: 1px solid #dce5f1;
+    border-radius: 10px;
+    font-size: 12px;
+}
+
+.bankTotals strong,
+.bankTotals small {
+    display: block;
+}
+
+.bankTotals strong {
+    margin-top: 6px;
+}
+
+.bankTotals input {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+    border: 1px solid #cbd9ed;
+    border-radius: 7px;
+    padding: 9px;
+    font: inherit;
+    margin-top: 7px;
+}
+
+.bankTotals>span {
+    background: #f1f8f4;
+    color: #087b4c;
+}
+
+.flowDirectorNames {
+    color: #687f9f;
+    font-size: 12px;
+}
+
+.slackEditableDialog .slackPreview {
+    display: block;
+    border: 1px solid #dce5f1;
+    background: #f8fafd;
+    border-radius: 12px;
+    padding: 20px;
+    margin: 16px 0;
+    line-height: 1.6;
+}
+
+.slackPreview h3 {
+    font-size: 14px;
+    margin: 8px 0 15px;
+}
+
+.slackPreview h4 {
+    font-size: 12px;
+    margin: 12px 0 4px;
+}
+
+.slackPreview ul {
+    margin: 0;
+    padding-left: 20px;
+    font-size: 12px;
+    color: #526d90;
+}
+
+.slackPreview small {
+    font-weight: 400;
+    color: #7b90aa;
+    font-size: 11px;
+}
+
+.flowPdf {
+    display: inline-block;
+    border: 1px solid #ffbdc8;
+    border-radius: 7px;
+    color: #d02c3f;
+    background: #fff5f7;
+    padding: 5px 9px;
+    font-size: 11px;
+}
+
+.previewActions {
+    display: flex;
+    gap: 8px;
+    font-size: 11px;
+}
+
+.previewActions span {
+    border-radius: 7px;
+    border: 1px solid #e9a7b5;
+    padding: 7px 10px;
+    color: #d52042;
+    background: white;
+}
+
+.previewActions span:first-child {
+    border-color: #008552;
+    background: #008552;
+    color: white;
+}
+
+.paymentMethodDialog>footer,
+.slackEditableDialog>footer {
+    position: sticky;
+    bottom: -24px;
+    display: flex;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 20px;
+    padding: 16px 0 0;
+    border-top: 1px solid #e5edf7;
+    background: white;
+    z-index: 2;
+}
+
+.paymentMethodDialog>footer button,
+.slackEditableDialog>footer button {
+    border: 1px solid #cbd9ed;
+    background: white;
+    color: #203e66;
+    border-radius: 9px;
+    min-height: 38px;
+    padding: 9px 14px;
+    font-size: 13px;
+}
+
+.paymentMethodDialog>footer button:last-child,
+.slackEditableDialog>footer button:last-child {
+    background: #203e66;
+    color: white;
+    border-color: #203e66;
+}
+
+.paymentMethodDialog>footer button:not(:disabled):hover,
+.slackEditableDialog>footer button:not(:disabled):hover {
+    background: #173253;
+    color: white;
+}
+
+.slackEditableDialog .editorTotal {
+    font-size: 13px;
+    margin-top: 18px;
+}
+
+.paymentMethodDialog .editorNotice,
+.slackEditableDialog .editorNotice {
+    padding: 10px 12px;
+    border: 1px solid #dbe6fb;
+    background: #f4f7fe;
+    border-radius: 8px;
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+.slackEditableDialog [hidden] {
+    display: none !important;
+}
+
+@media (max-width: 640px) {
+
+    .paymentMethodDialog.paymentMethodDialog,
+    .slackEditableDialog.slackEditableDialog {
+        padding: 18px;
+        width: calc(100vw - 20px);
+        max-height: calc(100dvh - 20px);
+    }
+
+    .methodChoices,
+    .bankInstructions,
+    .bankTotals {
+        grid-template-columns: 1fr;
+    }
+
+    .flowSteps {
+        flex-wrap: wrap;
+    }
+
+    .flowSteps li {
+        flex-basis: 120px;
+    }
+
+    .flowTable {
+        font-size: 11px;
+    }
+
+    .paymentMethodDialog>footer,
+    .slackEditableDialog>footer {
+        bottom: -18px;
+    }
+
+    .paymentMethodDialog>footer button,
+    .slackEditableDialog>footer button {
+        flex: 1;
+    }
+
+    .slackEditableDialog .editorAssignment {
+        min-width: 145px;
     }
 }
