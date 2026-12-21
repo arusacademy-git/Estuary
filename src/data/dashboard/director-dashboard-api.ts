@@ -125,9 +125,14 @@ export function directorAwaitingBankDecision(
   directorId: string,
 ) {
   return (
-    ["EXPENSE_CLAIM", "INVOICE_PAYMENT", "CASH_ADVANCE"].includes(
-      record.type,
-    ) &&
+    [
+      "EXPENSE_CLAIM",
+      "INVOICE_PAYMENT",
+      "CASH_ADVANCE",
+      "PETTY_CASH",
+      "TRAVEL_ALLOWANCE",
+      "PAYMENT_VOUCHER",
+    ].includes(record.type) &&
     record.status === "PAYMENT_PROCESSED" &&
     record.requesterId !== directorId &&
     Boolean(record.approverIds?.includes(directorId))
