@@ -1,4 +1,8 @@
 import {
+  bankTransaction,
+  assertBankReservation,
+} from "@/features/payment-request/finance-slack/finance-bank-reservation";
+import {
   ActorType,
   PaymentMode,
   PaymentType,
@@ -224,35 +228,41 @@ export async function getInvoicePaymentFromDatabase(id: string) {
 export async function createInvoicePaymentInDatabase(
   rawInput: CreateInvoicePaymentRequestInput,
 ) {
-  if (rawInput.requestedAmount <= 0 || rawInput.requestedAmount > rawInput.invoiceTotal)
+  if (
+    rawInput.requestedAmount <= 0 ||
+    rawInput.requestedAmount > rawInput.invoiceTotal
+  )
     throw new Error("Enter a valid requested amount.");
   const now = new Date();
   return prisma.$transaction(
     async (tx) => {
-      const managerApproverId = await singleProgrammeManagerId(tx, rawInput.organizationId, [rawInput.projectName]);
+      const managerApproverId = await singleProgrammeManagerId(
+        tx,
+        rawInput.organizationId,
+        [rawInput.projectName],
+      );
       const input = { ...rawInput, managerApproverId };
-      const [organization, staff, director, project] =
-        await Promise.all([
-          tx.organization.findUnique({
-            where: { id: input.organizationId },
-            select: { id: true },
-          }),
-          tx.user.findUnique({
-            where: { id: input.staffId },
-            select: { id: true },
-          }),
-          tx.user.findUnique({
-            where: { id: input.directorApproverId },
-            select: { id: true },
-          }),
-          tx.project.findFirst({
-            where: {
-              organization_id: input.organizationId,
-              code: input.projectName,
-            },
-            select: { id: true },
-          }),
-        ]);
+      const [organization, staff, director, project] = await Promise.all([
+        tx.organization.findUnique({
+          where: { id: input.organizationId },
+          select: { id: true },
+        }),
+        tx.user.findUnique({
+          where: { id: input.staffId },
+          select: { id: true },
+        }),
+        tx.user.findUnique({
+          where: { id: input.directorApproverId },
+          select: { id: true },
+        }),
+        tx.project.findFirst({
+          where: {
+            organization_id: input.organizationId,
+            code: input.projectName,
+          },
+          select: { id: true },
+        }),
+      ]);
       if (!organization || !staff || !director)
         throw new Error(
           "Organization, requester or Director was not found in PostgreSQL.",
@@ -338,7 +348,10 @@ export async function resubmitInvoicePaymentInDatabase(
   id: string,
   rawInput: CreateInvoicePaymentRequestInput,
 ) {
-  if (rawInput.requestedAmount <= 0 || rawInput.requestedAmount > rawInput.invoiceTotal)
+  if (
+    rawInput.requestedAmount <= 0 ||
+    rawInput.requestedAmount > rawInput.invoiceTotal
+  )
     throw new Error("Enter a valid requested amount.");
   return prisma.$transaction(
     async (tx) => {
@@ -356,7 +369,11 @@ export async function resubmitInvoicePaymentInDatabase(
           "Only the original requester can edit this Invoice Payment.",
         );
 
-      const managerApproverId = await singleProgrammeManagerId(tx, current.organization_id, [rawInput.projectName]);
+      const managerApproverId = await singleProgrammeManagerId(
+        tx,
+        current.organization_id,
+        [rawInput.projectName],
+      );
       const input = { ...rawInput, managerApproverId };
       const [director, project] = await Promise.all([
         tx.user.findUnique({
@@ -372,9 +389,7 @@ export async function resubmitInvoicePaymentInDatabase(
         }),
       ]);
       if (!director)
-        throw new Error(
-          "The selected Director was not found in PostgreSQL.",
-        );
+        throw new Error("The selected Director was not found in PostgreSQL.");
 
       const stepIds = current.approval_steps.map((step) => step.id);
       await tx.approvalDecision.deleteMany({
@@ -588,8 +603,9 @@ export async function processInvoicePaymentByFinanceInDatabase(
 ) {
   if (!paymentDate || !paymentReference.trim())
     throw new Error("Payment date and reference are required.");
-  return prisma.$transaction(
+  return bankTransaction(
     async (tx) => {
+      await assertBankReservation(tx, id);
       const current = await tx.submission.findFirst({
         where: { id, payment_type: PaymentType.INVOICE_PAYMENT },
       });

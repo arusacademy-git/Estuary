@@ -1,4 +1,8 @@
 import {
+  bankTransaction,
+  assertBankReservation,
+} from "@/features/payment-request/finance-slack/finance-bank-reservation";
+import {
   ActorType,
   PaymentType,
   Prisma,
@@ -180,7 +184,7 @@ function mapCashAdvance(record: StoredCashAdvance): CashAdvanceRecord {
     staffSignedAt: record.created_at.toISOString(),
     managerAcknowledgementSignatureKey:
       isRecord(acknowledgementMetadata) &&
-        typeof acknowledgementMetadata.signatureKey === "string"
+      typeof acknowledgementMetadata.signatureKey === "string"
         ? acknowledgementMetadata.signatureKey
         : undefined,
     managerAcknowledgedAt: acknowledgement?.created_at.toISOString(),
@@ -211,8 +215,8 @@ function mapCashAdvance(record: StoredCashAdvance): CashAdvanceRecord {
           : undefined,
     reconciliationDueDate: reconciliationDueAt
       ? new Date(new Date(reconciliationDueAt).getTime() + 8 * 60 * 60 * 1000)
-        .toISOString()
-        .slice(0, 10)
+          .toISOString()
+          .slice(0, 10)
       : undefined,
     reconciliation: readReconciliation(record),
     returnRemarks: returned?.reason_text ?? undefined,
@@ -396,7 +400,8 @@ export async function acknowledgeCashAdvanceByManagerInDatabase(
   return prisma.$transaction(
     async (tx) => {
       const record = await getStored(tx, id);
-      if (record.organization_id !== organizationId) throw new Error("Cash Advance could not be found.");
+      if (record.organization_id !== organizationId)
+        throw new Error("Cash Advance could not be found.");
       const snapshot = readSnapshot(record);
       if (snapshot.managerApproverId !== managerId)
         throw new Error(
@@ -477,7 +482,11 @@ export async function createCashAdvanceInDatabase(
 
   return prisma.$transaction(
     async (tx) => {
-      const managerApproverId = await singleProgrammeManagerId(tx, rawInput.organizationId, [rawInput.projectName]);
+      const managerApproverId = await singleProgrammeManagerId(
+        tx,
+        rawInput.organizationId,
+        [rawInput.projectName],
+      );
       const input = { ...rawInput, managerApproverId };
       const [staffMembership] = await Promise.all([
         requireActiveMembership(tx, input.organizationId, input.requesterId),
@@ -498,12 +507,12 @@ export async function createCashAdvanceInDatabase(
       const project = input.isOtherProject
         ? null
         : await tx.project.findFirst({
-          where: {
-            organization_id: input.organizationId,
-            code: input.projectName,
-          },
-          select: { id: true },
-        });
+            where: {
+              organization_id: input.organizationId,
+              code: input.projectName,
+            },
+            select: { id: true },
+          });
       const requestNumber = await nextNumber(
         tx,
         input.organizationId,
@@ -885,8 +894,9 @@ export async function payCashAdvanceByFinanceInDatabase(
   paymentReference: string,
   transactionProof?: CashAdvanceDocument,
 ) {
-  return prisma.$transaction(
+  return bankTransaction(
     async (tx) => {
+      await assertBankReservation(tx, id);
       const record = await getStored(tx, id);
       if (
         ![
@@ -1027,7 +1037,11 @@ export async function resubmitCashAdvanceInDatabase(
         throw new Error(
           "Only the original Staff requester can amend this Cash Advance.",
         );
-      const managerApproverId = await singleProgrammeManagerId(tx, record.organization_id, [rawInput.projectName]);
+      const managerApproverId = await singleProgrammeManagerId(
+        tx,
+        record.organization_id,
+        [rawInput.projectName],
+      );
       const input = { ...rawInput, managerApproverId };
       const [staffMembership] = await Promise.all([
         requireRole(tx, record.organization_id, input.requesterId, "STAFF"),

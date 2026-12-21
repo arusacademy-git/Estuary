@@ -1,4 +1,8 @@
 import {
+  bankTransaction,
+  assertBankReservation,
+} from "@/features/payment-request/finance-slack/finance-bank-reservation";
+import {
   ActorType,
   OrgRole,
   PaymentType,
@@ -10,7 +14,10 @@ import {
 import { programmeManagerIds } from "@/data/payment-requests/shared/programme-managers";
 import { prisma } from "@/lib/db/prisma";
 import type { EstuarySessionUser } from "@/lib/auth/types";
-import { readPettyCashSupportingFile, withPettyCashSupportingUpload } from "./supporting-document";
+import {
+  readPettyCashSupportingFile,
+  withPettyCashSupportingUpload,
+} from "./supporting-document";
 import { paymentVoucherProofDueAt } from "@/domain/payment-vouchers/payment-timing";
 import {
   PETTY_CASH_MONTHLY_ALLOCATION,
@@ -410,9 +417,18 @@ async function prepareRouting(
           ? OrgRole.DIRECTOR
           : OrgRole.FINANCE_ADMIN;
     if (reviewerRole === OrgRole.MANAGER) {
-      await requireActiveMembership(tx, input.organizationId, input.financeReviewerId);
+      await requireActiveMembership(
+        tx,
+        input.organizationId,
+        input.financeReviewerId,
+      );
     } else {
-      await requireRole(tx, input.organizationId, input.financeReviewerId, reviewerRole);
+      await requireRole(
+        tx,
+        input.organizationId,
+        input.financeReviewerId,
+        reviewerRole,
+      );
     }
     steps.push({
       step_number: 1,
@@ -490,104 +506,146 @@ async function getStored(tx: Prisma.TransactionClient, id: string) {
   return record;
 }
 
-async function pettyCashProjectRouting(tx: Prisma.TransactionClient, input: CreatePettyCashInput) {
+async function pettyCashProjectRouting(
+  tx: Prisma.TransactionClient,
+  input: CreatePettyCashInput,
+) {
   const projects = input.lines.map((line) => line.division);
   if (input.requesterRole === "staff") {
-    const managerApproverIds = await programmeManagerIds(tx, input.organizationId, projects);
-    return { ...input, managerApproverId: managerApproverIds[0], managerApproverIds };
+    const managerApproverIds = await programmeManagerIds(
+      tx,
+      input.organizationId,
+      projects,
+    );
+    return {
+      ...input,
+      managerApproverId: managerApproverIds[0],
+      managerApproverIds,
+    };
   }
-  const financeManager = input.requesterRole === "finance" && input.financeReviewerRole === "manager";
-  const managerIds = await programmeManagerIds(tx, input.organizationId, projects, { allowUnassigned: !financeManager });
-  if (financeManager && (!input.financeReviewerId || !managerIds.includes(input.financeReviewerId))) {
-    throw new Error("Choose a Manager assigned to one of the selected projects.");
+  const financeManager =
+    input.requesterRole === "finance" &&
+    input.financeReviewerRole === "manager";
+  const managerIds = await programmeManagerIds(
+    tx,
+    input.organizationId,
+    projects,
+    { allowUnassigned: !financeManager },
+  );
+  if (
+    financeManager &&
+    (!input.financeReviewerId || !managerIds.includes(input.financeReviewerId))
+  ) {
+    throw new Error(
+      "Choose a Manager assigned to one of the selected projects.",
+    );
   }
   const managerApproverId = financeManager
-    ? input.financeReviewerId ?? ""
-    : managerIds.length === 1 ? managerIds[0] : "";
+    ? (input.financeReviewerId ?? "")
+    : managerIds.length === 1
+      ? managerIds[0]
+      : "";
   return { ...input, managerApproverId, managerApproverIds: undefined };
 }
 
-export async function createPettyCashInDatabase(rawInput: CreatePettyCashInput) {
-  return withPettyCashSupportingUpload(rawInput.supportingDocument, rawInput.organizationId, rawInput.requesterId, (document) => prisma.$transaction(async (tx) => {
-    const input = await pettyCashProjectRouting(tx, rawInput);
-    const validation = validatePettyCashInput(input);
-    if (validation) throw new Error(validation);
-    const total = pettyCashTotal(input.lines);
+export async function createPettyCashInDatabase(
+  rawInput: CreatePettyCashInput,
+) {
+  return withPettyCashSupportingUpload(
+    rawInput.supportingDocument,
+    rawInput.organizationId,
+    rawInput.requesterId,
+    (document) =>
+      prisma.$transaction(async (tx) => {
+        const input = await pettyCashProjectRouting(tx, rawInput);
+        const validation = validatePettyCashInput(input);
+        if (validation) throw new Error(validation);
+        const total = pettyCashTotal(input.lines);
 
-    await requireActiveMembership(tx, input.organizationId, input.requesterId);
-    const routing = await prepareRouting(tx, input);
-    const float = await getOrCreateFloat(
-      tx,
-      input.organizationId,
-      input.location,
-    );
-    const requestNumber = await nextNumber(
-      tx,
-      input.organizationId,
-      input.requestDate,
-    );
-    const supportingDocument = await createSupportingDocument(tx, document);
-    const submission = await tx.submission.create({
-      data: {
-        organization_id: input.organizationId,
-        payment_type: PaymentType.PETTY_CASH_TOPUP,
-        current_state_code: routing.state,
-        current_state_group:
-          routing.state === "PENDING_FINANCE_PAYMENT"
-            ? StateGroup.PENDING_VERIFICATION
-            : StateGroup.IN_REVIEW,
-        current_assignee_id: routing.assigneeId,
-        submission_number: requestNumber,
-        submitted_by_id: input.requesterId,
-        submitted_at: new Date(),
-        total_amount: new Prisma.Decimal(total.toFixed(2)),
-        currency: "MYR",
-        description: input.notes || input.lines[0]?.details,
-        petty_cash_detail: {
-          create: {
-            petty_cash_float_id: float.id,
-            manager_user_id: input.managerApproverId || null,
+        await requireActiveMembership(
+          tx,
+          input.organizationId,
+          input.requesterId,
+        );
+        const routing = await prepareRouting(tx, input);
+        const float = await getOrCreateFloat(
+          tx,
+          input.organizationId,
+          input.location,
+        );
+        const requestNumber = await nextNumber(
+          tx,
+          input.organizationId,
+          input.requestDate,
+        );
+        const supportingDocument = await createSupportingDocument(tx, document);
+        const submission = await tx.submission.create({
+          data: {
+            organization_id: input.organizationId,
+            payment_type: PaymentType.PETTY_CASH_TOPUP,
+            current_state_code: routing.state,
+            current_state_group:
+              routing.state === "PENDING_FINANCE_PAYMENT"
+                ? StateGroup.PENDING_VERIFICATION
+                : StateGroup.IN_REVIEW,
+            current_assignee_id: routing.assigneeId,
+            submission_number: requestNumber,
+            submitted_by_id: input.requesterId,
+            submitted_at: new Date(),
+            total_amount: new Prisma.Decimal(total.toFixed(2)),
+            currency: "MYR",
+            description: input.notes || input.lines[0]?.details,
+            petty_cash_detail: {
+              create: {
+                petty_cash_float_id: float.id,
+                manager_user_id: input.managerApproverId || null,
+              },
+            },
+            lines: {
+              create: input.lines.map((line, index) => ({
+                line_number: index + 1,
+                description: line.details,
+                amount: new Prisma.Decimal(Number(line.amount).toFixed(2)),
+              })),
+            },
+            approval_steps: routing.steps.length
+              ? { create: routing.steps }
+              : undefined,
+            evidence: supportingDocument
+              ? {
+                  create: {
+                    document_id: supportingDocument.id,
+                    evidence_type_code: "SUPPORTING_DOC",
+                  },
+                }
+              : undefined,
+            transitions: {
+              create: {
+                from_state_code: "DRAFT",
+                to_state_code: routing.state,
+                action_code: "CREATE",
+                actor_type: ActorType.INTERNAL_USER,
+                actor_user_id: input.requesterId,
+                metadata_json: {
+                  snapshot: { ...input, supportingDocument },
+                } as unknown as Prisma.InputJsonValue,
+              },
+            },
           },
-        },
-        lines: {
-          create: input.lines.map((line, index) => ({
-            line_number: index + 1,
-            description: line.details,
-            amount: new Prisma.Decimal(Number(line.amount).toFixed(2)),
-          })),
-        },
-        approval_steps: routing.steps.length
-          ? { create: routing.steps }
-          : undefined,
-        evidence: supportingDocument ? {
-          create: { document_id: supportingDocument.id, evidence_type_code: "SUPPORTING_DOC" },
-        } : undefined,
-        transitions: {
-          create: {
-            from_state_code: "DRAFT",
-            to_state_code: routing.state,
-            action_code: "CREATE",
+          include,
+        });
+        await tx.auditEvent.create({
+          data: {
+            organization_id: input.organizationId,
+            submission_id: submission.id,
+            event_type: "petty_cash.created",
             actor_type: ActorType.INTERNAL_USER,
             actor_user_id: input.requesterId,
-            metadata_json: {
-              snapshot: { ...input, supportingDocument },
-            } as unknown as Prisma.InputJsonValue,
           },
-        },
-      },
-      include,
-    });
-    await tx.auditEvent.create({
-      data: {
-        organization_id: input.organizationId,
-        submission_id: submission.id,
-        event_type: "petty_cash.created",
-        actor_type: ActorType.INTERNAL_USER,
-        actor_user_id: input.requesterId,
-      },
-    });
-    return mapPettyCash(submission);
-  }));
+        });
+        return mapPettyCash(submission);
+      }),
+  );
 }
 
 export async function listPettyCashFromDatabase(scope: ListScope) {
@@ -626,31 +684,51 @@ export async function getPettyCashFromDatabase(id: string) {
   return record ? mapPettyCash(record) : null;
 }
 
-export async function readPettyCashSupportingDocument(id: string, user: EstuarySessionUser) {
+export async function readPettyCashSupportingDocument(
+  id: string,
+  user: EstuarySessionUser,
+) {
   const record = await prisma.submission.findFirst({
-    where: { id, organization_id: user.organizationId, payment_type: PaymentType.PETTY_CASH_TOPUP },
+    where: {
+      id,
+      organization_id: user.organizationId,
+      payment_type: PaymentType.PETTY_CASH_TOPUP,
+    },
     include,
   });
   if (!record) return null;
   const snapshot = readSnapshot(record);
   const document = snapshot.supportingDocument;
-  if (!document || !(record.submitted_by_id === user.userId ||
-    snapshot.managerApproverId === user.userId ||
-    snapshot.managerApproverIds?.includes(user.userId) ||
-    snapshot.directorApproverId === user.userId ||
-    snapshot.financeReviewerId === user.userId ||
-    user.roles.includes("FINANCE_ADMIN"))) return null;
+  if (
+    !document ||
+    !(
+      record.submitted_by_id === user.userId ||
+      snapshot.managerApproverId === user.userId ||
+      snapshot.managerApproverIds?.includes(user.userId) ||
+      snapshot.directorApproverId === user.userId ||
+      snapshot.financeReviewerId === user.userId ||
+      user.roles.includes("FINANCE_ADMIN")
+    )
+  )
+    return null;
 
   const stored = await prisma.document.findFirst({
     where: {
       id: document.id,
       organization_id: user.organizationId,
       storage_bucket: "local-private",
-      evidence: { some: { submission_id: id, evidence_type_code: "SUPPORTING_DOC" } },
+      evidence: {
+        some: { submission_id: id, evidence_type_code: "SUPPORTING_DOC" },
+      },
     },
     select: { storage_key: true },
   });
-  return stored ? { ...document, bytes: await readPettyCashSupportingFile(stored.storage_key) } : null;
+  return stored
+    ? {
+        ...document,
+        bytes: await readPettyCashSupportingFile(stored.storage_key),
+      }
+    : null;
 }
 
 export async function approvePettyCashByManagerInDatabase(
@@ -1043,86 +1121,109 @@ export async function resubmitPettyCashInDatabase(
   id: string,
   rawInput: CreatePettyCashInput,
 ) {
-  return withPettyCashSupportingUpload(rawInput.supportingDocument, rawInput.organizationId, rawInput.requesterId, (document) => prisma.$transaction(async (tx) => {
-    const record = await getStored(tx, id);
-    if (record.current_state_code !== "RETURNED_TO_STAFF")
-      throw new Error("Only a returned request can be resubmitted.");
-    if (record.submitted_by_id !== rawInput.requesterId)
-      throw new Error("Only the original requester can resubmit this request.");
-    if (record.organization_id !== rawInput.organizationId)
-      throw new Error("The Petty Cash request does not belong to this organization.");
-    const input = await pettyCashProjectRouting(tx, { ...rawInput, organizationId: record.organization_id });
-    const validation = validatePettyCashInput(input);
-    if (validation) throw new Error(validation);
-    await requireActiveMembership(
-      tx,
-      record.organization_id,
-      input.requesterId,
-    );
-    const routing = await prepareRouting(tx, input);
-    const float = await getOrCreateFloat(
-      tx,
-      record.organization_id,
-      input.location,
-    );
-    const total = pettyCashTotal(input.lines);
-    await tx.submissionLine.deleteMany({ where: { submission_id: record.id } });
-    await tx.approvalDecision.deleteMany({
-      where: { approval_step: { submission_id: record.id } },
-    });
-    await tx.approvalStep.deleteMany({ where: { submission_id: record.id } });
-    const uploaded = await createSupportingDocument(tx, document);
-    const supportingDocument = rawInput.supportingDocument === undefined
-      ? readSnapshot(record).supportingDocument
-      : uploaded;
-    return mapPettyCash(
-      await tx.submission.update({
-        where: { id: record.id },
-        data: {
-          current_state_code: routing.state,
-          current_state_group:
-            routing.state === "PENDING_FINANCE_PAYMENT"
-              ? StateGroup.PENDING_VERIFICATION
-              : StateGroup.IN_REVIEW,
-          current_assignee_id: routing.assigneeId,
-          total_amount: new Prisma.Decimal(total.toFixed(2)),
-          description: input.notes || input.lines[0]?.details,
-          petty_cash_detail: {
-            update: {
-              petty_cash_float_id: float.id,
-              manager_user_id: input.managerApproverId || null,
+  return withPettyCashSupportingUpload(
+    rawInput.supportingDocument,
+    rawInput.organizationId,
+    rawInput.requesterId,
+    (document) =>
+      prisma.$transaction(async (tx) => {
+        const record = await getStored(tx, id);
+        if (record.current_state_code !== "RETURNED_TO_STAFF")
+          throw new Error("Only a returned request can be resubmitted.");
+        if (record.submitted_by_id !== rawInput.requesterId)
+          throw new Error(
+            "Only the original requester can resubmit this request.",
+          );
+        if (record.organization_id !== rawInput.organizationId)
+          throw new Error(
+            "The Petty Cash request does not belong to this organization.",
+          );
+        const input = await pettyCashProjectRouting(tx, {
+          ...rawInput,
+          organizationId: record.organization_id,
+        });
+        const validation = validatePettyCashInput(input);
+        if (validation) throw new Error(validation);
+        await requireActiveMembership(
+          tx,
+          record.organization_id,
+          input.requesterId,
+        );
+        const routing = await prepareRouting(tx, input);
+        const float = await getOrCreateFloat(
+          tx,
+          record.organization_id,
+          input.location,
+        );
+        const total = pettyCashTotal(input.lines);
+        await tx.submissionLine.deleteMany({
+          where: { submission_id: record.id },
+        });
+        await tx.approvalDecision.deleteMany({
+          where: { approval_step: { submission_id: record.id } },
+        });
+        await tx.approvalStep.deleteMany({
+          where: { submission_id: record.id },
+        });
+        const uploaded = await createSupportingDocument(tx, document);
+        const supportingDocument =
+          rawInput.supportingDocument === undefined
+            ? readSnapshot(record).supportingDocument
+            : uploaded;
+        return mapPettyCash(
+          await tx.submission.update({
+            where: { id: record.id },
+            data: {
+              current_state_code: routing.state,
+              current_state_group:
+                routing.state === "PENDING_FINANCE_PAYMENT"
+                  ? StateGroup.PENDING_VERIFICATION
+                  : StateGroup.IN_REVIEW,
+              current_assignee_id: routing.assigneeId,
+              total_amount: new Prisma.Decimal(total.toFixed(2)),
+              description: input.notes || input.lines[0]?.details,
+              petty_cash_detail: {
+                update: {
+                  petty_cash_float_id: float.id,
+                  manager_user_id: input.managerApproverId || null,
+                },
+              },
+              lines: {
+                create: input.lines.map((line, index) => ({
+                  line_number: index + 1,
+                  description: line.details,
+                  amount: new Prisma.Decimal(Number(line.amount).toFixed(2)),
+                })),
+              },
+              approval_steps: routing.steps.length
+                ? { create: routing.steps }
+                : undefined,
+              evidence: uploaded
+                ? {
+                    create: {
+                      document_id: uploaded.id,
+                      evidence_type_code: "SUPPORTING_DOC",
+                    },
+                  }
+                : undefined,
+              transitions: {
+                create: {
+                  from_state_code: record.current_state_code,
+                  to_state_code: routing.state,
+                  action_code: "RESUBMIT",
+                  actor_type: ActorType.INTERNAL_USER,
+                  actor_user_id: input.requesterId,
+                  metadata_json: {
+                    snapshot: { ...input, supportingDocument },
+                  } as unknown as Prisma.InputJsonValue,
+                },
+              },
             },
-          },
-          lines: {
-            create: input.lines.map((line, index) => ({
-              line_number: index + 1,
-              description: line.details,
-              amount: new Prisma.Decimal(Number(line.amount).toFixed(2)),
-            })),
-          },
-          approval_steps: routing.steps.length
-            ? { create: routing.steps }
-            : undefined,
-          evidence: uploaded ? {
-            create: { document_id: uploaded.id, evidence_type_code: "SUPPORTING_DOC" },
-          } : undefined,
-          transitions: {
-            create: {
-              from_state_code: record.current_state_code,
-              to_state_code: routing.state,
-              action_code: "RESUBMIT",
-              actor_type: ActorType.INTERNAL_USER,
-              actor_user_id: input.requesterId,
-              metadata_json: {
-                snapshot: { ...input, supportingDocument },
-              } as unknown as Prisma.InputJsonValue,
-            },
-          },
-        },
-        include,
+            include,
+          }),
+        );
       }),
-    );
-  }));
+  );
 }
 
 export async function decidePettyCashInBankInDatabase(
@@ -1189,7 +1290,8 @@ export async function verifyPettyCashByFinanceInDatabase(
   if (!input.paymentDate || !input.paymentReference.trim()) {
     throw new Error("Complete the payment date and reference.");
   }
-  return prisma.$transaction(async (tx) => {
+  return bankTransaction(async (tx) => {
+    await assertBankReservation(tx, id);
     const record = await getStored(tx, id);
     await requireRole(
       tx,
