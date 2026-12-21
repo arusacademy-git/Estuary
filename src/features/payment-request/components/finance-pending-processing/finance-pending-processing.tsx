@@ -1,7 +1,11 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { FinanceSlackSendDialog } from "./finance-slack-send-dialog";
+import {
+  FinanceSlackSendDialog,
+  FinancePaymentMethodDialog,
+  type FinanceBankReviewItem,
+} from "./finance-slack-send-dialog";
 
 import { fetchInvoicePayments } from "@/data/payment-requests/invoice-payment/api";
 import { fetchTravelAllowances } from "@/data/payment-requests/travel-allowance/api";
@@ -32,6 +36,13 @@ import { TravelAllowanceFinanceReview } from "../travel-allowance/finance/travel
 import { CashAdvanceFinanceReview } from "../cash-advance/finance/cash-advance-finance-review";
 import { PettyCashFinanceReview } from "../petty-cash/finance/petty-cash-finance-review";
 import { ClaimFinanceReview } from "../claims/finance/claim-finance-review";
+
+import {
+  saveFinanceBankGroup,
+  fetchFinanceBankGroups,
+  type FinancePreparedPayment,
+  type FinanceBankGroup,
+} from "@/data/dashboard/finance-dashboard-api";
 
 type PaymentType = "PV" | "PC" | "INV" | "TA" | "CA" | "CL";
 type StageFilter =
@@ -240,7 +251,8 @@ export function financeOverviewActionRows(rows: Row[]) {
 
 export function FinancePendingProcessing({
   overview = false,
-}: { overview?: boolean } = {}) {
+  actionsOnly = false,
+}: { overview?: boolean; actionsOnly?: boolean } = {}) {
   const [overviewNow, setOverviewNow] = useState(() => Date.now());
   const [account] = useState<BetaAccount | null>(() => readBetaSession());
   const [records, setRecords] = useState<Row[]>([]);
@@ -259,7 +271,64 @@ export function FinancePendingProcessing({
   const [deepLinkHandled, setDeepLinkHandled] = useState(false);
   const [refreshVersion, setRefreshVersion] = useState(0);
   const [slackModalOpen, setSlackModalOpen] = useState(false);
+  const [bankGroups, setBankGroups] = useState<FinanceBankGroup[]>([]);
+  const [bankGroupsLoaded, setBankGroupsLoaded] = useState(false);
+  useEffect(() => {
+    if (account?.role !== "finance") return;
+    let active = true;
+    fetchFinanceBankGroups()
+      .then((groups) => {
+        if (active) {
+          setBankGroups(groups);
+          setBankGroupsLoaded(true);
+        }
+      })
+      .catch(() => {
+        if (active) setBankGroupsLoaded(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [account?.id, account?.role, refreshVersion]);
   const [slackSent, setSlackSent] = useState(false);
+  const [processFlowKeys, setProcessFlowKeys] = useState<string[]>([]);
+  const [preparedPayments, setPreparedPayments] = useState<
+    Record<string, FinancePreparedPayment & { expectedUpdatedAt: string }>
+  >({});
+  const [resumeGroup, setResumeGroup] = useState<FinanceBankGroup | null>(null);
+  const [bankSteps, setBankSteps] = useState<FinanceBankReviewItem[] | null>(
+    null,
+  );
+  const [slackGroup, setSlackGroup] = useState<{
+    items: FinanceBankReviewItem[];
+    keys: string[];
+    fixed: boolean;
+  } | null>(null);
+  useEffect(() => {
+    const resume = (event: Event) => {
+      const group = (event as CustomEvent<FinanceBankGroup>).detail;
+      if (!group) return;
+      if (group.status === "RESERVED") {
+        setResumeGroup(group);
+        setBankSteps(group.items);
+      } else {
+        const items = group.items.filter(
+          (i) =>
+            i.bankAccepted && !i.slackSent && i.status === "PAYMENT_PROCESSED",
+        );
+        if (!items.length) return;
+        setSlackGroup({
+          items,
+          keys: items.map((i) => i.key),
+          fixed: group.method === "bulk",
+        });
+        setSlackModalOpen(true);
+      }
+    };
+    window.addEventListener("estuary:finance-resume-bank-group", resume);
+    return () =>
+      window.removeEventListener("estuary:finance-resume-bank-group", resume);
+  }, []);
   const {
     records: vouchers,
     isLoading: vouchersLoading,
@@ -280,7 +349,27 @@ export function FinancePendingProcessing({
     if (account?.role !== "finance") return;
     const open = (event: Event) => {
       const key = (event as CustomEvent<{ key?: string }>).detail?.key;
+      const keys = (event as CustomEvent<{ keys?: string[] }>).detail?.keys;
+      if (keys?.length) {
+        setPreparedPayments({});
+        setProcessFlowKeys([
+          ...new Set(
+            keys.filter((value) => /^(PV|INV|TA|CA|PC|CL):.+/.test(value)),
+          ),
+        ]);
+        setDirectReviewKey(null);
+        setSelected([
+          ...new Set(
+            keys.filter((value) => /^(PV|INV|TA|CA|PC|CL):.+/.test(value)),
+          ),
+        ]);
+        setOpenIndex(0);
+        setRefreshVersion((value) => value + 1);
+        return;
+      }
       if (!key || !/^(PV|INV|TA|CA|PC|CL):.+/.test(key)) return;
+      setPreparedPayments({});
+      setProcessFlowKeys([key]);
       setDirectReviewKey(key);
       setRefreshVersion((value) => value + 1);
     };
@@ -289,6 +378,21 @@ export function FinancePendingProcessing({
       window.removeEventListener("estuary:finance-review-request", open);
   }, [account?.id, account?.role]);
 
+  useEffect(() => {
+    if (!actionsOnly) return;
+    const show = () => {
+      if (!bankGroupsLoaded) {
+        setError(
+          "Bank groups could not be checked yet. Refresh and try again.",
+        );
+        return;
+      }
+      setSlackGroup(null);
+      setSlackModalOpen(true);
+    };
+    window.addEventListener("estuary:finance-open-slack", show);
+    return () => window.removeEventListener("estuary:finance-open-slack", show);
+  }, [actionsOnly, bankGroupsLoaded]);
   useEffect(() => {
     const refresh = () => setRefreshVersion((current) => current + 1);
     window.addEventListener("estuary:finance-queue-changed", refresh);
@@ -530,11 +634,12 @@ export function FinancePendingProcessing({
     [records, voucherRows],
   );
   const queueRows = useMemo(() => {
+    if (actionsOnly) return allRows;
     if (status === "PROOF_UPLOADED") {
       return allRows.filter((row) => stage(row) === "PROOF_UPLOADED");
     }
     return allRows.filter((row) => stage(row) !== "PROOF_UPLOADED");
-  }, [allRows, status]);
+  }, [allRows, status, actionsOnly]);
   const projectOptions = useMemo(
     () =>
       [
@@ -549,8 +654,13 @@ export function FinancePendingProcessing({
   );
   useEffect(() => {
     if (loading || vouchersLoading) return;
-    publishPendingQueueCount("finance", queueRows.length);
-  }, [loading, queueRows.length, vouchersLoading]);
+    publishPendingQueueCount(
+      "finance",
+      actionsOnly
+        ? queueRows.filter((row) => row.status !== "PAYMENT_PROCESSED").length
+        : queueRows.length,
+    );
+  }, [loading, queueRows, vouchersLoading, actionsOnly]);
 
   useEffect(() => {
     if (deepLinkHandled || allRows.length === 0) return;
@@ -615,8 +725,24 @@ export function FinancePendingProcessing({
     [queueRows, selected],
   );
   const waitingForDirectorRows = useMemo(
-    () => queueRows.filter((row) => stage(row) === "VERIFICATION"),
-    [queueRows],
+    () =>
+      queueRows.filter(
+        (row) =>
+          row.status === "PAYMENT_PROCESSED" &&
+          !bankGroups.some(
+            (group) =>
+              group.status !== "CANCELLED" &&
+              group.items.some(
+                (item) =>
+                  item.key === row.key &&
+                  !item.released &&
+                  (item.slackSent ||
+                    group.method === "bulk" ||
+                    ["SENDING", "SEND_UNCERTAIN"].includes(group.status)),
+              ),
+          ),
+      ),
+    [queueRows, bankGroups],
   );
   useEffect(() => {
     if (account?.role !== "finance" || waitingForDirectorRows.length === 0)
@@ -629,9 +755,53 @@ export function FinancePendingProcessing({
   }, [account?.role, refreshVouchers, waitingForDirectorRows.length]);
   const reviewRows = directReviewKey
     ? queueRows.filter((row) => row.key === directReviewKey)
-    : selectedRows;
+    : actionsOnly
+      ? selected.map((key) => queueRows.find((row) => row.key === key))
+      : selectedRows;
   const reviewIndex = directReviewKey ? 0 : openIndex;
   const openRow = reviewIndex === null ? undefined : reviewRows[reviewIndex];
+  const hasReview = Boolean(openRow);
+  useEffect(() => {
+    if (!hasReview) return;
+    const trigger = document.activeElement as HTMLElement | null;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const modal = document.querySelector<HTMLElement>("[data-finance-review]");
+    modal?.querySelector<HTMLElement>("button")?.focus();
+    const keyboard = (event: KeyboardEvent) => {
+      if (
+        event.target instanceof Element &&
+        event.target.closest('[role="dialog"]') !== modal
+      )
+        return;
+      if (event.key === "Escape") {
+        setDirectReviewKey(null);
+        setOpenIndex(null);
+        setSelected([]);
+      }
+      if (event.key !== "Tab") return;
+      const nodes = Array.from(
+        modal?.querySelectorAll<HTMLElement>(
+          'button:not(:disabled),a[href],input:not(:disabled),select:not(:disabled),textarea:not(:disabled),[tabindex="0"]',
+        ) ?? [],
+      ).filter((node) => node.getClientRects().length);
+      const first = nodes[0],
+        last = nodes[nodes.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last?.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first?.focus();
+      }
+    };
+    document.addEventListener("keydown", keyboard);
+    return () => {
+      document.removeEventListener("keydown", keyboard);
+      document.body.style.overflow = previous;
+      trigger?.focus();
+    };
+  }, [hasReview]);
   const nextUp = financeOverviewActionRows(queueRows);
   const closeReview = () => {
     setDirectReviewKey(null);
@@ -640,6 +810,132 @@ export function FinancePendingProcessing({
     window.dispatchEvent(new Event("estuary:finance-queue-changed"));
     void refreshVouchers();
   };
+
+  function bankItem(row: Row): FinanceBankReviewItem {
+    return {
+      key: row.key,
+      type: row.type,
+      reference: row.reference,
+      requester: row.requester,
+      projectName: row.projectName,
+      purpose: row.purpose,
+      amount: row.amount,
+      beneficiaryName:
+        detailString(row, "recipientName") ||
+        detailString(row, "accountHolderName"),
+      bankName: detailString(row, "bankName"),
+      bankAccountNumber: detailString(row, "bankAccountNumber"),
+    };
+  }
+  const flowRows = processFlowKeys.map((key) =>
+    allRows.find((row) => row.key === key),
+  );
+  const initialBankRows = flowRows.filter((row): row is Row =>
+    Boolean(
+      row &&
+      {
+        PV: ["APPROVED_FOR_PAYMENT", "FINANCE_PROCESSING"],
+        INV: ["PENDING_FINANCE_REVIEW"],
+        TA: ["PENDING_FINANCE_VERIFICATION"],
+        CA: ["PENDING_FINANCE_PROCESSING"],
+        PC: ["PENDING_FINANCE_PAYMENT"],
+        CL: [
+          "PENDING_FINANCE_PROCESSING",
+          "PENDING_FINANCE_VERIFICATION",
+          "APPROVED_FOR_PAYMENT",
+        ],
+      }[row.type].includes(row.status),
+    ),
+  );
+  const canShowBankSteps = initialBankRows.length > 0;
+  function preparePayment(row: Row, details: FinancePreparedPayment) {
+    const nextPrepared = {
+      ...preparedPayments,
+      [row.key]: { ...details, expectedUpdatedAt: row.updatedAt },
+    };
+    setPreparedPayments(nextPrepared);
+    const remaining = initialBankRows.find(
+      (item) => nextPrepared[item.key]?.expectedUpdatedAt !== item.updatedAt,
+    );
+    if (remaining) {
+      const nextIndex = reviewRows.findIndex(
+        (item) => item?.key === remaining.key,
+      );
+      if (nextIndex < 0)
+        throw new Error(
+          "The next selected request is unavailable. Close and select the requests again.",
+        );
+      setDirectReviewKey(null);
+      setOpenIndex(nextIndex);
+      window.requestAnimationFrame(() => {
+        const modal = document.querySelector<HTMLElement>(
+          "[data-finance-review]",
+        );
+        if (modal) modal.scrollTop = 0;
+        modal?.querySelectorAll<HTMLElement>("*").forEach((node) => {
+          if (node.scrollHeight > node.clientHeight) node.scrollTop = 0;
+        });
+        modal?.querySelector<HTMLElement>("button")?.focus();
+      });
+      return;
+    }
+    if (flowRows.some((item) => !item))
+      throw new Error(
+        "A selected request is unavailable. Close and select the requests again.",
+      );
+    const snapshot = initialBankRows.map(bankItem);
+    closeReview();
+    setResumeGroup(null);
+    setBankSteps(snapshot);
+  }
+  async function reserveGroup(
+    method: "individual" | "bulk",
+    requestKey: string,
+  ) {
+    if (!bankSteps) throw new Error("Choose payments first.");
+    return saveFinanceBankGroup({
+      action: "reserve",
+      method,
+      requestKey,
+      items: bankSteps.map((item) => ({
+        key: item.key,
+        type: item.type,
+        ...preparedPayments[item.key],
+      })),
+    });
+  }
+  async function continueToSlack(
+    method: "individual" | "bulk",
+    id: string,
+    keys: string[],
+    bankCount: number,
+    bankTotalCents: number,
+  ) {
+    if (!bankSteps) return;
+    await saveFinanceBankGroup({
+      action: "confirm",
+      id,
+      acceptedKeys: keys,
+      bankCount,
+      bankTotalCents,
+      confirmed: true,
+    });
+    const accepted = bankSteps.filter((item) => keys.includes(item.key));
+    const waiting = waitingForDirectorRows.map(bankItem);
+    const items =
+      method === "bulk"
+        ? accepted
+        : [
+            ...new Map(
+              [...accepted, ...waiting].map((item) => [item.key, item]),
+            ).values(),
+          ];
+    setSlackGroup({ items, keys, fixed: method === "bulk" });
+    setBankSteps(null);
+    setResumeGroup(null);
+    setSlackModalOpen(true);
+    void refreshVouchers();
+  }
 
   if (!account || account.role !== "finance")
     return (
@@ -664,7 +960,7 @@ export function FinancePendingProcessing({
       className={overview ? financeStyles.overviewPanel : styles.page}
       aria-busy={loading || vouchersLoading}
     >
-      {overview && (
+      {overview && !actionsOnly && (
         <section
           className={financeStyles.overviewCard}
           aria-label="Next up Finance actions"
@@ -775,7 +1071,7 @@ export function FinancePendingProcessing({
           </a>
         </section>
       )}
-      {!overview && (
+      {!overview && !actionsOnly && (
         <>
           <section className={financeStyles.masterHeaderCard}>
             <header className={`${styles.hero} ${financeStyles.masterHero}`}>
@@ -914,7 +1210,9 @@ export function FinancePendingProcessing({
               <span>12:00 next</span>
               <span>16:00</span>
               <button
-                disabled={waitingForDirectorRows.length === 0}
+                disabled={
+                  !bankGroupsLoaded || waitingForDirectorRows.length === 0
+                }
                 onClick={() => setSlackModalOpen(true)}
                 type="button"
               >
@@ -1204,19 +1502,89 @@ export function FinancePendingProcessing({
           </section>
         </>
       )}
+      {actionsOnly && error && <p role="alert">{error}</p>}
+      {actionsOnly &&
+        !directReviewKey &&
+        openIndex !== null &&
+        !openRow &&
+        !loading &&
+        !vouchersLoading && (
+          <section role="status">
+            <p>
+              This selected request no longer has an available Finance action.
+            </p>
+            <button
+              type="button"
+              disabled={openIndex === 0}
+              onClick={() =>
+                setOpenIndex((value) => Math.max(0, (value ?? 0) - 1))
+              }
+            >
+              Previous selected
+            </button>
+            <button
+              type="button"
+              disabled={openIndex >= selected.length - 1}
+              onClick={() =>
+                setOpenIndex((value) =>
+                  Math.min(selected.length - 1, (value ?? 0) + 1),
+                )
+              }
+            >
+              Next selected
+            </button>
+            <button type="button" onClick={closeReview}>
+              Close review
+            </button>
+          </section>
+        )}
+      {actionsOnly &&
+        directReviewKey &&
+        !openRow &&
+        !loading &&
+        !vouchersLoading && (
+          <p role="status">
+            This request no longer has an available Finance action. Refresh the
+            overview.
+            <button type="button" onClick={closeReview}>
+              Dismiss
+            </button>
+          </p>
+        )}
+      {bankSteps && (
+        <FinancePaymentMethodDialog
+          items={bankSteps}
+          onClose={() => setBankSteps(null)}
+          onContinue={continueToSlack}
+          onReserve={reserveGroup}
+          initialGroup={resumeGroup ?? undefined}
+          onCancelGroup={async (id) => {
+            await saveFinanceBankGroup({ action: "cancel", id });
+          }}
+        />
+      )}
       {slackModalOpen && (
         <FinanceSlackSendDialog
-          items={waitingForDirectorRows.map((row) => ({
-            key: row.key,
-            type: row.type,
-            reference: row.reference,
-            requester: row.requester,
-            projectName: row.projectName,
-            purpose: row.purpose,
-            amount: row.amount,
-          }))}
+          items={
+            slackGroup?.items ??
+            waitingForDirectorRows.map((row) => ({
+              key: row.key,
+              type: row.type,
+              reference: row.reference,
+              requester: row.requester,
+              projectName: row.projectName,
+              purpose: row.purpose,
+              amount: row.amount,
+            }))
+          }
           financeId={account.id}
-          onClose={() => setSlackModalOpen(false)}
+          initialIncludedKeys={slackGroup?.keys}
+          fixedSelection={slackGroup?.fixed}
+          startInReview={slackGroup?.fixed}
+          onClose={() => {
+            setSlackModalOpen(false);
+            setSlackGroup(null);
+          }}
           onSent={() => {
             setSlackSent(true);
             setSlackModalOpen(false);
@@ -1228,6 +1596,8 @@ export function FinancePendingProcessing({
           <section
             aria-modal="true"
             className={financeStyles.modal}
+            data-finance-review
+            aria-label="Finance payment review"
             role="dialog"
           >
             <header className={financeStyles.reviewHeader}>
@@ -1274,6 +1644,11 @@ export function FinancePendingProcessing({
             {openRow.type === "PV" && openRow.voucher ? (
               <FinanceProcessingPanel
                 finance={account}
+                onPreparePayment={
+                  initialBankRows.some((row) => row.key === openRow.key)
+                    ? (details) => preparePayment(openRow, details)
+                    : undefined
+                }
                 key={`${openRow.voucher.id}-${openRow.voucher.updatedAt}`}
                 onUpdated={() => {
                   void refreshVouchers();
@@ -1287,6 +1662,12 @@ export function FinancePendingProcessing({
               <div className={financeStyles.embeddedReview}>
                 {openRow.type === "INV" && (
                   <InvoicePaymentFinanceReview
+                    key={openRow.key}
+                    onPreparePayment={
+                      initialBankRows.some((row) => row.key === openRow.key)
+                        ? (details) => preparePayment(openRow, details)
+                        : undefined
+                    }
                     embedded
                     initialRecord={
                       openRow.detail as InvoicePaymentRequestRecord
@@ -1296,6 +1677,12 @@ export function FinancePendingProcessing({
                 )}
                 {openRow.type === "TA" && (
                   <TravelAllowanceFinanceReview
+                    key={openRow.key}
+                    onPreparePayment={
+                      initialBankRows.some((row) => row.key === openRow.key)
+                        ? (details) => preparePayment(openRow, details)
+                        : undefined
+                    }
                     embedded
                     initialRecord={openRow.detail as TravelAllowanceRecord}
                     requestId={openRow.key.slice(3)}
@@ -1303,6 +1690,12 @@ export function FinancePendingProcessing({
                 )}
                 {openRow.type === "CA" && (
                   <CashAdvanceFinanceReview
+                    key={openRow.key}
+                    onPreparePayment={
+                      initialBankRows.some((row) => row.key === openRow.key)
+                        ? (details) => preparePayment(openRow, details)
+                        : undefined
+                    }
                     embedded
                     id={openRow.key.slice(3)}
                     initialRecord={openRow.detail as CashAdvanceRecord}
@@ -1310,6 +1703,12 @@ export function FinancePendingProcessing({
                 )}
                 {openRow.type === "PC" && (
                   <PettyCashFinanceReview
+                    key={openRow.key}
+                    onPreparePayment={
+                      initialBankRows.some((row) => row.key === openRow.key)
+                        ? (details) => preparePayment(openRow, details)
+                        : undefined
+                    }
                     embedded
                     initialRecord={openRow.detail as PettyCashRecord}
                     requestId={openRow.key.slice(3)}
@@ -1317,6 +1716,12 @@ export function FinancePendingProcessing({
                 )}
                 {openRow.type === "CL" && (
                   <ClaimFinanceReview
+                    key={openRow.key}
+                    onPreparePayment={
+                      initialBankRows.some((row) => row.key === openRow.key)
+                        ? (details) => preparePayment(openRow, details)
+                        : undefined
+                    }
                     embedded
                     initialRecord={openRow.detail as ClaimRecord}
                     requestId={openRow.key.slice(3)}
@@ -1325,6 +1730,19 @@ export function FinancePendingProcessing({
               </div>
             )}
             <footer>
+              {canShowBankSteps && (
+                <span>
+                  {
+                    initialBankRows.filter(
+                      (row) =>
+                        preparedPayments[row.key]?.expectedUpdatedAt ===
+                        row.updatedAt,
+                    ).length
+                  }{" "}
+                  of {initialBankRows.length} details verified · payments still
+                  pending
+                </span>
+              )}
               <button
                 disabled={reviewIndex === 0}
                 onClick={() =>
@@ -1338,7 +1756,7 @@ export function FinancePendingProcessing({
                 disabled={reviewIndex === reviewRows.length - 1}
                 onClick={() =>
                   setOpenIndex((value) =>
-                    Math.min(selectedRows.length - 1, (value ?? 0) + 1),
+                    Math.min(reviewRows.length - 1, (value ?? 0) + 1),
                   )
                 }
                 type="button"

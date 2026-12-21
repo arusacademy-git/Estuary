@@ -6,6 +6,7 @@ export type PaymentListKey = {
   key: string;
   type: "PV" | "INV" | "TA" | "CA" | "PC" | "CL";
 };
+const TEST_DIRECTOR_ID = "estuary-developer-director";
 const types = {
   PV: "PAYMENT_VOUCHER",
   INV: "INVOICE_PAYMENT",
@@ -94,7 +95,11 @@ export async function prepareFinancePaymentList(
           where: { required_role: "DIRECTOR" },
           orderBy: { step_number: "desc" },
           take: 1,
-          select: { assigned_user_id: true },
+          select: {
+            assigned_user_id: true,
+            status_code: true,
+            decision: { select: { id: true } },
+          },
         },
         transitions: {
           orderBy: { created_at: "desc" },
@@ -145,6 +150,15 @@ export async function prepareFinancePaymentList(
       const saved = snapshot?.[directorField(item.type)];
       const snapshotId = typeof saved === "string" ? saved : "";
       const stepId = record.approval_steps[0]?.assigned_user_id || "";
+      const step = record.approval_steps[0];
+      const testDirectorId =
+        identity.developer &&
+        (!stepId || !snapshotId) &&
+        !step?.decision &&
+        step?.status_code !== "COMPLETE" &&
+        directors.some((person) => person.id === TEST_DIRECTOR_ID)
+          ? TEST_DIRECTOR_ID
+          : undefined;
       return {
         key: item.key,
         directorId: stepId || snapshotId,
@@ -154,6 +168,7 @@ export async function prepareFinancePaymentList(
             ? "Director assignment conflicts with request details; repair the request first."
             : undefined,
         lockedDirectorId: stepId || snapshotId,
+        testDirectorId,
       };
     }),
   };
@@ -207,22 +222,6 @@ export async function assignMissingPaymentDirector(
         (step) => step.required_role === "DIRECTOR",
       );
       const existing = steps[steps.length - 1];
-      if (
-        steps.some(
-          (step) =>
-            step.assigned_user_id && step.assigned_user_id !== directorId,
-        )
-      )
-        throw new Error(
-          "An existing Director cannot be reassigned from this dialog.",
-        );
-      if (
-        existing?.assigned_user_id &&
-        existing.assigned_user_id !== directorId
-      )
-        throw new Error(
-          "An existing Director cannot be reassigned from this dialog.",
-        );
       const transition = latestSnapshot(record.transitions, item.type);
       if (
         !transition ||
@@ -235,7 +234,35 @@ export async function assignMissingPaymentDirector(
       const metadata = transition.metadata_json,
         snapshot = metadata.snapshot as Record<string, unknown>,
         field = directorField(item.type);
-      if (snapshot[field] && snapshot[field] !== directorId)
+      const developerTestRepair = Boolean(
+        identity.developer &&
+        directorId === TEST_DIRECTOR_ID &&
+        (!existing?.assigned_user_id || !snapshot[field]) &&
+        !steps.some((step) => step.decision || step.status_code === "COMPLETE"),
+      );
+      if (
+        !developerTestRepair &&
+        steps.some(
+          (step) =>
+            step.assigned_user_id && step.assigned_user_id !== directorId,
+        )
+      )
+        throw new Error(
+          "An existing Director cannot be reassigned from this dialog.",
+        );
+      if (
+        !developerTestRepair &&
+        existing?.assigned_user_id &&
+        existing.assigned_user_id !== directorId
+      )
+        throw new Error(
+          "An existing Director cannot be reassigned from this dialog.",
+        );
+      if (
+        !developerTestRepair &&
+        snapshot[field] &&
+        snapshot[field] !== directorId
+      )
         throw new Error("Use the Director already recorded on this request.");
       if (existing?.assigned_user_id && snapshot[field] === directorId)
         return { key: item.key, directorId };
@@ -247,7 +274,7 @@ export async function assignMissingPaymentDirector(
         throw new Error(
           "A completed approval step must be repaired separately.",
         );
-      if (existing && !existing.assigned_user_id)
+      if (existing && (!existing.assigned_user_id || developerTestRepair))
         await tx.approvalStep.update({
           where: { id: existing.id },
           data: { assigned_user_id: directorId },
@@ -266,7 +293,7 @@ export async function assignMissingPaymentDirector(
             status_code: "PENDING",
           },
         });
-      if (!snapshot[field])
+      if (!snapshot[field] || developerTestRepair)
         await tx.submissionTransition.update({
           where: { id: transition.id },
           data: {
@@ -287,6 +314,9 @@ export async function assignMissingPaymentDirector(
             directorId,
             previousDirectorId: existing?.assigned_user_id ?? null,
             source: "payment_list_preparation",
+            developerTestRepair,
+            previousSnapshotDirectorId:
+              typeof snapshot[field] === "string" ? snapshot[field] : null,
           },
         },
       });

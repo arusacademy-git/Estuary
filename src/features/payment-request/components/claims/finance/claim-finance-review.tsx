@@ -24,9 +24,16 @@ export function ClaimFinanceReview({
   requestId,
   embedded = false,
   initialRecord,
+  onPreparePayment,
 }: {
   requestId: string;
   embedded?: boolean;
+  onPreparePayment?: (details: {
+    paymentDate: string;
+    paymentReference: string;
+    notes?: string;
+  }) => void | Promise<void>;
+
   initialRecord?: ClaimRecord;
 }) {
   const [account, setAccount] = useState<BetaAccount | null>(null);
@@ -79,11 +86,26 @@ export function ClaimFinanceReview({
     if (!account || !record) return;
     // The server validates the selected run using the current calendar-date run rules.
     if (!paymentDate || !reference.trim() || !paymentProcessed)
-      return setError("Confirm that the payment has been processed.");
+      return setError(
+        onPreparePayment
+          ? "Verify the payment details first."
+          : "Confirm that the payment has been processed.",
+      );
     setSaving(true);
     setError("");
     setSuccess("");
     try {
+      if (onPreparePayment) {
+        await onPreparePayment({
+          paymentDate: paymentDate,
+          paymentReference: reference.trim(),
+          notes: notes.trim(),
+        });
+        setSuccess(
+          "Details verified. Continue to bank payment steps below; payment is still pending.",
+        );
+        return;
+      }
       const updated = await processClaimByFinance(record.id, account.id, {
         paymentDate,
         paymentReference: reference.trim(),
@@ -246,7 +268,9 @@ export function ClaimFinanceReview({
             )}
             <h2>
               {actionable
-                ? "Mark payment as processed"
+                ? onPreparePayment
+                  ? "Verify payment details"
+                  : "Mark payment as processed"
                 : awaitingProof
                   ? "Upload transaction proof"
                   : proofUploaded
@@ -258,9 +282,9 @@ export function ClaimFinanceReview({
             {readyForPayment ? (
               <>
                 <span>
-                  The Manager approved this Claim and the Director was notified
-                  for information. Check the Claim, receipts and payment
-                  details, then mark the payment as processed.
+                  {onPreparePayment
+                    ? "Check the Claim, receipts, beneficiary and payment details. Verify details opens the next selected request automatically, including other payment types. After the last request, choose one-by-one or bulk bank processing."
+                    : "The Director approved this Claim and the Manager was notified for information. Check the Claim, receipts and payment details, then mark the payment as processed."}
                 </span>
                 <div className={styles.financeFields}>
                   <label>
@@ -293,7 +317,11 @@ export function ClaimFinanceReview({
                     }
                     type="checkbox"
                   />
-                  <span>I confirm that this payment has been processed.</span>
+                  <span>
+                    {onPreparePayment
+                      ? "I checked the request, beneficiary and payment details."
+                      : "I confirm that this payment has been processed."}
+                  </span>
                 </label>
                 <button
                   className={styles.primary}
@@ -306,7 +334,9 @@ export function ClaimFinanceReview({
                   onClick={processPayment}
                   type="button"
                 >
-                  Mark as payment processed →
+                  {onPreparePayment
+                    ? "Verify details →"
+                    : "Mark as payment processed →"}
                 </button>
                 <div className={styles.divider}>or return with notes</div>
                 <label>

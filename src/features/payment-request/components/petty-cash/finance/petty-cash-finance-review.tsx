@@ -41,10 +41,10 @@ function date(value?: string) {
   return Number.isNaN(parsed.getTime())
     ? value
     : new Intl.DateTimeFormat("en-MY", {
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
-    }).format(parsed);
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+      }).format(parsed);
 }
 function readReceipt(file: File) {
   return new Promise<string>((resolve, reject) => {
@@ -62,9 +62,16 @@ export function PettyCashFinanceReview({
   requestId,
   embedded = false,
   initialRecord,
+  onPreparePayment,
 }: {
   requestId: string;
   embedded?: boolean;
+  onPreparePayment?: (details: {
+    paymentDate: string;
+    paymentReference: string;
+    notes?: string;
+  }) => void | Promise<void>;
+
   initialRecord?: PettyCashRecord;
 }) {
   const [account, setAccount] = useState<BetaAccount | null>(null);
@@ -77,8 +84,8 @@ export function PettyCashFinanceReview({
   );
   const [paymentReference, setPaymentReference] = useState(
     initialRecord?.paymentReference?.trim() ||
-    initialRecord?.requestNumber ||
-    "",
+      initialRecord?.requestNumber ||
+      "",
   );
   const [paymentProcessed, setPaymentProcessed] = useState(false);
   const [balanceReceived, setBalanceReceived] = useState(false);
@@ -144,6 +151,17 @@ export function PettyCashFinanceReview({
     setError("");
     setSuccess("");
     try {
+      if (onPreparePayment && !uploadingProof) {
+        await onPreparePayment({
+          paymentDate: paymentDate,
+          paymentReference: paymentReference.trim(),
+          notes: notes.trim(),
+        });
+        setSuccess(
+          "Details verified. Continue to bank payment steps below; payment is still pending.",
+        );
+        return;
+      }
       const updated = await verifyPettyCashByFinance(record.id, {
         financeId: account.id,
         paymentDate,
@@ -305,10 +323,10 @@ export function PettyCashFinanceReview({
         kind === "verify"
           ? await verifyPettyCashReconciliation(record.id, account.id)
           : await returnPettyCashReconciliation(
-            record.id,
-            account.id,
-            remarks.trim(),
-          );
+              record.id,
+              account.id,
+              remarks.trim(),
+            );
       setRecord(updated);
       setSuccess(
         kind === "verify"
@@ -410,7 +428,9 @@ export function PettyCashFinanceReview({
               {canPeerReview
                 ? "Independently review request"
                 : canVerify
-                  ? "Mark payment as processed"
+                  ? onPreparePayment
+                    ? "Verify payment details"
+                    : "Mark payment as processed"
                   : canComplete
                     ? "Release Petty Cash"
                     : canReconcile
@@ -421,6 +441,14 @@ export function PettyCashFinanceReview({
                           ? "Waiting for Director bank approval"
                           : "Processing recorded"}
             </h2>
+            {onPreparePayment && (
+              <p>
+                Check the Petty Cash request and payment details. Verify details
+                opens the next selected request automatically, including other
+                payment types. After the last request, choose one-by-one or bulk
+                bank processing.
+              </p>
+            )}
             {record.status === "PAYMENT_PROCESSED" && (
               <p>
                 The payment is processed. Proof upload becomes available after
@@ -516,7 +544,11 @@ export function PettyCashFinanceReview({
                     }
                     type="checkbox"
                   />
-                  <span>I confirm that this payment has been processed.</span>
+                  <span>
+                    {onPreparePayment
+                      ? "I checked the request, beneficiary and payment details."
+                      : "I confirm that this payment has been processed."}
+                  </span>
                 </label>
                 <button
                   className={styles.managerApproveButton}
@@ -531,7 +563,9 @@ export function PettyCashFinanceReview({
                   type="button"
                 >
                   {canVerify
-                    ? "Mark as payment processed"
+                    ? onPreparePayment
+                      ? "Verify details"
+                      : "Mark as payment processed"
                     : "Upload transaction proof"}{" "}
                   <b aria-hidden="true">→</b>
                 </button>
@@ -778,11 +812,11 @@ function WorkflowProgress({ record }: { record: PettyCashRecord }) {
     record.status === "PAID"
       ? steps.length
       : Math.max(
-        1,
-        steps.findIndex(
-          (step) => step.state === "active" || step.state === "returned",
-        ) + 1,
-      );
+          1,
+          steps.findIndex(
+            (step) => step.state === "active" || step.state === "returned",
+          ) + 1,
+        );
   return (
     <aside className={styles.progressPanel}>
       <header>

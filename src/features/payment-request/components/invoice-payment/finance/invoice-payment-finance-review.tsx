@@ -35,10 +35,10 @@ function date(value: string) {
   return Number.isNaN(parsed.getTime())
     ? value
     : new Intl.DateTimeFormat("en-MY", {
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
-    }).format(parsed);
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+      }).format(parsed);
 }
 function downloadDocument(document: PaymentRequestDocument) {
   const link = window.document.createElement("a");
@@ -71,9 +71,16 @@ export function InvoicePaymentFinanceReview({
   requestId,
   embedded = false,
   initialRecord,
+  onPreparePayment,
 }: {
   requestId: string;
   embedded?: boolean;
+  onPreparePayment?: (details: {
+    paymentDate: string;
+    paymentReference: string;
+    notes?: string;
+  }) => void | Promise<void>;
+
   initialRecord?: InvoicePaymentRequestRecord;
 }) {
   const [account, setAccount] = useState<BetaAccount | null>(null);
@@ -86,8 +93,8 @@ export function InvoicePaymentFinanceReview({
   const [paymentDate, setPaymentDate] = useState(today);
   const [paymentReference, setPaymentReference] = useState(
     initialRecord?.financePaymentReference ??
-    initialRecord?.requestNumber ??
-    "",
+      initialRecord?.requestNumber ??
+      "",
   );
   const [transactionProof, setTransactionProof] = useState<File | null>(null);
   const [error, setError] = useState("");
@@ -126,6 +133,17 @@ export function InvoicePaymentFinanceReview({
     setError("");
     setIsSaving(true);
     try {
+      if (onPreparePayment) {
+        await onPreparePayment({
+          paymentDate: paymentDate,
+          paymentReference: paymentReference.trim(),
+          notes: undefined,
+        });
+        setSuccess(
+          "Details verified. Continue to bank payment steps below; payment is still pending.",
+        );
+        return;
+      }
       const updated = await processInvoicePaymentByFinance(
         record.id,
         account.id,
@@ -294,7 +312,9 @@ export function InvoicePaymentFinanceReview({
             )}
             <h2>
               {canProcess
-                ? "Mark payment as processed"
+                ? onPreparePayment
+                  ? "Verify payment details"
+                  : "Mark payment as processed"
                 : canUploadProof
                   ? "Upload transaction proof"
                   : canComplete
@@ -310,8 +330,9 @@ export function InvoicePaymentFinanceReview({
                 {canProcess && (
                   <>
                     <span>
-                      Check the invoice and supporting documents, then confirm
-                      the payment information.
+                      {onPreparePayment
+                        ? "Check the invoice, beneficiary and supporting documents. Verify details opens the next selected request automatically, including other payment types. After the last request, choose one-by-one or bulk bank processing."
+                        : "Check the invoice and supporting documents, then confirm the payment information."}
                     </span>
                     <label>
                       <span>Payment date</span>
@@ -336,8 +357,9 @@ export function InvoicePaymentFinanceReview({
                         type="checkbox"
                       />
                       <span>
-                        I confirm that this payment has been processed and I
-                        reviewed the supporting documents.
+                        {onPreparePayment
+                          ? "I checked the request, beneficiary and supporting documents."
+                          : "I confirm that this payment has been processed and I reviewed the supporting documents."}
                       </span>
                     </label>
                     <button
@@ -351,7 +373,10 @@ export function InvoicePaymentFinanceReview({
                       type="button"
                       onClick={processPayment}
                     >
-                      Mark as payment processed <b aria-hidden="true">→</b>
+                      {onPreparePayment
+                        ? "Verify details"
+                        : "Mark as payment processed"}{" "}
+                      <b aria-hidden="true">→</b>
                     </button>
                   </>
                 )}
