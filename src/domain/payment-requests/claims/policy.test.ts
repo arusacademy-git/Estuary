@@ -6,7 +6,7 @@ import {
   normalizeTechAllowance,
   proratedAnnualEntitlement,
   requiresTechManagerApproval,
-  normalizeClaimRouting,
+  normalizeClaimInput,
   validateClaimInput,
 } from './policy';
 import type { ClaimLine, ClaimType, CreateClaimInput } from './types';
@@ -33,7 +33,7 @@ function line(amount: number): ClaimLine {
 }
 
 describe('Claim account codes', () => {
-  it.each<ClaimType>(['EXPENSE', 'INTERNET_COMMUTE', 'MEDICAL', 'MILEAGE', 'PD', 'TECH'])(
+  it.each<ClaimType>(['EXPENSE', 'MILEAGE'])(
     'requires an account code on %s entries',
     (claimType) => {
       const input = techClaim(50);
@@ -54,6 +54,22 @@ describe('Claim account codes', () => {
       expect(validateClaimInput(input, { medicalUsedThisYear: 0 })).toBe('');
     },
   );
+
+  it('requires a choice on Internet/Commute entries with no recognized account code', () => {
+    const input = normalizeClaimInput({ ...techClaim(50), claimType: 'INTERNET_COMMUTE' });
+    expect(validateClaimInput(input, { medicalUsedThisYear: 0 })).toBe(
+      'Choose Internet or Commute for every claim entry.',
+    );
+  });
+
+  it('recovers Commute from its account code in a draft without a saved category', () => {
+    const input = techClaim(50);
+    input.lines[0].accountType = '907-006';
+    expect(normalizeClaimInput({ ...input, claimType: 'INTERNET_COMMUTE' }).lines[0]).toMatchObject({
+      accountType: '907-006 COMMUTE CLAIM',
+      internetCommuteKind: 'COMMUTE',
+    });
+  });
 });
 
 describe('Claim project routing', () => {
@@ -61,7 +77,7 @@ describe('Claim project routing', () => {
     'requires a project and Manager for %s',
     (claimType) => {
       const input = { ...techClaim(50), claimType };
-      expect(normalizeClaimRouting(input)).toEqual(input);
+      expect(normalizeClaimInput(input)).toEqual(input);
       input.lines[0].division = '';
       expect(validateClaimInput(input, { medicalUsedThisYear: 0 })).toContain('Choose a Project Name');
       input.managerApproverId = undefined;
@@ -69,19 +85,25 @@ describe('Claim project routing', () => {
     },
   );
 
-  it.each<ClaimType>(['INTERNET_COMMUTE', 'MEDICAL', 'PD', 'TECH'])(
+  it.each([
+    ['INTERNET_COMMUTE', '907-001 STAFF WELFARE - INTERNET'],
+    ['MEDICAL', '907-003 STAFF WELFARE - MEDICAL'],
+    ['PD', '907-004 STAFF WELFARE - PD'],
+    ['TECH', '907-002 STAFF WELFARE - TECH'],
+  ] as const)(
     'accepts %s without a Manager, Project or Subproject',
-    (claimType) => {
+    (claimType, accountType) => {
       const input = { ...techClaim(50), claimType, managerApproverIds: ['legacy-manager'] };
       input.lines[0].projectSubCode = 'A1';
-      const normalized = normalizeClaimRouting(input);
+      input.lines[0].internetCommuteKind = 'INTERNET';
+      const normalized = normalizeClaimInput(input);
       const context = { medicalUsedThisYear: 0 };
       expect(normalized.managerApproverId).toBeUndefined();
       expect(normalized.managerApproverIds).toBeUndefined();
       expect(normalized.lines[0]).toMatchObject({
         division: '',
         projectSubCode: undefined,
-        accountType: input.lines[0].accountType,
+        accountType,
         receiptLink: input.lines[0].receiptLink,
       });
       expect(validateClaimInput(normalized, context)).toBe('');

@@ -17,7 +17,7 @@ import {
   claimTotal,
   claimUsesProject,
   isClaimManager,
-  normalizeClaimRouting,
+  normalizeClaimInput,
   validateClaimInput,
 } from "@/domain/payment-requests/claims/policy";
 import type {
@@ -544,7 +544,7 @@ export async function createClaimInDatabase(
   receiptUploads: ClaimReceiptUpload[],
   mode: "draft" | "submit" = "submit",
 ) {
-  const draftInput = normalizeClaimRouting(rawInput);
+  const draftInput = normalizeClaimInput(rawInput);
   for (const upload of receiptUploads) {
     if (
       !(upload.mimeType in receiptExtensions) ||
@@ -718,7 +718,7 @@ export async function updateClaimDraftInDatabase(
   receiptUploads: ClaimReceiptUpload[],
   mode: "draft" | "submit",
 ) {
-  const draftInput = normalizeClaimRouting(rawInput);
+  const draftInput = normalizeClaimInput(rawInput);
   for (const upload of receiptUploads) {
     if (
       !(upload.mimeType in receiptExtensions) ||

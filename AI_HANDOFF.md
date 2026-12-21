@@ -1,5 +1,9 @@
 # AI_HANDOFF.md
 
+## Session update - Staff welfare Claim account codes
+
+- Issue #337 is assigned to `afiq-work`. PD, Tech and Medical use fixed account codes, and Internet/Commute exposes only codes 907-001 and 907-006. The form and repository apply the same mapping. No migration.
+
 ## Session update - Travel Allowance employee position
 
 - Issue #331 is assigned to `afiq-work`. The signed-in contact endpoint also returns the position from the employee directory. Travel Allowance displays the position and refreshes it on submission or resubmission before saving the snapshot. No migration is required.

@@ -43,7 +43,7 @@ export function validateClaimLine(
   const errors: ClaimLineValidationErrors = {
     expenseDate: validDate(line.expenseDate, "Date"),
     details: requiredText(line.details, "Description and purpose"),
-    accountType: requiredText(line.accountType, "Account code"),
+    accountType: claimType === "INTERNET_COMMUTE" ? undefined : requiredText(line.accountType, "Account code"),
     division: claimUsesProject(claimType)
       ? requiredText(line.division, "Project name")
       : undefined,
@@ -56,8 +56,7 @@ export function validateClaimLine(
             : "Choose a valid sub-project code.")),
     internetCommuteKind:
       claimType === "INTERNET_COMMUTE" &&
-      line.internetCommuteKind !== undefined &&
-      !["INTERNET", "COMMUTE"].includes(line.internetCommuteKind)
+      !["INTERNET", "COMMUTE"].some((kind) => kind === line.internetCommuteKind)
         ? "Choose Internet or Commute."
         : undefined,
   };

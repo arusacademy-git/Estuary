@@ -9,13 +9,14 @@ import {
   submitClaimDraft,
 } from "@/data/payment-requests/claims/api";
 import { notifyClaimSubmitted } from "@/features/payment-request/notifications/claim-notifications";
+import { applyClaimAccountCode, CLAIM_INTERNET_COMMUTE_ACCOUNTS } from "@/domain/payment-requests/claims/account-codes";
 import {
   claimLimit,
   claimLineAmount,
   claimTotal,
   claimUsesProject,
   ENTITLEMENT_CLAIM_DIRECTOR_EMAIL,
-  normalizeClaimRouting,
+  normalizeClaimInput,
   MEDICAL_ANNUAL_LIMIT,
   mileageRate,
 } from "@/domain/payment-requests/claims/policy";
@@ -87,7 +88,6 @@ const makeLine = (): ClaimLine => ({
   accountType: "",
   division: "",
   projectSubCode: "",
-  internetCommuteKind: "INTERNET",
   amount: 0,
   from: "",
   to: "",
@@ -132,7 +132,9 @@ export function ClaimForm({
   const [directorId, setDirectorId] = useState(
     initialRecord?.directorApproverId ?? "",
   );
-  const [lines, setLines] = useState<ClaimLine[]>(initialRecord?.lines ?? []);
+  const [lines, setLines] = useState<ClaimLine[]>(() =>
+    initialRecord?.lines.map((line) => applyClaimAccountCode(initialRecord.claimType, line)) ?? [],
+  );
   const [receiptFiles, setReceiptFiles] = useState<Record<string, File>>({});
   const [entryModal, setEntryModal] = useState<{
     line: ClaimLine;
@@ -174,7 +176,7 @@ export function ClaimForm({
       setTechExtended(Boolean(snapshot.techExtended));
       setLines(
         snapshot.lines?.length
-          ? snapshot.lines.map((line) => ({ ...line }))
+          ? snapshot.lines.map((line) => applyClaimAccountCode(snapshot.claimType ?? "EXPENSE", line))
           : [],
       );
       setNotes(snapshot.notes ?? "");
@@ -224,7 +226,7 @@ export function ClaimForm({
   function buildInput(
     currentAccount: NonNullable<typeof account>,
   ): CreateClaimInput {
-    return normalizeClaimRouting({
+    return normalizeClaimInput({
       organizationId: "beta-arus-org",
       requesterId: currentAccount.id,
       requesterName: currentAccount.name,
@@ -255,7 +257,7 @@ export function ClaimForm({
   function openNewEntry() {
     setEntryErrors({});
     setEntryFiles({});
-    setEntryModal({ line: makeLine(), mode: "ADD" });
+    setEntryModal({ line: applyClaimAccountCode(claimType, makeLine()), mode: "ADD" });
   }
 
   function openEditEntry(line: ClaimLine) {
@@ -275,13 +277,11 @@ export function ClaimForm({
 
   function saveEntry(addAnother = false) {
     if (!entryModal) return;
-    const line = {
+    const line = applyClaimAccountCode(claimType, {
       ...entryModal.line,
       division: usesProject ? entryModal.line.division : "",
       projectSubCode: usesProject ? entryModal.line.projectSubCode ?? "" : undefined,
-      internetCommuteKind:
-        entryModal.line.internetCommuteKind ?? ("INTERNET" as const),
-    };
+    });
     const nextEntryErrors = validateClaimLine(
       claimType,
       line,
@@ -310,7 +310,7 @@ export function ClaimForm({
     });
     if (addAnother) {
       setEntryFiles({});
-      setEntryModal({ line: makeLine(), mode: "ADD" });
+      setEntryModal({ line: applyClaimAccountCode(claimType, makeLine()), mode: "ADD" });
       return;
     }
     closeEntryModal();
@@ -1353,19 +1353,24 @@ function ClaimEntryModal({
           {claimType === "INTERNET_COMMUTE" && (
             <fieldset className={styles.claimForField}>
               <legend>
-                Claim for <em>*</em>
+                Account code <em>*</em>
               </legend>
               {(["INTERNET", "COMMUTE"] as const).map((kind) => (
                 <label key={kind}>
                   <input
                     type="radio"
                     name="internet-commute-kind"
-                    checked={(line.internetCommuteKind ?? "INTERNET") === kind}
-                    onChange={() => onChange({ internetCommuteKind: kind })}
+                    {...invalidFieldProps("claim-entry-kind-error", errors.internetCommuteKind)}
+                    checked={line.internetCommuteKind === kind}
+                    onChange={() => onChange({
+                      internetCommuteKind: kind,
+                      accountType: CLAIM_INTERNET_COMMUTE_ACCOUNTS[kind],
+                    })}
                   />
-                  <span>{kind === "INTERNET" ? "Internet" : "Commute"}</span>
+                  <span>{CLAIM_INTERNET_COMMUTE_ACCOUNTS[kind]}</span>
                 </label>
               ))}
+              <FieldError id="claim-entry-kind-error">{errors.internetCommuteKind}</FieldError>
             </fieldset>
           )}
           <label className={styles.modalDateField}>
@@ -1475,21 +1480,23 @@ function ClaimEntryModal({
               </label>
             </>
           )}
-          <label className={styles.modalAccountField}>
-            <span>
-              Type of account <em>*</em>
-            </span>
-            <ClaimAccountPicker
-              key={line.id}
-              value={line.accountType}
-              options={CLAIM_ACCOUNT_TYPES}
-              error={errors.accountType}
-              onChange={(accountType) => onChange({ accountType })}
-            />
-            <FieldError id="claim-entry-account-error">
-              {errors.accountType}
-            </FieldError>
-          </label>
+          {claimType !== "INTERNET_COMMUTE" && (
+            <label className={styles.modalAccountField}>
+              <span>{claimUsesProject(claimType) ? "Type of account" : "Account code"} <em>*</em></span>
+              {claimUsesProject(claimType) ? (
+                <ClaimAccountPicker
+                  key={line.id}
+                  value={line.accountType}
+                  options={CLAIM_ACCOUNT_TYPES}
+                  error={errors.accountType}
+                  onChange={(accountType) => onChange({ accountType })}
+                />
+              ) : (
+                <input value={line.accountType} readOnly />
+              )}
+              <FieldError id="claim-entry-account-error">{errors.accountType}</FieldError>
+            </label>
+          )}
           <label className={styles.modalFullField}>
             <span>
               Description & purpose <em>*</em>

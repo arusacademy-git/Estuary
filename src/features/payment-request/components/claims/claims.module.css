@@ -3528,12 +3528,18 @@
 
 .claimForField {
   display: flex;
+  flex-wrap: wrap;
+  grid-column: 1 / -1;
   gap: 8px;
   order: 3 !important;
   margin: 0;
   padding: 0;
   border: 0;
   min-width: 0;
+}
+
+.claimForField > [id] {
+  flex-basis: 100%;
 }
 
 .claimForField legend {
