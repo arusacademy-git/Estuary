@@ -1,42 +1,48 @@
-'use client';
+"use client";
 
-import {
-  useEffect,
-  useState,
-} from 'react';
+import { useEffect, useState } from "react";
 
-import type { ReactNode } from 'react';
+import type { ReactNode } from "react";
 
-import { usePathname } from 'next/navigation';
-import { signOut } from 'next-auth/react';
+import { usePathname } from "next/navigation";
+import { signOut } from "next-auth/react";
 
-import RoleSidebar from './role-sidebar';
-import { BetaHeaderIcons } from './beta-header-icons';
+import RoleSidebar from "./role-sidebar";
+import { BetaHeaderIcons } from "./beta-header-icons";
 
 import {
   clearAuthenticatedBetaAccount,
   storeAuthenticatedBetaAccount,
   type BetaAccount,
-} from '@/lib/auth/beta-accounts';
+} from "@/lib/auth/beta-accounts";
 
-import styles from './beta.module.css';
-import { loadSharedProgrammes } from '@/features/administration/admin-settings';
+import styles from "./beta.module.css";
+import { loadSharedProgrammes } from "@/features/administration/admin-settings";
 
 type PaymentContext = {
-  type: 'payment-voucher' | 'invoice' | 'travel' | 'cash-advance' | 'petty-cash' | 'claim';
+  type:
+    | "payment-voucher"
+    | "invoice"
+    | "travel"
+    | "cash-advance"
+    | "petty-cash"
+    | "claim";
 };
 
 function paymentContext(pathname: string): PaymentContext | null {
-  const detailRoute = pathname.includes('/payment-records/')
-    || pathname.includes('/payment-requests/')
-    || /^(?:\/beta)?\/payment-vouchers\/[^/]+/.test(pathname);
-  if (!detailRoute || pathname.endsWith('/new') || pathname.endsWith('/bulk')) return null;
-  if (pathname.includes('/petty-cash/')) return { type: 'petty-cash' };
-  if (pathname.includes('/cash-advance/')) return { type: 'cash-advance' };
-  if (pathname.includes('/invoice-payment')) return { type: 'invoice' };
-  if (pathname.includes('/travel-allowance')) return { type: 'travel' };
-  if (pathname.includes('/claims/')) return { type: 'claim' };
-  if (pathname.includes('/payment-vouchers/')) return { type: 'payment-voucher' };
+  const detailRoute =
+    pathname.includes("/payment-records/") ||
+    pathname.includes("/payment-requests/") ||
+    /^(?:\/beta)?\/payment-vouchers\/[^/]+/.test(pathname);
+  if (!detailRoute || pathname.endsWith("/new") || pathname.endsWith("/bulk"))
+    return null;
+  if (pathname.includes("/petty-cash/")) return { type: "petty-cash" };
+  if (pathname.includes("/cash-advance/")) return { type: "cash-advance" };
+  if (pathname.includes("/invoice-payment")) return { type: "invoice" };
+  if (pathname.includes("/travel-allowance")) return { type: "travel" };
+  if (pathname.includes("/claims/")) return { type: "claim" };
+  if (pathname.includes("/payment-vouchers/"))
+    return { type: "payment-voucher" };
   return null;
 }
 
@@ -50,16 +56,18 @@ export default function BetaShell({
   const pathname = usePathname();
 
   const isPublicPage =
-    pathname === '/' ||
-    pathname === '/beta' ||
-    pathname.startsWith('/recipient/') ||
-    pathname.startsWith('/beta/recipient/');
+    pathname === "/" ||
+    pathname === "/beta" ||
+    pathname.startsWith("/recipient/") ||
+    pathname.startsWith("/beta/recipient/");
   const account = authenticatedAccount;
   const currentPaymentContext = paymentContext(pathname);
   const [legacySessionReady, setLegacySessionReady] = useState(false);
-  const [programmeState, setProgrammeState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [programmeState, setProgrammeState] = useState<
+    "loading" | "ready" | "error"
+  >("loading");
   const [switchingPersona, setSwitchingPersona] = useState(false);
-  const [personaError, setPersonaError] = useState('');
+  const [personaError, setPersonaError] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -79,33 +87,53 @@ export default function BetaShell({
   useEffect(() => {
     if (!account) return;
     let active = true;
-    loadSharedProgrammes().then(() => { if (active) setProgrammeState('ready'); })
-      .catch(() => { if (active) setProgrammeState('error'); });
-    return () => { active = false; };
+    loadSharedProgrammes()
+      .then(() => {
+        if (active) setProgrammeState("ready");
+      })
+      .catch(() => {
+        if (active) setProgrammeState("error");
+      });
+    return () => {
+      active = false;
+    };
   }, [account]);
 
   async function handleSignOut() {
     clearAuthenticatedBetaAccount();
-    await signOut({ redirectTo: '/' });
+    await signOut({ redirectTo: "/" });
   }
 
   async function switchPersona(persona: string) {
     setSwitchingPersona(true);
-    setPersonaError('');
+    setPersonaError("");
     try {
-      const response = await fetch('/api/v1/developer/persona', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+      const response = await fetch("/api/v1/developer/persona", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ persona }),
       });
       if (!response.ok) {
-        const body = await response.json().catch(() => null) as { message?: string } | null;
-        throw new Error(body?.message ?? 'Could not switch test role. Reload and try again.');
+        const body = (await response.json().catch(() => null)) as {
+          message?: string;
+        } | null;
+        throw new Error(
+          body?.message ?? "Could not switch test role. Reload and try again.",
+        );
+      }
+      if (persona === "finance") {
+        window.localStorage.setItem("estuary:finance-workspace", "finance");
       }
       clearAuthenticatedBetaAccount();
-      window.location.assign('/beta/dashboard');
+      window.location.assign(
+        persona === "finance"
+          ? "/beta/dashboard?workspace=finance"
+          : "/beta/dashboard",
+      );
     } catch (error) {
-      setPersonaError(error instanceof Error ? error.message : 'Could not switch test role.');
+      setPersonaError(
+        error instanceof Error ? error.message : "Could not switch test role.",
+      );
       setSwitchingPersona(false);
     }
   }
@@ -114,10 +142,12 @@ export default function BetaShell({
     return children;
   }
 
-  if (!legacySessionReady || !account || programmeState !== 'ready') {
+  if (!legacySessionReady || !account || programmeState !== "ready") {
     return (
       <main className={styles.sessionLoading}>
-        {programmeState === 'error' ? 'Shared programme settings are unavailable. Reload to try again.' : 'Loading your Estuary workspace…'}
+        {programmeState === "error"
+          ? "Shared programme settings are unavailable. Reload to try again."
+          : "Loading your Estuary workspace…"}
       </main>
     );
   }
@@ -126,13 +156,19 @@ export default function BetaShell({
     <div className={styles.shell}>
       <RoleSidebar account={account} />
 
-      <main className={styles.main} data-payment-context={currentPaymentContext?.type}>
+      <main
+        className={styles.main}
+        data-payment-context={currentPaymentContext?.type}
+      >
         {account.developer && (
           <div className={styles.developerBar}>
             <strong>Developer test access</strong>
-            <span>Actions use the selected test account and are saved in this environment.</span>
+            <span>
+              Actions use the selected test account and are saved in this
+              environment.
+            </span>
             <label>
-              Test role{' '}
+              Test role{" "}
               <select
                 aria-label="Developer test role"
                 value={account.developer.persona}
@@ -150,9 +186,7 @@ export default function BetaShell({
           </div>
         )}
         <header className={styles.header}>
-          <strong className={styles.headerBrand}>
-            Estuary Beta
-          </strong>
+          <strong className={styles.headerBrand}>Estuary Beta</strong>
 
           <div className={styles.headerAccount}>
             <BetaHeaderIcons accountId={account.id} />
