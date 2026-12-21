@@ -1,40 +1,126 @@
 "use client";
-
-import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
-import { fetchCashAdvances } from "@/data/payment-requests/cash-advance/cash-advance-api";
+import type { CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  fetchFinanceDashboard,
+  fetchFinanceBankGroups,
+  type FinanceBankGroup,
+  financeCompletedStatuses,
+  financeNeedsProcessing,
+  financeOverviewGroup,
+  financeOverviewAction,
+  type FinanceOverviewGroup,
+} from "@/data/dashboard/finance-dashboard-api";
+import {
+  managerTypeCodes,
+  managerTypeLabels,
+  type ManagerDashboardRecord,
+} from "@/data/dashboard/manager-dashboard-api";
+import { directorAttention } from "@/data/dashboard/director-dashboard-api";
+import type { BetaAccount } from "@/lib/auth/beta-accounts";
 import type { CashAdvanceRecord } from "@/domain/payment-requests/cash-advance/types";
 import { cashAdvanceReconciliationDueAt } from "@/domain/payment-requests/cash-advance/policy";
+import { fetchSqlEntryTracking } from "@/data/sql-entry-tracker/api";
 import {
   FinancePendingProcessing,
   openFinanceProcessingReview,
 } from "@/features/payment-request/components/finance-pending-processing/finance-pending-processing";
 import { MyRequestAction } from "@/features/payment-records/components/shared/my-request-action";
-
-import {
-  fetchFinanceDashboard,
-  financeCompletedStatuses,
-  financeNeedsProcessing,
-} from "@/data/dashboard/finance-dashboard-api";
-import { createLocalNotification } from "@/data/notifications/local-notification-store";
-import { type ManagerDashboardRecord } from "@/data/dashboard/manager-dashboard-api";
-import type { BetaAccount } from "@/lib/auth/beta-accounts";
-
 import { DirectorDashboardOrgOverview } from "../director/director-dashboard-org-overview";
-import styles from "./finance-dashboard.module.css";
 import { FinanceProgrammeBudgets } from "./finance-programme-budgets";
-
-type FinanceTab = "QUEUE" | "ORG";
-const money = (value: number) =>
-  new Intl.NumberFormat("en-MY", {
-    style: "currency",
-    currency: "MYR",
-    minimumFractionDigits: 2,
-  }).format(value);
-const axisMoney = (value: number) =>
-  value >= 1000 ? `RM ${Math.round(value / 1000)}k` : `RM ${Math.round(value)}`;
+import styles from "./finance-dashboard.module.css";
+const money = (n: number) =>
+  new Intl.NumberFormat("en-MY", { style: "currency", currency: "MYR" }).format(
+    n,
+  );
+const date = (value?: string) =>
+  value && Number.isFinite(Date.parse(value))
+    ? new Date(value).toLocaleDateString("en-MY", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+      })
+    : "Not recorded";
+const monthKey = (value: string | Date) =>
+  new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kuala_Lumpur",
+    year: "numeric",
+    month: "2-digit",
+  })
+    .format(new Date(value))
+    .slice(0, 7);
+const cards: {
+  key: FinanceOverviewGroup;
+  title: string;
+  copy: string;
+  icon: string;
+  color: string;
+}[] = [
+  {
+    key: "PENDING",
+    title: "Pending processing",
+    copy: "Waiting for a Finance action",
+    icon: "in-progress-clock-icon.png",
+    color: "#bd6500",
+  },
+  {
+    key: "SENT",
+    title: "Sent to Director",
+    copy: "Processed · awaiting bank approval via Slack",
+    icon: "send-to-director-tile@4x.png",
+    color: "#7739e8",
+  },
+  {
+    key: "REJECTED",
+    title: "Rejected",
+    copy: "Requester submits a new form",
+    icon: "rejected-inactive-shield-white.png",
+    color: "#e01b42",
+  },
+  {
+    key: "UNRECONCILED",
+    title: "Unreconciled",
+    copy: "CA / PC receipts outstanding",
+    icon: "reconciliation-sync-white.png",
+    color: "#2458ff",
+  },
+  {
+    key: "COMPLETED",
+    title: "Completed",
+    copy: "Paid or fully closed",
+    icon: "completed-check-icon.png",
+    color: "#008552",
+  },
+];
+const actionLabels: Record<string, string> = {
+  PROCESS: "Process",
+  RECONCILE: "Review reconciliation",
+  GENERATE_PV: "Generate PV",
+  UPLOAD_PROOF: "Upload proof",
+  REVIEW_PROOF: "Review proof",
+  VERIFY_SIGNED_PV: "Verify signed PV",
+  VERIFY_REQUEST: "Verify",
+  VIEW: "View",
+};
+function Icon({ file }: { file: string }) {
+  return file.endsWith("-white.png") ? (
+    <i
+      aria-hidden="true"
+      className={styles.publicIcon}
+      style={{ "--icon": `url("/assets/icons/${file}")` } as CSSProperties}
+    />
+  ) : (
+    <img
+      alt=""
+      aria-hidden="true"
+      className={styles.publicImage}
+      width={32}
+      height={32}
+      src={`/assets/icons/${file}`}
+    />
+  );
+}
 export function financeReconciliationDeadline(record: CashAdvanceRecord) {
   const paidAt =
     record.paymentMadeAt ?? record.bankApprovedAt ?? record.financePaidAt;
@@ -50,586 +136,931 @@ export function financeReconciliationDeadline(record: CashAdvanceRecord) {
 }
 
 export function FinanceDashboard({ account }: { account: BetaAccount }) {
-  const [tab, setTab] = useState<FinanceTab>("QUEUE");
-  const [records, setRecords] = useState<ManagerDashboardRecord[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [now, setNow] = useState(() => new Date());
-  const [reconciliationOpen, setReconciliationOpen] = useState(false);
-  const [cashAdvances, setCashAdvances] = useState<CashAdvanceRecord[]>([]);
-  const [refreshVersion, setRefreshVersion] = useState(0);
-  const [loadError, setLoadError] = useState("");
-  const [reminderError, setReminderError] = useState("");
-  const reconciliationDialog = useRef<HTMLElement>(null);
-  const [reminded, setReminded] = useState<Set<string>>(() => new Set());
-
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(new Date()), 60_000);
-    return () => window.clearInterval(timer);
-  }, []);
-
+  const [records, setRecords] = useState<ManagerDashboardRecord[]>([]),
+    [loading, setLoading] = useState(true),
+    [error, setError] = useState(""),
+    [sqlCount, setSqlCount] = useState<number | null>(null);
+  const [now, setNow] = useState(() => new Date()),
+    [insights, setInsights] = useState(false),
+    [revision, setRevision] = useState(0);
+  const [filter, setFilter] = useState<FinanceOverviewGroup | null>(null),
+    [type, setType] = useState("ALL"),
+    [action, setAction] = useState("ALL"),
+    [search, setSearch] = useState(""),
+    [page, setPage] = useState(1),
+    [pageSize, setPageSize] = useState(10);
+  const [selection, setSelection] = useState<{ scope: string; keys: string[] }>(
+    { scope: "", keys: [] },
+  );
+  const tableRef = useRef<HTMLElement>(null);
+  const [recordView, setRecordView] = useState<"payment" | "batch">("payment");
+  const [bankGroups, setBankGroups] = useState<FinanceBankGroup[]>([]);
+  const [batchError, setBatchError] = useState("");
   useEffect(() => {
     let active = true;
-    Promise.all([
-      fetchFinanceDashboard(account),
-      fetchCashAdvances({
-        role: "finance",
-        userId: account.id,
-        includeAll: true,
-      }),
-    ])
-      .then(([items, advances]) => {
+    const load = () =>
+      fetchFinanceBankGroups()
+        .then((groups) => {
+          if (active) {
+            setBankGroups(groups);
+            setBatchError("");
+          }
+        })
+        .catch((e) => {
+          if (active)
+            setBatchError(
+              e instanceof Error ? e.message : "Could not load bank groups.",
+            );
+        });
+    void load();
+    const timer = window.setInterval(load, 30000);
+    window.addEventListener("estuary:finance-queue-changed", load);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      window.removeEventListener("estuary:finance-queue-changed", load);
+    };
+  }, [account.id]);
+  useEffect(() => {
+    let active = true,
+      busy = false;
+    async function load() {
+      if (busy) return;
+      busy = true;
+      try {
+        const data = await fetchFinanceDashboard(account);
         if (active) {
-          setRecords(items);
-          setCashAdvances(advances);
-          setLoadError("");
+          setRecords(data);
+          setError("");
         }
-      })
-      .catch((error: unknown) => {
+      } catch (e) {
         if (active)
-          setLoadError(
-            error instanceof Error
-              ? error.message
+          setError(
+            e instanceof Error
+              ? e.message
               : "Finance overview could not be loaded.",
           );
-      })
-      .finally(() => {
+      } finally {
+        busy = false;
         if (active) setLoading(false);
+      }
+    }
+    void load();
+    const timer = window.setInterval(load, 30000);
+    const refresh = () => void load();
+    window.addEventListener("focus", refresh);
+    window.addEventListener("estuary:finance-queue-changed", refresh);
+    window.addEventListener("estuary:action-counts-changed", refresh);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener("estuary:finance-queue-changed", refresh);
+      window.removeEventListener("estuary:action-counts-changed", refresh);
+    };
+  }, [account, revision]);
+  useEffect(() => {
+    let active = true;
+    fetchSqlEntryTracking(account.id)
+      .then((entries) => {
+        if (active)
+          setSqlCount(
+            entries.filter((e) =>
+              ["PENDING_ENTRY", "NEEDS_CORRECTION"].includes(e.status),
+            ).length,
+          );
+      })
+      .catch(() => {
+        if (active) setSqlCount(null);
       });
     return () => {
       active = false;
     };
-  }, [account, refreshVersion]);
-
+  }, [account.id, revision]);
   useEffect(() => {
-    const refresh = () => setRefreshVersion((value) => value + 1);
-    window.addEventListener("estuary:finance-queue-changed", refresh);
-    window.addEventListener("estuary:action-counts-changed", refresh);
-    return () => {
-      window.removeEventListener("estuary:finance-queue-changed", refresh);
-      window.removeEventListener("estuary:action-counts-changed", refresh);
-    };
+    const timer = window.setInterval(() => setNow(new Date()), 60000);
+    return () => window.clearInterval(timer);
   }, []);
-  useEffect(() => {
-    if (!reconciliationOpen) return;
-    const previous = document.body.style.overflow;
-    const trigger = document.activeElement as HTMLElement | null;
-    document.body.style.overflow = "hidden";
-    reconciliationDialog.current
-      ?.querySelector<HTMLButtonElement>("button")
-      ?.focus();
-    const keyboard = (event: KeyboardEvent) => {
-      if (
-        event.target instanceof Element &&
-        event.target.closest('[role="dialog"]') !== reconciliationDialog.current
+
+  const counts = Object.fromEntries(
+    cards.map((card) => [
+      card.key,
+      records.filter((r) => financeOverviewGroup(r) === card.key).length,
+    ]),
+  ) as Record<FinanceOverviewGroup, number>;
+  const filtered = useMemo(
+    () =>
+      records
+        .filter(
+          (r) =>
+            (!filter || financeOverviewGroup(r) === filter) &&
+            (type === "ALL" || r.type === type) &&
+            (action === "ALL" || financeOverviewAction(r) === action) &&
+            `${r.reference} ${r.requesterName} ${r.purpose}`
+              .toLowerCase()
+              .includes(search.trim().toLowerCase()),
+        )
+        .sort((a, b) => {
+          const ap = financeNeedsProcessing(a),
+            bp = financeNeedsProcessing(b);
+          return (
+            Number(bp) - Number(ap) ||
+            (ap
+              ? (a.submittedAt || a.updatedAt).localeCompare(
+                  b.submittedAt || b.updatedAt,
+                )
+              : b.updatedAt.localeCompare(a.updatedAt))
+          );
+        }),
+    [records, filter, type, action, search],
+  );
+  const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize)),
+    currentPage = Math.min(page, pageCount),
+    rows = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+  const scope = JSON.stringify([
+    filter,
+    type,
+    action,
+    search,
+    records.map((r) => [r.type, r.id, r.status, r.updatedAt]),
+  ]);
+  const selectedKeys = selection.scope === scope ? selection.keys : [];
+  const key = (r: ManagerDashboardRecord) =>
+    `${managerTypeCodes[r.type]}:${r.id}`;
+  const selected = filtered.filter(
+    (r) => financeNeedsProcessing(r) && selectedKeys.includes(key(r)),
+  );
+  const selectable = rows.filter(financeNeedsProcessing),
+    allChecked =
+      selectable.length > 0 &&
+      selectable.every((r) => selectedKeys.includes(key(r)));
+  function select(keys: string[]) {
+    setSelection({ scope, keys });
+  }
+  function changeFilter(value: FinanceOverviewGroup | null) {
+    setFilter(value);
+    setPage(1);
+    setSelection({ scope: "", keys: [] });
+  }
+  function reviewSelected() {
+    if (!selected.length) return;
+    window.dispatchEvent(
+      new CustomEvent("estuary:finance-review-request", {
+        detail: { keys: selected.map(key) },
+      }),
+    );
+  }
+  const monthly = Array.from({ length: 6 }, (_, index) => {
+    const d = new Date(now.getFullYear(), now.getMonth() - 5 + index, 1);
+    const total = records
+      .filter(
+        (r) =>
+          financeCompletedStatuses.has(r.status) &&
+          monthKey(r.updatedAt) === monthKey(d),
       )
-        return;
-      if (event.key === "Escape") setReconciliationOpen(false);
-      if (event.key !== "Tab") return;
-      const nodes = Array.from(
-        reconciliationDialog.current?.querySelectorAll<HTMLElement>(
-          'button:not(:disabled),a[href],[tabindex="0"]',
-        ) ?? [],
-      );
-      const first = nodes[0],
-        last = nodes[nodes.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last?.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first?.focus();
-      }
-    };
-    document.addEventListener("keydown", keyboard);
-    return () => {
-      document.body.style.overflow = previous;
-      document.removeEventListener("keydown", keyboard);
-      trigger?.focus();
-    };
-  }, [reconciliationOpen]);
-
-  const queue = records.filter(financeNeedsProcessing);
-  const completed = records.filter((record) =>
-    financeCompletedStatuses.has(record.status),
-  );
-  const released = records.filter(
-    (record) =>
-      financeCompletedStatuses.has(record.status) ||
-      [
-        "PAYMENT_PROCESSED",
-        "FINANCE_VERIFIED",
-        "TRANSACTION_PROOF_UPLOADED",
-      ].includes(record.status),
-  );
-  const unreconciled = cashAdvances.filter(
-    (record) =>
-      record.status.includes("RECONCILIATION") ||
-      (record.status === "RETURNED_TO_STAFF" &&
-        record.returnedStage === "RECONCILIATION"),
-  );
-  const reconciliationRows = unreconciled.map((cash) => {
-    const due = financeReconciliationDeadline(cash);
-    const days = due
-      ? due.getTime() < now.getTime()
-        ? -Math.max(1, Math.ceil((now.getTime() - due.getTime()) / 86_400_000))
-        : Math.ceil((due.getTime() - now.getTime()) / 86_400_000)
-      : null;
-    return {
-      id: cash.id,
-      reference: cash.requestNumber,
-      requesterId: cash.requesterId,
-      requesterName: cash.requesterName,
-      amount: cash.totalAmount,
-      status: cash.status,
-      href: `/beta/payment-records/cash-advance/${cash.id}`,
-      cash,
-      due,
-      days,
-    };
+      .reduce((sum, r) => sum + r.amount, 0);
+    return { label: d.toLocaleDateString("en-MY", { month: "short" }), total };
   });
-  const overdueRows = reconciliationRows.filter(
-    (record) => record.days !== null && record.days < 0,
+  const max = Math.max(1, ...monthly.map((m) => m.total));
+  const attentionCounts = records.reduce(
+    (sum, record) => {
+      const flags = directorAttention(record, now);
+      for (const key of [
+        "APPROVAL",
+        "FINANCE",
+        "RECONCILIATION",
+        "REJECTED",
+      ] as const)
+        if (flags[key]) sum[key] += 1;
+      return sum;
+    },
+    { APPROVAL: 0, FINANCE: 0, RECONCILIATION: 0, REJECTED: 0 },
   );
-  const reminderRows = overdueRows.filter(
-    (record) =>
-      record.status !== "PENDING_FINANCE_RECONCILIATION" &&
-      !reminded.has(record.id),
-  );
-  const releasedByMonth = Array.from({ length: 6 }, (_, offset) => {
-    const date = new Date(now.getFullYear(), now.getMonth() - 5 + offset, 1);
-    const total = released
-      .filter((record) => {
-        const value = new Date(record.updatedAt);
-        return (
-          value.getFullYear() === date.getFullYear() &&
-          value.getMonth() === date.getMonth()
-        );
-      })
-      .reduce((sum, record) => sum + record.amount, 0);
-    return {
-      key: `${date.getFullYear()}-${date.getMonth()}`,
-      label: new Intl.DateTimeFormat("en-MY", { month: "short" }).format(date),
-      total,
-    };
-  });
-  const chartMaximum = Math.max(
-    1,
-    ...releasedByMonth.map((month) => month.total),
-  );
-  const releasedTotal = releasedByMonth.reduce(
-    (sum, month) => sum + month.total,
-    0,
-  );
-  const monthlyAverage = releasedTotal / releasedByMonth.length;
-  const greeting =
-    now.getHours() < 12
-      ? "Good morning"
-      : now.getHours() < 18
-        ? "Good afternoon"
-        : "Good evening";
-  const remindRequester = async (
-    record: Pick<
-      ManagerDashboardRecord,
-      "id" | "reference" | "href" | "requesterId"
-    >,
-  ) => {
-    try {
-      await createLocalNotification({
-        actorId: account.id,
-        entityId: record.id,
-        entityType: "CASH_ADVANCE",
-        href: record.href,
-        message: `${account.name} sent a reminder for ${record.reference}. Upload the outstanding receipts to complete reconciliation.`,
-        recipientId: record.requesterId,
-        referenceNumber: record.reference,
-        title: `Reconciliation reminder from ${account.name}`,
-        type: "GENERAL",
-      });
-      setReminded((current) => new Set(current).add(record.id));
-    } catch (error) {
-      setReminderError(
-        error instanceof Error ? error.message : "Reminder could not be sent.",
-      );
-    }
-  };
-
+  const attentionChips = [
+    {
+      key: "APPROVAL" as const,
+      label: "Delayed approvals",
+      note: "No recorded update for 7 days or more",
+    },
+    {
+      key: "FINANCE" as const,
+      label: "Finance too long",
+      note: "No recorded update for 5 days or more",
+    },
+    {
+      key: "RECONCILIATION" as const,
+      label: "Reconciliation 30+ days",
+      note: "No recorded update for 30 days or more",
+    },
+    {
+      key: "REJECTED" as const,
+      label: "Rejected this month",
+      note: "Rejected records updated this month",
+    },
+  ];
+  const title = filter
+    ? cards.find((c) => c.key === filter)!.title
+    : "All payment requests";
   if (loading)
-    return <div className={styles.loading}>Loading Finance workspace…</div>;
-
+    return (
+      <main className={styles.loading} role="status">
+        Loading Finance workspace…
+      </main>
+    );
   return (
     <main className={styles.dashboard}>
       <section className={styles.hero}>
         <div>
           <p>
-            {greeting}, {account.name.split(" ")[0]} ·{" "}
-            {new Intl.DateTimeFormat("en-MY", { dateStyle: "medium" }).format(
-              now,
-            )}
+            {now.getHours() < 12
+              ? "Good morning"
+              : now.getHours() < 18
+                ? "Good afternoon"
+                : "Good evening"}
+            , {account.name.split(" ")[0]} · {date(now.toISOString())}
           </p>
-          <h1>Finance workspace</h1>
-          <span>Verify, process and record payments across Estuary.</span>
+          <h1>{insights ? "Organisation insights" : "Finance workspace"}</h1>
+          <span>
+            Verify, process and record payments across Estuary, all from this
+            page.
+          </span>
         </div>
-        <div>
-          <Link href="/beta/finance/pending-processing">
-            Open processing queue →
-          </Link>
-          <span>{queue.length} to process</span>
+        <div className={styles.heroActions}>
+          {insights ? (
+            <button type="button" onClick={() => setInsights(false)}>
+              ← Back to overview
+            </button>
+          ) : (
+            <button type="button" className={styles.guide} disabled>
+              How it works · step-by-step guide
+            </button>
+          )}
         </div>
       </section>
-
-      {loadError && (
-        <div className={styles.overviewError} role="alert">
-          {loadError}{" "}
-          <button
-            type="button"
-            onClick={() => setRefreshVersion((value) => value + 1)}
-          >
+      {error && (
+        <p className={styles.error} role="alert">
+          {error}{" "}
+          <button type="button" onClick={() => setRevision((v) => v + 1)}>
             Retry
           </button>
-        </div>
+        </p>
       )}
-      <nav className={styles.tabs} aria-label="Finance dashboard view">
-        <button
-          aria-pressed={tab === "QUEUE"}
-          onClick={() => setTab("QUEUE")}
-          type="button"
-        >
-          Finance queue <span>{queue.length}</span>
-        </button>
-        <button
-          aria-pressed={tab === "ORG"}
-          onClick={() => setTab("ORG")}
-          type="button"
-        >
-          Org overview
-        </button>
-      </nav>
-
-      {tab === "QUEUE" ? (
+      {insights ? (
         <>
-          <section className={styles.kpis}>
-            {[
-              [
-                "Pending processing",
-                queue.length,
-                "Waiting for a Finance action",
-                "pending",
-                "/assets/icons/pending-processing-tile.png",
-              ],
-              [
-                "Received by Finance",
-                records.length,
-                "Across all payment types",
-                "received",
-                "/assets/icons/received-by-finance-tile.png",
-              ],
-              [
-                "Payments completed",
-                completed.length,
-                "Paid and closed",
-                "completed",
-                "/assets/icons/payments-completed-tile.png",
-              ],
-              [
-                "Unreconciled advances",
-                unreconciled.length,
-                "Staff receipts or Finance verification due",
-                "reconciliation",
-                "/assets/icons/unreconciled-advances-tile.png",
-              ],
-            ].map(([label, value, note, tone, icon]) => (
-              <article
-                data-clickable={tone === "reconciliation"}
-                data-tone={tone}
-                key={label}
-                onClick={() => {
-                  if (tone === "reconciliation") setReconciliationOpen(true);
-                }}
-                onKeyDown={(event) => {
-                  if (
-                    tone === "reconciliation" &&
-                    (event.key === "Enter" || event.key === " ")
-                  )
-                    setReconciliationOpen(true);
-                }}
-                role={tone === "reconciliation" ? "button" : undefined}
-                tabIndex={tone === "reconciliation" ? 0 : undefined}
-              >
-                <span>{label}</span>
-                <strong>{value}</strong>
-                <small>{note}</small>
-                <i>
-                  <Image alt="" height={22} src={String(icon)} width={22} />
-                </i>
-              </article>
-            ))}
+          <DirectorDashboardOrgOverview
+            account={account}
+            now={now}
+            records={records}
+          />
+          <FinanceProgrammeBudgets accountId={account.id} />
+        </>
+      ) : (
+        <>
+          <section className={styles.insightCard}>
+            <div>
+              <h2 className={styles.insightHeading}>
+                <Icon file="accounting-codes-tile.png" />
+                Organisation insights
+              </h2>
+              <p>
+                Spending by project, payment types and what is stuck across
+                every team.
+              </p>
+              <div className={styles.insightChips}>
+                {attentionChips.map((chip) => (
+                  <span key={chip.key} data-tone={chip.key} title={chip.note}>
+                    <strong>{attentionCounts[chip.key]}</strong>
+                    {chip.label}
+                  </span>
+                ))}
+              </div>
+            </div>
+            <button type="button" onClick={() => setInsights(true)}>
+              View org insights →
+            </button>
           </section>
-
-          <FinancePendingProcessing overview />
-
-          <section className={styles.chartCard}>
+          <div className={styles.statGrid}>
+            {cards.map((card) => (
+              <button
+                key={card.key}
+                type="button"
+                aria-pressed={filter === card.key}
+                className={styles.statCard}
+                style={{ "--tone": card.color } as CSSProperties}
+                onClick={() =>
+                  changeFilter(filter === card.key ? null : card.key)
+                }
+              >
+                <span>
+                  {card.title}
+                  <Icon file={card.icon} />
+                </span>
+                <strong>{counts[card.key]}</strong>
+                <small>{card.copy}</small>
+                {filter === card.key && <em>Showing below ↓</em>}
+              </button>
+            ))}
+          </div>
+          <section
+            ref={tableRef}
+            className={styles.queueCard}
+            aria-label="Finance payment requests"
+          >
+            <header className={styles.tableHeader}>
+              <div>
+                <h2>{title}</h2>
+                <p>
+                  {filter === "PENDING"
+                    ? "Oldest submitted first. Tick requests to review their Finance actions together."
+                    : "Select a stat to filter, or show all request statuses."}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  changeFilter(null);
+                  setType("ALL");
+                  setAction("ALL");
+                  setSearch("");
+                }}
+              >
+                Show all statuses
+              </button>
+            </header>
+            <div
+              className={styles.recordTabs}
+              role="tablist"
+              aria-label="Finance records view"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={recordView === "payment"}
+                onClick={() => setRecordView("payment")}
+              >
+                By payment
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={recordView === "batch"}
+                onClick={() => setRecordView("batch")}
+              >
+                By batch
+              </button>
+            </div>
+            {recordView === "batch" ? (
+              <FinanceBankGroups
+                groups={bankGroups}
+                error={batchError}
+                filter={filter}
+              />
+            ) : (
+              <>
+                <div className={styles.filters}>
+                  <label>
+                    Search
+                    <input
+                      value={search}
+                      placeholder="Search reference or name"
+                      onChange={(e) => {
+                        setSearch(e.target.value);
+                        setSelection({ scope: "", keys: [] });
+                        setPage(1);
+                      }}
+                    />
+                  </label>
+                  <label>
+                    Payment type
+                    <select
+                      value={type}
+                      onChange={(e) => {
+                        setType(e.target.value);
+                        setSelection({ scope: "", keys: [] });
+                        setPage(1);
+                      }}
+                    >
+                      <option value="ALL">All payment types</option>
+                      {Object.entries(managerTypeLabels).map(
+                        ([value, label]) => (
+                          <option key={value} value={value}>
+                            {label}
+                          </option>
+                        ),
+                      )}
+                    </select>
+                  </label>
+                  <label>
+                    Finance action
+                    <select
+                      value={action}
+                      onChange={(e) => {
+                        setAction(e.target.value);
+                        setSelection({ scope: "", keys: [] });
+                        setPage(1);
+                      }}
+                    >
+                      <option value="ALL">All Finance actions</option>
+                      {Object.entries(actionLabels).map(([value, label]) => (
+                        <option key={value} value={value}>
+                          {label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+                {filter === "SENT" && (
+                  <div className={styles.info}>
+                    Awaiting assigned Director bank approval via Slack. Sending
+                    a list does not approve a payment.
+                    <button
+                      type="button"
+                      onClick={() =>
+                        window.dispatchEvent(
+                          new Event("estuary:finance-open-slack"),
+                        )
+                      }
+                    >
+                      Prepare Slack payment list
+                    </button>
+                  </div>
+                )}
+                {filter === "REJECTED" && (
+                  <p className={styles.rejected}>
+                    Rejected requests can’t be amended. To continue, the
+                    requester submits a new form with the corrected details.
+                  </p>
+                )}
+                {selected.length > 0 && (
+                  <div className={styles.selection}>
+                    <strong>
+                      {selected.length} selected ·{" "}
+                      {money(selected.reduce((sum, r) => sum + r.amount, 0))}
+                    </strong>
+                    <span>Review each request before saving its action.</span>
+                    <button type="button" onClick={() => select([])}>
+                      Clear
+                    </button>
+                    <button type="button" onClick={reviewSelected}>
+                      Process {selected.length} selected
+                    </button>
+                  </div>
+                )}
+                <div className={styles.tableScroll}>
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>
+                          <input
+                            type="checkbox"
+                            aria-label="Select Finance actions on this page"
+                            checked={allChecked}
+                            disabled={!selectable.length}
+                            onChange={() =>
+                              select(
+                                allChecked
+                                  ? selectedKeys.filter(
+                                      (k) =>
+                                        !selectable.some((r) => key(r) === k),
+                                    )
+                                  : [
+                                      ...new Set([
+                                        ...selectedKeys,
+                                        ...selectable.map(key),
+                                      ]),
+                                    ],
+                              )
+                            }
+                          />
+                        </th>
+                        <th>Reference</th>
+                        <th>Requester</th>
+                        <th>Amount</th>
+                        <th>Submitted</th>
+                        <th>Purpose</th>
+                        <th>Status</th>
+                        <th>Action</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {rows.map((r) => (
+                        <tr
+                          key={`${r.type}:${r.id}`}
+                          data-selected={selectedKeys.includes(key(r))}
+                        >
+                          <td>
+                            <input
+                              type="checkbox"
+                              aria-label={`Select ${r.reference}`}
+                              disabled={!financeNeedsProcessing(r)}
+                              checked={
+                                selectedKeys.includes(key(r)) &&
+                                financeNeedsProcessing(r)
+                              }
+                              onChange={() =>
+                                select(
+                                  selectedKeys.includes(key(r))
+                                    ? selectedKeys.filter((k) => k !== key(r))
+                                    : [...selectedKeys, key(r)],
+                                )
+                              }
+                            />
+                          </td>
+                          <td>
+                            <strong>{r.reference}</strong>
+                            <small>{r.typeLabel}</small>
+                          </td>
+                          <td>{r.requesterName}</td>
+                          <td>
+                            <strong>{money(r.amount)}</strong>
+                          </td>
+                          <td>{date(r.submittedAt)}</td>
+                          <td className={styles.purpose} title={r.purpose}>
+                            {r.purpose}
+                          </td>
+                          <td>
+                            <span
+                              className={styles.badge}
+                              data-awaiting={
+                                r.status === "PAYMENT_PROCESSED" ||
+                                r.status.startsWith("AWAITING_")
+                              }
+                              data-pending={
+                                r.status.startsWith("PENDING_") ||
+                                financeOverviewGroup(r) === "PENDING"
+                              }
+                              data-group={financeOverviewGroup(r)}
+                            >
+                              {r.status === "PAYMENT_PROCESSED"
+                                ? "Awaiting bank approval via Slack"
+                                : r.statusLabel}
+                            </span>
+                            <small>Updated {date(r.updatedAt)}</small>
+                          </td>
+                          <td>
+                            {financeNeedsProcessing(r) ? (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  openFinanceProcessingReview(key(r))
+                                }
+                              >
+                                {actionLabels[financeOverviewAction(r)]}
+                              </button>
+                            ) : (
+                              <MyRequestAction
+                                record={{
+                                  ...r,
+                                  type:
+                                    r.type === "EXPENSE_CLAIM"
+                                      ? "CLAIM"
+                                      : r.type,
+                                  draft: false,
+                                }}
+                                label="View"
+                                organizationId=""
+                                requesterId={account.id}
+                                onDraftDeleted={() => {}}
+                              />
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                      {!rows.length && (
+                        <tr>
+                          <td colSpan={8}>No requests match these filters.</td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+                <footer className={styles.pagination}>
+                  <span>
+                    Showing{" "}
+                    {filtered.length ? (currentPage - 1) * pageSize + 1 : 0}–
+                    {Math.min(currentPage * pageSize, filtered.length)} of{" "}
+                    {filtered.length}
+                  </span>
+                  <label>
+                    Rows per page{" "}
+                    <select
+                      value={pageSize}
+                      onChange={(e) => {
+                        setPageSize(Number(e.target.value));
+                        setPage(1);
+                      }}
+                    >
+                      {[5, 10, 20].map((n) => (
+                        <option key={n}>{n}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <nav aria-label="Finance request pages">
+                    <button
+                      type="button"
+                      aria-label="Previous page"
+                      disabled={currentPage === 1}
+                      onClick={() => setPage(currentPage - 1)}
+                    >
+                      ‹
+                    </button>
+                    <span>
+                      Page {currentPage} of {pageCount}
+                    </span>
+                    <button
+                      type="button"
+                      aria-label="Next page"
+                      disabled={currentPage === pageCount}
+                      onClick={() => setPage(currentPage + 1)}
+                    >
+                      ›
+                    </button>
+                  </nav>
+                </footer>
+              </>
+            )}
+          </section>
+          <section className={styles.releaseCard}>
             <header>
               <div>
-                <h2>Payments released</h2>
-                <p>Money paid out by Finance each month, last 6 months.</p>
+                <h2>Completed payment totals</h2>
+                <p>
+                  Completed requests grouped by last update month, last six
+                  months. Payment dates are unavailable in this summary.
+                </p>
               </div>
-              <div className={styles.chartSummary}>
-                <span>
-                  This month so far
-                  <strong>{money(releasedByMonth.at(-1)?.total ?? 0)}</strong>
-                </span>
-                <span>
-                  Monthly average
-                  <strong>{money(monthlyAverage)}</strong>
-                </span>
+              <div>
+                <small>This month so far</small>
+                <strong>{money(monthly[5].total)}</strong>
+                <small>
+                  Monthly average{" "}
+                  {money(monthly.reduce((sum, m) => sum + m.total, 0) / 6)}
+                </small>
               </div>
             </header>
             <div className={styles.chart}>
-              <div className={styles.chartAxis} aria-hidden="true">
-                <span>{axisMoney(chartMaximum)}</span>
-                <span>{axisMoney(chartMaximum * 0.66)}</span>
-                <span>{axisMoney(chartMaximum * 0.33)}</span>
-                <span>RM 0</span>
-              </div>
-              {releasedByMonth.map((month, index) => (
-                <div key={month.key}>
-                  <strong>{money(month.total)}</strong>
+              {monthly.map((m, index) => (
+                <div key={m.label}>
+                  <strong>{money(m.total)}</strong>
                   <i
-                    data-current={index === releasedByMonth.length - 1}
-                    style={{
-                      height: `${Math.max(3, (month.total / chartMaximum) * 100)}%`,
-                    }}
+                    data-current={index === 5}
+                    style={{ height: `${(m.total / max) * 150}px` }}
                   />
                   <span>
-                    {month.label}
-                    {index === releasedByMonth.length - 1 ? " (so far)" : ""}
+                    {m.label}
+                    {index === 5 ? " (so far)" : ""}
                   </span>
                 </div>
               ))}
             </div>
           </section>
-
           <section className={styles.accountingCard}>
             <h2>Accounting and reconciliation</h2>
+            <p>Records to keep up to date after payment.</p>
             <div>
               <Link href="/beta/finance/sql-entry-tracker">
-                <i>
-                  <Image
-                    alt=""
-                    height={38}
-                    src="/assets/icons/sql-entry-tracker-tile.png"
-                    width={38}
-                  />
-                </i>
+                <Icon file="sql-entry-tracker-tile.png" />
                 <span>
                   <strong>SQL Entry Tracker</strong>
-                  <small>Paid transactions not yet recorded in SQL</small>
+                  <small>Saved entries pending or needing correction</small>
                 </span>
-                <b>{completed.length}</b>
+                <b>{sqlCount ?? "Unavailable"}</b>
+                <span>→</span>
               </Link>
-              <Link href="/beta/team-records?group=RECONCILED">
-                <i>
-                  <Image
-                    alt=""
-                    height={38}
-                    src="/assets/icons/unreconciled-advances-tile.png"
-                    width={38}
-                  />
-                </i>
+              <button
+                type="button"
+                onClick={() => {
+                  changeFilter("UNRECONCILED");
+                  tableRef.current?.scrollIntoView({ behavior: "smooth" });
+                }}
+              >
+                <Icon file="unreconciled-advances-tile.png" />
                 <span>
                   <strong>Reconciliation</strong>
-                  <small>Outstanding cash advances and petty cash</small>
+                  <small>
+                    Outstanding Cash Advance and Petty Cash receipts
+                  </small>
                 </span>
-                <b>{unreconciled.length}</b>
-              </Link>
+                <b>{counts.UNRECONCILED}</b>
+                <span>→</span>
+              </button>
             </div>
           </section>
         </>
-      ) : (
-        <div className={styles.orgOverview}>
-          <DirectorDashboardOrgOverview account={account} now={now} records={records} />
-          <FinanceProgrammeBudgets accountId={account.id} />
-        </div>
       )}
-      {reconciliationOpen &&
-        createPortal(
-          <div
-            className={styles.modalBackdrop}
-            onMouseDown={(event) => {
-              if (event.currentTarget === event.target)
-                setReconciliationOpen(false);
+      <FinancePendingProcessing overview actionsOnly />
+    </main>
+  );
+}
+
+function FinanceBankGroups({
+  groups,
+  error,
+  filter,
+}: {
+  groups: FinanceBankGroup[];
+  error: string;
+  filter: FinanceOverviewGroup | null;
+}) {
+  const [page, setPage] = useState(1),
+    [size, setSize] = useState(10),
+    [query, setQuery] = useState("");
+  const requestTypes: Record<
+    FinanceBankGroup["items"][number]["type"],
+    ManagerDashboardRecord["type"]
+  > = {
+    PV: "PAYMENT_VOUCHER",
+    INV: "INVOICE_PAYMENT",
+    TA: "TRAVEL_ALLOWANCE",
+    CA: "CASH_ADVANCE",
+    PC: "PETTY_CASH",
+    CL: "EXPENSE_CLAIM",
+  };
+  const visible = groups.filter(
+    (g) =>
+      (!filter ||
+        (g.status !== "CANCELLED" &&
+          g.items.some(
+            (item) =>
+              financeOverviewGroup({
+                type: requestTypes[item.type],
+                status: item.status,
+              }) === filter,
+          ))) &&
+      `${g.id} ${g.items.map((i) => i.reference).join(" ")}`
+        .toLowerCase()
+        .includes(query.toLowerCase()),
+  );
+  const pages = Math.max(1, Math.ceil(visible.length / size)),
+    current = Math.min(page, pages);
+  return (
+    <>
+      <p>
+        Saved bank preparation groups. Exported membership stays fixed. Bank
+        approval and final completion are shown by each request’s current
+        status. Stat filters show groups containing a matching request.
+      </p>
+      {error && (
+        <p role="alert" className={styles.rejected}>
+          {error}
+        </p>
+      )}
+      <div className={styles.filters}>
+        <label>
+          Search group or reference
+          <input
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setPage(1);
             }}
-            role="presentation"
-          >
-            <section
-              ref={reconciliationDialog}
-              aria-labelledby="reconciliation-title"
-              aria-modal="true"
-              className={styles.reconciliationModal}
-              role="dialog"
-            >
-              <header>
-                <Image
-                  alt=""
-                  height={42}
-                  src="/assets/icons/unreconciled-advances-tile.png"
-                  width={42}
-                />
-                <div>
-                  <h2 id="reconciliation-title">Unreconciled advances</h2>
-                  <p>
-                    Cash advances that were paid out but do not have all their
-                    receipts verified yet. Staff reconciliation and Finance
-                    verification are due within 30 days of payment.
-                  </p>
-                </div>
-                <button
-                  aria-label="Close"
-                  onClick={() => setReconciliationOpen(false)}
-                  type="button"
-                >
-                  ×
-                </button>
-              </header>
-              {(loadError || reminderError) && (
-                <p className={styles.overviewError} role="alert">
-                  {loadError || reminderError}
-                </p>
-              )}
-              <div className={styles.reconciliationSummary}>
-                <article data-tone="danger">
-                  <span>Outstanding</span>
-                  <strong>
-                    {money(
-                      reconciliationRows.reduce(
-                        (sum, record) => sum + record.amount,
-                        0,
-                      ),
-                    )}
-                  </strong>
-                </article>
-                <article>
-                  <span>Overdue</span>
-                  <strong>
-                    {overdueRows.length} advance
-                    {overdueRows.length === 1 ? "" : "s"}
-                  </strong>
-                </article>
-                <article>
-                  <span>Receipts status</span>
-                  <strong>
-                    {reconciliationRows.length
-                      ? `${reconciliationRows.length} awaiting completion`
-                      : loadError
-                        ? "Unavailable"
-                        : "All reconciled"}
-                  </strong>
-                </article>
-              </div>
-              <div className={styles.reconciliationTable}>
-                <div>
-                  <b>Reference</b>
-                  <b>Requester</b>
-                  <b>Advanced</b>
-                  <b>Receipts</b>
-                  <b>Due</b>
-                  <b>Action</b>
-                </div>
-                {reconciliationRows.map((record) => (
-                  <div key={record.id}>
-                    <strong>{record.reference}</strong>
-                    <span>{record.requesterName}</span>
-                    <strong>{money(record.amount)}</strong>
-                    <span className={styles.receiptProgress}>
+          />
+        </label>
+      </div>
+      <div className={`${styles.tableScroll} ${styles.batchTable}`}>
+        <table>
+          <thead>
+            <tr>
+              <th>Bank group</th>
+              <th>Method / created</th>
+              <th>Payments</th>
+              <th>Amount</th>
+              <th>Status</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            {visible
+              .slice((current - 1) * size, current * size)
+              .map((group) => {
+                const accepted = group.items.filter((i) => i.bankAccepted),
+                  total = group.items.reduce((n, i) => n + i.amount, 0);
+                const waiting = accepted.filter(
+                  (i) => !i.slackSent && i.status === "PAYMENT_PROCESSED",
+                );
+                const resumable =
+                  group.status === "RESERVED" ||
+                  (["PROCESSED", "PARTIALLY_PROCESSED"].includes(
+                    group.status,
+                  ) &&
+                    waiting.length > 0);
+                return (
+                  <tr key={group.id}>
+                    <td>
+                      <strong>{group.id}</strong>
                       <small>
-                        {record.status === "PENDING_FINANCE_RECONCILIATION"
-                          ? "Submitted · Finance review"
-                          : "Awaiting receipts"}
+                        {group.items.map((i) => i.reference).join(", ")}
                       </small>
-                      <i />
-                    </span>
-                    <em data-overdue={record.days !== null && record.days < 0}>
-                      {record.days === null
-                        ? "Deadline unavailable"
-                        : record.days < 0
-                          ? `${Math.abs(record.days)} day${Math.abs(record.days) === 1 ? "" : "s"} overdue`
-                          : `Due in ${record.days} day${record.days === 1 ? "" : "s"}`}
-                    </em>
-                    <div className={styles.reconciliationActions}>
-                      {record.status === "PENDING_FINANCE_RECONCILIATION" ? (
+                    </td>
+                    <td>
+                      {group.method === "bulk" ? "Bulk workbook" : "One by one"}
+                      <small>{date(group.createdAt)}</small>
+                    </td>
+                    <td>
+                      {group.items.length} exported/prepared
+                      <small>
+                        {accepted.length} accepted ·{" "}
+                        {group.items.filter((i) => i.bankRejected).length} bank
+                        rejected
+                      </small>
+                    </td>
+                    <td>
+                      {money(total)}
+                      <small>
+                        Accepted{" "}
+                        {money(accepted.reduce((n, i) => n + i.amount, 0))}
+                      </small>
+                    </td>
+                    <td>
+                      <span className={styles.batchBadge}>
+                        {group.status.replaceAll("_", " ")}
+                      </span>
+                      <small>
+                        {group.items
+                          .map(
+                            (i) =>
+                              `${i.reference}: ${i.status.replaceAll("_", " ")}`,
+                          )
+                          .join(" · ")}
+                      </small>
+                      {group.status === "SEND_UNCERTAIN" && (
+                        <small>
+                          Check Slack delivery before any retry. Automatic
+                          resending is blocked.
+                        </small>
+                      )}
+                    </td>
+                    <td>
+                      {resumable ? (
                         <button
                           type="button"
-                          onClick={() => {
-                            setReconciliationOpen(false);
-                            openFinanceProcessingReview(`CA:${record.id}`);
-                          }}
+                          onClick={() =>
+                            window.dispatchEvent(
+                              new CustomEvent(
+                                "estuary:finance-resume-bank-group",
+                                { detail: group },
+                              ),
+                            )
+                          }
                         >
-                          Reconcile
+                          {group.status === "RESERVED"
+                            ? "Resume"
+                            : "Review Slack"}
                         </button>
                       ) : (
-                        <>
-                          <MyRequestAction
-                            label="View"
-                            record={{
-                              id: record.id,
-                              type: "CASH_ADVANCE",
-                              reference: record.reference,
-                              purpose: record.cash.purpose,
-                              amount: record.amount,
-                              href: record.href,
-                              draft: false,
-                            }}
-                            organizationId="beta-arus-org"
-                            requesterId={account.id}
-                            onDraftDeleted={() => undefined}
-                          />
-                          {record.days !== null && record.days < 0 && (
-                            <button
-                              type="button"
-                              disabled={reminded.has(record.id)}
-                              onClick={() => void remindRequester(record)}
-                            >
-                              {reminded.has(record.id) ? "Reminded" : "Remind"}
-                            </button>
-                          )}
-                        </>
+                        "—"
                       )}
-                    </div>
-                  </div>
-                ))}
-                {!reconciliationRows.length && (
-                  <p>
-                    {loadError
-                      ? "Advance information is unavailable. Please retry."
-                      : "There are no unreconciled advances right now."}
-                  </p>
-                )}
-              </div>
-              <footer>
-                <small>
-                  Reminders go to the requester through the Estuary notification
-                  bell.
-                </small>
-                <button
-                  onClick={() => setReconciliationOpen(false)}
-                  type="button"
-                >
-                  Close
-                </button>
-                <button
-                  disabled={!reminderRows.length}
-                  onClick={() =>
-                    void Promise.all(reminderRows.map(remindRequester))
-                  }
-                  type="button"
-                >
-                  Remind all overdue ({reminderRows.length})
-                </button>
-              </footer>
-            </section>
-          </div>,
-          document.body,
-        )}
-    </main>
+                    </td>
+                  </tr>
+                );
+              })}
+            {!visible.length && (
+              <tr>
+                <td colSpan={6}>No bank groups match these filters.</td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+      <footer className={styles.pagination}>
+        <span>
+          Showing {visible.length ? (current - 1) * size + 1 : 0}–
+          {Math.min(current * size, visible.length)} of {visible.length} groups
+        </span>
+        <label>
+          Rows per page{" "}
+          <select
+            value={size}
+            onChange={(e) => {
+              setSize(Number(e.target.value));
+              setPage(1);
+            }}
+          >
+            {[5, 10, 20].map((n) => (
+              <option key={n}>{n}</option>
+            ))}
+          </select>
+        </label>
+        <nav aria-label="Bank group pages">
+          <button
+            type="button"
+            disabled={current === 1}
+            onClick={() => setPage(current - 1)}
+          >
+            ‹
+          </button>
+          <span>
+            Page {current} of {pages}
+          </span>
+          <button
+            type="button"
+            disabled={current === pages}
+            onClick={() => setPage(current + 1)}
+          >
+            ›
+          </button>
+        </nav>
+      </footer>
+    </>
   );
 }

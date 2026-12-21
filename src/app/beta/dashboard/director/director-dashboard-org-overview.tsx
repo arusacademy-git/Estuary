@@ -210,7 +210,9 @@ export function DirectorOverviewTable({
           </select>
         </label>
       </div>
-      <div className={shared.tableWrap}>
+      <div
+        className={`${shared.tableWrap} ${readOnly ? styles.orgRecordsTable : ""}`}
+      >
         <table>
           <thead>
             <tr>

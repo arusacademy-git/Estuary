@@ -1,17 +1,17 @@
-import { z } from 'zod';
-import { after } from 'next/server';
+import { z } from "zod";
+import { after } from "next/server";
 
 import {
   openFinanceReturnModal,
   reportFinanceSlackDecision,
   verifySlackSignature,
-} from '@/features/payment-request/finance-slack/finance-payment-list';
+} from "@/features/payment-request/finance-slack/finance-payment-list";
 import {
   decideFinanceSlackBatch,
   directorForSlackUser,
-} from '@/features/payment-request/finance-slack/finance-slack-batch';
+} from "@/features/payment-request/finance-slack/finance-slack-batch";
 
-const actionValue = z.object({ batchId: z.string().startsWith('PL-') });
+const actionValue = z.object({ batchId: z.string().startsWith("PL-") });
 const payloadSchema = z.object({
   type: z.string().optional(),
   actions: z
@@ -29,8 +29,8 @@ const payloadSchema = z.object({
           z.string(),
           z.record(
             z.string(),
-            z.object({ value: z.string().nullable().optional() })
-          )
+            z.object({ value: z.string().nullable().optional() }),
+          ),
         ),
       }),
     })
@@ -38,37 +38,41 @@ const payloadSchema = z.object({
 });
 
 const errorResponse = (message: string, status: number) =>
-  Response.json({ response_type: 'ephemeral', text: message }, { status });
+  Response.json({ response_type: "ephemeral", text: message }, { status });
 export const maxDuration = 120;
 
 function scheduleDecision(
   batchId: string,
-  directorId: string,
   slackUserId: string,
-  decision: 'APPROVED_IN_BANK' | 'RETURN_TO_FINANCE',
+  decision: "APPROVED_IN_BANK" | "RETURN_TO_FINANCE",
   reason?: string,
-  responseUrl?: string
+  responseUrl?: string,
 ) {
   after(async () => {
     let message: string;
     try {
+      const directorId = await directorForSlackUser(slackUserId, batchId);
+      if (!directorId)
+        throw new Error(
+          "Your Slack account is not linked to an active Estuary Director for this organization. Ask the administrator to link your Slack member ID to the assigned Director account (Developer Test Director for developer testing).",
+        );
       const result = await decideFinanceSlackBatch(
         batchId,
         directorId,
         decision,
         slackUserId,
-        reason
+        reason,
       );
       message = result.alreadyApplied
-        ? `${batchId} was already ${decision === 'APPROVED_IN_BANK' ? 'approved in bank' : 'returned to Finance'}.`
-        : `${batchId}: ${result.count} payments ${decision === 'APPROVED_IN_BANK' ? 'approved in bank' : 'returned to Finance'} in Estuary.`;
+        ? `${batchId} was already ${decision === "APPROVED_IN_BANK" ? "approved in bank" : "returned to Finance"}.`
+        : `${batchId}: ${result.count} payments ${decision === "APPROVED_IN_BANK" ? "approved in bank" : "returned to Finance"} in Estuary.`;
     } catch (error) {
-      message = `${batchId}: Estuary could not save the bank decision: ${error instanceof Error ? error.message : 'unknown error'}`;
+      message = `${batchId}: Estuary could not save the bank decision: ${error instanceof Error ? error.message : "unknown error"}`;
     }
     try {
       await reportFinanceSlackDecision(message, slackUserId, responseUrl);
     } catch (error) {
-      console.error('Finance Slack decision reply failed', error);
+      console.error("Finance Slack decision reply failed", error);
     }
   });
 }
@@ -78,62 +82,46 @@ export async function POST(request: Request) {
   if (
     !verifySlackSignature(
       rawBody,
-      request.headers.get('x-slack-request-timestamp'),
-      request.headers.get('x-slack-signature')
+      request.headers.get("x-slack-request-timestamp"),
+      request.headers.get("x-slack-signature"),
     )
   ) {
-    return errorResponse('Invalid Slack signature.', 401);
+    return errorResponse("Invalid Slack signature.", 401);
   }
-  const payloadText = new URLSearchParams(rawBody).get('payload');
-  if (!payloadText) return errorResponse('Missing Slack payload.', 400);
+  const payloadText = new URLSearchParams(rawBody).get("payload");
+  if (!payloadText) return errorResponse("Missing Slack payload.", 400);
   let json: unknown;
   try {
     json = JSON.parse(payloadText);
   } catch {
-    return errorResponse('Invalid Slack payload.', 400);
+    return errorResponse("Invalid Slack payload.", 400);
   }
   const parsed = payloadSchema.safeParse(json);
-  if (!parsed.success) return errorResponse('Invalid Slack action.', 400);
+  if (!parsed.success) return errorResponse("Invalid Slack action.", 400);
   const payload = parsed.data;
-  const action = payload.actions?.[0];
-  let selectedBatchId = payload.view?.private_metadata;
-  if (!selectedBatchId && action?.value) {
-    try {
-      const value = actionValue.safeParse(JSON.parse(action.value));
-      selectedBatchId = value.success ? value.data.batchId : undefined;
-    } catch {
-      return errorResponse('Invalid payment-list ID.', 400);
-    }
-  }
-  const directorId = await directorForSlackUser(payload.user.id, selectedBatchId ?? '');
-  if (!directorId)
-    return errorResponse(
-      'Your Slack user is not linked to an Estuary Director account.',
-      403
-    );
 
   try {
     if (
-      payload.type === 'view_submission' &&
-      payload.view?.callback_id === 'finance_return_payment_list'
+      payload.type === "view_submission" &&
+      payload.view?.callback_id === "finance_return_payment_list"
     ) {
       const reason =
-        payload.view.state.values.return_reason?.reason?.value?.trim() ?? '';
+        payload.view.state.values.return_reason?.reason?.value?.trim() ?? "";
       if (reason.length < 5)
         return Response.json({
-          response_action: 'errors',
+          response_action: "errors",
           errors: {
-            return_reason: 'Enter a reason of at least five characters.',
+            return_reason: "Enter a reason of at least five characters.",
           },
         });
       scheduleDecision(
         payload.view.private_metadata,
-        directorId,
         payload.user.id,
-        'RETURN_TO_FINANCE',
-        reason
+        "RETURN_TO_FINANCE",
+        reason,
+        payload.response_url,
       );
-      return Response.json({ response_action: 'clear' });
+      return Response.json({ response_action: "clear" });
     }
 
     const action = payload.actions?.[0];
@@ -141,37 +129,36 @@ export async function POST(request: Request) {
     try {
       rawValue = action?.value ? JSON.parse(action.value) : null;
     } catch {
-      return errorResponse('Invalid payment-list ID.', 400);
+      return errorResponse("Invalid payment-list ID.", 400);
     }
     const value = actionValue.safeParse(rawValue);
     if (!action || !value.success)
-      return errorResponse('Missing or invalid payment-list ID.', 400);
-    if (action.action_id === 'finance_return_to_finance') {
+      return errorResponse("Missing or invalid payment-list ID.", 400);
+    if (action.action_id === "finance_return_to_finance") {
       if (!payload.trigger_id)
-        return errorResponse('Slack did not provide a modal trigger.', 400);
+        return errorResponse("Slack did not provide a modal trigger.", 400);
       await openFinanceReturnModal(payload.trigger_id, value.data.batchId);
       return new Response(null, { status: 200 });
     }
-    if (action.action_id !== 'finance_approved_in_bank')
-      return errorResponse('Unsupported Slack action.', 400);
+    if (action.action_id !== "finance_approved_in_bank")
+      return errorResponse("Unsupported Slack action.", 400);
     scheduleDecision(
       value.data.batchId,
-      directorId,
       payload.user.id,
-      'APPROVED_IN_BANK',
+      "APPROVED_IN_BANK",
       undefined,
-      payload.response_url
+      payload.response_url,
     );
     return Response.json({
-      response_type: 'ephemeral',
-      text: 'Recording the bank decision in Estuary. A result will follow shortly.',
+      response_type: "ephemeral",
+      text: "Recording the bank decision in Estuary. A result will follow shortly.",
     });
   } catch (error) {
     return errorResponse(
       error instanceof Error
         ? error.message
-        : 'The bank decision could not be saved.',
-      409
+        : "The bank decision could not be saved.",
+      200,
     );
   }
 }

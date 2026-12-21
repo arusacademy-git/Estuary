@@ -712,3 +712,63 @@ tr[data-selected="true"]>.selectionCell~td {
     right: 14px;
   }
 }
+
+/* Compact organisation records, including when embedded in Finance overview. */
+.orgRecordsTable.orgRecordsTable table {
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.orgRecordsTable.orgRecordsTable th {
+  font-size: 10px;
+  letter-spacing: 1px;
+}
+
+.orgRecordsTable.orgRecordsTable th,
+.orgRecordsTable.orgRecordsTable td {
+  padding: 12px 14px;
+}
+
+.orgRecordsTable.orgRecordsTable thead button {
+  min-height: 0;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: inherit;
+  line-height: 1.5;
+  text-transform: inherit;
+}
+
+.orgRecordsTable.orgRecordsTable thead button:hover {
+  background: transparent;
+  color: #203b60;
+}
+
+.orgRecordsTable.orgRecordsTable td small {
+  margin-top: 4px;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.orgRecordsTable.orgRecordsTable tbody td:last-child button {
+  min-width: 72px;
+  min-height: 32px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 18px;
+  text-align: center;
+}
+
+.orgRecordsTable.orgRecordsTable td>span[data-tone] {
+  font-size: 11px;
+  line-height: 1.5;
+}
