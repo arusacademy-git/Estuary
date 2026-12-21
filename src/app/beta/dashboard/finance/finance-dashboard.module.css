@@ -891,3 +891,1403 @@
         flex-direction: column;
     }
 }
+
+/* Finance overview prototype. */
+.dashboard {
+    gap: 22px;
+    color: #203e66;
+    min-width: 0;
+}
+
+.dashboard button,
+.dashboard input,
+.dashboard select {
+    font-family: inherit;
+    font-size: 14px;
+}
+
+.dashboard button,
+.dashboard a {
+    transition:
+        background 0.15s,
+        color 0.15s;
+}
+
+.dashboard button {
+    cursor: pointer;
+}
+
+.dashboard button:disabled {
+    cursor: default;
+    opacity: 0.55;
+}
+
+.hero {
+    padding: 32px 36px;
+    box-shadow: none;
+    border-radius: 22px;
+    min-height: 194px;
+}
+
+.hero h1 {
+    font-size: 36px;
+    font-weight: 700;
+}
+
+.hero p {
+    font-size: 12px;
+}
+
+.hero>div:first-child>span {
+    font-size: 14px;
+    line-height: 1.6;
+}
+
+.hero .heroActions {
+    width: 340px;
+    position: relative;
+    display: grid;
+    gap: 12px;
+}
+
+.heroActions>button {
+    min-height: 54px;
+    border: 1px solid #203e66;
+    border-radius: 12px;
+    background: #203e66;
+    color: white;
+    font-weight: 700;
+}
+
+.heroActions>button.secondary {
+    background: white;
+    border-color: #cbd9eb;
+    color: #203e66;
+}
+
+.heroActions>button.secondary:hover {
+    background: #203e66;
+    color: white;
+}
+
+.guide {
+    display: block;
+    background: none;
+    border: 0;
+    color: #3063ff;
+    padding: 0;
+    margin-top: 16px;
+    text-align: left;
+    font-size: 13px !important;
+}
+
+.hero .guide:disabled {
+    opacity: 0.65;
+}
+
+.paymentMenu {
+    position: absolute;
+    top: 65px;
+    right: 0;
+    width: 340px;
+    z-index: 15;
+    padding: 14px;
+    background: white;
+    border: 1px solid #d8e3f2;
+    border-radius: 18px;
+    box-shadow: 0 12px 40px #17365f20;
+}
+
+.paymentMenu a {
+    display: block;
+    padding: 13px 16px;
+    color: #203e66 !important;
+    background: white !important;
+    text-align: left;
+    font-weight: 600;
+    text-decoration: none;
+    border-radius: 10px;
+}
+
+.paymentMenu a:hover {
+    background: #eef4ff !important;
+}
+
+.insightCard {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    background: white;
+    border: 1px solid #dbe5f1;
+    border-radius: 22px;
+    padding: 25px 36px;
+}
+
+.insightCard h2,
+.queueCard h2,
+.releaseCard h2,
+.accountingCard h2 {
+    font-size: 21px;
+    margin: 0 0 6px;
+    font-weight: 700;
+}
+
+.insightCard p,
+.tableHeader p,
+.accountingCard>p,
+.releaseCard p {
+    margin: 0;
+    color: #7487a2;
+    font-size: 14px;
+    line-height: 1.5;
+}
+
+.insightCard small {
+    display: block;
+    margin-top: 9px;
+    color: #456286;
+    font-size: 12px;
+}
+
+.insightCard>div {
+    flex: 1;
+}
+
+.insightCard>button {
+    min-height: 48px;
+    width: 300px;
+    background: white;
+    border: 1px solid #cbd9eb;
+    color: #203e66;
+    border-radius: 11px;
+    font-weight: 600;
+}
+
+.publicIcon {
+    display: inline-block;
+    width: 25px;
+    height: 25px;
+    flex: none;
+    background: currentColor;
+    mask: var(--icon) center/contain no-repeat;
+    -webkit-mask: var(--icon) center/contain no-repeat;
+}
+
+.insightCard>.publicIcon {
+    width: 36px;
+    height: 36px;
+    color: #2458ff;
+}
+
+.statGrid {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 16px;
+}
+
+.statCard {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    text-align: left;
+    min-height: 174px;
+    border: 2px solid #e0e8f3;
+    border-radius: 18px;
+    padding: 20px 22px;
+    background: white;
+    color: var(--tone);
+    font: inherit;
+}
+
+.statCard[aria-pressed="true"] {
+    border-color: var(--tone);
+}
+
+.statCard>span {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.statCard .publicIcon {
+    width: 30px;
+    height: 30px;
+}
+
+.statCard>strong {
+    font-size: 34px;
+    line-height: 1.2;
+    color: #203e66;
+    margin-top: 17px;
+}
+
+.statCard>small {
+    color: #7587a3;
+    font-size: 12px;
+    line-height: 1.5;
+    margin-top: 6px;
+}
+
+.statCard em {
+    align-self: flex-start;
+    font-size: 11px;
+    font-weight: 600;
+    font-style: normal;
+    padding: 4px 8px;
+    border-radius: 20px;
+    margin-top: 9px;
+    background: color-mix(in srgb, var(--tone) 9%, white);
+}
+
+.queueCard,
+.releaseCard,
+.accountingCard {
+    padding: 30px 34px;
+    background: white;
+    border: 1px solid #dbe5f1;
+    border-radius: 22px;
+    min-width: 0;
+    box-shadow: none;
+}
+
+.tableHeader {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 16px;
+}
+
+.queueCard button,
+.accountingCard button {
+    min-height: 38px;
+    padding: 8px 15px;
+    background: white;
+    border: 1px solid #cbd9eb;
+    border-radius: 9px;
+    color: #203e66;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.queueCard button:hover,
+.insightCard>button:hover {
+    background: #203e66;
+    color: white;
+}
+
+.queueCard button:disabled:hover {
+    background: white;
+    color: #7487a2;
+}
+
+.filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin: 18px 0;
+}
+
+.filters label {
+    display: grid;
+    gap: 6px;
+    color: #7385a0;
+    font-size: 11px;
+    min-width: 170px;
+}
+
+.filters label:first-child {
+    flex: 1;
+}
+
+.filters input,
+.filters select,
+.pagination select {
+    height: 42px;
+    border: 1px solid #ccdaed;
+    border-radius: 9px;
+    padding: 0 12px;
+    background: white;
+    color: #203e66;
+}
+
+.info,
+.rejected,
+.selection {
+    border-radius: 10px;
+    padding: 13px 16px;
+    margin: 14px 0;
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.info {
+    border: 1px solid #c5d7ff;
+    background: #f0f5ff;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    color: #2858e5;
+}
+
+.rejected {
+    border: 1px solid #ffc4cf;
+    background: #fff3f5;
+    color: #c5193e;
+}
+
+.selection {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    background: #eef4ff;
+    border: 1px solid #c4d6ff;
+}
+
+.selection>span {
+    flex: 1;
+    color: #7587a3;
+    font-size: 12px;
+}
+
+.selection>button:last-child {
+    background: #203e66;
+    color: white;
+}
+
+.tableScroll {
+    overflow: auto;
+}
+
+.tableScroll table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+}
+
+.tableScroll th {
+    text-align: left;
+    background: #f3f6fb;
+    color: #7085a3;
+    font-size: 10px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    padding: 13px 12px;
+    border-top: 1px solid #dbe5f1;
+}
+
+.tableScroll td {
+    padding: 17px 12px;
+    vertical-align: middle;
+    border-bottom: 1px solid #e9eef6;
+    line-height: 1.5;
+}
+
+.tableScroll tr[data-selected="true"] {
+    background: #f5f8ff;
+}
+
+.tableScroll td small {
+    display: block;
+    font-size: 11px;
+    color: #788aa5;
+    margin-top: 3px;
+}
+
+.tableScroll td strong {
+    font-weight: 600;
+}
+
+.tableScroll input[type="checkbox"] {
+    width: 17px;
+    height: 17px;
+    accent-color: #203e66;
+}
+
+.tableScroll .purpose {
+    max-width: 250px;
+    min-width: 160px;
+    overflow-wrap: anywhere;
+}
+
+.badge {
+    display: inline-block;
+    padding: 3px 9px;
+    border-radius: 16px;
+    background: #f0f3f8;
+    color: #536c8d;
+    font-size: 11px;
+    font-weight: 600;
+    max-width: 220px;
+}
+
+.badge[data-group="PENDING"] {
+    color: #345dff;
+    background: #eaf0ff;
+}
+
+.badge[data-group="SENT"] {
+    color: #7639d8;
+    background: #f2edff;
+}
+
+.badge[data-group="REJECTED"] {
+    color: #d6163e;
+    background: #ffedf1;
+}
+
+.badge[data-group="COMPLETED"] {
+    color: #008552;
+    background: #e7f7ee;
+}
+
+.badge[data-group="UNRECONCILED"] {
+    color: #2458ff;
+    background: #eaf0ff;
+}
+
+.pagination {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 15px 4px 0;
+    color: #7186a3;
+    font-size: 12px;
+}
+
+.pagination>span:first-child {
+    flex: 1;
+}
+
+.pagination select {
+    height: 36px;
+}
+
+.pagination button {
+    min-width: 36px;
+    font-size: 18px;
+}
+
+.releaseCard>header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 25px;
+}
+
+.releaseCard header>div:last-child {
+    display: grid;
+    text-align: right;
+    gap: 5px;
+}
+
+.releaseCard header strong {
+    font-size: 21px;
+}
+
+.releaseCard header small {
+    color: #7487a2;
+    font-size: 12px;
+}
+
+.releaseCard .chart {
+    height: 225px;
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 22px;
+    margin: 24px 0 0;
+    padding: 0;
+    border-bottom: 1px solid #dbe5f1;
+}
+
+.releaseCard .chart>div {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    min-width: 0;
+}
+
+.releaseCard .chart strong {
+    font-size: 11px;
+    white-space: nowrap;
+}
+
+.releaseCard .chart i {
+    display: block;
+    min-height: 2px;
+    width: 65%;
+    max-width: 95px;
+    background: #acc4e7;
+    border-radius: 8px 8px 0 0;
+}
+
+.releaseCard .chart i[data-current="true"] {
+    background: #203e66;
+}
+
+.releaseCard .chart span {
+    font-size: 12px;
+    white-space: nowrap;
+    color: #637c9e;
+}
+
+.accountingCard>div {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 18px;
+    margin-top: 18px;
+}
+
+.accountingCard>div>a,
+.accountingCard>div>button {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 22px;
+    border: 1px solid #dbe5f1;
+    border-radius: 14px;
+    text-decoration: none;
+    color: #203e66;
+    background: white;
+    text-align: left;
+    font: inherit;
+    white-space: normal;
+}
+
+.accountingCard>div>a>span:nth-child(2),
+.accountingCard>div>button>span:nth-child(2) {
+    flex: 1;
+}
+
+.accountingCard strong,
+.accountingCard small {
+    display: block;
+}
+
+.accountingCard small {
+    font-size: 12px;
+    color: #7487a2;
+    margin-top: 5px;
+}
+
+.accountingCard b {
+    font-size: 26px;
+}
+
+.accountingCard .publicIcon {
+    color: #2458ff;
+    width: 30px;
+    height: 30px;
+}
+
+.error {
+    color: #bc1f3a;
+    background: #fff2f3;
+    padding: 15px;
+    border-radius: 10px;
+}
+
+@media (max-width: 1200px) {
+    .statGrid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .hero .heroActions {
+        width: 270px;
+    }
+
+    .insightCard>button {
+        width: 220px;
+    }
+}
+
+@media (max-width: 760px) {
+
+    .hero,
+    .insightCard,
+    .tableHeader,
+    .releaseCard>header {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .hero .heroActions {
+        width: 100%;
+    }
+
+    .hero h1 {
+        font-size: 28px;
+    }
+
+    .hero,
+    .queueCard,
+    .releaseCard,
+    .accountingCard {
+        padding: 22px;
+    }
+
+    .statGrid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .statCard {
+        padding: 16px;
+        min-height: 150px;
+    }
+
+    .insightCard>button {
+        width: 100%;
+    }
+
+    .selection {
+        flex-wrap: wrap;
+    }
+
+    .selection>span {
+        flex-basis: 100%;
+    }
+
+    .accountingCard>div {
+        grid-template-columns: 1fr;
+    }
+
+    .releaseCard .chart {
+        gap: 8px;
+    }
+
+    .releaseCard .chart strong {
+        font-size: 9px;
+    }
+
+    .releaseCard .chart span {
+        font-size: 10px;
+    }
+
+    .releaseCard header>div:last-child {
+        text-align: left;
+    }
+}
+
+.publicImage {
+    display: inline-block;
+    width: 32px;
+    height: 32px;
+    object-fit: contain;
+    flex: none;
+}
+
+.insightCard>.publicImage {
+    width: 48px;
+    height: 48px;
+}
+
+.statCard .publicImage {
+    width: 38px;
+    height: 38px;
+}
+
+.tableScroll table {
+    color: #203e66;
+}
+
+.accountingCard .publicImage {
+    width: 38px;
+    height: 38px;
+}
+
+/* Match the effective Director overview typography (Manager hero + Staff cards/table). */
+.dashboard {
+    font-size: 13px;
+}
+
+.hero h1 {
+    font-size: 34px;
+    line-height: 1.2;
+    letter-spacing: -1px;
+}
+
+.hero p {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+}
+
+.hero>div:first-child>span {
+    font-size: 14px;
+    line-height: 1.6;
+}
+
+.hero .heroActions>button {
+    font-size: 13px;
+    font-weight: 750;
+}
+
+.insightCard h2,
+.queueCard h2,
+.releaseCard h2,
+.accountingCard h2 {
+    font-size: 20px;
+}
+
+.insightCard p,
+.tableHeader p,
+.accountingCard>p,
+.releaseCard p {
+    font-size: 14px;
+    line-height: 1.6;
+}
+
+.insightCard small {
+    font-size: 11px;
+}
+
+.insightCard>button,
+.queueCard button,
+.filters input,
+.filters select,
+.pagination select {
+    font-size: 13px;
+}
+
+.statCard>span {
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.statCard>strong {
+    font-size: 26px;
+}
+
+.statCard>small {
+    font-size: 12px;
+}
+
+.statCard em {
+    font-size: 10px;
+}
+
+.tableScroll table {
+    font-size: 12px;
+}
+
+.tableScroll th {
+    font-size: 10px;
+}
+
+.tableScroll td small,
+.badge {
+    font-size: 11px;
+}
+
+.pagination {
+    font-size: 13px;
+}
+
+.pagination button {
+    font-size: 18px;
+}
+
+.releaseCard header strong {
+    font-size: 20px;
+}
+
+@media (max-width: 760px) {
+    .hero h1 {
+        font-size: 28px;
+    }
+}
+
+/* Compact controls and insight heading, matching the Director overview. */
+.tableScroll td:last-child button {
+    min-height: 32px;
+    height: auto;
+    padding: 6px 10px;
+    border-radius: 8px;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 18px;
+}
+
+.queueCard>.tableHeader>button {
+    min-height: 36px;
+    padding: 7px 12px;
+    font-size: 13px;
+}
+
+.tableScroll .badge[data-pending="true"] {
+    color: #9b6200;
+    background: #fff4dc;
+}
+
+.insightCard {
+    padding: 24px 30px;
+    gap: 24px;
+}
+
+.insightHeading {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.insightHeading .publicImage {
+    width: 32px;
+    height: 32px;
+}
+
+.insightCard>button {
+    width: 240px;
+    min-height: 40px;
+    padding: 9px 16px;
+    font-size: 13px;
+}
+
+.insightChips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 10px;
+}
+
+.insightChips>span {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 4px 9px 4px 5px;
+    border: 1px solid #e2eaf5;
+    border-radius: 22px;
+    background: #f6f8fc;
+    color: #536a89;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.insightChips strong {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 24px;
+    height: 24px;
+    padding: 0 5px;
+    border-radius: 50%;
+    background: #fff0df;
+    color: #c96500;
+    font-size: 11px;
+}
+
+.insightChips [data-tone="FINANCE"] strong {
+    background: #e8efff;
+    color: #2458ff;
+}
+
+.insightChips [data-tone="RECONCILIATION"] strong {
+    background: #f1eaff;
+    color: #7739e8;
+}
+
+.insightChips [data-tone="REJECTED"] strong {
+    background: #ffedf0;
+    color: #e01b42;
+}
+
+@media (max-width: 760px) {
+    .insightCard {
+        padding: 22px;
+    }
+
+    .insightCard>button {
+        width: 100%;
+    }
+}
+
+/* Same table frame, notice banners and pagination rhythm as Director overview. */
+.tableScroll {
+    overflow: auto;
+    border: 1px solid #dbe5f1;
+    border-radius: 12px;
+}
+
+.tableScroll table {
+    width: 100%;
+    border-collapse: collapse;
+    text-align: left;
+    font-size: 12px;
+}
+
+.tableScroll th {
+    background: #f3f6fb;
+    color: #647b9b;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    border-top: 0;
+}
+
+.tableScroll th,
+.tableScroll td {
+    padding: 14px 16px;
+    border-bottom: 1px solid #e4ebf5;
+    vertical-align: middle;
+}
+
+.tableScroll tr:last-child td {
+    border-bottom: 0;
+}
+
+.tableScroll th:first-child,
+.tableScroll td:first-child {
+    width: 42px;
+    min-width: 42px;
+    padding-left: 16px;
+    padding-right: 6px;
+}
+
+.tableScroll td:nth-child(2) {
+    min-width: 145px;
+}
+
+.tableScroll td:nth-child(4) {
+    white-space: nowrap;
+}
+
+.tableScroll td:last-child,
+.tableScroll th:last-child {
+    text-align: right;
+    width: 100px;
+}
+
+.tableScroll td small {
+    display: block;
+    margin-top: 4px;
+    color: #687f9f;
+    font-size: 11px;
+    line-height: 1.5;
+}
+
+.tableScroll td:last-child button {
+    min-height: 32px;
+    padding: 7px 12px;
+    font-size: 12px;
+    line-height: 16px;
+}
+
+.tableScroll .badge {
+    padding: 4px 9px;
+    border-radius: 20px;
+    font-size: 11px;
+    font-weight: 650;
+}
+
+.tableScroll .badge[data-group="SENT"] {
+    background: #fff4dd;
+    color: #a36600;
+}
+
+.info,
+.rejected {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    border: 1px solid #c9d9ff;
+    border-radius: 10px;
+    background: #eef4ff;
+    color: #2563ff;
+    padding: 14px;
+    margin: 0 0 14px;
+    font-size: 12px;
+    line-height: 1.6;
+}
+
+.rejected {
+    border-color: #ffc0cd;
+    background: #fff5f7;
+    color: #c2173e;
+}
+
+.info button {
+    border: 0;
+    background: transparent;
+    color: inherit;
+    min-height: 32px;
+    padding: 5px 8px;
+    font: inherit;
+    font-weight: 750;
+    white-space: nowrap;
+}
+
+.info button:hover {
+    border-color: transparent;
+    background: transparent;
+    color: #1b44c7;
+    text-decoration: underline;
+}
+
+.selection {
+    padding: 14px;
+    border-color: #c9d9ff;
+    font-size: 12px;
+    line-height: 1.6;
+}
+
+.pagination {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding-top: 18px;
+    color: #687f9f;
+    font-size: 12px;
+}
+
+.pagination label,
+.pagination nav {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.pagination nav {
+    justify-self: end;
+}
+
+.pagination select {
+    font: inherit;
+    height: 40px;
+    padding: 7px 10px;
+    border: 1px solid #cbd9ee;
+    border-radius: 8px;
+}
+
+.pagination button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 28px;
+    min-height: 40px;
+    padding: 8px;
+    border: 1px solid #cbd9ee;
+    border-radius: 8px;
+    background: white;
+    color: #203b60;
+    font: inherit;
+    font-weight: 700;
+}
+
+.pagination button:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+
+@media (max-width: 760px) {
+    .pagination {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+    }
+
+    .pagination>span:first-child {
+        flex-basis: 100%;
+    }
+
+    .info {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+}
+
+/* Keep full status labels on one line without widening the desktop table. */
+.queueCard {
+    container-type: inline-size;
+}
+
+.tableScroll table {
+    table-layout: fixed;
+    min-width: 0;
+}
+
+.tableScroll th,
+.tableScroll td {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    padding-left: 10px;
+    padding-right: 10px;
+}
+
+.tableScroll th:first-child,
+.tableScroll td:first-child {
+    width: 36px;
+    min-width: 0;
+    padding-left: 12px;
+    padding-right: 4px;
+}
+
+.tableScroll th:nth-child(2),
+.tableScroll td:nth-child(2) {
+    width: 12%;
+    min-width: 0;
+}
+
+.tableScroll th:nth-child(3),
+.tableScroll td:nth-child(3) {
+    width: 14%;
+}
+
+.tableScroll th:nth-child(4),
+.tableScroll td:nth-child(4) {
+    width: 92px;
+}
+
+.tableScroll th:nth-child(5),
+.tableScroll td:nth-child(5) {
+    width: 100px;
+}
+
+.tableScroll th:nth-child(6),
+.tableScroll td:nth-child(6) {
+    width: auto;
+    min-width: 0;
+    max-width: none;
+}
+
+.tableScroll th:nth-child(7),
+.tableScroll td:nth-child(7) {
+    width: 252px;
+}
+
+.tableScroll th:last-child,
+.tableScroll td:last-child {
+    width: 120px;
+}
+
+.tableScroll .badge {
+    display: inline-flex;
+    align-items: center;
+    max-width: none;
+    white-space: nowrap;
+    overflow-wrap: normal;
+    line-height: 1.5;
+}
+
+.tableScroll .badge[data-pending="true"] {
+    background: #fff4dd;
+    color: #9b6200;
+}
+
+.tableScroll .badge[data-awaiting="true"] {
+    background: #f2edff;
+    color: #7739e8;
+}
+
+@container (max-width:850px) {
+    .tableScroll thead {
+        display: none;
+    }
+
+    .tableScroll table,
+    .tableScroll tbody {
+        display: block;
+        width: 100%;
+    }
+
+    .tableScroll tbody tr {
+        display: grid;
+        grid-template-columns: 32px minmax(0, 1fr);
+        padding: 12px;
+        gap: 8px 10px;
+        border-bottom: 1px solid #e4ebf5;
+    }
+
+    .tableScroll tbody tr:last-child {
+        border-bottom: 0;
+    }
+
+    .tableScroll td,
+    .tableScroll td:first-child,
+    .tableScroll td:nth-child(2),
+    .tableScroll td:nth-child(3),
+    .tableScroll td:nth-child(4),
+    .tableScroll td:nth-child(5),
+    .tableScroll td:nth-child(6),
+    .tableScroll td:nth-child(7),
+    .tableScroll td:last-child {
+        width: auto;
+        min-width: 0;
+        max-width: none;
+        padding: 0;
+        border: 0;
+    }
+
+    .tableScroll td:not(:first-child) {
+        grid-column: 2;
+    }
+
+    .tableScroll td:nth-child(3)::before {
+        content: "Requester: ";
+        color: #687f9f;
+    }
+
+    .tableScroll td:nth-child(5)::before {
+        content: "Submitted: ";
+        color: #687f9f;
+    }
+
+    .tableScroll td:last-child {
+        text-align: left;
+    }
+
+    .tableScroll .badge {
+        font-size: 11px;
+    }
+}
+
+/* Consistent compact row-action alignment. */
+.tableScroll td:last-child button {
+    min-width: 72px;
+    text-align: center;
+    justify-content: center;
+}
+
+/* Rejection notice and empty-state alignment. */
+.queueCard>p.rejected {
+    margin: 0 0 16px;
+    color: #c2173e;
+}
+
+.tableScroll tbody td[colspan] {
+    width: auto;
+    min-width: 0;
+    padding: 28px 16px;
+    text-align: center;
+    color: #687f9f;
+}
+
+@container (max-width:850px) {
+    .tableScroll tbody td[colspan] {
+        grid-column: 1 / -1;
+        width: 100%;
+        padding: 24px 12px;
+        text-align: center;
+    }
+}
+
+/* Smaller icons in the five Finance status cards. */
+.statCard .publicImage,
+.statCard .publicIcon {
+    width: 28px;
+    height: 28px;
+}
+
+/* Guide occupies the former header-action position, retaining link styling. */
+.hero .heroActions>button.guide {
+    display: block;
+    min-height: 40px;
+    margin: 0;
+    padding: 8px 0;
+    border: 0;
+    background: transparent;
+    color: #3063ff;
+    text-align: right;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 400;
+}
+
+.hero .heroActions>button.guide:disabled {
+    opacity: .65;
+    cursor: not-allowed;
+}
+
+@media(max-width:760px) {
+    .hero .heroActions>button.guide {
+        text-align: left;
+    }
+}
+
+.recordTabs {
+    display: flex;
+    gap: 4px;
+    width: fit-content;
+    padding: 4px;
+    margin: 16px 0;
+    border-radius: 10px;
+    background: #edf2f8;
+}
+
+.recordTabs button {
+    border: 0;
+    background: transparent;
+    min-height: 32px;
+    padding: 6px 14px;
+    font-size: 13px;
+    color: #657b9c;
+    border-radius: 7px;
+}
+
+.recordTabs button[aria-selected="true"] {
+    background: white;
+    color: #203d63;
+    box-shadow: 0 1px 4px #203d6314;
+}
+
+.batchTable table {
+    table-layout: fixed;
+    width: 100%;
+}
+
+.batchTable th,
+.batchTable td {
+    width: auto !important;
+    padding: 12px !important;
+    overflow-wrap: anywhere;
+}
+
+.batchTable th:first-child {
+    width: 24% !important;
+}
+
+.batchTable th:last-child {
+    width: 100px !important;
+}
+
+.batchTable small {
+    display: block;
+    margin-top: 5px;
+    color: #7186a4;
+    font-size: 11px;
+}
+
+.batchBadge {
+    display: inline-block;
+    background: #f2eaff;
+    color: #7739e8;
+    border-radius: 20px;
+    padding: 4px 9px;
+    font-size: 11px;
+}
+
+@container (max-width:850px) {
+    .batchTable tbody tr {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .batchTable td:first-child,
+    .batchTable td:not(:first-child) {
+        grid-column: 1;
+    }
+
+    .batchTable td:nth-child(3)::before,
+    .batchTable td:nth-child(5)::before {
+        content: none;
+    }
+}
