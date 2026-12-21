@@ -151,13 +151,19 @@ describe("Claim submission routing", () => {
     });
   });
 
-  it.each(["PD", "INTERNET_COMMUTE", "MEDICAL", "TECH"] as const)("locks %s to Felicia and retains both links", async (claimType) => {
+  it.each([
+    ["PD", "907-004 STAFF WELFARE - PD"],
+    ["INTERNET_COMMUTE", "907-006 COMMUTE CLAIM"],
+    ["MEDICAL", "907-003 STAFF WELFARE - MEDICAL"],
+    ["TECH", "907-002 STAFF WELFARE - TECH"],
+  ] as const)("locks %s to Felicia, assigns the account code and retains both links", async (claimType, accountType) => {
     findDirector.mockResolvedValue({ id: "felicia-user" });
     const record = await createClaimInDatabase({
       ...input,
       claimType,
       lines: [{
         ...line,
+        internetCommuteKind: "COMMUTE",
         additionalReceipt: {
           receiptFileName: "",
           receiptMimeType: "",
@@ -172,7 +178,7 @@ describe("Claim submission routing", () => {
     }));
     expect(record).toMatchObject({
       directorApproverId: "felicia-user",
-      lines: [{ receiptLink: line.receiptLink, additionalReceipt: {
+      lines: [{ accountType, receiptLink: line.receiptLink, additionalReceipt: {
         receiptLink: "https://drive.google.com/file/d/second/view",
       } }],
     });

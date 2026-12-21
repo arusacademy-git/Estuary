@@ -34,7 +34,7 @@ const lineSchema = z.object({
     receiptDocumentId: z.string().optional(),
     receiptLink: z.string().trim().min(1).optional(),
   }).optional(),
-  accountType: z.string(),
+  accountType: z.string().default(""),
   division: z.string().default(""),
   projectSubCode: z
     .string()

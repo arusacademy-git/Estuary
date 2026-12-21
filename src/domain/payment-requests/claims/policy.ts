@@ -7,6 +7,7 @@ import type {
 } from "./types";
 
 import { claimReceipts } from "./receipts";
+import { applyClaimAccountCode } from "./account-codes";
 
 export const ENTITLEMENT_CLAIM_DIRECTOR_EMAIL = "felicia@arusacademy.org.my";
 
@@ -48,14 +49,14 @@ export function isClaimManager(
   return claim.managerApproverId === userId || Boolean(claim.managerApproverIds?.includes(userId));
 }
 
-export function normalizeClaimRouting(input: CreateClaimInput): CreateClaimInput {
+export function normalizeClaimInput(input: CreateClaimInput): CreateClaimInput {
   if (claimUsesProject(input.claimType)) return input;
   return {
     ...input,
     managerApproverId: undefined,
     managerApproverIds: undefined,
     lines: input.lines.map((line) => ({
-      ...line,
+      ...applyClaimAccountCode(input.claimType, line),
       division: "",
       projectSubCode: undefined,
     })),
@@ -126,7 +127,9 @@ export function validateClaimInput(
   }
 
   if (input.lines.some((line) => !line.accountType?.trim()))
-    return "Choose an account code for every claim entry.";
+    return input.claimType === "INTERNET_COMMUTE"
+      ? "Choose Internet or Commute for every claim entry."
+      : "Choose an account code for every claim entry.";
   if (
     claimUsesProject(input.claimType) &&
     !options.legacyApproval &&
