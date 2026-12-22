@@ -1,4 +1,4 @@
-import { isProjectSubCode } from "@/shared/constants/payment-options";
+import { isSubprojectSuffix } from "@/features/administration/subprojects";
 import {
   positiveNumber,
   requiredText,
@@ -28,6 +28,7 @@ export type InvoicePaymentValidationInput = {
   projectSelection: string;
   projectName: string;
   projectSubCode?: string;
+  projectSubCodeOptions?: readonly string[];
   otherProjectName: string;
   purpose: string;
   vendorName: string;
@@ -52,7 +53,9 @@ export function validateInvoicePayment(
     eInvoiceLink: validHttpUrl(input.eInvoiceLink, "E-invoice link"),
     transferType: requiredText(input.transferType, "Transfer type"),
     paymentPortion: requiredText(input.paymentPortion, "Payment portion"),
-    managerApproverId: input.managerApproverId ? undefined : "Select a project with a Manager assigned in Administration.",
+    managerApproverId: input.managerApproverId
+      ? undefined
+      : "Select a project with a Manager assigned in Administration.",
     directorApproverId: requiredText(
       input.directorApproverId,
       "Director reviewer",
@@ -60,12 +63,15 @@ export function validateInvoicePayment(
     invoiceTotal: positiveNumber(input.invoiceTotal, "Invoice total"),
   };
 
-  if (
-    input.projectSubCode !== undefined &&
-    !isProjectSubCode(input.projectSubCode.trim())
-  ) {
-    errors.projectSubCode = "Choose a sub-project code (A1–A6).";
-  }
+  const suffix = input.projectSubCode?.trim().toUpperCase() ?? "";
+  if (!isSubprojectSuffix(suffix))
+    errors.projectSubCode = "Choose a valid sub-project code.";
+  else if (
+    input.projectSubCodeOptions &&
+    !input.projectSubCodeOptions.includes(suffix)
+  )
+    errors.projectSubCode =
+      "Choose an active sub-project for the selected project.";
 
   if (input.projectSelection === "OTHER") {
     errors.otherProjectName = requiredText(
