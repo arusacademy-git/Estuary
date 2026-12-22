@@ -1,64 +1,76 @@
-import { after } from 'next/server';
-import { PaymentType } from '@prisma/client';
+import { after } from "next/server";
+import { PaymentType } from "@prisma/client";
 
-import { prisma } from '@/lib/db/prisma';
+import { prisma } from "@/lib/db/prisma";
 
-type Notice = 'submitted' | 'status' | 'payment' | 'completed';
+type Notice =
+  | "submitted"
+  | "status"
+  | "payment"
+  | "completed"
+  | "reconciliation";
 
 const claimPaymentTypes = new Set<PaymentType>([
-  'EXPENSE_CLAIM', 'INTERNET_COMMUTE_CLAIM', 'MEDICAL_CLAIM',
-  'MILEAGE_CLAIM', 'PD_CLAIM', 'TECH_CLAIM',
+  "EXPENSE_CLAIM",
+  "INTERNET_COMMUTE_CLAIM",
+  "MEDICAL_CLAIM",
+  "MILEAGE_CLAIM",
+  "PD_CLAIM",
+  "TECH_CLAIM",
 ]);
 
 function developerClaimSlackId(userId: string) {
   const id = process.env.ESTUARY_DEV_SLACK_USER_ID?.trim();
-  return process.env.NODE_ENV === 'development' &&
+  return process.env.NODE_ENV === "development" &&
     /^estuary-developer-(staff|manager|director|finance|admin)$/.test(userId) &&
-    id && /^[UW][A-Z0-9]+$/.test(id) ? id : undefined;
+    id &&
+    /^[UW][A-Z0-9]+$/.test(id)
+    ? id
+    : undefined;
 }
 
 const statusText: Record<string, string> = {
-  APPROVE: 'approved by Director — ready for Finance',
-  REVIEW_BY_DIRECTOR: 'approved by Director — ready for Finance',
-  APPROVE_BY_DIRECTOR: 'approved by Director — ready for Finance',
-  REJECT: 'returned by Director for correction',
-  APPROVE_BY_MANAGER: 'approved by Manager',
-  RETURN_BY_DIRECTOR: 'returned by Director for correction',
-  RETURN_BY_MANAGER: 'returned by Manager for correction',
-  RETURN_BY_FINANCE: 'returned by Finance for correction',
-  RETURN_RECONCILIATION: 'reconciliation returned by Finance for correction',
-  RETURN_FROM_BANK: 'returned to Finance from bank approval',
-  RETURN_SIGNED_PV: 'returned by Finance for correction',
-  APPROVE_IN_BANK: 'approved in bank by Director',
-  APPROVED_IN_BANK: 'approved in bank by Director',
-  RETURN_TO_FINANCE: 'returned to Finance from bank approval',
+  APPROVE: "approved by Director — ready for Finance",
+  REVIEW_BY_DIRECTOR: "approved by Director — ready for Finance",
+  APPROVE_BY_DIRECTOR: "approved by Director — ready for Finance",
+  REJECT: "returned by Director for correction",
+  APPROVE_BY_MANAGER: "approved by Manager",
+  RETURN_BY_DIRECTOR: "returned by Director for correction",
+  RETURN_BY_MANAGER: "returned by Manager for correction",
+  RETURN_BY_FINANCE: "returned by Finance for correction",
+  RETURN_RECONCILIATION: "reconciliation returned by Finance for correction",
+  RETURN_FROM_BANK: "returned to Finance from bank approval",
+  RETURN_SIGNED_PV: "returned by Finance for correction",
+  APPROVE_IN_BANK: "approved in bank by Director",
+  APPROVED_IN_BANK: "approved in bank by Director",
+  RETURN_TO_FINANCE: "returned to Finance from bank approval",
 };
 
 const names: Record<PaymentType, string> = {
-  PAYMENT_VOUCHER: 'Payment Voucher',
-  INVOICE_PAYMENT: 'Invoice Payment',
-  CASH_ADVANCE: 'Cash Advance',
-  TRAVEL_ALLOWANCE: 'Travel Allowance',
-  EXPENSE_CLAIM: 'Expense Claim',
-  INTERNET_COMMUTE_CLAIM: 'Internet/Commute Claim',
-  MEDICAL_CLAIM: 'Medical Claim',
-  MILEAGE_CLAIM: 'Mileage Claim',
-  PD_CLAIM: 'PD Claim',
-  TECH_CLAIM: 'Tech Claim',
-  PETTY_CASH_TOPUP: 'Petty Cash',
+  PAYMENT_VOUCHER: "Payment Voucher",
+  INVOICE_PAYMENT: "Invoice Payment",
+  CASH_ADVANCE: "Cash Advance",
+  TRAVEL_ALLOWANCE: "Travel Allowance",
+  EXPENSE_CLAIM: "Expense Claim",
+  INTERNET_COMMUTE_CLAIM: "Internet/Commute Claim",
+  MEDICAL_CLAIM: "Medical Claim",
+  MILEAGE_CLAIM: "Mileage Claim",
+  PD_CLAIM: "PD Claim",
+  TECH_CLAIM: "Tech Claim",
+  PETTY_CASH_TOPUP: "Petty Cash",
 };
 
 function requestPath(type: PaymentType, reference: string, id: string) {
   switch (type) {
-    case 'PAYMENT_VOUCHER':
+    case "PAYMENT_VOUCHER":
       return `/beta/payment-vouchers/${encodeURIComponent(id)}`;
-    case 'INVOICE_PAYMENT':
+    case "INVOICE_PAYMENT":
       return `/beta/payment-records/invoice-payments/${encodeURIComponent(id)}`;
-    case 'CASH_ADVANCE':
+    case "CASH_ADVANCE":
       return `/beta/payment-records/cash-advances/${encodeURIComponent(reference)}`;
-    case 'TRAVEL_ALLOWANCE':
+    case "TRAVEL_ALLOWANCE":
       return `/beta/payment-records/travel-allowances/${encodeURIComponent(id)}`;
-    case 'PETTY_CASH_TOPUP':
+    case "PETTY_CASH_TOPUP":
       return `/beta/payment-records/petty-cash/${encodeURIComponent(reference)}`;
     default:
       return `/beta/payment-records/claims/${encodeURIComponent(reference)}`;
@@ -67,33 +79,33 @@ function requestPath(type: PaymentType, reference: string, id: string) {
 
 function slackText(value: string) {
   return value
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;');
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;");
 }
 
 function elapsed(start: Date, end: Date) {
   const minutes = Math.max(
     0,
-    Math.round((end.getTime() - start.getTime()) / 60_000)
+    Math.round((end.getTime() - start.getTime()) / 60_000),
   );
-  if (minutes < 60) return `${minutes} minute${minutes === 1 ? '' : 's'}`;
+  if (minutes < 60) return `${minutes} minute${minutes === 1 ? "" : "s"}`;
   const hours = Math.floor(minutes / 60);
   const remainder = minutes % 60;
-  return `${hours} hour${hours === 1 ? '' : 's'}${remainder ? ` ${remainder} minutes` : ''}`;
+  return `${hours} hour${hours === 1 ? "" : "s"}${remainder ? ` ${remainder} minutes` : ""}`;
 }
 
 async function postMessage(
   token: string,
   channel: string,
   text: string,
-  threadTs?: string
+  threadTs?: string,
 ) {
-  const response = await fetch('https://slack.com/api/chat.postMessage', {
-    method: 'POST',
+  const response = await fetch("https://slack.com/api/chat.postMessage", {
+    method: "POST",
     headers: {
       Authorization: `Bearer ${token}`,
-      'Content-Type': 'application/json; charset=utf-8',
+      "Content-Type": "application/json; charset=utf-8",
     },
     body: JSON.stringify({
       channel,
@@ -117,7 +129,7 @@ async function postMessage(
 /** Call after the database action succeeds. Slack delivery never changes its API result. */
 export function scheduleSlackRequestNotice(
   submissionId: string,
-  notice: Notice
+  notice: Notice,
 ) {
   if (!process.env.SLACK_BOT_TOKEN || !process.env.SLACK_TEST_CHANNEL_ID)
     return;
@@ -132,7 +144,7 @@ export function scheduleSlackRequestNotice(
 
 export async function deliverSlackRequestNotice(
   submissionId: string,
-  notice: Notice
+  notice: Notice,
 ) {
   const token = process.env.SLACK_BOT_TOKEN?.trim();
   const channel = process.env.SLACK_TEST_CHANNEL_ID?.trim();
@@ -156,20 +168,25 @@ export async function deliverSlackRequestNotice(
 
   const reference = submission.submission_number ?? submission.id;
   const base = new URL(
-    process.env.ESTUARY_SLACK_BASE_URL || 'https://estuary.arus.cc'
+    process.env.ESTUARY_SLACK_BASE_URL || "https://estuary.arus.cc",
   );
-  if (base.protocol !== 'https:')
-    throw new Error('Estuary Slack links require HTTPS.');
+  if (base.protocol !== "https:")
+    throw new Error("Estuary Slack links require HTTPS.");
   const link = new URL(
     requestPath(submission.payment_type, reference, submission.id),
-    base
+    base,
   ).toString();
   let thread = await prisma.slackRequestThread.findUnique({
     where: { submission_id: submissionId },
   });
 
   // Existing requests have no Slack thread; only a new submission starts one.
-  if (!thread && notice !== 'submitted') return;
+  if (
+    !thread &&
+    notice !== "submitted" &&
+    !(notice === "reconciliation" && submission.payment_type === "CASH_ADVANCE")
+  )
+    return;
   if (!thread) {
     thread = await prisma.slackRequestThread.create({
       data: { submission_id: submissionId, channel_id: channel },
@@ -184,19 +201,21 @@ export async function deliverSlackRequestNotice(
       },
       select: { slack_user_id: true },
     });
-    const requesterSlackId = (isClaim ? developerClaimSlackId(submission.submitted_by_id) : undefined) ?? membership?.slack_user_id;
+    const requesterSlackId =
+      (isClaim
+        ? developerClaimSlackId(submission.submitted_by_id)
+        : undefined) ?? membership?.slack_user_id;
     const requester =
-      requesterSlackId &&
-      /^[UW][A-Z0-9]+$/.test(requesterSlackId)
+      requesterSlackId && /^[UW][A-Z0-9]+$/.test(requesterSlackId)
         ? `<@${requesterSlackId}>`
         : slackText(submission.submitted_by.name);
-    let approverMention = '';
+    let approverMention = "";
     if (
-      (submission.payment_type === 'PAYMENT_VOUCHER' ||
-        submission.payment_type === 'INVOICE_PAYMENT' ||
-        submission.payment_type === 'CASH_ADVANCE' ||
-        submission.payment_type === 'PETTY_CASH_TOPUP' ||
-        submission.payment_type === 'TRAVEL_ALLOWANCE') &&
+      (submission.payment_type === "PAYMENT_VOUCHER" ||
+        submission.payment_type === "INVOICE_PAYMENT" ||
+        submission.payment_type === "CASH_ADVANCE" ||
+        submission.payment_type === "PETTY_CASH_TOPUP" ||
+        submission.payment_type === "TRAVEL_ALLOWANCE") &&
       submission.current_assignee_id
     ) {
       const approverMembership = await prisma.userOrgMembership.findFirst({
@@ -209,8 +228,8 @@ export async function deliverSlackRequestNotice(
       });
       const developerSlackId = process.env.ESTUARY_DEV_SLACK_USER_ID?.trim();
       const useDeveloperOverride =
-        process.env.NODE_ENV === 'development' &&
-        submission.current_assignee_id === 'estuary-developer-director' &&
+        process.env.NODE_ENV === "development" &&
+        submission.current_assignee_id === "estuary-developer-director" &&
         Boolean(developerSlackId && /^[UW][A-Z0-9]+$/.test(developerSlackId));
       const slackId = useDeveloperOverride
         ? developerSlackId
@@ -219,7 +238,7 @@ export async function deliverSlackRequestNotice(
         approverMention = ` Approval required from <@${slackId}>.`;
       }
     }
-    const text = `New ${names[submission.payment_type]} request *${slackText(reference)}* from ${requester}.${approverMention}${isClaim ? ' Awaiting Finance verification.' : ''} <${link}|View in Estuary>`;
+    const text = `New ${names[submission.payment_type]} request *${slackText(reference)}* from ${requester}.${approverMention}${isClaim ? " Awaiting Finance verification." : ""} <${link}|View in Estuary>`;
     const ts = await postMessage(token, channel, text);
     thread = await prisma.slackRequestThread.update({
       where: { submission_id: submissionId },
@@ -227,43 +246,91 @@ export async function deliverSlackRequestNotice(
     });
   }
 
-  if (notice === 'submitted') return;
+  if (notice === "submitted") return;
 
-  if (notice === 'status') {
+  if (notice === "status" || notice === "reconciliation") {
     const transitions = await prisma.submissionTransition.findMany({
       where: {
         submission_id: submissionId,
-        action_code: { in: Object.keys(statusText) },
+        action_code: {
+          in:
+            notice === "reconciliation"
+              ? ["SUBMIT_RECONCILIATION"]
+              : Object.keys(statusText),
+        },
         created_at: { gte: submission.submitted_at },
       },
-      orderBy: { created_at: 'asc' },
+      orderBy: { created_at: "asc" },
       select: { id: true, action_code: true },
     });
     for (const transition of transitions) {
-      const message = statusText[transition.action_code];
+      let message =
+        transition.action_code === "SUBMIT_RECONCILIATION"
+          ? "reconciliation submitted — awaiting Finance verification"
+          : statusText[transition.action_code];
+      if (
+        submission.payment_type === "CASH_ADVANCE" &&
+        [
+          "RETURN_BY_MANAGER",
+          "RETURN_BY_DIRECTOR",
+          "RETURN_BY_FINANCE",
+        ].includes(transition.action_code)
+      )
+        message =
+          "rejected and closed — requester must submit a new Cash Advance";
       if (!message) continue;
       const delivered = await prisma.slackRequestStatusDelivery.findUnique({
         where: { transition_id: transition.id },
         select: { transition_id: true },
       });
       if (delivered) continue;
-      let claimRecipient = '';
-      if (isClaim && transition.action_code === 'APPROVED_IN_BANK') {
+      let claimRecipient = "";
+      if (
+        submission.payment_type === "CASH_ADVANCE" &&
+        transition.action_code === "SUBMIT_RECONCILIATION"
+      ) {
+        const financeMembers = await prisma.userOrgMembership.findMany({
+          where: {
+            organization_id: submission.organization_id,
+            is_active: true,
+            membership_status: "ACTIVE",
+            user_id: { not: submission.submitted_by_id },
+            roles: { some: { role: "FINANCE_ADMIN" } },
+          },
+          select: { slack_user_id: true },
+        });
+        const ids = [
+          ...new Set(
+            financeMembers
+              .map((member) => member.slack_user_id)
+              .filter((id): id is string =>
+                Boolean(id && /^[UW][A-Z0-9]+$/.test(id)),
+              ),
+          ),
+        ];
+        claimRecipient = ids.map((id) => ` <@${id}>`).join("");
+      }
+      if (isClaim && transition.action_code === "APPROVED_IN_BANK") {
         let slackId = developerClaimSlackId(submission.submitted_by_id);
         if (!slackId) {
           const requesterMembership = await prisma.userOrgMembership.findFirst({
-            where: { organization_id: submission.organization_id, user_id: submission.submitted_by_id, is_active: true },
+            where: {
+              organization_id: submission.organization_id,
+              user_id: submission.submitted_by_id,
+              is_active: true,
+            },
             select: { slack_user_id: true },
           });
           slackId = requesterMembership?.slack_user_id ?? undefined;
         }
-        if (slackId && /^[UW][A-Z0-9]+$/.test(slackId)) claimRecipient = ` <@${slackId}>`;
+        if (slackId && /^[UW][A-Z0-9]+$/.test(slackId))
+          claimRecipient = ` <@${slackId}>`;
       }
       await postMessage(
         token,
         thread.channel_id,
         `*${slackText(reference)}* ${message}.${claimRecipient} <${link}|View in Estuary>`,
-        thread.message_ts ?? undefined
+        thread.message_ts ?? undefined,
       );
       await prisma.slackRequestStatusDelivery.create({
         data: { transition_id: transition.id, submission_id: submissionId },
@@ -272,26 +339,26 @@ export async function deliverSlackRequestNotice(
     return;
   }
 
-  if (notice === 'payment' && !thread.payment_notified_at) {
+  if (notice === "payment" && !thread.payment_notified_at) {
     const proof = await prisma.submissionTransition.findFirst({
       where: {
         submission_id: submissionId,
-        action_code: { in: ['UPLOAD_TRANSACTION_PROOF', 'MARK_PAID'] },
+        action_code: { in: ["UPLOAD_TRANSACTION_PROOF", "MARK_PAID"] },
       },
-      orderBy: { created_at: 'asc' },
+      orderBy: { created_at: "asc" },
       select: { created_at: true },
     });
     const paidAt = proof?.created_at;
     if (paidAt) {
       const ongoing =
-        submission.payment_type === 'CASH_ADVANCE' ||
-        submission.payment_type === 'PETTY_CASH_TOPUP';
-      const text = `Payment ${ongoing ? 'made' : 'processed'} for *${slackText(reference)}*. Time from submission to payment: ${elapsed(submission.submitted_at, paidAt)}. <${link}|View payment proof in Estuary>${ongoing ? ' Reconciliation is still required.' : ''}`;
+        submission.payment_type === "CASH_ADVANCE" ||
+        submission.payment_type === "PETTY_CASH_TOPUP";
+      const text = `Payment ${ongoing ? "made" : "processed"} for *${slackText(reference)}*. Time from submission to payment: ${elapsed(submission.submitted_at, paidAt)}. <${link}|View payment proof in Estuary>${ongoing ? " Reconciliation is still required." : ""}`;
       await postMessage(
         token,
         thread.channel_id,
         text,
-        thread.message_ts ?? undefined
+        thread.message_ts ?? undefined,
       );
       thread = await prisma.slackRequestThread.update({
         where: { submission_id: submissionId },
@@ -301,17 +368,17 @@ export async function deliverSlackRequestNotice(
   }
 
   if (
-    notice === 'completed' &&
+    notice === "completed" &&
     !thread.completion_notified_at &&
-    (submission.payment_type === 'CASH_ADVANCE' ||
-      submission.payment_type === 'PETTY_CASH_TOPUP')
+    (submission.payment_type === "CASH_ADVANCE" ||
+      submission.payment_type === "PETTY_CASH_TOPUP")
   ) {
     const completed = await prisma.submissionTransition.findFirst({
       where: {
         submission_id: submissionId,
-        action_code: { in: ['COMPLETE', 'VERIFY_RECONCILIATION'] },
+        action_code: { in: ["COMPLETE", "VERIFY_RECONCILIATION"] },
       },
-      orderBy: { created_at: 'desc' },
+      orderBy: { created_at: "desc" },
       select: { created_at: true },
     });
     if (!completed) return;
@@ -319,7 +386,7 @@ export async function deliverSlackRequestNotice(
       token,
       thread.channel_id,
       `Reconciliation completed for *${slackText(reference)}*. <${link}|View in Estuary>`,
-      thread.message_ts ?? undefined
+      thread.message_ts ?? undefined,
     );
     await prisma.slackRequestThread.update({
       where: { submission_id: submissionId },
@@ -327,5 +394,3 @@ export async function deliverSlackRequestNotice(
     });
   }
 }
-
-
