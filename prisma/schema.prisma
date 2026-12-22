@@ -21,6 +21,7 @@ model Organization {
   created_at         DateTime @default(now())
   updated_at         DateTime @updatedAt
   claim_policy       Json?
+  payment_workflow_settings Json? // Admin settings for newly submitted requests only
 
   memberships            UserOrgMembership[]
   gl_accounts            GlAccount[]
