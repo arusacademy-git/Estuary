@@ -1,3 +1,4 @@
+import { cashAdvanceWorkflow } from "@/domain/payment-requests/cash-advance/policy";
 import type { CashAdvanceRecord } from "@/domain/payment-requests/cash-advance/types";
 import { paymentVoucherProofDueAt } from "@/domain/payment-vouchers/payment-timing";
 import { betaAccounts } from "@/lib/auth/beta-accounts";
@@ -24,6 +25,8 @@ export function CashAdvanceApprovalTracker({
 }: {
   record: CashAdvanceRecord;
 }) {
+  const managerRequired = cashAdvanceWorkflow(record).managerApprovalEnabled;
+  const rejected = record.status === "REJECTED";
   const managerName = name(record.managerApproverId);
   const directorName = name(record.directorApproverId);
   const directorDone = Boolean(record.directorApprovedAt);
@@ -34,7 +37,7 @@ export function CashAdvanceApprovalTracker({
     record.reconciliation && !record.reconciliation.isDraft,
   );
   const completed = record.status === "COMPLETED";
-  const returned = record.status === "RETURNED_TO_STAFF";
+  const returned = record.status === "RETURNED_TO_STAFF" || rejected;
   const stages: PaymentProgressStage[] = [
     {
       id: "submission",
@@ -48,16 +51,28 @@ export function CashAdvanceApprovalTracker({
     },
     {
       id: "manager",
-      title: "Manager notified (for info)",
-      description: record.managerAcknowledgedAt
-        ? "Manager signed an optional acknowledgement. This did not approve or advance the request."
-        : "Manager acknowledgement is optional. The process continues without it; no Manager approval or rejection is required.",
+      title: managerRequired
+        ? "Manager approval and signature"
+        : "Manager notified (for info)",
+      description: managerRequired
+        ? "The assigned Manager approves and signs before Director review."
+        : "Optional acknowledgement does not block Director review, payment or reconciliation.",
       actorName: managerName,
       actorRole: "Manager",
-      informational: true,
-      state: "complete",
+      informational: !managerRequired,
+      state: managerRequired
+        ? record.managerApprovedAt
+          ? "complete"
+          : record.status === "PENDING_MANAGER_APPROVAL"
+            ? "current"
+            : rejected
+              ? "returned"
+              : "pending"
+        : "complete",
       receivedAt: record.staffSignedAt,
-      completedAt: record.managerAcknowledgedAt ?? record.staffSignedAt,
+      completedAt: managerRequired
+        ? record.managerApprovedAt
+        : (record.managerAcknowledgedAt ?? record.staffSignedAt),
     },
     {
       id: "director",
@@ -119,8 +134,8 @@ export function CashAdvanceApprovalTracker({
       ].includes(record.status)
         ? "complete"
         : ["APPROVED_IN_BANK", "TRANSACTION_PROOF_UPLOADED"].includes(
-          record.status,
-        )
+              record.status,
+            )
           ? "current"
           : "pending",
       completedAt: record.financeProofUploadedAt,
@@ -136,7 +151,7 @@ export function CashAdvanceApprovalTracker({
       state: reconciliationDone
         ? "complete"
         : record.status === "PENDING_RECONCILIATION" ||
-          (returned && record.returnedStage === "RECONCILIATION")
+            (returned && record.returnedStage === "RECONCILIATION")
           ? "current"
           : "pending",
       receivedAt: record.financePaidAt,
@@ -164,7 +179,13 @@ export function CashAdvanceApprovalTracker({
       completedAt: record.completedAt,
     },
   ];
-  const currentRole = directorDone ? "Finance" : "Director";
+  const currentRole = rejected
+    ? "Closed — rejected"
+    : record.status === "PENDING_MANAGER_APPROVAL" && managerRequired
+      ? "Manager"
+      : directorDone
+        ? "Finance"
+        : "Director";
   const waitingSince = record.directorApprovedAt ?? record.staffSignedAt;
   const summaries: PaymentProgressSummary[] = [
     {
@@ -186,31 +207,35 @@ export function CashAdvanceApprovalTracker({
 
   return (
     <PaymentProgressTimeline
-      deadlines={[
-        {
-          label: "Payment due",
-          dueAt:
-            record.paymentDueAt ??
-            paymentDueAt(record.submittedAt ?? record.createdAt),
-          achievedAt: record.paymentMadeAt ?? null,
-          startedAt: record.submittedAt ?? record.createdAt,
-          startedBy: record.requesterName.split(" ")[0],
-          targetMinutes: 24 * 60,
-        },
-        ...(record.reconciliationDueAt
-          ? [
-            {
-              label: "Reconciliation and Finance verification due",
-              dueAt: record.reconciliationDueAt,
-              achievedAt:
-                record.status === "COMPLETED"
-                  ? (record.completedAt ?? null)
-                  : null,
-              startedAt: record.paymentMadeAt,
-            },
-          ]
-          : []),
-      ]}
+      deadlines={
+        record.status === "REJECTED"
+          ? []
+          : [
+              {
+                label: "Payment due",
+                dueAt:
+                  record.paymentDueAt ??
+                  paymentDueAt(record.submittedAt ?? record.createdAt),
+                achievedAt: record.paymentMadeAt ?? null,
+                startedAt: record.submittedAt ?? record.createdAt,
+                startedBy: record.requesterName.split(" ")[0],
+                targetMinutes: 24 * 60,
+              },
+              ...(record.reconciliationDueAt
+                ? [
+                    {
+                      label: "Reconciliation and Finance verification due",
+                      dueAt: record.reconciliationDueAt,
+                      achievedAt:
+                        record.status === "COMPLETED"
+                          ? (record.completedAt ?? null)
+                          : null,
+                      startedAt: record.paymentMadeAt,
+                    },
+                  ]
+                : []),
+            ]
+      }
       stages={stages}
       summaries={summaries}
       title="Approval progress"

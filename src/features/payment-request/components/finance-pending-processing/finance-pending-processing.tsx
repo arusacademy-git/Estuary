@@ -1,17 +1,34 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   FinanceSlackSendDialog,
   FinancePaymentMethodDialog,
   type FinanceBankReviewItem,
 } from "./finance-slack-send-dialog";
 
-import { fetchInvoicePayments } from "@/data/payment-requests/invoice-payment/api";
-import { fetchTravelAllowances } from "@/data/payment-requests/travel-allowance/api";
-import { fetchCashAdvances } from "@/data/payment-requests/cash-advance/cash-advance-api";
-import { fetchPettyCashRequests } from "@/data/payment-requests/petty-cash/api";
-import { fetchClaimRequests } from "@/data/payment-requests/claims/api";
+import {
+  fetchInvoicePayment,
+  fetchInvoicePayments,
+} from "@/data/payment-requests/invoice-payment/api";
+import {
+  fetchTravelAllowance,
+  fetchTravelAllowances,
+} from "@/data/payment-requests/travel-allowance/api";
+import {
+  fetchCashAdvance,
+  fetchCashAdvances,
+} from "@/data/payment-requests/cash-advance/cash-advance-api";
+import {
+  fetchPettyCashRequest,
+  fetchPettyCashRequests,
+} from "@/data/payment-requests/petty-cash/api";
+import {
+  fetchClaimRequest,
+  fetchClaimRequests,
+} from "@/data/payment-requests/claims/api";
+import { fetchPaymentVoucher } from "@/data/payment-vouchers/payment-voucher-api";
+import loadingStyles from "@/features/payment-records/components/shared/my-request-action.module.css";
 import { usePaymentVouchers } from "@/features/payment-voucher/hooks/use-payment-vouchers";
 import type { PaymentVoucherRecord } from "@/domain/payment-vouchers/types";
 import { FinanceProcessingPanel } from "@/features/payment-voucher/components/finance/finance-payment-panel";
@@ -249,10 +266,278 @@ export function financeOverviewActionRows(rows: Row[]) {
     });
 }
 
+function financeDetailRows(
+  invoices: InvoicePaymentRequestRecord[],
+  travel: TravelAllowanceRecord[],
+  cash: CashAdvanceRecord[],
+  petty: PettyCashRecord[],
+  claims: ClaimRecord[],
+  financeId: string,
+): Row[] {
+  return [
+    ...invoices
+      .filter((item) =>
+        [
+          "PENDING_FINANCE_REVIEW",
+          "PAYMENT_PROCESSED",
+          "APPROVED_IN_BANK",
+          "TRANSACTION_PROOF_UPLOADED",
+        ].includes(item.status),
+      )
+      .map(
+        (item): Row => ({
+          key: `INV:${item.id}`,
+          type: "INV",
+          reference: item.requestNumber,
+          requester: item.staffName,
+          purpose: item.purpose,
+          projectName: item.projectName,
+          amount: item.totalAmount,
+          updatedAt: item.updatedAt,
+          status: item.status,
+          statusLabel: standardPaymentStatusLabel(item.status),
+          paymentReference: item.financePaymentReference,
+          proofRecorded: item.status === "TRANSACTION_PROOF_UPLOADED",
+          href: `/beta/finance/payment-requests/invoice-payments/${item.id}`,
+          detail: item,
+        }),
+      ),
+    ...travel
+      .filter((item) =>
+        [
+          "PENDING_FINANCE_VERIFICATION",
+          "PAYMENT_PROCESSED",
+          "APPROVED_IN_BANK",
+          "TRANSACTION_PROOF_UPLOADED",
+        ].includes(item.status),
+      )
+      .map(
+        (item): Row => ({
+          key: `TA:${item.id}`,
+          type: "TA",
+          reference: item.requestNumber,
+          requester: item.requesterName,
+          purpose:
+            [...new Set(item.lines.map((line) => line.reason))].join(", ") ||
+            "Travel allowance",
+          projectName:
+            [...new Set(item.lines.map((line) => line.projectName))].join(
+              ", ",
+            ) || "—",
+          amount: item.totalAmount,
+          updatedAt: item.updatedAt,
+          status: item.status,
+          statusLabel: standardPaymentStatusLabel(item.status),
+          paymentReference: item.financePaymentReference,
+          proofRecorded:
+            item.status === "TRANSACTION_PROOF_UPLOADED" ||
+            Boolean(item.financeTransactionProof),
+          href: `/beta/finance/payment-requests/travel-allowances/${item.id}`,
+          detail: item,
+        }),
+      ),
+    ...cash
+      .filter((item) =>
+        [
+          "PENDING_FINANCE_PROCESSING",
+          "PAYMENT_PROCESSED",
+          "APPROVED_IN_BANK",
+          "PENDING_FINANCE_RECONCILIATION",
+          "TRANSACTION_PROOF_UPLOADED",
+        ].includes(item.status),
+      )
+      .map(
+        (item): Row => ({
+          key: `CA:${item.id}`,
+          type: "CA",
+          reference: item.requestNumber,
+          requester: item.requesterName,
+          purpose: item.purpose,
+          projectName: item.projectName,
+          amount: item.totalAmount,
+          updatedAt: item.updatedAt,
+          status: item.status,
+          statusLabel: label(item.status),
+          paymentReference: item.financePaymentReference,
+          proofRecorded:
+            item.status === "TRANSACTION_PROOF_UPLOADED" ||
+            Boolean(item.financeTransactionProof),
+          href: `/beta/finance/payment-requests/cash-advance/${item.id}`,
+          detail: item,
+        }),
+      ),
+    ...petty
+      .filter(
+        (item) =>
+          financePettyStatuses.includes(item.status) &&
+          (item.status !== "PENDING_FINANCE_REVIEW" ||
+            item.financeReviewerId === financeId),
+      )
+      .map(
+        (item): Row => ({
+          key: `PC:${item.id}`,
+          type: "PC",
+          reference: item.requestNumber,
+          requester: item.requesterName,
+          purpose:
+            item.notes?.trim() ||
+            [...new Set(item.lines.map((line) => line.details))].join(", ") ||
+            "Petty Cash request",
+          projectName:
+            [...new Set(item.lines.map((line) => line.division))].join(", ") ||
+            (item.location === "PENANG" ? "Penang" : "Kuala Lumpur"),
+          amount: item.totalAmount,
+          updatedAt: item.updatedAt,
+          status: item.status,
+          statusLabel: label(item.status),
+          paymentReference: item.paymentReference,
+          proofRecorded: Boolean(item.paymentProofLink),
+          href: `/beta/finance/payment-requests/petty-cash/${item.id}`,
+          detail: item,
+        }),
+      ),
+    ...claims
+      .filter((item) =>
+        [
+          "PENDING_FINANCE_VERIFICATION",
+          "PENDING_FINANCE_PROCESSING",
+          "APPROVED_FOR_PAYMENT",
+          "PAYMENT_PROCESSED",
+          "APPROVED_IN_BANK",
+          "TRANSACTION_PROOF_UPLOADED",
+        ].includes(item.status),
+      )
+      .map(
+        (item): Row => ({
+          key: `CL:${item.id}`,
+          type: "CL",
+          reference: item.claimNumber,
+          requester: item.requesterName,
+          purpose:
+            item.notes?.trim() ||
+            [...new Set(item.lines.map((line) => line.details))].join(", ") ||
+            "Claim request",
+          projectName:
+            [...new Set(item.lines.map((line) => line.division))].join(", ") ||
+            "—",
+          amount: item.totalAmount,
+          updatedAt: item.updatedAt,
+          status: item.status,
+          statusLabel: standardPaymentStatusLabel(item.status),
+          claimType: item.claimType,
+          paymentReference: item.paymentReference,
+          proofRecorded: item.status === "TRANSACTION_PROOF_UPLOADED",
+          href: `/beta/finance/payment-requests/claims/${item.id}`,
+          detail: item,
+        }),
+      ),
+  ];
+}
+function financeVoucherRow(item: PaymentVoucherRecord): Row {
+  return {
+    key: `PV:${item.id}`,
+    type: "PV",
+    reference: item.voucherNumber,
+    requester: item.recipientName,
+    purpose: item.purpose,
+    projectName: item.division,
+    amount: item.amount,
+    updatedAt: item.updatedAt,
+    status: item.status,
+    statusLabel: label(item.status),
+    paymentReference: item.paymentReference,
+    proofRecorded: Boolean(item.paymentProofFileName || item.receiptFileName),
+    href: `/beta/finance?queue=processing&voucher=${encodeURIComponent(item.id)}`,
+    voucher: item,
+  };
+}
+async function loadFinanceReviewRow(
+  key: string,
+  financeId: string,
+): Promise<Row> {
+  const colon = key.indexOf(":"),
+    type = key.slice(0, colon),
+    id = key.slice(colon + 1);
+  let rows: Row[];
+  switch (type) {
+    case "PV": {
+      const voucher = await fetchPaymentVoucher(id);
+      rows =
+        voucher && financeVoucherStatuses.includes(voucher.status)
+          ? [financeVoucherRow(voucher)]
+          : [];
+      break;
+    }
+    case "INV":
+      rows = financeDetailRows(
+        [await fetchInvoicePayment(id)],
+        [],
+        [],
+        [],
+        [],
+        financeId,
+      );
+      break;
+    case "TA":
+      rows = financeDetailRows(
+        [],
+        [await fetchTravelAllowance(id)],
+        [],
+        [],
+        [],
+        financeId,
+      );
+      break;
+    case "CA":
+      rows = financeDetailRows(
+        [],
+        [],
+        [await fetchCashAdvance(id)],
+        [],
+        [],
+        financeId,
+      );
+      break;
+    case "PC":
+      rows = financeDetailRows(
+        [],
+        [],
+        [],
+        [await fetchPettyCashRequest(id)],
+        [],
+        financeId,
+      );
+      break;
+    case "CL":
+      rows = financeDetailRows(
+        [],
+        [],
+        [],
+        [],
+        [await fetchClaimRequest(id)],
+        financeId,
+      );
+      break;
+    default:
+      throw new Error("Invalid Finance request type.");
+  }
+  const row = rows.find((item) => item.key === key);
+  if (!row)
+    throw new Error(
+      "This request no longer has an available Finance action. Refresh the overview.",
+    );
+  return row;
+}
+
 export function FinancePendingProcessing({
   overview = false,
   actionsOnly = false,
 }: { overview?: boolean; actionsOnly?: boolean } = {}) {
+  const reviewGeneration = useRef(0);
+  const [requestedKeys, setRequestedKeys] = useState<string[]>([]);
+  const [requestedRows, setRequestedRows] = useState<Row[]>([]);
+  const [reviewLoading, setReviewLoading] = useState(false);
+  const [reviewError, setReviewError] = useState("");
   const [overviewNow, setOverviewNow] = useState(() => Date.now());
   const [account] = useState<BetaAccount | null>(() => readBetaSession());
   const [records, setRecords] = useState<Row[]>([]);
@@ -347,35 +632,54 @@ export function FinancePendingProcessing({
 
   useEffect(() => {
     if (account?.role !== "finance") return;
+    let active = true;
     const open = (event: Event) => {
-      const key = (event as CustomEvent<{ key?: string }>).detail?.key;
-      const keys = (event as CustomEvent<{ keys?: string[] }>).detail?.keys;
-      if (keys?.length) {
-        setPreparedPayments({});
-        setProcessFlowKeys([
-          ...new Set(
-            keys.filter((value) => /^(PV|INV|TA|CA|PC|CL):.+/.test(value)),
-          ),
-        ]);
-        setDirectReviewKey(null);
-        setSelected([
-          ...new Set(
-            keys.filter((value) => /^(PV|INV|TA|CA|PC|CL):.+/.test(value)),
-          ),
-        ]);
-        setOpenIndex(0);
-        setRefreshVersion((value) => value + 1);
-        return;
-      }
-      if (!key || !/^(PV|INV|TA|CA|PC|CL):.+/.test(key)) return;
+      const detail = (event as CustomEvent<{ key?: string; keys?: string[] }>)
+        .detail;
+      const keys = [
+        ...new Set(
+          (detail?.keys?.length
+            ? detail.keys
+            : detail?.key
+              ? [detail.key]
+              : []
+          ).filter((value) => /^(PV|INV|TA|CA|PC|CL):.+/.test(value)),
+        ),
+      ];
+      if (!keys.length) return;
+      const generation = ++reviewGeneration.current;
+      setRequestedKeys(keys);
+      setRequestedRows([]);
+      setReviewLoading(true);
+      setReviewError("");
       setPreparedPayments({});
-      setProcessFlowKeys([key]);
-      setDirectReviewKey(key);
-      setRefreshVersion((value) => value + 1);
+      setProcessFlowKeys(keys);
+      setSelected(keys);
+      setOpenIndex(0);
+      setDirectReviewKey(keys.length === 1 ? keys[0] : null);
+      void Promise.all(keys.map((key) => loadFinanceReviewRow(key, account.id)))
+        .then((rows) => {
+          if (active && generation === reviewGeneration.current) {
+            setRequestedRows(rows);
+            setReviewLoading(false);
+          }
+        })
+        .catch((error) => {
+          if (active && generation === reviewGeneration.current) {
+            setReviewError(
+              error instanceof Error
+                ? error.message
+                : "The Finance request could not be loaded.",
+            );
+            setReviewLoading(false);
+          }
+        });
     };
     window.addEventListener("estuary:finance-review-request", open);
-    return () =>
+    return () => {
+      active = false;
       window.removeEventListener("estuary:finance-review-request", open);
+    };
   }, [account?.id, account?.role]);
 
   useEffect(() => {
@@ -424,171 +728,9 @@ export function FinancePendingProcessing({
     ])
       .then(([invoices, travel, cash, petty, claims]) => {
         if (cancelled) return;
-        setRecords([
-          ...invoices
-            .filter((item) =>
-              [
-                "PENDING_FINANCE_REVIEW",
-                "PAYMENT_PROCESSED",
-                "APPROVED_IN_BANK",
-                "TRANSACTION_PROOF_UPLOADED",
-              ].includes(item.status),
-            )
-            .map(
-              (item): Row => ({
-                key: `INV:${item.id}`,
-                type: "INV",
-                reference: item.requestNumber,
-                requester: item.staffName,
-                purpose: item.purpose,
-                projectName: item.projectName,
-                amount: item.totalAmount,
-                updatedAt: item.updatedAt,
-                status: item.status,
-                statusLabel: standardPaymentStatusLabel(item.status),
-                paymentReference: item.financePaymentReference,
-                proofRecorded: item.status === "TRANSACTION_PROOF_UPLOADED",
-                href: `/beta/finance/payment-requests/invoice-payments/${item.id}`,
-                detail: item,
-              }),
-            ),
-          ...travel
-            .filter((item) =>
-              [
-                "PENDING_FINANCE_VERIFICATION",
-                "PAYMENT_PROCESSED",
-                "APPROVED_IN_BANK",
-                "TRANSACTION_PROOF_UPLOADED",
-              ].includes(item.status),
-            )
-            .map(
-              (item): Row => ({
-                key: `TA:${item.id}`,
-                type: "TA",
-                reference: item.requestNumber,
-                requester: item.requesterName,
-                purpose:
-                  [...new Set(item.lines.map((line) => line.reason))].join(
-                    ", ",
-                  ) || "Travel allowance",
-                projectName:
-                  [...new Set(item.lines.map((line) => line.projectName))].join(
-                    ", ",
-                  ) || "—",
-                amount: item.totalAmount,
-                updatedAt: item.updatedAt,
-                status: item.status,
-                statusLabel: standardPaymentStatusLabel(item.status),
-                paymentReference: item.financePaymentReference,
-                proofRecorded:
-                  item.status === "TRANSACTION_PROOF_UPLOADED" ||
-                  Boolean(item.financeTransactionProof),
-                href: `/beta/finance/payment-requests/travel-allowances/${item.id}`,
-                detail: item,
-              }),
-            ),
-          ...cash
-            .filter((item) =>
-              [
-                "PENDING_FINANCE_PROCESSING",
-                "PAYMENT_PROCESSED",
-                "APPROVED_IN_BANK",
-                "PENDING_FINANCE_RECONCILIATION",
-                "TRANSACTION_PROOF_UPLOADED",
-              ].includes(item.status),
-            )
-            .map(
-              (item): Row => ({
-                key: `CA:${item.id}`,
-                type: "CA",
-                reference: item.requestNumber,
-                requester: item.requesterName,
-                purpose: item.purpose,
-                projectName: item.projectName,
-                amount: item.totalAmount,
-                updatedAt: item.updatedAt,
-                status: item.status,
-                statusLabel: label(item.status),
-                paymentReference: item.financePaymentReference,
-                proofRecorded:
-                  item.status === "TRANSACTION_PROOF_UPLOADED" ||
-                  Boolean(item.financeTransactionProof),
-                href: `/beta/finance/payment-requests/cash-advance/${item.id}`,
-                detail: item,
-              }),
-            ),
-          ...petty
-            .filter(
-              (item) =>
-                financePettyStatuses.includes(item.status) &&
-                (item.status !== "PENDING_FINANCE_REVIEW" ||
-                  item.financeReviewerId === account.id),
-            )
-            .map(
-              (item): Row => ({
-                key: `PC:${item.id}`,
-                type: "PC",
-                reference: item.requestNumber,
-                requester: item.requesterName,
-                purpose:
-                  item.notes?.trim() ||
-                  [...new Set(item.lines.map((line) => line.details))].join(
-                    ", ",
-                  ) ||
-                  "Petty Cash request",
-                projectName:
-                  [...new Set(item.lines.map((line) => line.division))].join(
-                    ", ",
-                  ) || (item.location === "PENANG" ? "Penang" : "Kuala Lumpur"),
-                amount: item.totalAmount,
-                updatedAt: item.updatedAt,
-                status: item.status,
-                statusLabel: label(item.status),
-                paymentReference: item.paymentReference,
-                proofRecorded: Boolean(item.paymentProofLink),
-                href: `/beta/finance/payment-requests/petty-cash/${item.id}`,
-                detail: item,
-              }),
-            ),
-          ...claims
-            .filter((item) =>
-              [
-                "PENDING_FINANCE_VERIFICATION",
-                "PENDING_FINANCE_PROCESSING",
-                "APPROVED_FOR_PAYMENT",
-                "PAYMENT_PROCESSED",
-                "APPROVED_IN_BANK",
-                "TRANSACTION_PROOF_UPLOADED",
-              ].includes(item.status),
-            )
-            .map(
-              (item): Row => ({
-                key: `CL:${item.id}`,
-                type: "CL",
-                reference: item.claimNumber,
-                requester: item.requesterName,
-                purpose:
-                  item.notes?.trim() ||
-                  [...new Set(item.lines.map((line) => line.details))].join(
-                    ", ",
-                  ) ||
-                  "Claim request",
-                projectName:
-                  [...new Set(item.lines.map((line) => line.division))].join(
-                    ", ",
-                  ) || "—",
-                amount: item.totalAmount,
-                updatedAt: item.updatedAt,
-                status: item.status,
-                statusLabel: standardPaymentStatusLabel(item.status),
-                claimType: item.claimType,
-                paymentReference: item.paymentReference,
-                proofRecorded: item.status === "TRANSACTION_PROOF_UPLOADED",
-                href: `/beta/finance/payment-requests/claims/${item.id}`,
-                detail: item,
-              }),
-            ),
-        ]);
+        setRecords(
+          financeDetailRows(invoices, travel, cash, petty, claims, account.id),
+        );
       })
       .catch((caught) =>
         setError(
@@ -609,30 +751,18 @@ export function FinancePendingProcessing({
     () =>
       vouchers
         .filter((item) => financeVoucherStatuses.includes(item.status))
-        .map((item) => ({
-          key: `PV:${item.id}`,
-          type: "PV",
-          reference: item.voucherNumber,
-          requester: item.recipientName,
-          purpose: item.purpose,
-          projectName: item.division,
-          amount: item.amount,
-          updatedAt: item.updatedAt,
-          status: item.status,
-          statusLabel: label(item.status),
-          paymentReference: item.paymentReference,
-          proofRecorded: Boolean(
-            item.paymentProofFileName || item.receiptFileName,
-          ),
-          href: `/beta/finance?queue=processing&voucher=${encodeURIComponent(item.id)}`,
-          voucher: item,
-        })),
+        .map(financeVoucherRow),
     [vouchers],
   );
-  const allRows = useMemo(
-    () => [...voucherRows, ...records],
-    [records, voucherRows],
-  );
+  const allRows = useMemo(() => {
+    const rows = new Map<string, Row>();
+    for (const row of [...voucherRows, ...records, ...requestedRows]) {
+      const previous = rows.get(row.key);
+      if (!previous || row.updatedAt >= previous.updatedAt)
+        rows.set(row.key, row);
+    }
+    return [...rows.values()];
+  }, [records, voucherRows, requestedRows]);
   const queueRows = useMemo(() => {
     if (actionsOnly) return allRows;
     if (status === "PROOF_UPLOADED") {
@@ -759,8 +889,11 @@ export function FinancePendingProcessing({
       ? selected.map((key) => queueRows.find((row) => row.key === key))
       : selectedRows;
   const reviewIndex = directReviewKey ? 0 : openIndex;
-  const openRow = reviewIndex === null ? undefined : reviewRows[reviewIndex];
-  const hasReview = Boolean(openRow);
+  const openRow =
+    reviewLoading || reviewError || reviewIndex === null
+      ? undefined
+      : reviewRows[reviewIndex];
+  const hasReview = Boolean(openRow) || reviewLoading || Boolean(reviewError);
   useEffect(() => {
     if (!hasReview) return;
     const trigger = document.activeElement as HTMLElement | null;
@@ -775,6 +908,11 @@ export function FinancePendingProcessing({
       )
         return;
       if (event.key === "Escape") {
+        reviewGeneration.current++;
+        setRequestedKeys([]);
+        setRequestedRows([]);
+        setReviewLoading(false);
+        setReviewError("");
         setDirectReviewKey(null);
         setOpenIndex(null);
         setSelected([]);
@@ -801,9 +939,14 @@ export function FinancePendingProcessing({
       document.body.style.overflow = previous;
       trigger?.focus();
     };
-  }, [hasReview]);
+  }, [hasReview, reviewLoading, reviewError]);
   const nextUp = financeOverviewActionRows(queueRows);
   const closeReview = () => {
+    reviewGeneration.current++;
+    setRequestedKeys([]);
+    setRequestedRows([]);
+    setReviewLoading(false);
+    setReviewError("");
     setDirectReviewKey(null);
     setOpenIndex(null);
     setSelected([]);
@@ -944,7 +1087,7 @@ export function FinancePendingProcessing({
         <p>Sign in using a Finance account.</p>
       </main>
     );
-  if (!initialLoadComplete && (loading || vouchersLoading))
+  if (!actionsOnly && !initialLoadComplete && (loading || vouchersLoading))
     return (
       <section
         className={overview ? financeStyles.overviewCard : styles.state}
@@ -958,7 +1101,7 @@ export function FinancePendingProcessing({
   return (
     <Container
       className={overview ? financeStyles.overviewPanel : styles.page}
-      aria-busy={loading || vouchersLoading}
+      aria-busy={!actionsOnly && (loading || vouchersLoading)}
     >
       {overview && !actionsOnly && (
         <section
@@ -1504,6 +1647,8 @@ export function FinancePendingProcessing({
       )}
       {actionsOnly && error && <p role="alert">{error}</p>}
       {actionsOnly &&
+        !reviewLoading &&
+        !reviewError &&
         !directReviewKey &&
         openIndex !== null &&
         !openRow &&
@@ -1539,6 +1684,8 @@ export function FinancePendingProcessing({
           </section>
         )}
       {actionsOnly &&
+        !reviewLoading &&
+        !reviewError &&
         directReviewKey &&
         !openRow &&
         !loading &&
@@ -1590,6 +1737,69 @@ export function FinancePendingProcessing({
             setSlackModalOpen(false);
           }}
         />
+      )}
+      {(reviewLoading || reviewError) && (
+        <div className={financeStyles.overlay} role="presentation">
+          <section
+            className={financeStyles.modal}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Finance payment review"
+            aria-busy={reviewLoading}
+            data-finance-review
+          >
+            <div
+              className={loadingStyles.recordState}
+              data-loading={reviewLoading || undefined}
+            >
+              <button
+                className={loadingStyles.recordStateClose}
+                type="button"
+                aria-label="Close"
+                onClick={closeReview}
+              >
+                ×
+              </button>
+              {reviewLoading && (
+                <span
+                  className={loadingStyles.recordSpinner}
+                  aria-hidden="true"
+                />
+              )}
+              <div
+                className={loadingStyles.recordStateContent}
+                role={reviewError ? "alert" : "status"}
+              >
+                <h1>
+                  {reviewError
+                    ? "Unable to open payment"
+                    : `Loading ${requestedKeys.length > 1 ? "selected payments" : (paymentTypes.find((type) => type.value === requestedKeys[0]?.split(":")[0])?.label ?? "payment")}`}
+                </h1>
+                <p>{reviewError || "Reading the selected request details…"}</p>
+              </div>
+            </div>
+            {reviewError && (
+              <footer>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const keys = [...requestedKeys];
+                    window.dispatchEvent(
+                      new CustomEvent("estuary:finance-review-request", {
+                        detail: { keys },
+                      }),
+                    );
+                  }}
+                >
+                  Try again
+                </button>
+                <button type="button" onClick={closeReview}>
+                  Close review
+                </button>
+              </footer>
+            )}
+          </section>
+        </div>
       )}
       {openRow && (
         <div className={financeStyles.overlay} role="presentation">

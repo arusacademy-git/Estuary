@@ -126,8 +126,8 @@ export function CashAdvanceFinanceReview({
         "Upload the payment transaction proof before continuing.",
       );
     }
-    if (kind === "return" && reason.trim().length < 3) {
-      return setError("Enter return remarks before returning the request.");
+    if (kind === "return" && reason.trim().length < 5) {
+      return setError("Enter a rejection reason of at least five characters.");
     }
     setSaving(true);
     setError("");
@@ -190,6 +190,21 @@ export function CashAdvanceFinanceReview({
   if (error && !record) return <div className={styles.error}>{error}</div>;
   if (!record)
     return <div className={styles.notice}>Loading Cash Advance…</div>;
+  if (readBetaSession()?.id === record.requesterId)
+    return (
+      <CashAdvanceDetail
+        record={record}
+        actions={
+          <section className={styles.sideCard}>
+            <h3>Another reviewer is required</h3>
+            <p>
+              You can view your request. Another assigned reviewer must approve,
+              process payment or verify reconciliation.
+            </p>
+          </section>
+        }
+      />
+    );
   let actions: React.ReactNode;
   if (record.status === "PAYMENT_PROCESSED")
     actions = (
@@ -251,7 +266,7 @@ export function CashAdvanceFinanceReview({
           {onPreparePayment ? "Verify details" : "Mark as payment processed"}
         </button>
         <div className={styles.field}>
-          <label>Return remarks</label>
+          <label>Rejection reason</label>
           <textarea
             value={reason}
             onChange={(e) => setReason(e.target.value)}
@@ -259,11 +274,11 @@ export function CashAdvanceFinanceReview({
         </div>
         <button
           className={styles.danger}
-          disabled={saving || reason.trim().length < 3}
+          disabled={saving || reason.trim().length < 5}
           onClick={() => act("return")}
           type="button"
         >
-          Return to Staff
+          Reject request
         </button>
       </section>
     );
@@ -348,7 +363,7 @@ export function CashAdvanceFinanceReview({
             copy={
               record.status === "PENDING_FINANCE_RECONCILIATION"
                 ? "Review expense evidence and returned-balance information, then complete or return the reconciliation."
-                : "Record the payment or return the request to Staff with correction remarks."
+                : "Record payment processing or reject and close the request with a reason."
             }
           />
         ) : undefined

@@ -1,3 +1,4 @@
+import { cashAdvanceWorkflow } from "@/domain/payment-requests/cash-advance/policy";
 import { createLocalNotification } from "@/data/notifications/local-notification-store";
 import type { CreateNotificationInput } from "@/domain/notifications/types";
 import type { CashAdvanceRecord } from "@/domain/payment-requests/cash-advance/types";
@@ -21,41 +22,55 @@ export function notifyCashAdvanceSubmitted(
   actor: BetaAccount,
 ) {
   createSafely({
-    recipientId: record.directorApproverId,
+    recipientId: cashAdvanceWorkflow(record).managerApprovalEnabled
+      ? record.managerApproverId
+      : record.directorApproverId,
     actorId: actor.id,
     type: "CASH_ADVANCE_SUBMITTED",
     entityType: "CASH_ADVANCE",
     entityId: record.id,
     referenceNumber: record.requestNumber,
-    title: "Cash Advance requires Director approval",
-    message: `${actor.name} submitted ${record.requestNumber}. Director approval and signature are required.`,
-    href: `/beta/director/pending-approvals?type=CA&request=${encodeURIComponent(record.id)}`,
-  });
-  createSafely({
-    recipientId: record.managerApproverId,
-    actorId: actor.id,
-    type: "CASH_ADVANCE_SUBMITTED",
-    entityType: "CASH_ADVANCE",
-    entityId: record.id,
-    referenceNumber: record.requestNumber,
-    title: "Cash Advance submitted — for information",
-    message: `${record.requestNumber} was sent directly to the Director. You may sign an optional acknowledgement in the details. The process continues without it; no Manager approval or rejection is required.`,
+    title: cashAdvanceWorkflow(record).managerApprovalEnabled
+      ? "Cash Advance requires Manager approval"
+      : "Cash Advance requires Director approval",
+    message: `${actor.name} submitted ${record.requestNumber}. ${cashAdvanceWorkflow(record).managerApprovalEnabled ? "Manager" : "Director"} approval and signature are required.`,
     href: staffHref(record),
   });
+  if (!cashAdvanceWorkflow(record).managerApprovalEnabled)
+    createSafely({
+      recipientId: record.managerApproverId,
+      actorId: actor.id,
+      type: "CASH_ADVANCE_SUBMITTED",
+      entityType: "CASH_ADVANCE",
+      entityId: record.id,
+      referenceNumber: record.requestNumber,
+      title: "Cash Advance submitted — for information",
+      message: `${record.requestNumber} was sent directly to the Director. You may sign an optional acknowledgement in the details. The process continues without it; no Manager approval or rejection is required.`,
+      href: staffHref(record),
+    });
 }
 export function notifyCashAdvanceManagerApproved(
   record: CashAdvanceRecord,
   actor: BetaAccount,
 ) {
-  void record;
-  void actor;
+  createSafely({
+    recipientId: record.directorApproverId,
+    actorId: actor.id,
+    type: "CASH_ADVANCE_MANAGER_APPROVED",
+    entityType: "CASH_ADVANCE",
+    entityId: record.id,
+    referenceNumber: record.requestNumber,
+    title: "Cash Advance requires Director approval",
+    message: `The Manager approved and signed ${record.requestNumber}.`,
+    href: staffHref(record),
+  });
 }
 export function notifyCashAdvanceDirectorApproved(
   record: CashAdvanceRecord,
   actor: BetaAccount,
 ) {
   betaAccounts
-    .filter((item) => item.role === "finance")
+    .filter((item) => item.role === "finance" && item.id !== record.requesterId)
     .forEach((finance) =>
       createSafely({
         recipientId: finance.id,
@@ -82,8 +97,14 @@ export function notifyCashAdvanceReturned(
     entityType: "CASH_ADVANCE",
     entityId: record.id,
     referenceNumber: record.requestNumber,
-    title: "Cash Advance returned for correction",
-    message: `${stage} returned ${record.requestNumber}. Review the correction notes before resubmitting.`,
+    title:
+      stage === "Finance reconciliation"
+        ? "Cash Advance reconciliation needs correction"
+        : "Cash Advance rejected and closed",
+    message:
+      stage === "Finance reconciliation"
+        ? `${stage} returned ${record.requestNumber}. Correct the reconciliation; the original deadline remains.`
+        : `${stage} rejected ${record.requestNumber}. Start a new form if payment is still needed.`,
     href: staffHref(record),
   });
 }
@@ -108,7 +129,7 @@ export function notifyCashAdvanceReconciliationSubmitted(
   actor: BetaAccount,
 ) {
   betaAccounts
-    .filter((item) => item.role === "finance")
+    .filter((item) => item.role === "finance" && item.id !== record.requesterId)
     .forEach((finance) =>
       createSafely({
         recipientId: finance.id,

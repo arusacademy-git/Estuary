@@ -246,7 +246,10 @@ export function CompletedCashAdvanceRecordDetails({
                 <Value label="Department" value={record.requesterDepartment} />
                 <Value label="Position" value={record.requesterPosition} />
                 <Value label="Project" value={record.projectName} />
-                <Value label="Sub-project code" value={record.projectSubCode || "—"} />
+                <Value
+                  label="Sub-project code"
+                  value={record.projectSubCode || "—"}
+                />
                 <Value label="Contact" value={record.requesterContact} />
                 <Value
                   label="Manager (notified)"
@@ -698,21 +701,15 @@ export function CashAdvancePaymentRecordDetail({
     record.status === "PENDING_RECONCILIATION" ||
     (record.status === "RETURNED_TO_STAFF" &&
       record.returnedStage === "RECONCILIATION");
-  const needsRequestCorrection =
-    record.status === "RETURNED_TO_STAFF" && record.returnedStage === "REQUEST";
   const needsRequesterAction =
-    account?.id === record.requesterId &&
-    (needsReconciliation ||
-      (account.role === "staff" && needsRequestCorrection));
-  const requesterActionHref = `/beta/payment-requests/cash-advance/${encodeURIComponent(record.requestNumber)}${needsReconciliation ? "?view=reconciliation" : ""}`;
-  const actionDescription = needsReconciliation
-    ? "Complete the Cash Spent Summary and submit the reconciliation to Finance."
-    : "Review the return remarks, correct the required information and resubmit.";
-  const actionLabel = needsReconciliation
-    ? record.status === "RETURNED_TO_STAFF"
+    account.id === record.requesterId && needsReconciliation;
+  const requesterActionHref = `/beta/payment-requests/cash-advance/${encodeURIComponent(record.requestNumber)}?view=reconciliation`;
+  const actionDescription =
+    "Complete the Cash Spent Summary and submit the reconciliation to Finance. The original deadline remains unchanged.";
+  const actionLabel =
+    record.status === "RETURNED_TO_STAFF"
       ? "Continue reconciliation →"
-      : "Start reconciliation →"
-    : "Start corrections →";
+      : "Start reconciliation →";
   const actions = (
     <>
       <CashAdvanceManagerAcknowledgement
@@ -720,15 +717,19 @@ export function CashAdvancePaymentRecordDetail({
         userId={account.id}
         onAcknowledged={setRecord}
       />
-      <PaymentRecordActionCard
-        account={account}
-        directorApproverId={record.directorApproverId}
-        managerApproverId={record.managerApproverId}
-        paymentType="CA"
-        reference={record.requestNumber}
-        requestId={record.id}
-        status={record.status}
-      />
+      {account.id !== record.managerApproverId &&
+        account.id !== record.requesterId && (
+          <PaymentRecordActionCard
+            account={account}
+            requesterId={record.requesterId}
+            directorApproverId={record.directorApproverId}
+            managerApproverId={record.managerApproverId}
+            paymentType="CA"
+            reference={record.requestNumber}
+            requestId={record.id}
+            status={record.status}
+          />
+        )}
       {needsRequesterAction &&
         (record.status === "RETURNED_TO_STAFF" ? (
           <Link

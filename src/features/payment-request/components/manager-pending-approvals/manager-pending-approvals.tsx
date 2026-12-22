@@ -1,4 +1,5 @@
 "use client";
+import { cashAdvanceCanReview } from "@/domain/payment-requests/cash-advance/policy";
 import {
   invoiceCanReview,
   invoiceWorkflow,
@@ -152,7 +153,10 @@ function requiresManagerApproval(row: ApprovalRow) {
         invoiceWorkflow(row.invoice),
       ),
     );
-  if (row.type === "CA") return true;
+  if (row.type === "CA")
+    return Boolean(
+      row.cashAdvance && cashAdvanceCanReview(row.cashAdvance, "manager"),
+    );
   if (row.type === "PC") return false;
   return row.type === "CL";
 }
@@ -320,11 +324,9 @@ export function ManagerPendingApprovals() {
               amount: record.totalAmount,
               submittedAt: record.requestDate,
               status: record.status,
-              stage: record.managerPreviewedAt ? "Viewed" : "Preview",
-              actionable:
-                !record.managerPreviewedAt &&
-                !["RETURNED_TO_STAFF", "COMPLETED"].includes(record.status),
-              reviewed: Boolean(record.managerPreviewedAt),
+              stage: "Manager approval",
+              actionable: cashAdvanceCanReview(record, "manager"),
+              reviewed: Boolean(record.managerApprovedAt),
               details: [
                 { label: "Project", value: record.projectName },
                 { label: "Purpose", value: record.purpose },
@@ -833,7 +835,7 @@ export function ManagerPendingApprovals() {
       return;
     }
     if (action === "reject" && !cashRejectReason.trim()) {
-      setError("Enter remarks so the requester knows what to correct.");
+      setError("Enter a rejection reason; this request will be closed.");
       return;
     }
     setSaving(true);
@@ -885,7 +887,7 @@ export function ManagerPendingApprovals() {
   async function actOnClaim(action: "approve" | "reject") {
     if (!account || !activeReview?.claim) return;
     if (action === "reject" && !claimRejectReason.trim()) {
-      setError("Enter remarks so the requester knows what to correct.");
+      setError("Enter a rejection reason; this request will be closed.");
       return;
     }
     setSaving(true);
