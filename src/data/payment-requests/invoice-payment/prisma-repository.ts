@@ -1,4 +1,13 @@
 import {
+  INVOICE_WORKFLOW,
+  INVOICE_REJECTION_MESSAGE,
+  invoiceStatus,
+  invoiceIsRejected,
+  invoiceInitialState,
+  invoiceCanReview,
+  assertInvoiceDifferentActor,
+} from "@/domain/payment-requests/invoice-payment/workflow";
+import {
   bankTransaction,
   assertBankReservation,
 } from "@/features/payment-request/finance-slack/finance-bank-reservation";
@@ -14,7 +23,6 @@ import type {
   CreateInvoicePaymentRequestInput,
   InvoicePaymentRequestRecord,
   PaymentRequestDocument,
-  PaymentRequestStatus,
 } from "@/domain/payment-requests/invoice-payment/types";
 import { singleProgrammeManagerId } from "@/data/payment-requests/shared/programme-managers";
 import { prisma } from "@/lib/db/prisma";
@@ -63,9 +71,15 @@ function map(record: Stored): InvoicePaymentRequestRecord & {
   const directorDecision = record.approval_steps.find(
     (item) => item.required_role === "DIRECTOR",
   )?.decision;
-  const managerReturn = transition("RETURN_BY_MANAGER");
-  const directorReturn = transition("RETURN_BY_DIRECTOR");
-  const financeReturn = transition("RETURN_BY_FINANCE");
+  const managerReturn =
+    transition("REJECT_BY_MANAGER") ?? transition("RETURN_BY_MANAGER");
+  const directorReturn =
+    transition("REJECT_BY_DIRECTOR") ?? transition("RETURN_BY_DIRECTOR");
+  const financeReturn =
+    transition("REJECT_BY_FINANCE") ?? transition("RETURN_BY_FINANCE");
+  const rejection = [...record.transitions]
+    .reverse()
+    .find((item) => invoiceIsRejected(item.to_state_code));
   const complete = transition("COMPLETE");
   const paymentProcessed = transition("PAYMENT_PROCESSED");
   const proofUpload = transition("UPLOAD_TRANSACTION_PROOF");
@@ -86,13 +100,13 @@ function map(record: Stored): InvoicePaymentRequestRecord & {
     : undefined;
   return {
     ...data,
+    organizationId: record.organization_id,
+    staffId: record.submitted_by_id,
     id: record.id,
     requestNumber:
       record.submission_number ?? `IV-DRAFT-${record.id.slice(-6)}`,
     requestType: "INVOICE_PAYMENT",
-    status: (record.current_state_code === "PENDING_MANAGER_REVIEW"
-      ? "PENDING_DIRECTOR_REVIEW"
-      : record.current_state_code) as PaymentRequestStatus,
+    status: invoiceStatus(record.current_state_code),
     totalAmount: Number(record.total_amount),
     managerReviewedAt:
       managerDecision?.decision_code === "APPROVED"
@@ -144,6 +158,10 @@ function map(record: Stored): InvoicePaymentRequestRecord & {
     financeReturnedAt: financeReturn?.created_at.toISOString(),
     financeReturnedById: financeReturn?.actor_user_id ?? undefined,
     financeReturnRemarks: financeReturn?.reason_text ?? undefined,
+    rejectedAt: rejection?.created_at.toISOString(),
+    rejectedById: rejection?.actor_user_id ?? undefined,
+    rejectionReason: rejection?.reason_text ?? undefined,
+    closedAt: record.closed_at?.toISOString(),
     createdAt: record.created_at.toISOString(),
     updatedAt: record.updated_at.toISOString(),
   };
@@ -183,10 +201,16 @@ export async function listInvoicePaymentsFromDatabase(scope?: {
   role: "staff" | "manager" | "director" | "finance";
   userId: string;
   includeAll?: boolean;
+  organizationId?: string;
 }) {
   const mapped = (
     await prisma.submission.findMany({
-      where: { payment_type: PaymentType.INVOICE_PAYMENT },
+      where: {
+        payment_type: PaymentType.INVOICE_PAYMENT,
+        ...(scope?.organizationId
+          ? { organization_id: scope.organizationId }
+          : {}),
+      },
       include,
       orderBy: { updated_at: "desc" },
     })
@@ -204,13 +228,15 @@ export async function listInvoicePaymentsFromDatabase(scope?: {
   if (scope.includeAll) return mapped;
   return mapped.filter(
     (item) =>
-      [
+      ([
         "PENDING_FINANCE_REVIEW",
         "PAYMENT_PROCESSED",
         "APPROVED_IN_BANK",
         "TRANSACTION_PROOF_UPLOADED",
         "COMPLETED",
-      ].includes(item.status) || Boolean(item.financeReturnedAt),
+      ].includes(item.status) &&
+        item.staffId !== scope.userId) ||
+      (Boolean(item.financeReturnedAt) && item.staffId !== scope.userId),
   );
 }
 
@@ -225,6 +251,133 @@ export async function getInvoicePaymentFromDatabase(id: string) {
   return record ? map(record) : null;
 }
 
+async function requireInvoiceMember(
+  tx: Prisma.TransactionClient,
+  organizationId: string,
+  userId: string,
+  role?: "DIRECTOR" | "FINANCE_ADMIN",
+) {
+  const member = await tx.userOrgMembership.findFirst({
+    where: {
+      organization_id: organizationId,
+      user_id: userId,
+      is_active: true,
+      membership_status: "ACTIVE",
+      ...(role ? { roles: { some: { role } } } : {}),
+    },
+    select: { id: true },
+  });
+  if (!member)
+    throw new Error(
+      `An active ${role ?? "requester"} membership in this organization is required.`,
+    );
+  return member;
+}
+async function requireInvoiceManager(
+  tx: Prisma.TransactionClient,
+  organizationId: string,
+  userId: string,
+) {
+  const now = new Date();
+  const assignment = await tx.projectManagerAssignment.findFirst({
+    where: {
+      is_active: true,
+      effective_from: { lte: now },
+      OR: [{ effective_until: null }, { effective_until: { gt: now } }],
+      project: {
+        organization_id: organizationId,
+        is_active: true,
+        is_archived: false,
+      },
+      membership: {
+        organization_id: organizationId,
+        user_id: userId,
+        is_active: true,
+        membership_status: "ACTIVE",
+      },
+    },
+    select: { id: true },
+  });
+  if (!assignment)
+    throw new Error(
+      "Choose another active project Manager in this organization.",
+    );
+}
+async function invoiceNotice(
+  tx: Prisma.TransactionClient,
+  record: {
+    id: string;
+    submission_number: string | null;
+    organization_id: string;
+  },
+  recipientId: string,
+  actorId: string,
+  event: string,
+  title: string,
+  message: string,
+) {
+  const id = `invoice:${record.id}:${event}:${recipientId}`;
+  await tx.inAppNotification.upsert({
+    where: { id },
+    create: {
+      id,
+      recipient_id: recipientId,
+      actor_id: actorId,
+      type: `INVOICE_PAYMENT_${event.toUpperCase()}`,
+      entity_type: "INVOICE_PAYMENT",
+      entity_id: record.id,
+      reference_number: record.submission_number ?? record.id,
+      title,
+      message,
+      href: `/beta/payment-records/invoice-payments/${encodeURIComponent(record.id)}`,
+    },
+    update: {},
+  });
+}
+async function notifyInvoiceFinance(
+  tx: Prisma.TransactionClient,
+  record:
+    | Stored
+    | {
+        id: string;
+        submission_number: string | null;
+        organization_id: string;
+        submitted_by_id: string;
+      },
+  actorId: string,
+  managerId: string,
+) {
+  await invoiceNotice(
+    tx,
+    record,
+    managerId,
+    actorId,
+    "manager_notified",
+    "Invoice Payment — for information",
+    "The Director approved this request. Finance will verify and process it. No Manager approval is required.",
+  );
+  const members = await tx.userOrgMembership.findMany({
+    where: {
+      organization_id: record.organization_id,
+      user_id: { not: record.submitted_by_id },
+      is_active: true,
+      membership_status: "ACTIVE",
+      roles: { some: { role: "FINANCE_ADMIN" } },
+    },
+    select: { user_id: true },
+  });
+  for (const member of members)
+    await invoiceNotice(
+      tx,
+      record,
+      member.user_id,
+      actorId,
+      "finance_ready",
+      "Invoice Payment requires Finance processing",
+      "The request is approved and ready for Finance verification. A requester cannot process their own request.",
+    );
+}
+
 export async function createInvoicePaymentInDatabase(
   rawInput: CreateInvoicePaymentRequestInput,
 ) {
@@ -236,12 +389,57 @@ export async function createInvoicePaymentInDatabase(
   const now = new Date();
   return prisma.$transaction(
     async (tx) => {
-      const managerApproverId = await singleProgrammeManagerId(
+      const projectManagerId = await singleProgrammeManagerId(
         tx,
         rawInput.organizationId,
         [rawInput.projectName],
       );
+      const managerApproverId =
+        projectManagerId === rawInput.staffId
+          ? rawInput.managerApproverId
+          : projectManagerId;
+      if (!managerApproverId || managerApproverId === rawInput.staffId)
+        throw new Error(
+          "Choose another Manager to receive this request's notification.",
+        );
+      if (projectManagerId === rawInput.staffId)
+        await requireInvoiceManager(
+          tx,
+          rawInput.organizationId,
+          managerApproverId,
+        );
+      await requireInvoiceMember(tx, rawInput.organizationId, rawInput.staffId);
+      await requireInvoiceMember(
+        tx,
+        rawInput.organizationId,
+        rawInput.directorApproverId,
+        "DIRECTOR",
+      );
+      assertInvoiceDifferentActor(
+        rawInput.staffId,
+        rawInput.directorApproverId,
+        "Director",
+      );
       const input = { ...rawInput, managerApproverId };
+      const firstState = invoiceInitialState();
+      const steps = [
+        ...(INVOICE_WORKFLOW.managerApprovalEnabled
+          ? [
+              {
+                required_role: "MANAGER" as const,
+                assigned_user_id: managerApproverId,
+              },
+            ]
+          : []),
+        ...(INVOICE_WORKFLOW.directorApprovalEnabled
+          ? [
+              {
+                required_role: "DIRECTOR" as const,
+                assigned_user_id: input.directorApproverId,
+              },
+            ]
+          : []),
+      ];
       const [organization, staff, director, project] = await Promise.all([
         tx.organization.findUnique({
           where: { id: input.organizationId },
@@ -276,9 +474,9 @@ export async function createInvoicePaymentInDatabase(
         data: {
           organization_id: input.organizationId,
           payment_type: PaymentType.INVOICE_PAYMENT,
-          current_state_code: "PENDING_DIRECTOR_REVIEW",
+          current_state_code: firstState,
           current_state_group: StateGroup.IN_REVIEW,
-          current_assignee_id: input.directorApproverId,
+          current_assignee_id: steps[0]?.assigned_user_id ?? null,
           submission_number: requestNumber,
           submitted_by_id: input.staffId,
           submitted_at: now,
@@ -303,20 +501,17 @@ export async function createInvoicePaymentInDatabase(
             },
           },
           approval_steps: {
-            create: [
-              {
-                step_number: 1,
-                required_role: "DIRECTOR",
-                assigned_user_id: input.directorApproverId,
-                status_code: "ACTIVE",
-              },
-            ],
+            create: steps.map((step, index) => ({
+              ...step,
+              step_number: index + 1,
+              status_code: index === 0 ? "ACTIVE" : "PENDING",
+            })),
           },
           transitions: {
             create: {
               from_state_code: "NONE",
               action_code: "CREATE",
-              to_state_code: "PENDING_DIRECTOR_REVIEW",
+              to_state_code: firstState,
               actor_type: ActorType.INTERNAL_USER,
               actor_user_id: input.staffId,
               metadata_json: { snapshot: input } as Prisma.InputJsonValue,
@@ -338,6 +533,23 @@ export async function createInvoicePaymentInDatabase(
           },
         },
       });
+      if (steps[0])
+        await invoiceNotice(
+          tx,
+          record,
+          steps[0].assigned_user_id,
+          input.staffId,
+          "submitted",
+          "Invoice Payment requires approval",
+          "A new Invoice Payment is waiting for your request approval.",
+        );
+      else
+        await notifyInvoiceFinance(
+          tx,
+          record,
+          input.staffId,
+          managerApproverId,
+        );
       return map(record);
     },
     { timeout: 15_000 },
@@ -346,130 +558,11 @@ export async function createInvoicePaymentInDatabase(
 
 export async function resubmitInvoicePaymentInDatabase(
   id: string,
-  rawInput: CreateInvoicePaymentRequestInput,
-) {
-  if (
-    rawInput.requestedAmount <= 0 ||
-    rawInput.requestedAmount > rawInput.invoiceTotal
-  )
-    throw new Error("Enter a valid requested amount.");
-  return prisma.$transaction(
-    async (tx) => {
-      const current = await tx.submission.findFirst({
-        where: { id, payment_type: PaymentType.INVOICE_PAYMENT },
-        include: { approval_steps: true },
-      });
-      if (!current) throw new Error("Invoice Payment could not be found.");
-      if (current.current_state_code !== "RETURNED_TO_STAFF")
-        throw new Error(
-          "Only an Invoice Payment returned for correction can be edited.",
-        );
-      if (current.submitted_by_id !== rawInput.staffId)
-        throw new Error(
-          "Only the original requester can edit this Invoice Payment.",
-        );
-
-      const managerApproverId = await singleProgrammeManagerId(
-        tx,
-        current.organization_id,
-        [rawInput.projectName],
-      );
-      const input = { ...rawInput, managerApproverId };
-      const [director, project] = await Promise.all([
-        tx.user.findUnique({
-          where: { id: input.directorApproverId },
-          select: { id: true },
-        }),
-        tx.project.findFirst({
-          where: {
-            organization_id: current.organization_id,
-            code: input.projectName,
-          },
-          select: { id: true },
-        }),
-      ]);
-      if (!director)
-        throw new Error("The selected Director was not found in PostgreSQL.");
-
-      const stepIds = current.approval_steps.map((step) => step.id);
-      await tx.approvalDecision.deleteMany({
-        where: { approval_step_id: { in: stepIds } },
-      });
-      await tx.approvalStep.deleteMany({ where: { submission_id: id } });
-      await tx.approvalStep.create({
-        data: {
-          submission_id: id,
-          step_number: 1,
-          required_role: "DIRECTOR",
-          assigned_user_id: input.directorApproverId,
-          status_code: "ACTIVE",
-        },
-      });
-
-      await tx.invoicePaymentDetail.update({
-        where: { submission_id: id },
-        data: {
-          vendor_name: input.vendorName,
-          payment_mode:
-            input.transferType === "GIRO"
-              ? PaymentMode.IBG
-              : PaymentMode.DUITNOW,
-          paid_at: null,
-          paid_reference: null,
-        },
-      });
-      await tx.submissionLine.deleteMany({ where: { submission_id: id } });
-      await tx.submissionLine.create({
-        data: {
-          submission_id: id,
-          line_number: 1,
-          description: input.title,
-          amount: new Prisma.Decimal(input.requestedAmount.toFixed(2)),
-          project_id: project?.id,
-        },
-      });
-      await tx.submissionTransition.create({
-        data: {
-          submission_id: id,
-          from_state_code: "RETURNED_TO_STAFF",
-          action_code: "RESUBMIT",
-          to_state_code: "PENDING_DIRECTOR_REVIEW",
-          actor_type: ActorType.INTERNAL_USER,
-          actor_user_id: input.staffId,
-          metadata_json: { snapshot: input } as Prisma.InputJsonValue,
-        },
-      });
-      await tx.submission.update({
-        where: { id },
-        data: {
-          current_state_code: "PENDING_DIRECTOR_REVIEW",
-          current_state_group: StateGroup.IN_REVIEW,
-          current_assignee_id: input.directorApproverId,
-          total_amount: new Prisma.Decimal(input.requestedAmount.toFixed(2)),
-          description: input.purpose,
-          submitted_at: new Date(),
-          closed_at: null,
-        },
-      });
-      await tx.auditEvent.create({
-        data: {
-          organization_id: current.organization_id,
-          submission_id: id,
-          event_type: "invoice_payment.resubmitted",
-          actor_type: ActorType.INTERNAL_USER,
-          actor_user_id: input.staffId,
-          payload_json: {
-            requestNumber: current.submission_number,
-            totalAmount: input.requestedAmount.toFixed(2),
-          },
-        },
-      });
-      return map(
-        await tx.submission.findUniqueOrThrow({ where: { id }, include }),
-      );
-    },
-    { timeout: 15_000 },
-  );
+  input: CreateInvoicePaymentRequestInput,
+): Promise<InvoicePaymentRequestRecord> {
+  void id;
+  void input;
+  throw new Error(INVOICE_REJECTION_MESSAGE);
 }
 
 async function approvalAction(
@@ -479,41 +572,54 @@ async function approvalAction(
   approved: boolean,
   reason?: string,
 ) {
-  if (role === "MANAGER")
+  const enabled =
+    role === "MANAGER"
+      ? INVOICE_WORKFLOW.managerApprovalEnabled
+      : INVOICE_WORKFLOW.directorApprovalEnabled;
+  if (!enabled)
     throw new Error(
-      "Managers are notified for information only and cannot approve or return Invoice Payments.",
+      `${role} request approval is disabled. Managers are notified only.`,
     );
-  const from = "PENDING_DIRECTOR_REVIEW";
-  const to = approved ? "PENDING_FINANCE_REVIEW" : "RETURNED_TO_STAFF";
-  const actionCode = approved ? "REVIEW_BY_DIRECTOR" : "RETURN_BY_DIRECTOR";
+  const to = approved
+    ? role === "MANAGER" && INVOICE_WORKFLOW.directorApprovalEnabled
+      ? "PENDING_DIRECTOR_REVIEW"
+      : "PENDING_FINANCE_REVIEW"
+    : "REJECTED";
+  const actionCode = approved ? `REVIEW_BY_${role}` : `REJECT_BY_${role}`;
   const cleanReason = reason?.trim();
   if (!approved && (!cleanReason || cleanReason.length < 5))
-    throw new Error("Enter a clear reason for returning the request.");
-  return prisma.$transaction(
+    throw new Error(
+      "Enter a clear rejection reason of at least five characters.",
+    );
+  return bankTransaction(
     async (tx) => {
+      await assertBankReservation(tx, id);
       const current = await tx.submission.findFirst({
         where: { id, payment_type: PaymentType.INVOICE_PAYMENT },
         include: { approval_steps: true },
       });
       if (!current) throw new Error("Invoice Payment could not be found.");
       if (
-        ![from, "PENDING_MANAGER_REVIEW"].includes(current.current_state_code)
+        !invoiceCanReview(
+          current.current_state_code,
+          role.toLowerCase() as "manager" | "director",
+        )
       )
         throw new Error(
-          `This Invoice Payment is no longer awaiting Director approval.`,
+          "This Invoice Payment is no longer waiting for this approval stage.",
         );
-      const membership = await tx.userOrgMembership.findFirst({
-        where: {
-          organization_id: current.organization_id,
-          user_id: actorId,
-          is_active: true,
-          membership_status: "ACTIVE",
-          roles: { some: { role: "DIRECTOR" } },
-        },
-        select: { id: true },
-      });
-      if (!membership)
-        throw new Error("An active Director membership is required.");
+      if (current.submitted_by_id === actorId)
+        throw new Error(
+          "A requester cannot approve or reject their own Invoice Payment.",
+        );
+      if (role === "DIRECTOR")
+        await requireInvoiceMember(
+          tx,
+          current.organization_id,
+          actorId,
+          "DIRECTOR",
+        );
+      else await requireInvoiceManager(tx, current.organization_id, actorId);
       const step = current.approval_steps.find(
         (item) =>
           item.required_role === role &&
@@ -536,7 +642,18 @@ async function approvalAction(
         where: { id: step.id },
         data: { status_code: "COMPLETE" },
       });
-      const nextAssignee = approved ? null : current.submitted_by_id;
+      const directorStep = current.approval_steps.find(
+        (item) => item.required_role === "DIRECTOR",
+      );
+      const nextAssignee =
+        approved && to === "PENDING_DIRECTOR_REVIEW"
+          ? (directorStep?.assigned_user_id ?? null)
+          : null;
+      if (approved && to === "PENDING_DIRECTOR_REVIEW")
+        await tx.approvalStep.updateMany({
+          where: { submission_id: id, required_role: "DIRECTOR" },
+          data: { status_code: "ACTIVE" },
+        });
       await tx.submissionTransition.create({
         data: {
           submission_id: id,
@@ -553,9 +670,12 @@ async function approvalAction(
         data: {
           current_state_code: to,
           current_state_group: approved
-            ? StateGroup.PENDING_VERIFICATION
+            ? to === "PENDING_DIRECTOR_REVIEW"
+              ? StateGroup.IN_REVIEW
+              : StateGroup.PENDING_VERIFICATION
             : StateGroup.REJECTED,
           current_assignee_id: nextAssignee,
+          closed_at: approved ? null : new Date(),
         },
       });
       await tx.auditEvent.create({
@@ -568,6 +688,36 @@ async function approvalAction(
           payload_json: cleanReason ? { reason: cleanReason } : undefined,
         },
       });
+      const details = snapshot(
+        await tx.submission.findUniqueOrThrow({ where: { id }, include }),
+      );
+      if (!approved)
+        await invoiceNotice(
+          tx,
+          current,
+          current.submitted_by_id,
+          actorId,
+          "rejected",
+          "Invoice Payment rejected",
+          `${cleanReason} ${INVOICE_REJECTION_MESSAGE}`,
+        );
+      else if (to === "PENDING_FINANCE_REVIEW")
+        await notifyInvoiceFinance(
+          tx,
+          current,
+          actorId,
+          details.managerApproverId,
+        );
+      else if (nextAssignee)
+        await invoiceNotice(
+          tx,
+          current,
+          nextAssignee,
+          actorId,
+          "director_ready",
+          "Invoice Payment requires Director approval",
+          "The Manager approved this request for Director review.",
+        );
       return map(
         await tx.submission.findUniqueOrThrow({ where: { id }, include }),
       );
@@ -610,6 +760,17 @@ export async function processInvoicePaymentByFinanceInDatabase(
         where: { id, payment_type: PaymentType.INVOICE_PAYMENT },
       });
       if (!current) throw new Error("Invoice Payment could not be found.");
+      await requireInvoiceMember(
+        tx,
+        current.organization_id,
+        financeId,
+        "FINANCE_ADMIN",
+      );
+      assertInvoiceDifferentActor(
+        current.submitted_by_id,
+        financeId,
+        "Finance",
+      );
       if (current.current_state_code !== "PENDING_FINANCE_REVIEW")
         throw new Error(
           "This Invoice Payment is no longer awaiting Finance verification.",
@@ -660,6 +821,17 @@ export async function decideInvoicePaymentInBankInDatabase(
         "Only a processed Invoice Payment waiting for bank approval can be decided.",
       );
     }
+    await requireInvoiceMember(
+      tx,
+      current.organization_id,
+      directorId,
+      "DIRECTOR",
+    );
+    assertInvoiceDifferentActor(
+      current.submitted_by_id,
+      directorId,
+      "Director",
+    );
     if (snapshot(current).directorApproverId !== directorId) {
       throw new Error(
         "Only the assigned Director can decide this bank payment.",
@@ -725,6 +897,17 @@ export async function uploadInvoicePaymentProofByFinanceInDatabase(
         where: { id, payment_type: PaymentType.INVOICE_PAYMENT },
       });
       if (!current) throw new Error("Invoice Payment could not be found.");
+      await requireInvoiceMember(
+        tx,
+        current.organization_id,
+        financeId,
+        "FINANCE_ADMIN",
+      );
+      assertInvoiceDifferentActor(
+        current.submitted_by_id,
+        financeId,
+        "Finance",
+      );
       if (current.current_state_code !== "APPROVED_IN_BANK")
         throw new Error(
           "Director bank approval is required before uploading transaction proof.",
@@ -742,12 +925,48 @@ export async function uploadInvoicePaymentProofByFinanceInDatabase(
           } as unknown as Prisma.InputJsonValue,
         },
       });
+      const finish = INVOICE_WORKFLOW.completeOnProofUpload;
+      if (finish) {
+        await tx.submissionTransition.create({
+          data: {
+            submission_id: id,
+            from_state_code: "TRANSACTION_PROOF_UPLOADED",
+            action_code: "COMPLETE",
+            to_state_code: "COMPLETED",
+            actor_type: ActorType.INTERNAL_USER,
+            actor_user_id: financeId,
+          },
+        });
+        await tx.auditEvent.create({
+          data: {
+            organization_id: current.organization_id,
+            submission_id: id,
+            event_type: "invoice_payment.finance_completed",
+            actor_type: ActorType.INTERNAL_USER,
+            actor_user_id: financeId,
+          },
+        });
+        await invoiceNotice(
+          tx,
+          current,
+          current.submitted_by_id,
+          financeId,
+          "completed",
+          "Invoice Payment completed",
+          "Finance uploaded the transaction proof and completed this Invoice Payment.",
+        );
+      }
       await tx.submission.update({
         where: { id },
         data: {
-          current_state_code: "TRANSACTION_PROOF_UPLOADED",
-          current_state_group: StateGroup.PENDING_VERIFICATION,
-          current_assignee_id: financeId,
+          current_state_code: finish
+            ? "COMPLETED"
+            : "TRANSACTION_PROOF_UPLOADED",
+          current_state_group: finish
+            ? StateGroup.COMPLETE
+            : StateGroup.PENDING_VERIFICATION,
+          current_assignee_id: finish ? null : financeId,
+          closed_at: finish ? new Date() : null,
         },
       });
       return map(
@@ -768,6 +987,21 @@ export async function completeInvoicePaymentByFinanceInDatabase(
         where: { id, payment_type: PaymentType.INVOICE_PAYMENT },
       });
       if (!current) throw new Error("Invoice Payment could not be found.");
+      await requireInvoiceMember(
+        tx,
+        current.organization_id,
+        financeId,
+        "FINANCE_ADMIN",
+      );
+      assertInvoiceDifferentActor(
+        current.submitted_by_id,
+        financeId,
+        "Finance",
+      );
+      if (current.current_state_code === "COMPLETED")
+        return map(
+          await tx.submission.findUniqueOrThrow({ where: { id }, include }),
+        );
       if (current.current_state_code !== "TRANSACTION_PROOF_UPLOADED")
         throw new Error(
           "Upload the payment transaction proof before completing this Invoice Payment.",
@@ -816,23 +1050,37 @@ async function financeAction(
 ) {
   const cleanReason = reason?.trim();
   if (!complete && (!cleanReason || cleanReason.length < 5))
-    throw new Error("Enter a clear reason for returning the request.");
-  return prisma.$transaction(
+    throw new Error(
+      "Enter a clear rejection reason of at least five characters.",
+    );
+  return bankTransaction(
     async (tx) => {
+      await assertBankReservation(tx, id);
       const current = await tx.submission.findFirst({
         where: { id, payment_type: PaymentType.INVOICE_PAYMENT },
       });
       if (!current) throw new Error("Invoice Payment could not be found.");
+      await requireInvoiceMember(
+        tx,
+        current.organization_id,
+        financeId,
+        "FINANCE_ADMIN",
+      );
+      assertInvoiceDifferentActor(
+        current.submitted_by_id,
+        financeId,
+        "Finance",
+      );
       if (
         !["PENDING_FINANCE_REVIEW", "PAYMENT_PROCESSED"].includes(
           current.current_state_code,
         )
       )
         throw new Error(
-          "This Invoice Payment can no longer be returned by Finance.",
+          "This Invoice Payment can no longer be rejected by Finance.",
         );
-      const to = complete ? "COMPLETED" : "RETURNED_TO_STAFF";
-      const actionCode = complete ? "COMPLETE" : "RETURN_BY_FINANCE";
+      const to = complete ? "COMPLETED" : "REJECTED";
+      const actionCode = complete ? "COMPLETE" : "REJECT_BY_FINANCE";
       await tx.submissionTransition.create({
         data: {
           submission_id: id,
@@ -851,8 +1099,8 @@ async function financeAction(
           current_state_group: complete
             ? StateGroup.COMPLETE
             : StateGroup.REJECTED,
-          current_assignee_id: complete ? null : current.submitted_by_id,
-          closed_at: complete ? new Date() : null,
+          current_assignee_id: null,
+          closed_at: new Date(),
         },
       });
       await tx.auditEvent.create({
@@ -861,12 +1109,22 @@ async function financeAction(
           submission_id: id,
           event_type: complete
             ? "invoice_payment.finance_completed"
-            : "invoice_payment.returned_by_finance",
+            : "invoice_payment.rejected_by_finance",
           actor_type: ActorType.INTERNAL_USER,
           actor_user_id: financeId,
           payload_json: cleanReason ? { reason: cleanReason } : undefined,
         },
       });
+      if (!complete)
+        await invoiceNotice(
+          tx,
+          current,
+          current.submitted_by_id,
+          financeId,
+          "rejected",
+          "Invoice Payment rejected",
+          `${cleanReason} ${INVOICE_REJECTION_MESSAGE}`,
+        );
       return map(
         await tx.submission.findUniqueOrThrow({ where: { id }, include }),
       );

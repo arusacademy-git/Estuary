@@ -1,3 +1,7 @@
+import {
+  invoiceIsRejected,
+  INVOICE_WORKFLOW,
+} from "@/domain/payment-requests/invoice-payment/workflow";
 import { fetchDashboardSummary } from "@/data/dashboard/api";
 import { getPaymentVoucherStatusLabel } from "@/domain/payment-vouchers/status";
 import type { PaymentVoucherRecord } from "@/domain/payment-vouchers/types";
@@ -69,6 +73,11 @@ export const managerReturnedStatuses = new Set([
 ]);
 
 export function managerNeedsApproval(record: ManagerDashboardRecord) {
+  if (
+    record.type === "INVOICE_PAYMENT" &&
+    !INVOICE_WORKFLOW.managerApprovalEnabled
+  )
+    return false;
   return ["PENDING_MANAGER_APPROVAL", "PENDING_MANAGER_REVIEW"].includes(
     record.status,
   );
@@ -79,6 +88,8 @@ export function managerIsNotified(record: ManagerDashboardRecord) {
 }
 
 export function managerRequesterAction(record: ManagerDashboardRecord) {
+  if (record.type === "INVOICE_PAYMENT" && invoiceIsRejected(record.status))
+    return false;
   return (
     managerReturnedStatuses.has(record.status) ||
     [
