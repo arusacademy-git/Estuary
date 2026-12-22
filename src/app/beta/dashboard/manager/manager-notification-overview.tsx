@@ -82,7 +82,14 @@ export function ManagerNotificationOverview({
     managerNeedsApproval(record) &&
     record.currentAssigneeId === account.id &&
     record.requesterId !== account.id;
-  const pendingApprovals = records.filter(needsInvoiceApproval);
+  const pendingApprovals = records.filter(
+    (record) =>
+      needsInvoiceApproval(record) ||
+      (record.type === "CASH_ADVANCE" &&
+        managerNeedsApproval(record) &&
+        record.currentAssigneeId === account.id &&
+        record.requesterId !== account.id),
+  );
   async function openInvoiceReview(record: ManagerDashboardRecord) {
     if (reviewLoading || reviewSaving) return;
     const generation = ++reviewGeneration.current;
@@ -271,7 +278,7 @@ export function ManagerNotificationOverview({
                 : filter === "COMPLETED"
                   ? "Completed team payments and closed requests."
                   : pendingApprovals.length
-                    ? `${pendingApprovals.length} Invoice requests need your approval. Other team requests are for information.`
+                    ? `${pendingApprovals.length} requests need your approval. Other team requests are for information.`
                     : "Team requests across all payment types. You are kept informed."}
             </p>
           </div>
@@ -305,7 +312,7 @@ export function ManagerNotificationOverview({
               : filter === "COMPLETED"
                 ? "These requests are paid or fully closed. No Manager approval is needed here."
                 : pendingApprovals.length
-                  ? `${pendingApprovals.length} Invoice requests require Manager approval. Click Review to approve or reject; Director approval follows.`
+                  ? `${pendingApprovals.length} requests require Manager approval. Click Review to approve or reject; Director approval follows.`
                   : "Directors and Finance handle the approval and payment stages. Managers are kept informed; no Manager approval is needed here."}
           </span>
           {(!filter || filter === "NOTIFIED") && (
@@ -430,7 +437,12 @@ export function ManagerNotificationOverview({
                         ) : (
                           <>
                             <MyRequestAction
-                              label="View"
+                              label={
+                                record.type === "CASH_ADVANCE" &&
+                                managerNeedsApproval(record)
+                                  ? "Review"
+                                  : "View"
+                              }
                               record={{
                                 ...record,
                                 type:

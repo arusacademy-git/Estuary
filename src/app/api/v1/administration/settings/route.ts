@@ -8,7 +8,7 @@ import { dataResponse } from "@/lib/api/response";
 export const dynamic = "force-dynamic";
 const schema = z
   .object({
-    paymentType: z.literal("INVOICE_PAYMENT"),
+    paymentType: z.enum(["INVOICE_PAYMENT", "CASH_ADVANCE"]),
     managerApprovalEnabled: z.boolean(),
     expectedManagerApprovalEnabled: z.boolean(),
   })
@@ -59,7 +59,7 @@ export async function PUT(request: Request) {
     return Response.json(
       {
         message:
-          "Only the Invoice Manager approval setting is available. Reload and try again.",
+          "Only Invoice and Cash Advance Manager approval settings are available. Reload and try again.",
       },
       { status: 400 },
     );
@@ -69,6 +69,7 @@ export async function PUT(request: Request) {
         actor,
         parsed.data.managerApprovalEnabled,
         parsed.data.expectedManagerApprovalEnabled,
+        parsed.data.paymentType,
       ),
     );
   } catch (error) {
