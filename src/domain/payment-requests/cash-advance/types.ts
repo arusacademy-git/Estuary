@@ -1,3 +1,4 @@
+import type { InvoiceSubprojectSnapshot as CashAdvanceSubprojectSnapshot } from "@/features/administration/subprojects";
 export type CashAdvanceStatus =
   | "PENDING_MANAGER_APPROVAL"
   | "PENDING_DIRECTOR_APPROVAL"
@@ -8,6 +9,7 @@ export type CashAdvanceStatus =
   | "PENDING_FINANCE_RECONCILIATION"
   | "TRANSACTION_PROOF_UPLOADED"
   | "RETURNED_TO_STAFF"
+  | "REJECTED"
   | "COMPLETED";
 
 export type CashAdvanceDocument = {
@@ -93,7 +95,15 @@ export type CashAdvanceReconciliation = CashAdvanceReconciliationInput & {
   isDraft?: boolean;
 };
 
+export type CashAdvanceWorkflowSnapshot = {
+  version: 1;
+  managerApprovalEnabled: boolean;
+  directorApprovalEnabled: true;
+};
+
 export type CashAdvanceRecord = CreateCashAdvanceInput & {
+  workflow?: CashAdvanceWorkflowSnapshot;
+  projectSubproject?: CashAdvanceSubprojectSnapshot;
   id: string;
   requestNumber: string;
   requestType: "CASH_ADVANCE";

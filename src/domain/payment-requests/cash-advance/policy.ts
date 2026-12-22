@@ -81,3 +81,76 @@ export function canAcknowledgeCashAdvance(status: string) {
     "RETURNED_TO_STAFF",
   ].includes(status);
 }
+
+/** Missing snapshots retain the previous Manager-OFF routing. */
+export function cashAdvanceWorkflow(record?: { workflow?: unknown }) {
+  const saved = record?.workflow;
+  if (saved === undefined)
+    return {
+      version: 1 as const,
+      managerApprovalEnabled: false,
+      directorApprovalEnabled: true as const,
+    };
+  if (!saved || typeof saved !== "object" || Array.isArray(saved))
+    throw new Error("The saved Cash Advance workflow is invalid.");
+  const value = saved as Record<string, unknown>;
+  if (
+    value.version !== 1 ||
+    typeof value.managerApprovalEnabled !== "boolean" ||
+    value.directorApprovalEnabled !== true
+  )
+    throw new Error("The saved Cash Advance workflow is invalid.");
+  return {
+    version: 1 as const,
+    managerApprovalEnabled: value.managerApprovalEnabled,
+    directorApprovalEnabled: true as const,
+  };
+}
+export function cashAdvanceCanReview(
+  record: { status: string; workflow?: unknown },
+  role: "manager" | "director",
+) {
+  const workflow = cashAdvanceWorkflow(record);
+  return role === "manager"
+    ? workflow.managerApprovalEnabled &&
+    record.status === "PENDING_MANAGER_APPROVAL"
+    : record.status === "PENDING_DIRECTOR_APPROVAL";
+}
+export function cashAdvanceRequestRejected(record: {
+  status: string;
+  returnedStage?: string;
+}) {
+  return (
+    record.status === "REJECTED" ||
+    (record.status === "RETURNED_TO_STAFF" &&
+      record.returnedStage !== "RECONCILIATION")
+  );
+}
+export function assertCashAdvanceDifferentActor(
+  requesterId: string,
+  actorId: string,
+  role: string,
+) {
+  if (requesterId === actorId)
+    throw new Error(
+      `Another ${role} must handle this Cash Advance; you cannot review or process your own request.`,
+    );
+}
+export function cashAdvanceRequesterRole(
+  identity: {
+    primaryRole: "staff" | "manager" | "director" | "finance";
+    roles: string[];
+    isProjectManager: boolean;
+  },
+  requested?: "staff" | "manager" | "director" | "finance",
+) {
+  const role = requested ?? identity.primaryRole;
+  if (
+    role === "staff" ||
+    (role === "manager" && identity.isProjectManager) ||
+    (role === "director" && identity.roles.includes("DIRECTOR")) ||
+    (role === "finance" && identity.roles.includes("FINANCE_ADMIN"))
+  )
+    return role;
+  throw new Error("This request workspace is not available to your account.");
+}
