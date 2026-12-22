@@ -1,6 +1,12 @@
-import { z } from 'zod';
-import { isProjectSubCode } from '@/shared/constants/payment-options';
-import { CASH_ADVANCE_ACCOUNT_TYPES } from '@/domain/payment-requests/cash-advance/types';
+import { auth } from "@/auth";
+import { getCashAdvanceFromDatabase } from "./prisma-cash-advance-repository";
+import { z } from "zod";
+import {
+  isSubprojectSuffix,
+  InvoiceSubprojectSelectionError,
+} from "@/features/administration/subprojects";
+import { SubprojectError } from "@/lib/administration/subproject-directory";
+import { CASH_ADVANCE_ACCOUNT_TYPES } from "@/domain/payment-requests/cash-advance/types";
 
 const documentSchema = z.object({
   id: z.string().min(1),
@@ -22,20 +28,32 @@ export const createCashAdvanceSchema = z.object({
   requestDate: z.string().min(1),
   requesterId: z.string().min(1),
   requesterName: z.string().trim().min(1),
-  requesterPosition: z.string().trim().transform((value) => value || 'Not specified').default('Not specified'),
-  requesterDepartment: z.string().trim().transform((value) => value || 'Not specified').default('Not specified'),
-  requesterRole: z.enum(['staff', 'manager', 'director', 'finance']).optional(),
+  requesterPosition: z
+    .string()
+    .trim()
+    .transform((value) => value || "Not specified")
+    .default("Not specified"),
+  requesterDepartment: z
+    .string()
+    .trim()
+    .transform((value) => value || "Not specified")
+    .default("Not specified"),
+  requesterRole: z.enum(["staff", "manager", "director", "finance"]).optional(),
   requesterContact: z.string().trim().min(1),
   accountHolderName: z.string().trim().min(1),
   bankName: z.string().trim().min(1),
   bankAccountNumber: z.string().trim().min(1),
   projectName: z.string().trim().min(1),
-  projectSubCode: z.string().trim().refine(isProjectSubCode, 'Choose a valid sub-project code.').optional(),
+  projectSubCode: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .refine(isSubprojectSuffix, "Choose a valid sub-project code."),
   isOtherProject: z.boolean(),
   managerApproverId: z.string().min(1),
   directorApproverId: z.string().min(1),
   purpose: z.string().trim().min(1),
-  currency: z.literal('MYR'),
+  currency: z.literal("MYR"),
   lines: z.array(requestLineSchema).min(1).max(100),
   supportingDocuments: z.array(documentSchema).max(10),
   remarks: z.string().trim().optional(),
@@ -58,9 +76,17 @@ export const reconciliationSchema = z.object({
   requesterId: z.string().min(1),
   expenses: z.array(expenseSchema).min(1).max(500),
   includesParticipantAllowance: z.boolean(),
-  participants: z.array(z.object({
-    id: z.string().min(1), participantName: z.string(), activity: z.string(), allowanceDate: z.string(), amount: z.coerce.number(),
-  })).max(1000),
+  participants: z
+    .array(
+      z.object({
+        id: z.string().min(1),
+        participantName: z.string(),
+        activity: z.string(),
+        allowanceDate: z.string(),
+        amount: z.coerce.number(),
+      }),
+    )
+    .max(1000),
   participantProof: documentSchema.optional(),
   participantProofLink: z.string().url().optional(),
   balanceReturnDate: z.string().optional(),
@@ -72,10 +98,46 @@ export const reconciliationSchema = z.object({
 export function cashAdvanceError(error: unknown, fallback: string) {
   console.error(fallback, error);
   const message = error instanceof Error ? error.message : fallback;
-  const status = message.includes('could not be found')
-    ? 404
-    : message.includes('another') || message.includes('original Staff') || message.includes('not an active')
-      ? 403
-      : 409;
-  return Response.json({ error: 'CASH_ADVANCE_OPERATION_FAILED', message }, { status });
+  const status =
+    error instanceof SubprojectError
+      ? error.status
+      : error instanceof InvoiceSubprojectSelectionError
+        ? 400
+        : message.includes("could not be found")
+          ? 404
+          : message.includes("another") ||
+            message.includes("original Staff") ||
+            message.includes("not an active") ||
+            message.includes("Sign in") ||
+            message.includes("not assigned")
+            ? 403
+            : 409;
+  return Response.json(
+    { error: "CASH_ADVANCE_OPERATION_FAILED", message },
+    { status },
+  );
+}
+
+export async function cashAdvanceActor(
+  id: string,
+  actorId: string,
+  role: "manager" | "director" | "finance" | "requester",
+) {
+  const user = (await auth())?.user;
+  if (!user || user.userId !== actorId)
+    throw new Error("Sign in as the acting user.");
+  const record = await getCashAdvanceFromDatabase(id);
+  if (!record || record.organizationId !== user.organizationId)
+    throw new Error("Cash Advance could not be found.");
+  if (
+    (role === "manager" &&
+      (!user.isProjectManager || record.managerApproverId !== user.userId)) ||
+    (role === "director" &&
+      (!user.roles.includes("DIRECTOR") ||
+        record.directorApproverId !== user.userId)) ||
+    (role === "finance" && !user.roles.includes("FINANCE_ADMIN")) ||
+    (role === "requester" && record.requesterId !== user.userId)
+  )
+    throw new Error("This Cash Advance is not assigned to your account.");
+  return user;
 }
