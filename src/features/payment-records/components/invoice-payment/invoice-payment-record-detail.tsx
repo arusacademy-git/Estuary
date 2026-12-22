@@ -48,16 +48,6 @@ function download(document: PaymentRequestDocument) {
   link.download = document.fileName;
   link.click();
 }
-function canView(record: InvoicePaymentRequestRecord, account: BetaAccount) {
-  if (record.managerApproverId === account.id) return true;
-  return account.role === "staff"
-    ? record.staffId === account.id
-    : account.role === "manager"
-      ? record.managerApproverId === account.id
-      : account.role === "director"
-        ? record.directorApproverId === account.id
-        : true;
-}
 
 export function InvoicePaymentRecordDetail({
   requestId,
@@ -69,41 +59,30 @@ export function InvoicePaymentRecordDetail({
   onClose?: () => void;
 }) {
   const [account] = useState<BetaAccount | null>(() => readBetaSession());
-  const [record, setRecord] = useState<InvoicePaymentRequestRecord | null>(
-    null,
-  );
-  const [loadError, setLoadError] = useState("");
-  const [checked, setChecked] = useState(() => !account);
+  const [load, setLoad] = useState<{
+    requestId: string;
+    record: InvoicePaymentRequestRecord | null;
+    error?: string;
+  } | null>(null);
   useEffect(() => {
     if (!account) return;
     let cancelled = false;
     fetchInvoicePayment(requestId)
-      .then((value) => {
-        if (!cancelled) setRecord(value);
+      .then((record) => {
+        if (!cancelled) setLoad({ requestId, record });
       })
       .catch((error) => {
-        if (!cancelled)
-          setLoadError(
-            error instanceof Error
-              ? error.message
-              : "Invoice record could not be loaded.",
-          );
-      })
-      .finally(() => {
-        if (!cancelled) setChecked(true);
+        if (cancelled) return;
+        setLoad({
+          requestId,
+          record: null,
+          error: error instanceof Error ? error.message : undefined,
+        });
       });
     return () => {
       cancelled = true;
     };
   }, [account, requestId]);
-  if (!checked)
-    return (
-      <State
-        onClose={onClose}
-        title="Loading Invoice Payment"
-        copy="Reading the payment record…"
-      />
-    );
   if (!account)
     return (
       <State
@@ -112,18 +91,21 @@ export function InvoicePaymentRecordDetail({
         copy="Sign in to view this record."
       />
     );
+  if (load?.requestId !== requestId)
+    return (
+      <State
+        onClose={onClose}
+        title="Loading Invoice Payment"
+        copy="Reading the payment record…"
+      />
+    );
+  const { record } = load;
   if (!record)
     return (
       <State
+        onClose={onClose}
         title="Invoice Payment not found"
-        copy={loadError || "The record could not be found."}
-      />
-    );
-  if (!canView(record, account))
-    return (
-      <State
-        title="Record access required"
-        copy="This Invoice Payment is not available to your account."
+        copy={load.error || "The record could not be found."}
       />
     );
 
