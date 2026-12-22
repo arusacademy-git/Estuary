@@ -5,7 +5,7 @@ import {
   validDate,
 } from "@/domain/validation/common-validation";
 import { bankAccountNumberError } from "@/shared/payment-identity-validation";
-import { isProjectSubCode } from "@/shared/constants/payment-options";
+import { isSubprojectSuffix } from "@/features/administration/subprojects";
 import { cashAdvanceRequestedTotal } from "./policy";
 import type { CashAdvanceRequestLine } from "./types";
 
@@ -38,6 +38,7 @@ export type CashAdvanceValidationInput = {
   contact: string;
   projectName: string;
   projectSubCode?: string;
+  projectSubCodeOptions?: readonly string[];
   otherProject: string;
   isOtherProject: boolean;
   managerId: string;
@@ -54,9 +55,6 @@ export function validateCashAdvance(
 ): CashAdvanceValidationErrors {
   const errors: CashAdvanceValidationErrors = {
     requestDate: validDate(input.requestDate, "Request date"),
-    projectSubCode: input.projectSubCode === undefined ? undefined :
-      (requiredText(input.projectSubCode, "Sub-project code") ??
-        (isProjectSubCode(input.projectSubCode) ? undefined : "Choose a valid sub-project code.")),
     contact: requiredText(input.contact, "Contact"),
     projectName: input.isOtherProject
       ? undefined
@@ -64,7 +62,7 @@ export function validateCashAdvance(
     otherProject: input.isOtherProject
       ? requiredText(input.otherProject, "Other project name")
       : undefined,
-    managerId: input.managerId ? undefined : "Select a project with a Manager assigned in Administration.",
+    managerId: requiredText(input.managerId, "Manager approver"),
     directorId: requiredText(input.directorId, "Director approver"),
     purpose: requiredText(input.purpose, "Purpose of Cash Advance"),
     accountHolderName: requiredText(
@@ -77,6 +75,16 @@ export function validateCashAdvance(
       (bankAccountNumberError(input.bankName, input.bankAccountNumber) ||
         undefined),
   };
+
+  const suffix = input.projectSubCode?.trim().toUpperCase() ?? "";
+  if (!isSubprojectSuffix(suffix))
+    errors.projectSubCode = "Choose a valid sub-project code.";
+  else if (
+    input.projectSubCodeOptions &&
+    !input.projectSubCodeOptions.includes(suffix)
+  )
+    errors.projectSubCode =
+      "Choose an active sub-project for the selected project.";
 
   const lineErrors: Record<string, CashAdvanceLineValidationErrors> = {};
   input.lines.forEach((line, index) => {
