@@ -169,6 +169,57 @@ export async function directorForSlackUser(
     select: { organization_id: true },
   });
   if (!batch) return null;
+  // Explicit QA identity applies only to lists entirely assigned to the test Director.
+  // Never alter the person's employee Slack link or infer a browser persona here.
+  const developerSlackId = process.env.ESTUARY_DEV_SLACK_USER_ID?.trim();
+  const testDirectorId = "estuary-developer-director";
+  if (developerSlackId && slackUserId === developerSlackId) {
+    const testBatch = await prisma.exportBatch.findUnique({
+      where: { id: batchId.slice(3) },
+      include: { items: true },
+    });
+    if (
+      testBatch?.export_type === "SLACK_PAYMENT_LIST" &&
+      testBatch.organization_id === batch.organization_id &&
+      testBatch.items.length > 0
+    ) {
+      const assigned = await prisma.submission.findMany({
+        where: {
+          id: { in: testBatch.items.map((item) => item.submission_id) },
+        },
+        select: {
+          id: true,
+          organization_id: true,
+          approval_steps: {
+            where: { required_role: "DIRECTOR" },
+            orderBy: { step_number: "desc" },
+            take: 1,
+            select: { assigned_user_id: true },
+          },
+        },
+      });
+      if (
+        assigned.length === testBatch.items.length &&
+        assigned.every(
+          (item) =>
+            item.organization_id === batch.organization_id &&
+            item.approval_steps[0]?.assigned_user_id === testDirectorId,
+        )
+      ) {
+        const testDirector = await prisma.userOrgMembership.findFirst({
+          where: {
+            user_id: testDirectorId,
+            organization_id: batch.organization_id,
+            is_active: true,
+            membership_status: "ACTIVE",
+            roles: { some: { role: "DIRECTOR" } },
+          },
+          select: { user_id: true },
+        });
+        if (testDirector) return testDirector.user_id;
+      }
+    }
+  }
   const membership = await prisma.userOrgMembership.findFirst({
     where: {
       organization_id: batch.organization_id,

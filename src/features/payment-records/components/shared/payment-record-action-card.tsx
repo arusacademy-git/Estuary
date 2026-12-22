@@ -58,7 +58,7 @@ export function PaymentRecordActionCard(props: Props) {
   const content = {
     manager: {
       title: "Manager review required",
-      copy: "Review this request and approve it or return it with correction remarks.",
+      copy: "Review this request and approve it or reject it with a reason.",
       label: "Open Manager review",
       queue: "/beta/project-manager/pending-approvals",
     },
@@ -96,6 +96,7 @@ function actionOwner({
   account,
   status,
   directorApproverId,
+  managerApproverId,
 }: Pick<
   Props,
   | "account"
@@ -104,6 +105,13 @@ function actionOwner({
   | "directorApproverId"
   | "paymentType"
 >) {
+  if (
+    paymentType === "INV" &&
+    account.role === "manager" &&
+    managerApproverId === account.id &&
+    ["PENDING_MANAGER_REVIEW", "PENDING_MANAGER_APPROVAL"].includes(status)
+  )
+    return "manager" as const;
   if (
     paymentType !== "CL" &&
     account.role === "director" &&

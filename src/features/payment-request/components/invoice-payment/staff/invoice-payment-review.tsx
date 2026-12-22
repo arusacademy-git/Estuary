@@ -143,9 +143,9 @@ export function InvoicePaymentReview(p: Props) {
           <div className={styles.next}>
             <small>What happens next</small>
             <p>
-              Your Director reviews this request; the Manager is notified for
-              information. It then moves to Finance after Director approval and
-              Finance verification.
+              The Admin setting at submission determines whether Manager
+              approval is required before Director review. The submitted request
+              saves those steps, then proceeds to Finance after approval.
             </p>
           </div>
           <div className={styles.actions}>

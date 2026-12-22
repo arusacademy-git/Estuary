@@ -1,4 +1,5 @@
 "use client";
+import { invoiceWorkflow } from "@/domain/payment-requests/invoice-payment/workflow";
 
 import Link from "next/link";
 import { useState } from "react";
@@ -46,6 +47,7 @@ export function InvoicePaymentConfirmation({
   request,
   onCreateAnother,
 }: InvoicePaymentConfirmationProps) {
+  const workflow = invoiceWorkflow(request);
   const [copied, setCopied] = useState(false);
   const manager = getBetaAccount(request.managerApproverId);
   const director = getBetaAccount(request.directorApproverId);
@@ -93,13 +95,16 @@ export function InvoicePaymentConfirmation({
               </button>
             </span>
             <span className={styles.statusBadge}>
-              <i aria-hidden="true" /> Pending Director Approval
+              <i aria-hidden="true" />{" "}
+              {workflow.managerApprovalEnabled
+                ? "Pending Manager Approval"
+                : "Pending Director Approval"}
             </span>
           </div>
           <p>
-            Your request was sent to {director?.name ?? "the assigned Director"}{" "}
-            for approval. After approval it goes to Finance, while{" "}
-            {manager?.name ?? "the Manager"} is notified for information.
+            {workflow.managerApprovalEnabled
+              ? `Your request was sent to ${manager?.name ?? "the assigned Manager"} for approval, then it goes to the Director and Finance.`
+              : `Your request was sent to ${director?.name ?? "the assigned Director"} for approval. The Manager will be notified after Director approval.`}
           </p>
         </header>
 
@@ -134,8 +139,16 @@ export function InvoicePaymentConfirmation({
             </div>
             <div>
               <dt>Assigned reviewer</dt>
-              <dd>{director?.name ?? request.directorApproverId}</dd>
-              <small>{director?.position ?? "Director reviewer"}</small>
+              <dd>
+                {workflow.managerApprovalEnabled
+                  ? (manager?.name ?? request.managerApproverId)
+                  : (director?.name ?? request.directorApproverId)}
+              </dd>
+              <small>
+                {workflow.managerApprovalEnabled
+                  ? "Manager approval first"
+                  : "Director reviewer"}
+              </small>
             </div>
           </dl>
         </section>
@@ -149,17 +162,29 @@ export function InvoicePaymentConfirmation({
               title="Invoice submitted"
               copy={request.staffName}
             />
+            {workflow.managerApprovalEnabled && (
+              <WorkflowStep
+                state="active"
+                number="2"
+                title="Manager approval"
+                copy={`Assigned to ${manager?.name ?? "Manager"}`}
+              />
+            )}
             <WorkflowStep
-              state="active"
-              number="2"
+              state={workflow.managerApprovalEnabled ? "pending" : "active"}
+              number={workflow.managerApprovalEnabled ? "3" : "2"}
               title="Director approval"
               copy={`Assigned to ${director?.name ?? "Director"}`}
             />
-            <WorkflowStep
-              number="3"
-              title="Manager notification"
-              copy={`${manager?.name ?? "Manager"} · notified after Director approval; no approval required`}
-            />
+            {!workflow.managerApprovalEnabled && (
+              <>
+                <WorkflowStep
+                  number="3"
+                  title="Manager notification"
+                  copy={`${manager?.name ?? "Manager"} · notified after Director approval; no approval required`}
+                />
+              </>
+            )}
             <WorkflowStep
               number="4"
               title="Finance processing"
@@ -203,8 +228,8 @@ export function InvoicePaymentConfirmation({
       </section>
 
       <p className={styles.note}>
-        The Director approves this request, the Manager is kept informed, and
-        Finance processes and closes the payment after bank approval.
+        This request follows the workflow saved when submitted. Finance
+        processes and closes the payment after bank approval.
       </p>
     </main>
   );

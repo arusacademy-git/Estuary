@@ -80,7 +80,7 @@ export function InvoicePaymentReviewDetails({
             <dd>{record.vendorName}</dd>
           </div>
           <div>
-            <dt>Manager (notified)</dt>
+            <dt>Project Manager</dt>
             <dd>{managerName}</dd>
           </div>
           <div>

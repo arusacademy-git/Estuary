@@ -1,4 +1,7 @@
-import { invoiceIsRejected } from "@/domain/payment-requests/invoice-payment/workflow";
+import {
+  invoiceIsRejected,
+  invoiceWorkflow,
+} from "@/domain/payment-requests/invoice-payment/workflow";
 import type { InvoicePaymentRequestRecord } from "@/domain/payment-requests/invoice-payment/types";
 import { paymentVoucherProofDueAt } from "@/domain/payment-vouchers/payment-timing";
 import { betaAccounts } from "@/lib/auth/beta-accounts";
@@ -25,6 +28,7 @@ export function InvoicePaymentTracker({
 }: {
   record: InvoicePaymentRequestRecord;
 }) {
+  const workflow = invoiceWorkflow(record);
   const submittedAt = record.submittedAt ?? record.createdAt;
   const managerName = personName(record.managerApproverId);
   const directorName = personName(record.directorApproverId);
@@ -127,6 +131,28 @@ export function InvoicePaymentTracker({
       completedAt: completed ? record.updatedAt : null,
     },
   ];
+  if (workflow.managerApprovalEnabled) {
+    stages.splice(1, 0, {
+      id: "manager-approval",
+      title: "Manager approval",
+      description: record.managerReviewedAt
+        ? "Approved and sent to the Director."
+        : "The assigned Manager must approve or reject this Invoice.",
+      actorName: managerName,
+      actorRole: "Manager",
+      state: record.managerReviewedAt
+        ? "complete"
+        : record.status === "PENDING_MANAGER_REVIEW"
+          ? "current"
+          : "pending",
+      receivedAt: submittedAt,
+      completedAt: record.managerReviewedAt,
+    });
+    const info = stages.findIndex((stage) => stage.id === "manager-notified");
+    if (info >= 0) stages.splice(info, 1);
+    const director = stages.find((stage) => stage.id === "director-approval");
+    if (director) director.receivedAt = record.managerReviewedAt;
+  }
   if (returned) {
     const reached = stages.filter((stage) => stage.state === "complete");
     stages.splice(0, stages.length, ...reached);
@@ -156,11 +182,14 @@ export function InvoicePaymentTracker({
         ? "Closed — rejected"
         : completed
           ? "Completed"
-          : record.status === "PAYMENT_PROCESSED"
-            ? "Director (bank approval)"
-            : managerDone
-              ? "Finance"
-              : "Director",
+          : record.status === "PENDING_MANAGER_REVIEW" &&
+              workflow.managerApprovalEnabled
+            ? "Manager"
+            : record.status === "PAYMENT_PROCESSED"
+              ? "Director (bank approval)"
+              : managerDone
+                ? "Finance"
+                : "Director",
     },
     {
       label: returned
