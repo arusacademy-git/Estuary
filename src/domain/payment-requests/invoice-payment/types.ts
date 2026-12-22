@@ -47,6 +47,7 @@ export type PaymentRequestStatus =
   | "APPROVED_IN_BANK"
   | "TRANSACTION_PROOF_UPLOADED"
   | "COMPLETED"
+  | "REJECTED"
   | "RETURNED_TO_STAFF";
 
 export type PaymentRequestDocument = {
@@ -111,6 +112,10 @@ export type InvoicePaymentRequestRecord = CreateInvoicePaymentRequestInput & {
   financeReturnedAt?: string;
   financeReturnedById?: string;
   financeReturnRemarks?: string;
+  rejectedAt?: string;
+  rejectedById?: string;
+  rejectionReason?: string;
+  closedAt?: string;
   createdAt: string;
   updatedAt: string;
 };
