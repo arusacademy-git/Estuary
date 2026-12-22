@@ -1,3 +1,4 @@
+import { invoiceIsRejected } from "@/domain/payment-requests/invoice-payment/workflow";
 import type { InvoicePaymentRequestRecord } from "@/domain/payment-requests/invoice-payment/types";
 import { paymentVoucherProofDueAt } from "@/domain/payment-vouchers/payment-timing";
 import { betaAccounts } from "@/lib/auth/beta-accounts";
@@ -32,7 +33,8 @@ export function InvoicePaymentTracker({
     Boolean(record.financePaymentDate) &&
     record.status !== "PENDING_FINANCE_REVIEW";
   const completed = record.status === "COMPLETED";
-  const returned = record.status === "RETURNED_TO_STAFF";
+  const returned = invoiceIsRejected(record.status);
+  const closedAt = record.rejectedAt ?? record.closedAt ?? record.updatedAt;
   const stages: PaymentProgressStage[] = [
     {
       id: "submission",
@@ -40,17 +42,6 @@ export function InvoicePaymentTracker({
       description: "Submitted the vendor invoice.",
       actorName: record.staffName,
       actorRole: "Staff",
-      state: "complete",
-      receivedAt: submittedAt,
-      completedAt: submittedAt,
-    },
-    {
-      id: "manager-notified",
-      title: "Manager notified (for info)",
-      description: "No Manager approval or rejection is required.",
-      actorName: managerName,
-      actorRole: "Manager",
-      informational: true,
       state: "complete",
       receivedAt: submittedAt,
       completedAt: submittedAt,
@@ -75,10 +66,21 @@ export function InvoicePaymentTracker({
       completedAt: record.directorReviewedAt ?? record.directorReturnedAt,
     },
     {
+      id: "manager-notified",
+      title: "Manager notified (for info)",
+      description: "No Manager approval or rejection is required.",
+      actorName: managerName,
+      actorRole: "Manager",
+      informational: true,
+      state: managerDone ? "complete" : "pending",
+      receivedAt: record.directorReviewedAt,
+      completedAt: record.directorReviewedAt,
+    },
+    {
       id: "finance-payment",
       title: "Finance processes payment",
       description:
-        "Process payment and upload transaction proof within 24 elapsed hours of submission.",
+        "Finance verifies the details and processes payment before Director bank approval.",
       actorRole: "Finance team",
       state: financeDone
         ? "complete"
@@ -125,40 +127,67 @@ export function InvoicePaymentTracker({
       completedAt: completed ? record.updatedAt : null,
     },
   ];
+  if (returned) {
+    const reached = stages.filter((stage) => stage.state === "complete");
+    stages.splice(0, stages.length, ...reached);
+    stages.push({
+      id: "rejected",
+      title: "Rejected — closed",
+      description:
+        record.rejectionReason ??
+        record.financeReturnRemarks ??
+        record.directorReturnRemarks ??
+        record.managerReturnRemarks ??
+        "A new request is required if payment is still needed.",
+      actorName: personName(record.rejectedById),
+      state: "complete",
+      receivedAt: closedAt,
+      completedAt: closedAt,
+    });
+  }
   const waitingMinutes = elapsedMinutesBetween(
     submittedAt,
-    record.paymentProofUploadedAt ?? new Date(),
+    returned ? closedAt : (record.paymentProofUploadedAt ?? new Date()),
   );
   const summaries: PaymentProgressSummary[] = [
     {
-      label: "Waiting with",
-      value:
-        record.status === "PAYMENT_PROCESSED"
-          ? "Director (bank approval)"
-          : managerDone
-            ? "Finance"
-            : "Director",
+      label: returned || completed ? "Current status" : "Waiting with",
+      value: returned
+        ? "Closed — rejected"
+        : completed
+          ? "Completed"
+          : record.status === "PAYMENT_PROCESSED"
+            ? "Director (bank approval)"
+            : managerDone
+              ? "Finance"
+              : "Director",
     },
     {
-      label: record.paymentProofUploadedAt
-        ? "Submission to proof"
-        : "Elapsed since submission",
+      label: returned
+        ? "Submission to closure"
+        : record.paymentProofUploadedAt
+          ? "Submission to proof"
+          : "Elapsed since submission",
       value: formatElapsedDuration(waitingMinutes),
     },
   ];
 
   return (
     <PaymentProgressTimeline
-      deadlines={[
-        {
-          label: "Transaction proof due",
-          dueAt: record.paymentProofDueAt ?? paymentDueAt(submittedAt),
-          achievedAt: record.paymentProofUploadedAt ?? null,
-          startedAt: submittedAt,
-          startedBy: record.staffName.split(" ")[0],
-          targetMinutes: 24 * 60,
-        },
-      ]}
+      deadlines={
+        returned
+          ? []
+          : [
+              {
+                label: "Transaction proof due",
+                dueAt: record.paymentProofDueAt ?? paymentDueAt(submittedAt),
+                achievedAt: record.paymentProofUploadedAt ?? null,
+                startedAt: submittedAt,
+                startedBy: record.staffName.split(" ")[0],
+                targetMinutes: 24 * 60,
+              },
+            ]
+      }
       stages={stages}
       summaries={summaries}
       title="Approval progress"

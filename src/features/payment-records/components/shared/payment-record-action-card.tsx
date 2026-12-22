@@ -12,6 +12,7 @@ type Props = {
   paymentType: PaymentRecordType;
   requestId: string;
   reference: string;
+  requesterId?: string;
   managerApproverId?: string;
   directorApproverId?: string;
 };
@@ -43,6 +44,8 @@ export function PaymentRecordActionCard(props: Props) {
     managerApproverId,
     directorApproverId,
   } = props;
+  if (props.paymentType === "INV" && props.requesterId === account.id)
+    return null;
   const owner = actionOwner({
     account,
     status,

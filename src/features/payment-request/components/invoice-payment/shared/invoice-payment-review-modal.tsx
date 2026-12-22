@@ -1,4 +1,8 @@
 "use client";
+import {
+  invoiceCanReview,
+  invoiceIsRejected,
+} from "@/domain/payment-requests/invoice-payment/workflow";
 
 import type { InvoicePaymentRequestRecord } from "@/domain/payment-requests/invoice-payment/types";
 
@@ -100,11 +104,23 @@ export function InvoicePaymentReviewModal({
   onReject,
 }: Props) {
   const isManager = mode === "manager";
-  const bankStatus = invoiceBankStatus(record.status);
+  const rejected = invoiceIsRejected(record.status);
+  const bankStatus = rejected
+    ? {
+        title: "Rejected — closed",
+        copy: "Rejected requests cannot be edited. The requester must submit a new form if payment is still needed.",
+      }
+    : invoiceBankStatus(record.status);
+  const canReview = invoiceCanReview(record.status, mode);
 
   return (
     <div className={styles.backdrop} role="presentation">
-      <section aria-modal="true" className={styles.modal} role="dialog" aria-label={record.requestNumber+" Invoice review"}>
+      <section
+        aria-modal="true"
+        className={styles.modal}
+        role="dialog"
+        aria-label={record.requestNumber + " Invoice review"}
+      >
         <header className={styles.header}>
           <span className={`${styles.typeTile} ${styles.invoiceTile}`}>
             INV
@@ -154,21 +170,19 @@ export function InvoicePaymentReviewModal({
             <InvoicePaymentReviewDetails record={record} />
 
             <aside className={styles.rail}>
-              {isManager && !readOnly && !bankStatus && (
+              {isManager && !readOnly && canReview && !bankStatus && (
                 <section className={styles.actionCard}>
                   <p>Manager action</p>
-                  <h3>
-                    {rejectOpen ? "Return or reject" : "Approve or reject"}
-                  </h3>
+                  <h3>{rejectOpen ? "Reject request" : "Approve or reject"}</h3>
                   <span>
                     {rejectOpen
-                      ? "Explain what needs correction. The requester will see these remarks."
+                      ? "Rejection closes this request permanently. Enter the reason for the audit record."
                       : "Check the invoice and line items. Approval sends it directly to Finance."}
                   </span>
                   {rejectOpen ? (
                     <div className={styles.rejectPanel}>
                       <label>
-                        <span>Reason for returning / rejecting *</span>
+                        <span>Rejection reason *</span>
                         <textarea
                           autoFocus
                           rows={4}
@@ -180,11 +194,11 @@ export function InvoicePaymentReviewModal({
                       </label>
                       <button
                         className={styles.confirmRejectButton}
-                        disabled={saving || !rejectReason.trim()}
+                        disabled={saving || rejectReason.trim().length < 5}
                         onClick={onReject}
                         type="button"
                       >
-                        Confirm return / reject
+                        Reject request
                       </button>
                       <button
                         className={styles.cancelRejectButton}
@@ -211,28 +225,26 @@ export function InvoicePaymentReviewModal({
                         onClick={onOpenReject}
                         type="button"
                       >
-                        Return / reject
+                        Reject request
                       </button>
                     </>
                   )}
                   {error && <p className={styles.error}>{error}</p>}
                 </section>
               )}
-              {!isManager && !readOnly && !bankStatus && (
+              {!isManager && !readOnly && canReview && !bankStatus && (
                 <section className={styles.actionCard}>
                   <p>Director action</p>
-                  <h3>
-                    {rejectOpen ? "Return or reject" : "Approve or reject"}
-                  </h3>
+                  <h3>{rejectOpen ? "Reject request" : "Approve or reject"}</h3>
                   <span>
                     {rejectOpen
-                      ? "Explain what needs correction. The requester will see these remarks."
+                      ? "Rejection closes this request permanently. Enter the reason for the audit record."
                       : "Check the invoice and line items. Approval sends it directly to Finance."}
                   </span>
                   {rejectOpen ? (
                     <div className={styles.rejectPanel}>
                       <label>
-                        <span>Reason for returning / rejecting *</span>
+                        <span>Rejection reason *</span>
                         <textarea
                           autoFocus
                           rows={4}
@@ -244,11 +256,11 @@ export function InvoicePaymentReviewModal({
                       </label>
                       <button
                         className={styles.confirmRejectButton}
-                        disabled={saving || !rejectReason.trim()}
+                        disabled={saving || rejectReason.trim().length < 5}
                         onClick={onReject}
                         type="button"
                       >
-                        Confirm return / reject
+                        Reject request
                       </button>
                       <button
                         className={styles.cancelRejectButton}
@@ -275,7 +287,7 @@ export function InvoicePaymentReviewModal({
                         onClick={onOpenReject}
                         type="button"
                       >
-                        Return / reject
+                        Reject request
                       </button>
                     </>
                   )}
@@ -285,14 +297,18 @@ export function InvoicePaymentReviewModal({
               {bankStatus && (
                 <section
                   className={styles.actionCard}
-                  aria-label="Bank payment status"
+                  aria-label={
+                    rejected ? "Request status" : "Bank payment status"
+                  }
                 >
-                  <p>Bank payment status</p>
+                  <p>{rejected ? "Request status" : "Bank payment status"}</p>
                   <h3>{bankStatus.title}</h3>
                   <span>{bankStatus.copy}</span>
-                  <span>
-                    Updates automatically when Estuary receives the decision.
-                  </span>
+                  {!rejected && (
+                    <span>
+                      Updates automatically when Estuary receives the decision.
+                    </span>
+                  )}
                   {error && (
                     <p className={styles.error} role="alert">
                       {error}

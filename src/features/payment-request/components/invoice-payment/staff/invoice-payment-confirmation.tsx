@@ -150,16 +150,15 @@ export function InvoicePaymentConfirmation({
               copy={request.staffName}
             />
             <WorkflowStep
-              state="informational"
-              number="i"
-              title="Manager notified"
-              copy={`${manager?.name ?? "Manager"} · for information only`}
-            />
-            <WorkflowStep
               state="active"
-              number="3"
+              number="2"
               title="Director approval"
               copy={`Assigned to ${director?.name ?? "Director"}`}
+            />
+            <WorkflowStep
+              number="3"
+              title="Manager notification"
+              copy={`${manager?.name ?? "Manager"} · notified after Director approval; no approval required`}
             />
             <WorkflowStep
               number="4"

@@ -17,15 +17,8 @@ import {
   type BetaAccount,
 } from "@/lib/auth/beta-accounts";
 import { PaymentRecordActionCard } from "../shared/payment-record-action-card";
-import { PaymentProgressTimeline } from "../shared/payment-progress-timeline";
-import {
-  elapsedMinutesBetween,
-  formatElapsedDuration,
-} from "../shared/payment-progress-duration";
-import type {
-  PaymentProgressStage,
-  PaymentProgressSummary,
-} from "../shared/payment-progress-types";
+import { InvoicePaymentTracker } from "@/features/payment-request/components/invoice-payment/invoice-payment-tracker";
+import { invoiceIsRejected } from "@/domain/payment-requests/invoice-payment/workflow";
 
 import styles from "./invoice-payment-records.module.css";
 import detailStateStyles from "../shared/my-request-action.module.css";
@@ -42,11 +35,11 @@ function date(value?: string) {
   return Number.isNaN(parsed.getTime())
     ? value
     : new Intl.DateTimeFormat("en-MY", {
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
-      timeZone: "Asia/Kuala_Lumpur",
-    }).format(parsed);
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+        timeZone: "Asia/Kuala_Lumpur",
+      }).format(parsed);
 }
 function download(document: PaymentRequestDocument) {
   const link = window.document.createElement("a");
@@ -138,18 +131,19 @@ export function InvoicePaymentRecordDetail({
   const director =
     getBetaAccount(record.directorApproverId)?.name ??
     record.directorApproverId;
-  const returnRemarks =
-    record.status === "RETURNED_TO_STAFF"
-      ? (record.financeReturnRemarks ??
-        record.directorReturnRemarks ??
-        record.managerReturnRemarks)
-      : undefined;
+  const returnRemarks = invoiceIsRejected(record.status)
+    ? (record.rejectionReason ??
+      record.financeReturnRemarks ??
+      record.directorReturnRemarks ??
+      record.managerReturnRemarks)
+    : undefined;
   const returnRole = record.financeReturnRemarks
     ? "Finance"
     : record.directorReturnRemarks
       ? "Director"
       : "Manager";
   const returnActorId =
+    record.rejectedById ??
     record.financeReturnedById ??
     record.directorReturnedById ??
     record.managerReturnedById;
@@ -157,13 +151,12 @@ export function InvoicePaymentRecordDetail({
     ? (getBetaAccount(returnActorId)?.name ?? returnActorId)
     : returnRole;
   const returnedAt =
+    record.rejectedAt ??
     record.financeReturnedAt ??
     record.directorReturnedAt ??
     record.managerReturnedAt;
-  const canCorrect =
-    record.status === "RETURNED_TO_STAFF" &&
-    account.role === "staff" &&
-    record.staffId === account.id;
+  const canRequestAgain =
+    invoiceIsRejected(record.status) && record.staffId === account.id;
   if (record.status === "COMPLETED")
     return (
       <CompletedInvoiceRecordDetails
@@ -281,31 +274,32 @@ export function InvoicePaymentRecordDetail({
               reference={record.requestNumber}
               requestId={record.id}
               status={record.status}
+              requesterId={record.staffId}
             />
             {returnRemarks && (
               <div className={styles.returnNotice}>
                 <div className={styles.returnNoticeHeader}>
                   <strong>
                     <i />
-                    Action required
+                    Request closed
                   </strong>
                   <span>
-                    Returned by <b>{returnActor}</b>
+                    Rejected by <b>{returnActor}</b>
                     {returnedAt ? ` · ${date(returnedAt)}` : ""}
                   </span>
                 </div>
-                <small>Changes requested by {returnRole}</small>
+                <small>Rejected by {returnRole}</small>
                 <blockquote>{returnRemarks}</blockquote>
                 <p>
-                  Please review and update the e-invoice link, amounts, or
-                  justification notes before resubmitting.
+                  Rejected requests can’t be edited. Start a new request if the
+                  payment is still needed.
                 </p>
-                {canCorrect && (
+                {canRequestAgain && (
                   <Link
                     className={styles.returnNoticeAction}
-                    href={`/beta/payment-requests/invoice-payment/${record.id}/edit`}
+                    href="/beta/payment-requests/invoice-payment/new"
                   >
-                    Start Corrections <b aria-hidden="true">→</b>
+                    Request again <b aria-hidden="true">→</b>
                   </Link>
                 )}
               </div>
@@ -653,220 +647,14 @@ export function CompletedInvoiceRecordDetails({
 
 function Progress({
   record,
-  manager,
-  director,
 }: {
   record: InvoicePaymentRequestRecord;
   manager: string;
   director: string;
 }) {
-  const processing = record as InvoicePaymentRequestRecord & {
-    financeProcessedAt?: string;
-    financeProcessedById?: string;
-  };
-  const financeReturned =
-    record.status === "RETURNED_TO_STAFF" && Boolean(record.financeReturnedAt);
-  const financeComplete =
-    record.status === "COMPLETED" ||
-    (Boolean(record.financePaymentDate) &&
-      record.status !== "PENDING_FINANCE_REVIEW");
-  const proofComplete = ["TRANSACTION_PROOF_UPLOADED", "COMPLETED"].includes(
-    record.status,
-  );
-  const completed = record.status === "COMPLETED";
-  const stages: PaymentProgressStage[] = [
-    {
-      id: "submission",
-      kind: "submission",
-      title: "Request Submitted",
-      description: "Invoice Payment submitted for review.",
-      actorName: record.staffName,
-      actorRole: "Staff",
-      state: record.status === "DRAFT" ? "current" : "complete",
-      receivedAt: record.submittedAt ?? record.createdAt,
-      completedAt:
-        record.status === "DRAFT"
-          ? null
-          : (record.submittedAt ?? record.createdAt),
-    },
-    {
-      id: "manager-info",
-      title: "Manager notified (for info)",
-      description: "No Manager approval or rejection is required.",
-      actorName: manager,
-      actorRole: "Manager",
-      informational: true,
-      state: "complete",
-      receivedAt: record.submittedAt ?? record.createdAt,
-      completedAt: record.submittedAt ?? record.createdAt,
-    },
-    {
-      id: "director-review",
-      title: "Director approval",
-      description: record.directorReviewedAt
-        ? "The Director approved and sent the request to Finance."
-        : "This historical approval timestamp is not recorded.",
-      actorName: director,
-      actorRole: "Director",
-      state:
-        record.status === "COMPLETED" || record.directorReviewedAt
-          ? "complete"
-          : record.status === "PENDING_DIRECTOR_REVIEW"
-            ? "current"
-            : "pending",
-      receivedAt: record.submittedAt ?? record.createdAt,
-      completedAt: record.directorReviewedAt,
-    },
-    {
-      id: "finance-verification",
-      kind: "processing",
-      title: "Finance Verification",
-      description: financeReturned
-        ? "Finance returned this request for correction."
-        : financeComplete
-          ? "Finance verified the payment details."
-          : "Finance verifies the approved invoice and payment details.",
-      actorName: processing.financeProcessedById
-        ? (getBetaAccount(processing.financeProcessedById)?.name ??
-          processing.financeProcessedById)
-        : undefined,
-      actorRole: "Finance",
-      state: financeReturned
-        ? "returned"
-        : record.status === "PENDING_FINANCE_REVIEW"
-          ? "current"
-          : financeComplete
-            ? "complete"
-            : "pending",
-      receivedAt: record.directorReviewedAt,
-      completedAt: record.financeReturnedAt ?? processing.financeProcessedAt,
-    },
-    {
-      id: "bank-approval",
-      kind: "approval",
-      title: "Director bank approval",
-      description:
-        "The Director confirms approval in the bank or returns the payment to Finance.",
-      actorName: director,
-      actorRole: "Director",
-      state:
-        completed || record.bankApprovedAt
-          ? "complete"
-          : record.status === "PAYMENT_PROCESSED"
-            ? "current"
-            : "pending",
-      receivedAt: processing.financeProcessedAt,
-      completedAt: record.bankApprovedAt,
-    },
-    {
-      id: "transaction-proof",
-      kind: "payment",
-      title: "Payment transaction proof uploaded",
-      description: proofComplete
-        ? "Finance uploaded the payment transaction proof for the requester."
-        : "Transaction proof is uploaded after Finance verification.",
-      actorRole: "Finance",
-      state:
-        record.status === "APPROVED_IN_BANK"
-          ? "current"
-          : proofComplete
-            ? "complete"
-            : "pending",
-      receivedAt: record.bankApprovedAt,
-      completedAt: record.paymentProofUploadedAt ?? null,
-    },
-    {
-      id: "completed",
-      kind: "completion",
-      title: "Completed",
-      description: completed
-        ? "Payment verified and request successfully closed."
-        : "The request closes after transaction proof is recorded.",
-      state: completed ? "complete" : "pending",
-      receivedAt:
-        record.status === "TRANSACTION_PROOF_UPLOADED"
-          ? record.updatedAt
-          : null,
-      completedAt: completed ? record.updatedAt : null,
-    },
-  ];
-
-  if (record.status === "RETURNED_TO_STAFF") {
-    const returnedAt =
-      record.financeReturnedAt ??
-      record.directorReturnedAt ??
-      record.managerReturnedAt;
-    const returnedIndex = stages.findIndex(
-      (stage) => stage.state === "returned",
-    );
-    const correctionIndex = returnedIndex >= 0 ? returnedIndex + 1 : 1;
-    stages.splice(correctionIndex, 0, {
-      id: "requester-correction",
-      kind: "correction",
-      title: "Requester correction and resubmission",
-      description:
-        "The requester must amend the returned Invoice Payment and resubmit it.",
-      actorName: record.staffName,
-      actorRole: "Staff",
-      state: "current",
-      receivedAt: returnedAt,
-    });
-  }
-
-  const lifecycleEnd = completed ? record.updatedAt : new Date();
-  const summaries: PaymentProgressSummary[] = [
-    {
-      label: completed ? "Current status" : "Current update",
-      value: completed
-        ? "Completed"
-        : standardPaymentStatusLabel(record.status),
-      tone: completed
-        ? "success"
-        : record.status === "RETURNED_TO_STAFF"
-          ? "warning"
-          : "active",
-    },
-    {
-      label: completed ? "Total processing time" : "Elapsed processing time",
-      value: formatElapsedDuration(
-        elapsedMinutesBetween(
-          record.submittedAt ?? record.createdAt,
-          lifecycleEnd,
-        ),
-      ),
-      tone: completed ? "success" : "neutral",
-    },
-  ];
-
-  if (record.financePaymentDate && !completed) {
-    summaries.push({
-      label: "Paid on",
-      value: date(record.financePaymentDate),
-      tone: "success",
-    });
-  }
-
-  return (
-    <PaymentProgressTimeline
-      deadlines={
-        record.paymentProofDueAt && !completed
-          ? [
-            {
-              label: "Transaction proof due",
-              dueAt: record.paymentProofDueAt,
-              achievedAt: record.paymentProofUploadedAt ?? null,
-              startedAt: record.submittedAt ?? record.createdAt,
-              targetMinutes: 24 * 60,
-            },
-          ]
-          : []
-      }
-      stages={stages}
-      summaries={summaries}
-      variant={completed ? "approval" : "default"}
-    />
-  );
+  return <InvoicePaymentTracker record={record} />;
 }
+
 function Status({ status }: { status: PaymentRequestStatus }) {
   return (
     <span className={styles.statusBadge} data-status={status}>

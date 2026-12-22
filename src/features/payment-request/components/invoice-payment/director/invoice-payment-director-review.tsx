@@ -1,4 +1,5 @@
 "use client";
+import { invoiceCanReview } from "@/domain/payment-requests/invoice-payment/workflow";
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -37,10 +38,10 @@ function date(value: string) {
   return Number.isNaN(parsed.getTime())
     ? value
     : new Intl.DateTimeFormat("en-MY", {
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
-    }).format(parsed);
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+      }).format(parsed);
 }
 function downloadDocument(document: PaymentRequestDocument) {
   const link = window.document.createElement("a");
@@ -138,12 +139,14 @@ export function InvoicePaymentDirectorReview({
       );
       notifyStaffInvoicePaymentReturned(updated, account, "Director");
       setRecord(updated);
-      setSuccess("The Invoice Payment was returned to Staff for correction.");
+      setSuccess(
+        "The Invoice Payment was rejected and closed. The requester must submit a new form.",
+      );
     } catch (actionError) {
       setError(
         actionError instanceof Error
           ? actionError.message
-          : "The request could not be returned.",
+          : "The request could not be rejected.",
       );
     } finally {
       setIsSaving(false);
@@ -179,7 +182,9 @@ export function InvoicePaymentDirectorReview({
       />
     );
 
-  const canAct = record.status === "PENDING_DIRECTOR_REVIEW";
+  const canAct =
+    account?.id !== record.staffId &&
+    invoiceCanReview(record.status, "director");
   const managerName =
     getBetaAccount(record.managerApproverId)?.name ?? record.managerApproverId;
   const portion =
@@ -338,24 +343,24 @@ export function InvoicePaymentDirectorReview({
                     Approve and forward to Finance <b aria-hidden="true">→</b>
                   </button>
                   <div className={styles.actionDivider}>
-                    <span>or return with notes</span>
+                    <span>or reject with a reason</span>
                   </div>
                   <label>
-                    <span>Reason for returning</span>
+                    <span>Rejection reason</span>
                     <textarea
                       rows={4}
-                      placeholder="Explain what Staff needs to correct"
+                      placeholder="Explain why this request is rejected. Rejection is final."
                       value={returnRemarks}
                       onChange={(event) => setReturnRemarks(event.target.value)}
                     />
                   </label>
                   <button
                     className={styles.returnAction}
-                    disabled={isSaving || !returnRemarks.trim()}
+                    disabled={isSaving || returnRemarks.trim().length < 5}
                     type="button"
                     onClick={returnToStaff}
                   >
-                    Return to Staff
+                    Reject request
                   </button>
                 </>
               ) : (

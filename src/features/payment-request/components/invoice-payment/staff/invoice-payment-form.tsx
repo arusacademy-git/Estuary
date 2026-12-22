@@ -3,10 +3,7 @@ import { PROJECT_SUB_CODE_OPTIONS } from "@/shared/constants/payment-options";
 
 import { type ChangeEvent, useEffect, useMemo, useRef, useState } from "react";
 
-import {
-  createInvoicePayment,
-  resubmitInvoicePayment,
-} from "@/data/payment-requests/invoice-payment/api";
+import { createInvoicePayment } from "@/data/payment-requests/invoice-payment/api";
 import type {
   InvoicePaymentPortion,
   InvoicePaymentRequestRecord,
@@ -31,7 +28,10 @@ import { ManualDraftStatus } from "../../shared/manual-draft-status";
 import { ProjectBudgetWarning } from "../../shared/project-budget-warning";
 import { useManualFormDraft } from "@/features/payment-request/components/shared/use-manual-form-draft";
 import { useActiveDirectors } from "@/features/payment-request/components/shared/use-active-directors";
-import { projectManagersFor, useProjectManagerDirectory } from "@/features/payment-request/components/shared/use-project-manager-directory";
+import {
+  projectManagersFor,
+  useProjectManagerDirectory,
+} from "@/features/payment-request/components/shared/use-project-manager-directory";
 
 import { InvoicePaymentReview } from "./invoice-payment-review";
 import { InvoicePaymentConfirmation } from "./invoice-payment-confirmation";
@@ -91,7 +91,12 @@ export function InvoicePaymentForm({
     : false;
   const [account, setAccount] =
     useState<ReturnType<typeof readBetaSession>>(null);
-  const { directors, directorDirectoryError } = useActiveDirectors(account);
+  const { directors: allDirectors, directorDirectoryError } =
+    useActiveDirectors(account);
+  const directors = allDirectors.filter(
+    (director) => director.id !== account?.id,
+  );
+  const [alternateManagerId, setAlternateManagerId] = useState("");
   const [requestDate, setRequestDate] = useState(
     initialRecord?.requestDate ?? localDate(),
   );
@@ -169,6 +174,7 @@ export function InvoicePaymentForm({
       paymentPortion,
       paymentPortionOther,
       directorApproverId,
+      alternateManagerId,
       remarks,
       invoiceTotal,
       otherRequestedAmount,
@@ -185,6 +191,7 @@ export function InvoicePaymentForm({
       transferType?: InvoiceTransferType | "";
       paymentPortion?: InvoicePaymentPortion | "";
       paymentPortionOther?: string;
+      alternateManagerId?: string;
       directorApproverId?: string;
       remarks?: string;
       invoiceTotal?: string;
@@ -202,6 +209,7 @@ export function InvoicePaymentForm({
       setPaymentPortion(value.paymentPortion ?? "");
       setPaymentPortionOther(value.paymentPortionOther ?? "");
       setDirectorApproverId(value.directorApproverId ?? "");
+      setAlternateManagerId(value.alternateManagerId ?? "");
       setRemarks(value.remarks ?? "");
       setInvoiceTotal(value.invoiceTotal ?? "");
       setOtherRequestedAmount(value.otherRequestedAmount ?? "");
@@ -213,8 +221,29 @@ export function InvoicePaymentForm({
     projectSelection === "OTHER" ? otherProjectName.trim() : projectSelection;
   const projects = useProjectManagerDirectory();
   const [manager] = projectManagersFor(projects, [projectName]);
-  const managerApproverId = manager?.id ?? "";
-  const managerName = manager?.name ?? "";
+  const alternateManagers = [
+    ...new Map(
+      projects
+        .filter(
+          (project) => project.managerId && project.managerId !== account?.id,
+        )
+        .map((project) => [
+          project.managerId,
+          {
+            id: project.managerId!,
+            name: project.managerName || "Project Manager",
+          },
+        ]),
+    ).values(),
+  ];
+  const needsAlternateManager = Boolean(manager && manager.id === account?.id);
+  const managerApproverId = needsAlternateManager
+    ? alternateManagerId
+    : (manager?.id ?? "");
+  const managerName = needsAlternateManager
+    ? (alternateManagers.find((item) => item.id === alternateManagerId)?.name ??
+      "")
+    : (manager?.name ?? "");
 
   const requestedAmount = useMemo(() => {
     const total = Number(invoiceTotal) || 0;
@@ -303,13 +332,18 @@ export function InvoicePaymentForm({
       requestedAmount,
     });
     if (
-      !initialRecord &&
       directorApproverId &&
       !directors.some((director) => director.id === directorApproverId)
     ) {
       errors.directorApproverId =
         "Choose an active Director from Administration.";
     }
+    if (
+      needsAlternateManager &&
+      !alternateManagers.some((item) => item.id === alternateManagerId)
+    )
+      errors.managerApproverId =
+        "Choose another active Manager to receive the notification.";
     return errors;
   }
 
@@ -377,9 +411,7 @@ export function InvoicePaymentForm({
         supportingDocuments: documents,
         remarks: remarks.trim() || undefined,
       } as const;
-      const record = initialRecord
-        ? await resubmitInvoicePayment(initialRecord.id, input)
-        : await createInvoicePayment(input);
+      const record = await createInvoicePayment(input);
       notifyManagerInvoicePaymentSubmitted(record, account);
       await draft.clearDraft();
       setCreatedRequest(record);
@@ -448,18 +480,6 @@ export function InvoicePaymentForm({
   return (
     <main className={`${styles.page} ${styles.invoicePrototype}`}>
       <PageHeader />
-      {initialRecord && (
-        <div className={styles.errorNotice} role="status">
-          <strong>
-            {initialRecord.requestNumber} was returned for correction.
-          </strong>
-          <br />
-          {initialRecord.financeReturnRemarks ??
-            initialRecord.directorReturnRemarks ??
-            initialRecord.managerReturnRemarks ??
-            "Update the request and resubmit it for approval."}
-        </div>
-      )}
       {error && (
         <div className={styles.errorNotice} role="alert">
           {error}
@@ -904,12 +924,38 @@ export function InvoicePaymentForm({
                 label="Project manager (notified)"
                 required
               >
-                <input
-                    {...invalidFieldProps("invoice-manager-error", fieldErrors.managerApproverId)}
+                {needsAlternateManager ? (
+                  <select
+                    value={alternateManagerId}
+                    {...invalidFieldProps(
+                      "invoice-manager-error",
+                      fieldErrors.managerApproverId,
+                    )}
+                    onChange={(event) => {
+                      setAlternateManagerId(event.target.value);
+                      clearFieldError("managerApproverId");
+                    }}
+                  >
+                    <option value="">Choose another active Manager</option>
+                    {alternateManagers.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.name}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
                     readOnly
                     value={managerName}
                     placeholder="Assigned in Administration by project"
                   />
+                )}
+                {needsAlternateManager && (
+                  <small>
+                    Choose another Manager to be notified after Director
+                    approval.
+                  </small>
+                )}
               </Field>
               <Field
                 error={fieldErrors.directorApproverId}
@@ -930,15 +976,6 @@ export function InvoicePaymentForm({
                   }}
                 >
                   <option value="">Choose Director</option>
-                  {initialRecord?.directorApproverId &&
-                    !directors.some(
-                      (director) =>
-                        director.id === initialRecord.directorApproverId,
-                    ) && (
-                      <option value={initialRecord.directorApproverId}>
-                        {initialRecord.directorApproverId}
-                      </option>
-                    )}
                   {directors.map((director) => (
                     <option key={director.id} value={director.id}>
                       {director.name}
