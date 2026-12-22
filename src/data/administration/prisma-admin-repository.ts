@@ -47,6 +47,7 @@ export async function saveInvoiceManagerApprovalSetting(
   actor: EstuarySessionUser,
   enabled: boolean,
   expected: boolean,
+  paymentType: "INVOICE_PAYMENT" | "CASH_ADVANCE" = "INVOICE_PAYMENT",
 ) {
   return prisma.$transaction(async (tx) => {
     await requireWorkflowAdministrator(tx, actor);
@@ -55,14 +56,14 @@ export async function saveInvoiceManagerApprovalSetting(
       actor.organizationId,
       "update",
     );
-    if (before.managerApproval.INVOICE_PAYMENT !== expected)
+    if (before.managerApproval[paymentType] !== expected)
       throw new Error(
         "Payment approval settings changed. Reload them before trying again.",
       );
-    if (enabled === before.managerApproval.INVOICE_PAYMENT) return before;
+    if (enabled === before.managerApproval[paymentType]) return before;
     const next = {
       ...before,
-      managerApproval: { ...before.managerApproval, INVOICE_PAYMENT: enabled },
+      managerApproval: { ...before.managerApproval, [paymentType]: enabled },
     };
     await tx.$executeRaw`UPDATE organizations SET payment_workflow_settings=${JSON.stringify(next)}::jsonb, updated_at=NOW() WHERE id=${actor.organizationId}`;
     await writeAdminAudit(tx, [
@@ -70,11 +71,11 @@ export async function saveInvoiceManagerApprovalSetting(
         actor,
         action: "payment_workflow.updated",
         subjectId: actor.organizationId,
-        subject: "Invoice Payment Manager approval",
+        subject: `${paymentType === "CASH_ADVANCE" ? "Cash Advance" : "Invoice Payment"} Manager approval`,
         changes: [
           {
-            field: "managerApproval.INVOICE_PAYMENT",
-            before: before.managerApproval.INVOICE_PAYMENT,
+            field: `managerApproval.${paymentType}`,
+            before: before.managerApproval[paymentType],
             after: enabled,
           },
         ],

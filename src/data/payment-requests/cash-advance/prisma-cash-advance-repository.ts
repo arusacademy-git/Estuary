@@ -1,3 +1,7 @@
+import { loadInvoiceSubprojects as loadCashAdvanceSubprojects } from "@/lib/administration/subproject-directory";
+import { validateInvoiceSubproject as validateCashAdvanceSubproject } from "@/features/administration/subprojects";
+import type { EstuarySessionUser } from "@/lib/auth/types";
+import { readPaymentWorkflowSettings } from "@/data/administration/prisma-admin-repository";
 import {
   bankTransaction,
   assertBankReservation,
@@ -15,6 +19,8 @@ import { prisma } from "@/lib/db/prisma";
 import { paymentVoucherProofDueAt } from "@/domain/payment-vouchers/payment-timing";
 import {
   cashAdvanceReconciliationDueAt,
+  cashAdvanceWorkflow,
+  assertCashAdvanceDifferentActor,
   canAcknowledgeCashAdvance,
   cashAdvanceBalance,
   cashAdvanceExpenseTotal,
@@ -50,7 +56,10 @@ const include = {
 type StoredCashAdvance = Prisma.SubmissionGetPayload<{
   include: typeof include;
 }>;
-type Snapshot = CreateCashAdvanceInput;
+type Snapshot = CreateCashAdvanceInput & {
+  projectSubproject?: CashAdvanceRecord["projectSubproject"];
+  workflow?: CashAdvanceRecord["workflow"];
+};
 
 type ListScope = {
   role: CashAdvanceRole;
@@ -58,6 +67,7 @@ type ListScope = {
   month?: string;
   includeAll?: boolean;
   approvalOnly?: boolean;
+  organizationId?: string;
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -177,9 +187,14 @@ function mapCashAdvance(record: StoredCashAdvance): CashAdvanceRecord {
     requestNumber:
       record.submission_number ?? `CA-DRAFT-${record.id.slice(-6)}`,
     requestType: "CASH_ADVANCE",
-    status: (record.current_state_code === "PENDING_MANAGER_APPROVAL"
-      ? "PENDING_DIRECTOR_APPROVAL"
-      : record.current_state_code) as CashAdvanceRecord["status"],
+    workflow: cashAdvanceWorkflow(snapshot),
+    status: (record.current_state_code === "RETURNED_TO_STAFF" &&
+    !(isRecord(returnedMetadata) && returnedMetadata.stage === "RECONCILIATION")
+      ? "REJECTED"
+      : record.current_state_code === "PENDING_MANAGER_APPROVAL" &&
+          !cashAdvanceWorkflow(snapshot).managerApprovalEnabled
+        ? "PENDING_DIRECTOR_APPROVAL"
+        : record.current_state_code) as CashAdvanceRecord["status"],
     totalAmount: Number(record.total_amount),
     staffSignedAt: record.created_at.toISOString(),
     managerAcknowledgementSignatureKey:
@@ -289,6 +304,104 @@ async function requireRole(
   return membership;
 }
 
+async function requireCashAdvanceManager(
+  tx: Prisma.TransactionClient,
+  organizationId: string,
+  userId: string,
+) {
+  const now = new Date();
+  const assignment = await tx.projectManagerAssignment.findFirst({
+    where: {
+      is_active: true,
+      effective_from: { lte: now },
+      OR: [{ effective_until: null }, { effective_until: { gt: now } }],
+      project: {
+        organization_id: organizationId,
+        is_active: true,
+        is_archived: false,
+      },
+      membership: {
+        organization_id: organizationId,
+        user_id: userId,
+        is_active: true,
+        membership_status: "ACTIVE",
+      },
+    },
+    select: { id: true },
+  });
+  if (!assignment)
+    throw new Error(
+      "Choose another active project Manager in this organization.",
+    );
+  return requireActiveMembership(tx, organizationId, userId, "Manager");
+}
+async function cashAdvanceNotice(
+  tx: Prisma.TransactionClient,
+  record: StoredCashAdvance,
+  recipientId: string,
+  actorId: string,
+  event: string,
+  title: string,
+  message: string,
+) {
+  const id = `ca:${record.id}:${event}:${recipientId}`;
+  await tx.inAppNotification.upsert({
+    where: { id },
+    create: {
+      id,
+      recipient_id: recipientId,
+      actor_id: actorId,
+      type: `CASH_ADVANCE_${event.toUpperCase()}`,
+      entity_type: "CASH_ADVANCE",
+      entity_id: record.id,
+      reference_number: record.submission_number ?? record.id,
+      title,
+      message,
+      href: `/beta/payment-records/cash-advances/${encodeURIComponent(record.id)}`,
+    },
+    update: {},
+  });
+}
+
+async function notifyCashAdvanceFinance(
+  tx: Prisma.TransactionClient,
+  record: StoredCashAdvance,
+  event: string,
+  actorId: string,
+) {
+  const members = await tx.userOrgMembership.findMany({
+    where: {
+      organization_id: record.organization_id,
+      is_active: true,
+      membership_status: "ACTIVE",
+      user_id: { not: record.submitted_by_id },
+      roles: { some: { role: "FINANCE_ADMIN" } },
+    },
+    select: { user_id: true },
+  });
+  for (const member of members)
+    await tx.inAppNotification.upsert({
+      where: { id: `ca:${record.id}:${event}:${member.user_id}` },
+      create: {
+        id: `ca:${record.id}:${event}:${member.user_id}`,
+        recipient_id: member.user_id,
+        actor_id: actorId,
+        type: `CASH_ADVANCE_${event.toUpperCase()}`,
+        entity_type: "CASH_ADVANCE",
+        entity_id: record.id,
+        reference_number: record.submission_number ?? record.id,
+        title: event.startsWith("reconciliation")
+          ? "Cash Advance reconciliation submitted"
+          : "Cash Advance ready for Finance",
+        message: event.startsWith("reconciliation")
+          ? "Review the receipts and returned balance. The original reconciliation deadline still applies."
+          : "The Director has approved and signed this Cash Advance.",
+        href: `/beta/payment-records/cash-advances/${encodeURIComponent(record.id)}`,
+      },
+      update: {},
+    });
+}
+
 async function requireActiveMembership(
   tx: Prisma.TransactionClient,
   organizationId: string,
@@ -363,6 +476,7 @@ export async function listCashAdvancesFromDatabase(scope?: ListScope) {
     where: {
       payment_type: PaymentType.CASH_ADVANCE,
       created_at: monthRange(scope?.month),
+      organization_id: scope?.organizationId,
     },
     include,
     orderBy: { updated_at: "desc" },
@@ -374,7 +488,12 @@ export async function listCashAdvancesFromDatabase(scope?: ListScope) {
     if (item.requesterId === scope.userId) return true;
     if (scope.role === "staff") return item.requesterId === scope.userId;
     if (scope.role === "manager") {
-      return item.managerApproverId === scope.userId && !scope.approvalOnly;
+      return (
+        item.managerApproverId === scope.userId &&
+        (!scope.approvalOnly ||
+          (cashAdvanceWorkflow(item).managerApprovalEnabled &&
+            item.status === "PENDING_MANAGER_APPROVAL"))
+      );
     }
     if (scope.role === "director") {
       return (
@@ -403,6 +522,15 @@ export async function acknowledgeCashAdvanceByManagerInDatabase(
       if (record.organization_id !== organizationId)
         throw new Error("Cash Advance could not be found.");
       const snapshot = readSnapshot(record);
+      if (cashAdvanceWorkflow(snapshot).managerApprovalEnabled)
+        throw new Error(
+          "This request requires Manager approval; use Approve and sign instead of acknowledgement.",
+        );
+      assertCashAdvanceDifferentActor(
+        record.submitted_by_id,
+        managerId,
+        "Manager",
+      );
       if (snapshot.managerApproverId !== managerId)
         throw new Error(
           "Only the notified Manager can acknowledge this Cash Advance.",
@@ -473,6 +601,7 @@ export async function getCashAdvanceFromDatabase(id: string) {
 
 export async function createCashAdvanceInDatabase(
   rawInput: CreateCashAdvanceInput,
+  actor?: Pick<EstuarySessionUser, "userId" | "organizationId" | "developer">,
 ) {
   const validation = validateCashAdvanceRequest(rawInput.lines);
   if (validation) throw new Error(validation);
@@ -482,12 +611,79 @@ export async function createCashAdvanceInDatabase(
 
   return prisma.$transaction(
     async (tx) => {
-      const managerApproverId = await singleProgrammeManagerId(
+      const subprojectChoices = await loadCashAdvanceSubprojects(
         tx,
         rawInput.organizationId,
-        [rawInput.projectName],
+        rawInput.projectName,
       );
-      const input = { ...rawInput, managerApproverId };
+      const projectSubproject = validateCashAdvanceSubproject(
+        subprojectChoices,
+        rawInput.projectSubCode,
+      );
+      const projectManagerId = await singleProgrammeManagerId(
+        tx,
+        rawInput.organizationId,
+        [subprojectChoices.projectCode],
+      );
+      const developerId = "estuary-developer-manager";
+      const developerOverride =
+        rawInput.managerApproverId === developerId &&
+        projectManagerId !== developerId &&
+        Boolean(
+          actor?.developer &&
+          actor.userId === rawInput.requesterId &&
+          actor.organizationId === rawInput.organizationId,
+        );
+      if (
+        rawInput.managerApproverId === developerId &&
+        projectManagerId !== developerId &&
+        !developerOverride &&
+        projectManagerId !== rawInput.requesterId
+      )
+        throw new Error(
+          "Developer Manager selection requires an authenticated developer test account.",
+        );
+      const managerApproverId =
+        developerOverride || projectManagerId === rawInput.requesterId
+          ? rawInput.managerApproverId
+          : projectManagerId;
+      if (!managerApproverId) throw new Error("Choose another active Manager.");
+      assertCashAdvanceDifferentActor(
+        rawInput.requesterId,
+        managerApproverId,
+        "Manager",
+      );
+      assertCashAdvanceDifferentActor(
+        rawInput.requesterId,
+        rawInput.directorApproverId,
+        "Director",
+      );
+      await requireCashAdvanceManager(
+        tx,
+        rawInput.organizationId,
+        managerApproverId,
+      );
+      const settings = await readPaymentWorkflowSettings(
+        tx,
+        rawInput.organizationId,
+        "share",
+      );
+      const workflow = {
+        version: 1 as const,
+        managerApprovalEnabled: settings.managerApproval.CASH_ADVANCE,
+        directorApprovalEnabled: true as const,
+      };
+      const initialState = workflow.managerApprovalEnabled
+        ? "PENDING_MANAGER_APPROVAL"
+        : "PENDING_DIRECTOR_APPROVAL";
+      const input = {
+        ...rawInput,
+        managerApproverId,
+        workflow,
+        projectName: subprojectChoices.projectCode,
+        projectSubCode: projectSubproject.suffix,
+        projectSubproject,
+      };
       const [staffMembership] = await Promise.all([
         requireActiveMembership(tx, input.organizationId, input.requesterId),
         requireRole(
@@ -504,15 +700,6 @@ export async function createCashAdvanceInDatabase(
         input.staffSignatureKey,
         staffMembership.signature_url,
       );
-      const project = input.isOtherProject
-        ? null
-        : await tx.project.findFirst({
-            where: {
-              organization_id: input.organizationId,
-              code: input.projectName,
-            },
-            select: { id: true },
-          });
       const requestNumber = await nextNumber(
         tx,
         input.organizationId,
@@ -522,9 +709,11 @@ export async function createCashAdvanceInDatabase(
         data: {
           organization_id: input.organizationId,
           payment_type: PaymentType.CASH_ADVANCE,
-          current_state_code: "PENDING_DIRECTOR_APPROVAL",
+          current_state_code: initialState,
           current_state_group: StateGroup.IN_REVIEW,
-          current_assignee_id: input.directorApproverId,
+          current_assignee_id: workflow.managerApprovalEnabled
+            ? managerApproverId
+            : input.directorApproverId,
           submission_number: requestNumber,
           submitted_by_id: input.requesterId,
           submitted_at: new Date(),
@@ -543,16 +732,28 @@ export async function createCashAdvanceInDatabase(
               line_number: index + 1,
               description: `${line.description} — ${line.purpose}`,
               amount: new Prisma.Decimal(line.amount.toFixed(2)),
-              project_id: project?.id,
+              project_id: subprojectChoices.projectId,
             })),
           },
           approval_steps: {
             create: [
+              ...(workflow.managerApprovalEnabled
+                ? [
+                    {
+                      step_number: 1,
+                      required_role: "MANAGER" as const,
+                      assigned_user_id: managerApproverId,
+                      status_code: "ACTIVE",
+                    },
+                  ]
+                : []),
               {
-                step_number: 1,
+                step_number: workflow.managerApprovalEnabled ? 2 : 1,
                 required_role: "DIRECTOR",
                 assigned_user_id: input.directorApproverId,
-                status_code: "ACTIVE",
+                status_code: workflow.managerApprovalEnabled
+                  ? "PENDING"
+                  : "ACTIVE",
               },
             ],
           },
@@ -560,7 +761,7 @@ export async function createCashAdvanceInDatabase(
             create: {
               from_state_code: "NONE",
               action_code: "CREATE",
-              to_state_code: "PENDING_DIRECTOR_APPROVAL",
+              to_state_code: initialState,
               actor_type: ActorType.INTERNAL_USER,
               actor_user_id: input.requesterId,
               metadata_json: {
@@ -582,6 +783,29 @@ export async function createCashAdvanceInDatabase(
           payload_json: { requestNumber, total: total.toFixed(2) },
         },
       });
+      await cashAdvanceNotice(
+        tx,
+        record,
+        workflow.managerApprovalEnabled
+          ? managerApproverId
+          : input.directorApproverId,
+        input.requesterId,
+        "submitted",
+        "Cash Advance approval required",
+        workflow.managerApprovalEnabled
+          ? "Manager approval and signature are required before Director review."
+          : "Director approval and signature are required.",
+      );
+      if (!workflow.managerApprovalEnabled)
+        await cashAdvanceNotice(
+          tx,
+          record,
+          managerApproverId,
+          input.requesterId,
+          "information",
+          "Cash Advance submitted — for information",
+          "No Manager approval is required. Optional acknowledgement does not block processing.",
+        );
       return mapCashAdvance(record);
     },
     { maxWait: 10_000, timeout: 15_000 },
@@ -594,33 +818,44 @@ async function approve(
   signatureKey: string,
   role: "MANAGER" | "DIRECTOR",
 ) {
-  if (role === "MANAGER")
-    throw new Error(
-      "Managers are notified for information only and cannot approve Cash Advances.",
-    );
-  if (!signatureKey.trim()) throw new Error(`Director signature is required.`);
+  if (!signatureKey.trim()) throw new Error(`${role} signature is required.`);
   return prisma.$transaction(
     async (tx) => {
       const record = await getStored(tx, id);
-      const expectedState = record.current_state_code;
-      if (
-        !["PENDING_DIRECTOR_APPROVAL", "PENDING_MANAGER_APPROVAL"].includes(
-          expectedState,
-        )
-      )
-        throw new Error("This Cash Advance is not awaiting Director approval.");
+      const snapshot = readSnapshot(record);
+      const workflow = cashAdvanceWorkflow(snapshot);
+      const legacyDirector =
+        !workflow.managerApprovalEnabled &&
+        record.current_state_code === "PENDING_MANAGER_APPROVAL";
+      const expectedState =
+        role === "MANAGER"
+          ? "PENDING_MANAGER_APPROVAL"
+          : legacyDirector
+            ? "PENDING_MANAGER_APPROVAL"
+            : "PENDING_DIRECTOR_APPROVAL";
+      if (role === "MANAGER" && !workflow.managerApprovalEnabled)
+        throw new Error(
+          "Manager approval is off for this saved request; information only.",
+        );
       if (record.current_state_code !== expectedState)
         throw new Error(
-          `This Cash Advance is no longer awaiting Director approval.`,
+          "This Cash Advance is no longer awaiting this approval.",
         );
-      if (readSnapshot(record).directorApproverId !== actorId)
-        throw new Error("This Cash Advance is assigned to another Director.");
-      const membership = await requireRole(
-        tx,
-        record.organization_id,
+      const assignedId =
+        role === "MANAGER"
+          ? snapshot.managerApproverId
+          : snapshot.directorApproverId;
+      if (assignedId !== actorId)
+        throw new Error("This Cash Advance is assigned to another approver.");
+      assertCashAdvanceDifferentActor(
+        record.submitted_by_id,
         actorId,
-        role,
+        role === "MANAGER" ? "Manager" : "Director",
       );
+      const membership =
+        role === "MANAGER"
+          ? await requireCashAdvanceManager(tx, record.organization_id, actorId)
+          : await requireRole(tx, record.organization_id, actorId, "DIRECTOR");
       await requireActiveSignature(
         tx,
         record.organization_id,
@@ -648,13 +883,27 @@ async function approve(
         data: { status_code: "COMPLETE" },
       });
 
-      const nextState = "PENDING_FINANCE_PROCESSING";
-      const nextAssignee = null;
+      const nextState =
+        role === "MANAGER"
+          ? "PENDING_DIRECTOR_APPROVAL"
+          : "PENDING_FINANCE_PROCESSING";
+      const nextAssignee =
+        role === "MANAGER" ? snapshot.directorApproverId : null;
+      if (role === "MANAGER")
+        await tx.approvalStep.updateMany({
+          where: {
+            submission_id: record.id,
+            required_role: "DIRECTOR",
+            status_code: "PENDING",
+          },
+          data: { status_code: "ACTIVE" },
+        });
       await tx.submissionTransition.create({
         data: {
           submission_id: record.id,
           from_state_code: expectedState,
-          action_code: "APPROVE_BY_DIRECTOR",
+          action_code:
+            role === "MANAGER" ? "APPROVE_BY_MANAGER" : "APPROVE_BY_DIRECTOR",
           to_state_code: nextState,
           actor_type: ActorType.INTERNAL_USER,
           actor_user_id: actorId,
@@ -675,12 +924,27 @@ async function approve(
         data: {
           organization_id: record.organization_id,
           submission_id: record.id,
-          event_type: "cash_advance.director_approved",
+          event_type:
+            role === "MANAGER"
+              ? "cash_advance.manager_approved"
+              : "cash_advance.director_approved",
           actor_type: ActorType.INTERNAL_USER,
           actor_user_id: actorId,
           payload_json: { fromState: expectedState, toState: nextState },
         },
       });
+      if (role === "MANAGER")
+        await cashAdvanceNotice(
+          tx,
+          updated,
+          snapshot.directorApproverId,
+          actorId,
+          "manager_approved",
+          "Cash Advance requires Director approval",
+          "The Manager approved and signed the request. Director signature and approval are now required.",
+        );
+      if (role === "DIRECTOR")
+        await notifyCashAdvanceFinance(tx, updated, "approved", actorId);
       return mapCashAdvance(updated);
     },
     { maxWait: 10_000, timeout: 15_000 },
@@ -704,10 +968,6 @@ async function returnRequest(
   reason: string,
   role: "MANAGER" | "DIRECTOR" | "FINANCE_ADMIN",
 ) {
-  if (role === "MANAGER")
-    throw new Error(
-      "Managers are notified for information only and cannot return Cash Advances.",
-    );
   if (reason.trim().length < 5)
     throw new Error("Provide clear return remarks of at least 5 characters.");
   return prisma.$transaction(
@@ -718,31 +978,46 @@ async function returnRequest(
         DIRECTOR: "PENDING_DIRECTOR_APPROVAL",
         FINANCE_ADMIN: "PENDING_FINANCE_PROCESSING",
       } as const;
+      const workflow = cashAdvanceWorkflow(readSnapshot(record));
+      if (role === "MANAGER" && !workflow.managerApprovalEnabled)
+        throw new Error(
+          "Manager approval is off for this saved request; information only.",
+        );
+      assertCashAdvanceDifferentActor(
+        record.submitted_by_id,
+        actorId,
+        role === "FINANCE_ADMIN" ? "Finance" : role,
+      );
       const expectedState = stateByRole[role];
       if (
         record.current_state_code !== expectedState &&
         !(
           role === "DIRECTOR" &&
+          !workflow.managerApprovalEnabled &&
           record.current_state_code === "PENDING_MANAGER_APPROVAL"
         )
       )
         throw new Error("This Cash Advance is no longer available for return.");
       if (
-        role === "DIRECTOR" &&
-        readSnapshot(record).directorApproverId !== actorId
+        role !== "FINANCE_ADMIN" &&
+        (role === "MANAGER"
+          ? readSnapshot(record).managerApproverId
+          : readSnapshot(record).directorApproverId) !== actorId
       )
         throw new Error("This Cash Advance is assigned to another approver.");
-      const membership = await requireRole(
-        tx,
-        record.organization_id,
-        actorId,
-        role,
-      );
+      const membership =
+        role === "MANAGER"
+          ? await requireCashAdvanceManager(tx, record.organization_id, actorId)
+          : await requireRole(tx, record.organization_id, actorId, role);
       const action =
-        role === "DIRECTOR" ? "RETURN_BY_DIRECTOR" : "RETURN_BY_FINANCE";
+        role === "MANAGER"
+          ? "RETURN_BY_MANAGER"
+          : role === "DIRECTOR"
+            ? "RETURN_BY_DIRECTOR"
+            : "RETURN_BY_FINANCE";
       const active = record.approval_steps.find(
         (step) =>
-          step.required_role === "DIRECTOR" &&
+          step.required_role === role &&
           ["ACTIVE", "PENDING"].includes(step.status_code),
       );
       if (active) {
@@ -762,9 +1037,9 @@ async function returnRequest(
       await tx.submissionTransition.create({
         data: {
           submission_id: record.id,
-          from_state_code: expectedState,
+          from_state_code: record.current_state_code,
           action_code: action,
-          to_state_code: "RETURNED_TO_STAFF",
+          to_state_code: "REJECTED",
           actor_type: ActorType.INTERNAL_USER,
           actor_user_id: actorId,
           actor_membership_id: membership.id,
@@ -775,11 +1050,26 @@ async function returnRequest(
       const updated = await tx.submission.update({
         where: { id: record.id },
         data: {
-          current_state_code: "RETURNED_TO_STAFF",
+          current_state_code: "REJECTED",
           current_state_group: StateGroup.REJECTED,
-          current_assignee_id: record.submitted_by_id,
+          current_assignee_id: null,
+          closed_at: new Date(),
         },
         include,
+      });
+      await tx.auditEvent.create({
+        data: {
+          organization_id: record.organization_id,
+          submission_id: record.id,
+          event_type: "cash_advance.rejected",
+          actor_type: ActorType.INTERNAL_USER,
+          actor_user_id: actorId,
+          payload_json: {
+            reason: reason.trim(),
+            role,
+            fromState: record.current_state_code,
+          },
+        },
       });
       return mapCashAdvance(updated);
     },
@@ -811,6 +1101,11 @@ export async function decideCashAdvanceInBankInDatabase(
 ) {
   return prisma.$transaction(async (tx) => {
     const record = await getStored(tx, id);
+    assertCashAdvanceDifferentActor(
+      record.submitted_by_id,
+      directorId,
+      "Director",
+    );
     if (record.current_state_code !== "PAYMENT_PROCESSED")
       throw new Error(
         "Only a processed Cash Advance waiting for bank approval can be decided.",
@@ -898,6 +1193,11 @@ export async function payCashAdvanceByFinanceInDatabase(
     async (tx) => {
       await assertBankReservation(tx, id);
       const record = await getStored(tx, id);
+      assertCashAdvanceDifferentActor(
+        record.submitted_by_id,
+        financeId,
+        "Finance",
+      );
       if (
         ![
           "PENDING_FINANCE_PROCESSING",
@@ -1018,116 +1318,13 @@ export async function payCashAdvanceByFinanceInDatabase(
 }
 
 export async function resubmitCashAdvanceInDatabase(
-  id: string,
-  rawInput: CreateCashAdvanceInput,
-) {
-  const validation = validateCashAdvanceRequest(rawInput.lines);
-  if (validation) throw new Error(validation);
-  return prisma.$transaction(
-    async (tx) => {
-      const record = await getStored(tx, id);
-      const mapped = mapCashAdvance(record);
-      if (
-        record.current_state_code !== "RETURNED_TO_STAFF" ||
-        mapped.returnedStage !== "REQUEST"
-      ) {
-        throw new Error("Only a returned Cash Advance request can be amended.");
-      }
-      if (record.submitted_by_id !== rawInput.requesterId)
-        throw new Error(
-          "Only the original Staff requester can amend this Cash Advance.",
-        );
-      const managerApproverId = await singleProgrammeManagerId(
-        tx,
-        record.organization_id,
-        [rawInput.projectName],
-      );
-      const input = { ...rawInput, managerApproverId };
-      const [staffMembership] = await Promise.all([
-        requireRole(tx, record.organization_id, input.requesterId, "STAFF"),
-        requireRole(
-          tx,
-          record.organization_id,
-          input.directorApproverId,
-          "DIRECTOR",
-        ),
-      ]);
-      await requireActiveSignature(
-        tx,
-        record.organization_id,
-        input.requesterId,
-        input.staffSignatureKey,
-        staffMembership.signature_url,
-      );
-      const nextStep =
-        Math.max(0, ...record.approval_steps.map((step) => step.step_number)) +
-        1;
-      await tx.submissionLine.deleteMany({
-        where: { submission_id: record.id },
-      });
-      await tx.submissionLine.createMany({
-        data: input.lines.map((line, index) => ({
-          submission_id: record.id,
-          line_number: index + 1,
-          description: `${line.description} — ${line.purpose}`,
-          amount: new Prisma.Decimal(line.amount.toFixed(2)),
-        })),
-      });
-      await tx.cashAdvanceDetail.update({
-        where: { submission_id: record.id },
-        data: {
-          purpose_text: input.purpose,
-          manager_user_id: input.managerApproverId,
-          director_user_id: input.directorApproverId,
-        },
-      });
-      await tx.approvalStep.updateMany({
-        where: {
-          submission_id: record.id,
-          status_code: { in: ["ACTIVE", "PENDING"] },
-        },
-        data: { status_code: "SKIPPED" },
-      });
-      await tx.approvalStep.createMany({
-        data: [
-          {
-            submission_id: record.id,
-            step_number: nextStep,
-            required_role: "DIRECTOR",
-            assigned_user_id: input.directorApproverId,
-            status_code: "ACTIVE",
-          },
-        ],
-      });
-      const total = rawInput.lines.reduce((sum, line) => sum + line.amount, 0);
-      await tx.submissionTransition.create({
-        data: {
-          submission_id: record.id,
-          from_state_code: "RETURNED_TO_STAFF",
-          action_code: "RESUBMIT",
-          to_state_code: "PENDING_DIRECTOR_APPROVAL",
-          actor_type: ActorType.INTERNAL_USER,
-          actor_user_id: input.requesterId,
-          metadata_json: {
-            snapshot: input,
-            signatureKey: input.staffSignatureKey,
-          } as Prisma.InputJsonValue,
-        },
-      });
-      const updated = await tx.submission.update({
-        where: { id: record.id },
-        data: {
-          current_state_code: "PENDING_DIRECTOR_APPROVAL",
-          current_state_group: StateGroup.IN_REVIEW,
-          current_assignee_id: input.directorApproverId,
-          total_amount: new Prisma.Decimal(total.toFixed(2)),
-          description: input.purpose,
-        },
-        include,
-      });
-      return mapCashAdvance(updated);
-    },
-    { maxWait: 10_000, timeout: 15_000 },
+  _id: string,
+  _rawInput: CreateCashAdvanceInput,
+): Promise<CashAdvanceRecord> {
+  void _id;
+  void _rawInput;
+  throw new Error(
+    "Rejected Cash Advances cannot be edited or resubmitted. Start a new request.",
   );
 }
 
@@ -1203,7 +1400,7 @@ export async function submitCashAdvanceReconciliationInDatabase(
           action_code: "SAVE_RECONCILIATION_DRAFT",
         },
       });
-      await tx.submissionTransition.create({
+      const reconciliationTransition = await tx.submissionTransition.create({
         data: {
           submission_id: record.id,
           from_state_code: record.current_state_code,
@@ -1228,6 +1425,12 @@ export async function submitCashAdvanceReconciliationInDatabase(
         },
         include,
       });
+      await notifyCashAdvanceFinance(
+        tx,
+        updated,
+        `reconciliation:${reconciliationTransition.id}`,
+        input.requesterId,
+      );
       return mapCashAdvance(updated);
     },
     { maxWait: 10_000, timeout: 15_000 },
@@ -1305,6 +1508,11 @@ export async function returnCashAdvanceReconciliationInDatabase(
   return prisma.$transaction(
     async (tx) => {
       const record = await getStored(tx, id);
+      assertCashAdvanceDifferentActor(
+        record.submitted_by_id,
+        financeId,
+        "Finance",
+      );
       if (record.current_state_code !== "PENDING_FINANCE_RECONCILIATION")
         throw new Error(
           "This reconciliation is no longer awaiting Finance review.",
@@ -1332,7 +1540,7 @@ export async function returnCashAdvanceReconciliationInDatabase(
         where: { id: record.id },
         data: {
           current_state_code: "RETURNED_TO_STAFF",
-          current_state_group: StateGroup.REJECTED,
+          current_state_group: StateGroup.IN_REVIEW,
           current_assignee_id: record.submitted_by_id,
         },
         include,
@@ -1350,6 +1558,11 @@ export async function completeCashAdvanceInDatabase(
   return prisma.$transaction(
     async (tx) => {
       const record = await getStored(tx, id);
+      assertCashAdvanceDifferentActor(
+        record.submitted_by_id,
+        financeId,
+        "Finance",
+      );
       if (record.current_state_code !== "PENDING_FINANCE_RECONCILIATION")
         throw new Error(
           "This Cash Advance reconciliation is not ready to complete.",

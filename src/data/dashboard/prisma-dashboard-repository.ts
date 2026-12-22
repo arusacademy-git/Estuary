@@ -1,3 +1,4 @@
+import { cashAdvanceWorkflow } from "@/domain/payment-requests/cash-advance/policy";
 import {
   invoiceStatus,
   invoiceWorkflow,
@@ -261,8 +262,10 @@ export async function listDashboardSummaryFromDatabase(scope: DashboardScope) {
     const legacyManagerHeld =
       routedType &&
       !(
-        record.payment_type === PaymentType.INVOICE_PAYMENT &&
-        invoiceWorkflow(requestSnapshot).managerApprovalEnabled
+        (record.payment_type === PaymentType.INVOICE_PAYMENT &&
+          invoiceWorkflow(requestSnapshot).managerApprovalEnabled) ||
+        (record.payment_type === PaymentType.CASH_ADVANCE &&
+          cashAdvanceWorkflow(requestSnapshot).managerApprovalEnabled)
       ) &&
       ["PENDING_MANAGER_APPROVAL", "PENDING_MANAGER_REVIEW"].includes(
         record.current_state_code,
@@ -278,11 +281,17 @@ export async function listDashboardSummaryFromDatabase(scope: DashboardScope) {
             record.current_state_code,
             invoiceWorkflow(requestSnapshot),
           )
-        : claimFinanceHeld
-          ? "PENDING_FINANCE_VERIFICATION"
-          : legacyManagerHeld
-            ? "PENDING_DIRECTOR_APPROVAL"
-            : record.current_state_code;
+        : record.payment_type === PaymentType.CASH_ADVANCE &&
+            record.current_state_code === "RETURNED_TO_STAFF" &&
+            !record.transitions.some(
+              (t) => t.action_code === "RETURN_RECONCILIATION",
+            )
+          ? "REJECTED"
+          : claimFinanceHeld
+            ? "PENDING_FINANCE_VERIFICATION"
+            : legacyManagerHeld
+              ? "PENDING_DIRECTOR_APPROVAL"
+              : record.current_state_code;
     const directorId =
       typeof requestSnapshot.directorApproverId === "string"
         ? requestSnapshot.directorApproverId
