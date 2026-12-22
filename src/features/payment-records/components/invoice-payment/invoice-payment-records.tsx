@@ -62,12 +62,13 @@ function needsAttention(
   account: BetaAccount,
 ) {
   return account.role === "staff"
-    ? record.status === "RETURNED_TO_STAFF"
+    ? false
     : account.role === "manager"
       ? false
       : account.role === "director"
         ? record.status === "PENDING_DIRECTOR_REVIEW"
-        : record.status === "PENDING_FINANCE_REVIEW";
+        : record.staffId !== account.id &&
+          record.status === "PENDING_FINANCE_REVIEW";
 }
 
 export function InvoicePaymentRecords() {

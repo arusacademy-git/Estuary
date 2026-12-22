@@ -1,4 +1,5 @@
 "use client";
+import { invoiceCanProcess } from "@/domain/payment-requests/invoice-payment/workflow";
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -35,10 +36,10 @@ function date(value: string) {
   return Number.isNaN(parsed.getTime())
     ? value
     : new Intl.DateTimeFormat("en-MY", {
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
-      }).format(parsed);
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+    }).format(parsed);
 }
 function downloadDocument(document: PaymentRequestDocument) {
   const link = window.document.createElement("a");
@@ -93,8 +94,8 @@ export function InvoicePaymentFinanceReview({
   const [paymentDate, setPaymentDate] = useState(today);
   const [paymentReference, setPaymentReference] = useState(
     initialRecord?.financePaymentReference ??
-      initialRecord?.requestNumber ??
-      "",
+    initialRecord?.requestNumber ??
+    "",
   );
   const [transactionProof, setTransactionProof] = useState<File | null>(null);
   const [error, setError] = useState("");
@@ -181,9 +182,7 @@ export function InvoicePaymentFinanceReview({
       );
       setRecord(updated);
       setTransactionProof(null);
-      setSuccess(
-        "Transaction proof uploaded. Review it and complete the record.",
-      );
+      setSuccess("Transaction proof uploaded and Invoice Payment completed.");
       announceUpdate();
     } catch (actionError) {
       setError(
@@ -230,13 +229,15 @@ export function InvoicePaymentFinanceReview({
       );
       notifyStaffInvoicePaymentReturned(updated, account, "Finance");
       setRecord(updated);
-      setSuccess("The Invoice Payment was returned to Staff for correction.");
+      setSuccess(
+        "The Invoice Payment was rejected and closed. The requester must submit a new form.",
+      );
       announceUpdate();
     } catch (actionError) {
       setError(
         actionError instanceof Error
           ? actionError.message
-          : "The request could not be returned.",
+          : "The request could not be rejected.",
       );
     } finally {
       setIsSaving(false);
@@ -265,9 +266,11 @@ export function InvoicePaymentFinanceReview({
       />
     );
 
-  const canProcess = record.status === "PENDING_FINANCE_REVIEW";
-  const canUploadProof = record.status === "APPROVED_IN_BANK";
-  const canComplete = record.status === "TRANSACTION_PROOF_UPLOADED";
+  const mayProcess = Boolean(account && invoiceCanProcess(record, account.id));
+  const canProcess = mayProcess && record.status === "PENDING_FINANCE_REVIEW";
+  const canUploadProof = mayProcess && record.status === "APPROVED_IN_BANK";
+  const canComplete =
+    mayProcess && record.status === "TRANSACTION_PROOF_UPLOADED";
   const canAct = canProcess || canUploadProof || canComplete;
   const managerName =
     getBetaAccount(record.managerApproverId)?.name ?? record.managerApproverId;
@@ -445,30 +448,42 @@ export function InvoicePaymentFinanceReview({
                     </button>
                   </>
                 )}
-                <div className={styles.actionDivider}>
-                  <span>or return with notes</span>
-                </div>
-                <label>
-                  <span>Reason for returning</span>
-                  <textarea
-                    rows={4}
-                    placeholder="Explain what Staff needs to correct"
-                    value={returnRemarks}
-                    onChange={(event) => setReturnRemarks(event.target.value)}
-                  />
-                </label>
-                <button
-                  className={styles.returnAction}
-                  disabled={isSaving || !returnRemarks.trim() || canComplete}
-                  type="button"
-                  onClick={returnToStaff}
-                >
-                  Return to Staff
-                </button>
+                {canProcess && (
+                  <>
+                    <div className={styles.actionDivider}>
+                      <span>or reject with a reason</span>
+                    </div>
+                    <label>
+                      <span>Rejection reason</span>
+                      <textarea
+                        rows={4}
+                        placeholder="Explain why this request is rejected. Rejection is final."
+                        value={returnRemarks}
+                        onChange={(event) =>
+                          setReturnRemarks(event.target.value)
+                        }
+                      />
+                    </label>
+                    <button
+                      className={styles.returnAction}
+                      disabled={isSaving || returnRemarks.trim().length < 5}
+                      type="button"
+                      onClick={returnToStaff}
+                    >
+                      Reject request
+                    </button>
+                  </>
+                )}
               </>
             ) : (
               <>
                 <span>
+                  {record.staffId === account?.id && (
+                    <>
+                      Another Finance user must process this Invoice Payment.
+                      <br />
+                    </>
+                  )}
                   This request is now:{" "}
                   <strong>{standardPaymentStatusLabel(record.status)}</strong>.
                 </span>
@@ -488,7 +503,7 @@ export function InvoicePaymentFinanceReview({
             <FinanceCurrentNextProcess
               status={record.status}
               title="Finance verification"
-              copy="Verify the invoice and supporting documents, then complete or return the request."
+              copy="Verify the invoice and supporting documents before processing, or reject the request with a reason."
             />
           ) : (
             <Progress
