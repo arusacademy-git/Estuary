@@ -17,28 +17,28 @@ export const STANDARD_PAYMENT_STATUS_OPTIONS: ReadonlyArray<{
   value: StandardPaymentStatusFilter;
   label: string;
 }> = [
-    { value: "ALL", label: "All statuses" },
-    { value: "Draft", label: "Draft" },
-    { value: "Submitted", label: "Submitted" },
-    { value: "Pending Manager Approval", label: "Pending Manager Approval" },
-    { value: "Pending Director Approval", label: "Pending Director Approval" },
-    { value: "Payment Rejected", label: "Payment Rejected" },
-    { value: "Finance Verifying", label: "Finance Verifying" },
-    { value: "Approved for Payment", label: "Approved for Payment" },
-    { value: "Pending Reconciliation", label: "Pending Reconciliation" },
-    {
-      value: "Finance payment is processed · waiting for Director",
-      label: "Finance payment is processed · waiting for Director",
-    },
-    {
-      value: "Finance payment is processed · approved in bank",
-      label: "Finance payment is processed · approved in bank",
-    },
-    {
-      value: "Finance payment transaction proof has been uploaded",
-      label: "Finance payment transaction proof has been uploaded",
-    },
-  ];
+  { value: "ALL", label: "All statuses" },
+  { value: "Draft", label: "Draft" },
+  { value: "Submitted", label: "Submitted" },
+  { value: "Pending Manager Approval", label: "Pending Manager Approval" },
+  { value: "Pending Director Approval", label: "Pending Director Approval" },
+  { value: "Payment Rejected", label: "Payment Rejected" },
+  { value: "Finance Verifying", label: "Finance Verifying" },
+  { value: "Approved for Payment", label: "Approved for Payment" },
+  { value: "Pending Reconciliation", label: "Pending Reconciliation" },
+  {
+    value: "Finance payment is processed · waiting for Director",
+    label: "Finance payment is processed · waiting for Director",
+  },
+  {
+    value: "Finance payment is processed · approved in bank",
+    label: "Finance payment is processed · approved in bank",
+  },
+  {
+    value: "Finance payment transaction proof has been uploaded",
+    label: "Finance payment transaction proof has been uploaded",
+  },
+];
 
 const labels: Record<string, StandardPaymentStatus> = {
   DRAFT: "Draft",
@@ -51,6 +51,7 @@ const labels: Record<string, StandardPaymentStatus> = {
   RETURNED_TO_STAFF: "Payment Rejected",
   RETURNED_TO_CLAIMANT: "Payment Rejected",
   PAYMENT_REJECTED: "Payment Rejected",
+  REJECTED: "Payment Rejected",
   PENDING_FINANCE_REVIEW: "Finance Verifying",
   PENDING_FINANCE_VERIFICATION: "Finance Verifying",
   PENDING_FINANCE_PROCESSING: "Finance Verifying",
