@@ -1,6 +1,11 @@
+import { SubprojectError } from "@/lib/administration/subproject-directory";
 import { auth } from "@/auth";
 import { invoiceRequesterRole } from "@/domain/payment-requests/invoice-payment/workflow";
-import { isProjectSubCode } from "@/shared/constants/payment-options";
+import {
+  InvoiceSubprojectSelectionError,
+  isSubprojectSuffix,
+  SUBPROJECT_SUFFIX_MAX_LENGTH,
+} from "@/features/administration/subprojects";
 import { z } from "zod";
 import {
   createInvoicePaymentInDatabase,
@@ -27,8 +32,12 @@ const createSchema = z.object({
   projectSubCode: z
     .string()
     .trim()
-    .refine(isProjectSubCode, { message: "Choose a sub-project code (A1–A6)." })
-    .optional(),
+    .toUpperCase()
+    .min(1)
+    .max(SUBPROJECT_SUFFIX_MAX_LENGTH)
+    .refine(isSubprojectSuffix, {
+      message: "Choose a valid sub-project code.",
+    }),
   title: z.string().trim().min(1),
   purpose: z.string().trim().min(1),
   vendorName: z.string().trim().min(1),
@@ -54,7 +63,14 @@ const failure = (error: unknown) =>
           ? error.message
           : "Invoice Payment database operation failed.",
     },
-    { status: 500 },
+    {
+      status:
+        error instanceof InvoiceSubprojectSelectionError
+          ? 400
+          : error instanceof SubprojectError
+            ? error.status
+            : 500,
+    },
   );
 
 export async function GET(request: Request) {
@@ -103,16 +119,19 @@ export async function POST(request: Request) {
       { status: 400 },
     );
   try {
-    const record = await createInvoicePaymentInDatabase({
-      ...parsed.data,
-      organizationId: session.user.organizationId,
-      staffId: session.user.userId,
-      staffName: session.user.name,
-      requesterRole: invoiceRequesterRole(
-        session.user,
-        parsed.data.requesterRole,
-      ),
-    });
+    const record = await createInvoicePaymentInDatabase(
+      {
+        ...parsed.data,
+        organizationId: session.user.organizationId,
+        staffId: session.user.userId,
+        staffName: session.user.name,
+        requesterRole: invoiceRequesterRole(
+          session.user,
+          parsed.data.requesterRole,
+        ),
+      },
+      session.user,
+    );
     scheduleSlackRequestNotice(record.id, "submitted");
     return dataResponse(record, { status: 201 });
   } catch (error) {

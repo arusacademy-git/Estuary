@@ -5,6 +5,10 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { readBetaSession } from "@/lib/auth/beta-accounts";
 import {
   canAccessAdministration,
+  defaultPaymentWorkflowSettings,
+  loadPaymentWorkflowSettings,
+  saveInvoiceManagerApproval,
+  paymentWorkflowTypes,
   cacheClaimOverride,
   createDefaultAdminSettings,
   effectiveClaimPolicy,
@@ -17,13 +21,20 @@ import {
 } from "@/features/administration/admin-settings";
 import { EmployeeAccessDirectory } from "./employee-access-directory";
 import { BulkSheetImport } from "./bulk-sheet-import";
-import { AdminActivityLog } from './admin-activity-log';
-import { EmployeeClaimOverride } from './employee-claim-override';
+import { AdminActivityLog } from "./admin-activity-log";
+import { EmployeeClaimOverride } from "./employee-claim-override";
 import { Actions, Directory, PAGE_SIZE, Status, Table } from "./directory";
 import { SubprojectDirectory } from "./subproject-directory";
 import styles from "./administration.module.css";
 
-type Section = "programmes" | "subprojects" | "accounting" | "employees" | "claims" | "activity";
+type Section =
+  | "programmes"
+  | "subprojects"
+  | "accounting"
+  | "employees"
+  | "claims"
+  | "activity"
+  | "workflows";
 type Modal =
   | { kind: "programme"; item: AdminProgramme }
   | { kind: "account"; item: AdminAccountingCode }
@@ -70,6 +81,48 @@ export default function AdministrationPage() {
     [message, setMessage] = useState("");
   const [saveError, setSaveError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [paymentWorkflows, setPaymentWorkflows] = useState(
+    defaultPaymentWorkflowSettings,
+  );
+  const [workflowReady, setWorkflowReady] = useState(false);
+  const [workflowSaving, setWorkflowSaving] = useState(false);
+  const [workflowError, setWorkflowError] = useState("");
+  const [workflowMessage, setWorkflowMessage] = useState("");
+  async function reloadWorkflows() {
+    setWorkflowError("");
+    setWorkflowReady(false);
+    try {
+      setPaymentWorkflows(await loadPaymentWorkflowSettings());
+      setWorkflowReady(true);
+    } catch (error) {
+      setWorkflowError(
+        error instanceof Error
+          ? error.message
+          : "Payment approval settings are unavailable.",
+      );
+    }
+  }
+  async function toggleInvoiceManager() {
+    if (!allowed || !workflowReady || workflowSaving) return;
+    setWorkflowSaving(true);
+    setWorkflowError("");
+    setWorkflowMessage("");
+    try {
+      const enabled = !paymentWorkflows.managerApproval.INVOICE_PAYMENT;
+      setPaymentWorkflows(await saveInvoiceManagerApproval(enabled, !enabled));
+      setWorkflowMessage(
+        `Invoice Manager approval is ${enabled ? "on" : "off"} for new requests. Existing requests keep their saved workflow.`,
+      );
+    } catch (error) {
+      setWorkflowError(
+        error instanceof Error
+          ? error.message
+          : "Payment approval setting could not be saved.",
+      );
+    } finally {
+      setWorkflowSaving(false);
+    }
+  }
   const managers = useMemo(
     () =>
       settings.employees.filter(
@@ -88,20 +141,54 @@ export default function AdministrationPage() {
       if (access) {
         try {
           const loaded = await loadSharedProgrammes();
-          const employeeResponse = await fetch('/api/v1/administration/employees', { cache: 'no-store' });
-          const employeeBody = await employeeResponse.json() as { data?: Array<{ id: string; name: string; email: string; role: AdminEmployee['role']; joinedAt: string; employmentStartDate: string | null; active: boolean }> };
-          if (active) setSettings({
-            ...loaded,
-            employees: employeeResponse.ok && employeeBody.data
-              ? employeeBody.data.map((employee) => ({ ...employee, programmeId: '' }))
-              : loaded.employees,
-          });
+          const employeeResponse = await fetch(
+            "/api/v1/administration/employees",
+            { cache: "no-store" },
+          );
+          const employeeBody = (await employeeResponse.json()) as {
+            data?: Array<{
+              id: string;
+              name: string;
+              email: string;
+              role: AdminEmployee["role"];
+              joinedAt: string;
+              employmentStartDate: string | null;
+              active: boolean;
+            }>;
+          };
+          if (active)
+            setSettings({
+              ...loaded,
+              employees:
+                employeeResponse.ok && employeeBody.data
+                  ? employeeBody.data.map((employee) => ({
+                      ...employee,
+                      programmeId: "",
+                    }))
+                  : loaded.employees,
+            });
         } catch (caught) {
           if (active)
             setMessage(
               caught instanceof Error
                 ? caught.message
                 : "Administration data could not be loaded.",
+            );
+        }
+      }
+      if (access) {
+        try {
+          const workflow = await loadPaymentWorkflowSettings();
+          if (active) {
+            setPaymentWorkflows(workflow);
+            setWorkflowReady(true);
+          }
+        } catch (error) {
+          if (active)
+            setWorkflowError(
+              error instanceof Error
+                ? error.message
+                : "Payment approval settings are unavailable.",
             );
         }
       }
@@ -120,9 +207,10 @@ export default function AdministrationPage() {
       setMessage(text);
       setModal(null);
     } catch (caught) {
-      const detail = caught instanceof Error
-        ? caught.message
-        : "Administration changes could not be saved.";
+      const detail =
+        caught instanceof Error
+          ? caught.message
+          : "Administration changes could not be saved.";
       if (modal) setSaveError(detail);
       else setMessage(detail);
     } finally {
@@ -137,8 +225,13 @@ export default function AdministrationPage() {
     } catch (caught) {
       try {
         setSettings(await loadSharedProgrammes());
-      } catch { /* Keep the current view if the database is unavailable. */ }
-      const detail = caught instanceof Error ? caught.message : 'Bulk changes could not be saved.';
+      } catch {
+        /* Keep the current view if the database is unavailable. */
+      }
+      const detail =
+        caught instanceof Error
+          ? caught.message
+          : "Bulk changes could not be saved.";
       const explanation = `${detail} One directory may have saved; review the current rows before retrying.`;
       setMessage(explanation);
       throw new Error(explanation);
@@ -237,21 +330,23 @@ export default function AdministrationPage() {
           </span>
         </div>
         <aside>
-          <strong>Director access</strong>
-          <small>
-            Admin and IT access can be added when those roles are introduced.
-          </small>
+          <strong>Administrator access</strong>
+          <small>Only administrators can change organization settings.</small>
         </aside>
       </header>
       <section className={styles.notice}>
-        <strong>Administrative changes affect future access and selections.</strong>
+        <strong>
+          Administrative changes affect future access and selections.
+        </strong>
         <span>
           Employee access, projects, Manager assignments, accounting codes,
           budgets and Claim entitlements are stored in the shared database.
           Existing payment records retain their saved information.
         </span>
       </section>
-      {section !== "subprojects" && <BulkSheetImport settings={settings} apply={applyBulk} />}
+      {section !== "subprojects" && section !== "workflows" && (
+        <BulkSheetImport settings={settings} apply={applyBulk} />
+      )}
       <div className={styles.tabs} role="tablist">
         {(
           [
@@ -260,6 +355,7 @@ export default function AdministrationPage() {
             ["accounting", "Accounting codes"],
             ["employees", "Employees"],
             ["claims", "Claim entitlements"],
+            ["workflows", "Payment approvals"],
             ["activity", "Activity log"],
           ] as const
         ).map(([key, label]) => (
@@ -327,9 +423,7 @@ export default function AdministrationPage() {
                 <Status active={x.active} />
                 <Actions
                   edit={() => setModal({ kind: "programme", item: x })}
-                  remove={() =>
-                    remove("programme", x.id, `project ${x.code}`)
-                  }
+                  remove={() => remove("programme", x.id, `project ${x.code}`)}
                 />
               </tr>
             ))}
@@ -385,7 +479,87 @@ export default function AdministrationPage() {
           }}
         />
       )}
-      {section === 'activity' && <AdminActivityLog />}
+      {section === "workflows" && (
+        <section
+          className={styles.directory}
+          aria-label="Payment approval settings"
+        >
+          <div className={styles.directoryTitle}>
+            <div>
+              <p>Payment workflows</p>
+              <h2>Manager approval by payment type</h2>
+            </div>
+            <button
+              type="button"
+              onClick={() => void reloadWorkflows()}
+              disabled={workflowSaving}
+            >
+              Reload settings
+            </button>
+          </div>
+          <div className={styles.workflowNotice}>
+            <strong>Applies to new submitted requests only.</strong>
+            <p>
+              When enabled for Invoice, the assigned Manager approves or rejects
+              before Director approval. Turning it off later does not change
+              requests already submitted. Drafts use the setting in effect when
+              submitted.
+            </p>
+          </div>
+          {workflowError && (
+            <p className={styles.policyError} role="alert">
+              {workflowError}
+            </p>
+          )}
+          {workflowMessage && (
+            <p className={styles.feedback} role="status">
+              {workflowMessage}
+            </p>
+          )}
+          {!workflowReady && !workflowError && (
+            <p role="status">Loading payment approval settings…</p>
+          )}
+          <Table headers={["Payment type", "Manager approval", "Applies to"]}>
+            {paymentWorkflowTypes.map((item) => {
+              const checked = paymentWorkflows.managerApproval[item.type];
+              return (
+                <tr key={item.type}>
+                  <td>
+                    <strong>{item.label}</strong>
+                  </td>
+                  <td>
+                    <button
+                      className={styles.workflowToggle}
+                      type="button"
+                      role="switch"
+                      aria-checked={checked}
+                      aria-label={`Require Manager approval for ${item.label}`}
+                      disabled={
+                        !item.available || !workflowReady || workflowSaving
+                      }
+                      data-on={checked}
+                      onClick={() => void toggleInvoiceManager()}
+                    >
+                      <span aria-hidden="true" />
+                      {checked ? "On" : "Off"}
+                    </button>
+                  </td>
+                  <td>
+                    {item.available
+                      ? "New requests only"
+                      : "Available after this payment workflow is updated"}
+                  </td>
+                </tr>
+              );
+            })}
+          </Table>
+          <p className={styles.workflowFootnote}>
+            Only administrators can change these settings. Director request
+            approval and bank approval are unchanged.
+          </p>
+        </section>
+      )}
+      {section === "activity" && <AdminActivityLog />}
       {modal && (
         <ModalOverlay
           modal={modal}
@@ -412,7 +586,10 @@ function Claims({
 }: {
   settings: AdminSettings;
   edit: () => void;
-  onOverrideSaved: (userId: string, override: AdminSettings['claimOverrides'][string]) => void;
+  onOverrideSaved: (
+    userId: string,
+    override: AdminSettings["claimOverrides"][string],
+  ) => void;
 }) {
   const policyMenu = useRef<HTMLDetailsElement>(null);
   const [employeeEditorOpen, setEmployeeEditorOpen] = useState(false);
@@ -428,16 +605,29 @@ function Claims({
         <details
           className={styles.policyActionMenu}
           onBlur={(event) => {
-            if (!event.currentTarget.contains(event.relatedTarget)) policyMenu.current?.removeAttribute('open');
+            if (!event.currentTarget.contains(event.relatedTarget))
+              policyMenu.current?.removeAttribute("open");
           }}
           ref={policyMenu}
         >
           <summary>Edit claim policy</summary>
           <div>
-            <button onClick={() => { policyMenu.current?.removeAttribute('open'); edit(); }} type="button">
+            <button
+              onClick={() => {
+                policyMenu.current?.removeAttribute("open");
+                edit();
+              }}
+              type="button"
+            >
               Organization policy
             </button>
-            <button onClick={() => { policyMenu.current?.removeAttribute('open'); setEmployeeEditorOpen(true); }} type="button">
+            <button
+              onClick={() => {
+                policyMenu.current?.removeAttribute("open");
+                setEmployeeEditorOpen(true);
+              }}
+              type="button"
+            >
               Employee-specific entitlement
             </button>
           </div>
@@ -486,22 +676,21 @@ function Claims({
         {employees.map((x) => {
           const policy = effectiveClaimPolicy(x.id, settings);
           const factor = policy.prorateByEmploymentDate
-            ? prorata(x.employmentStartDate ?? '', year)
+            ? prorata(x.employmentStartDate ?? "", year)
             : 1;
           return (
             <tr key={x.id}>
               <td>
                 <strong>{x.name}</strong>
               </td>
-              <td>{x.employmentStartDate ?? 'Not set'}</td>
+              <td>{x.employmentStartDate ?? "Not set"}</td>
+              <td>RM {(policy.medicalAnnualLimit * factor).toFixed(2)}</td>
+              <td>RM {(policy.pdAnnualLimit * factor).toFixed(2)}</td>
               <td>
-                RM{" "}
-                {(policy.medicalAnnualLimit * factor).toFixed(2)}
+                {Object.keys(settings.claimOverrides[x.id] ?? {}).length
+                  ? "Employee exception"
+                  : "Organization"}
               </td>
-              <td>
-                RM {(policy.pdAnnualLimit * factor).toFixed(2)}
-              </td>
-              <td>{Object.keys(settings.claimOverrides[x.id] ?? {}).length ? 'Employee exception' : 'Organization'}</td>
             </tr>
           );
         })}
@@ -520,7 +709,7 @@ function Claims({
           onSaved={onOverrideSaved}
           onClose={() => {
             setEmployeeEditorOpen(false);
-            policyMenu.current?.querySelector('summary')?.focus();
+            policyMenu.current?.querySelector("summary")?.focus();
           }}
         />
       )}
@@ -663,7 +852,11 @@ function ModalOverlay({
           </button>
         </header>
         <div className={styles.modalBody}>
-          {saveError && <p className={styles.notice} role="alert">{saveError}</p>}
+          {saveError && (
+            <p className={styles.notice} role="alert">
+              {saveError}
+            </p>
+          )}
           {modal.kind === "programme" && (
             <>
               <Field label="Project code *">

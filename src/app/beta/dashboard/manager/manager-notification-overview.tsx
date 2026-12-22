@@ -1,12 +1,27 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   managerCompletedStatuses,
+  managerNeedsApproval,
   managerTypeLabels,
   type ManagerDashboardRecord,
   type ManagerDashboardType,
 } from "@/data/dashboard/manager-dashboard-api";
+import { createPortal } from "react-dom";
+import {
+  fetchInvoicePayment,
+  reviewInvoicePaymentByManager,
+  returnInvoicePaymentByManager,
+} from "@/data/payment-requests/invoice-payment/api";
+import type { InvoicePaymentRequestRecord } from "@/domain/payment-requests/invoice-payment/types";
+import {
+  invoiceCanReview,
+  invoiceWorkflow,
+} from "@/domain/payment-requests/invoice-payment/workflow";
+import { InvoicePaymentReviewModal } from "@/features/payment-request/components/invoice-payment/shared/invoice-payment-review-modal";
+import modalStyles from "@/features/payment-voucher/components/shared/payment-voucher-review-modal.module.css";
+import loadingStyles from "@/features/payment-records/components/shared/my-request-action.module.css";
 import { MyRequestAction } from "@/features/payment-records/components/shared/my-request-action";
 import type { BetaAccount } from "@/lib/auth/beta-accounts";
 import styles from "../staff/staff-dashboard.module.css";
@@ -52,6 +67,96 @@ export function ManagerNotificationOverview({
   account: BetaAccount;
   records: ManagerDashboardRecord[];
 }) {
+  const [review, setReview] = useState<InvoicePaymentRequestRecord | null>(
+    null,
+  );
+  const [reviewLoading, setReviewLoading] = useState(false);
+  const [reviewSaving, setReviewSaving] = useState(false);
+  const [reviewError, setReviewError] = useState("");
+  const [rejectOpen, setRejectOpen] = useState(false);
+  const [rejectReason, setRejectReason] = useState("");
+  const [reviewMessage, setReviewMessage] = useState("");
+  const reviewGeneration = useRef(0);
+  const needsInvoiceApproval = (record: ManagerDashboardRecord) =>
+    record.type === "INVOICE_PAYMENT" &&
+    managerNeedsApproval(record) &&
+    record.currentAssigneeId === account.id &&
+    record.requesterId !== account.id;
+  const pendingApprovals = records.filter(needsInvoiceApproval);
+  async function openInvoiceReview(record: ManagerDashboardRecord) {
+    if (reviewLoading || reviewSaving) return;
+    const generation = ++reviewGeneration.current;
+    setReviewError("");
+    setReviewMessage("");
+    setRejectOpen(false);
+    setRejectReason("");
+    setReviewLoading(true);
+    try {
+      const loaded = await fetchInvoicePayment(record.id);
+      if (generation === reviewGeneration.current) {
+        setReview(loaded);
+        markSeen([record]);
+      }
+    } catch (error) {
+      if (generation === reviewGeneration.current)
+        setReviewError(
+          error instanceof Error
+            ? error.message
+            : "The Invoice could not be loaded.",
+        );
+    } finally {
+      if (generation === reviewGeneration.current) setReviewLoading(false);
+    }
+  }
+  function closeReview() {
+    if (reviewSaving) return;
+    reviewGeneration.current++;
+    setReviewLoading(false);
+    setReview(null);
+    setRejectOpen(false);
+    setRejectReason("");
+  }
+  async function decideInvoice(approved: boolean) {
+    if (
+      !review ||
+      reviewSaving ||
+      review.managerApproverId !== account.id ||
+      !invoiceCanReview(review.status, "manager", invoiceWorkflow(review))
+    )
+      return;
+    if (!approved && rejectReason.trim().length < 5) {
+      setReviewError("Enter a rejection reason of at least five characters.");
+      return;
+    }
+    setReviewSaving(true);
+    setReviewError("");
+    try {
+      const updated = approved
+        ? await reviewInvoicePaymentByManager(review.id, account.id)
+        : await returnInvoicePaymentByManager(
+            review.id,
+            account.id,
+            rejectReason.trim(),
+          );
+      setReview(null);
+      setRejectOpen(false);
+      setRejectReason("");
+      setReviewMessage(
+        approved
+          ? `${updated.requestNumber} approved and sent to the Director.`
+          : `${updated.requestNumber} rejected and closed. A new form is required.`,
+      );
+      window.dispatchEvent(new Event("estuary:finance-queue-changed"));
+    } catch (error) {
+      setReviewError(
+        error instanceof Error
+          ? error.message
+          : "The Invoice could not be updated.",
+      );
+    } finally {
+      setReviewSaving(false);
+    }
+  }
   const [filter, setFilter] = useState<Group | null>(null);
   const [type, setType] = useState<"ALL" | ManagerDashboardType>("ALL");
   const [page, setPage] = useState(1);
@@ -114,6 +219,8 @@ export function ManagerNotificationOverview({
     setSeen((current) => [...new Set([...current, ...items.map(revisionKey)])]);
   return (
     <>
+      {reviewMessage && <p role="status">{reviewMessage}</p>}
+      {reviewError && !review && <p role="alert">{reviewError}</p>}
       <section
         className={`${styles.stats} ${managerStyles.teamSummary}`}
         aria-label="Team status filters"
@@ -130,7 +237,9 @@ export function ManagerNotificationOverview({
             }}
           >
             <span>
-              {groups[key].label}
+              {key === "NOTIFIED" && pendingApprovals.length
+                ? "Active team requests"
+                : groups[key].label}
               <i aria-hidden="true">
                 <span
                   className={styles.statIcon}
@@ -161,7 +270,9 @@ export function ManagerNotificationOverview({
                 ? "Rejected requests are closed. If the payment is still needed, the requester submits a new form."
                 : filter === "COMPLETED"
                   ? "Completed team payments and closed requests."
-                  : "Team requests across all payment types. You are kept informed."}
+                  : pendingApprovals.length
+                    ? `${pendingApprovals.length} Invoice requests need your approval. Other team requests are for information.`
+                    : "Team requests across all payment types. You are kept informed."}
             </p>
           </div>
           <label className={managerStyles.teamType}>
@@ -193,7 +304,9 @@ export function ManagerNotificationOverview({
               ? "Rejected requests can’t be amended. To continue, the requester submits a new form with the corrected details."
               : filter === "COMPLETED"
                 ? "These requests are paid or fully closed. No Manager approval is needed here."
-                : "Directors and Finance handle the approval and payment stages. Managers are kept informed; no Manager approval is needed here."}
+                : pendingApprovals.length
+                  ? `${pendingApprovals.length} Invoice requests require Manager approval. Click Review to approve or reject; Director approval follows.`
+                  : "Directors and Finance handle the approval and payment stages. Managers are kept informed; no Manager approval is needed here."}
           </span>
           {(!filter || filter === "NOTIFIED") && (
             <button
@@ -304,21 +417,35 @@ export function ManagerNotificationOverview({
                     </td>
                     <td>
                       <span className={styles.requestAction}>
-                        <MyRequestAction
-                          label="View"
-                          record={{
-                            ...record,
-                            type:
-                              record.type === "EXPENSE_CLAIM"
-                                ? "CLAIM"
-                                : record.type,
-                            draft: false,
-                          }}
-                          organizationId="beta-arus-org"
-                          requesterId={account.id}
-                          onDraftDeleted={() => undefined}
-                          onOpen={() => markSeen([record])}
-                        />
+                        {record.type === "INVOICE_PAYMENT" &&
+                        !managerCompletedStatuses.has(record.status) &&
+                        record.status !== "ARCHIVED" ? (
+                          <button
+                            type="button"
+                            disabled={reviewLoading || reviewSaving}
+                            onClick={() => void openInvoiceReview(record)}
+                          >
+                            {needsInvoiceApproval(record) ? "Review" : "View"}
+                          </button>
+                        ) : (
+                          <>
+                            <MyRequestAction
+                              label="View"
+                              record={{
+                                ...record,
+                                type:
+                                  record.type === "EXPENSE_CLAIM"
+                                    ? "CLAIM"
+                                    : record.type,
+                                draft: false,
+                              }}
+                              organizationId="beta-arus-org"
+                              requesterId={account.id}
+                              onDraftDeleted={() => undefined}
+                              onOpen={() => markSeen([record])}
+                            />
+                          </>
+                        )}
                       </span>
                     </td>
                   </tr>
@@ -378,6 +505,69 @@ export function ManagerNotificationOverview({
           </nav>
         </footer>
       </section>
+      {reviewLoading &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div className={modalStyles.backdrop}>
+            <section
+              className={modalStyles.modal}
+              role="dialog"
+              aria-modal="true"
+              aria-label="Loading Invoice"
+            >
+              <div className={loadingStyles.recordState} data-loading="true">
+                <button
+                  type="button"
+                  className={loadingStyles.recordStateClose}
+                  aria-label="Close"
+                  onClick={closeReview}
+                >
+                  ×
+                </button>
+                <div className={loadingStyles.recordStateContent} role="status">
+                  <span
+                    className={loadingStyles.recordSpinner}
+                    aria-hidden="true"
+                  />
+                  <h1>Loading Invoice</h1>
+                  <p>Reading the Invoice record…</p>
+                </div>
+              </div>
+            </section>
+          </div>,
+          document.body,
+        )}
+      {review &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <InvoicePaymentReviewModal
+            record={review}
+            mode="manager"
+            position="1 of 1"
+            previousDisabled
+            nextDisabled
+            saving={reviewSaving}
+            error={reviewError}
+            rejectOpen={rejectOpen}
+            rejectReason={rejectReason}
+            readOnly={
+              review.managerApproverId !== account.id ||
+              review.staffId === account.id
+            }
+            onClose={closeReview}
+            onPrevious={() => undefined}
+            onNext={() => undefined}
+            onApprove={() => void decideInvoice(true)}
+            onOpenReject={() => setRejectOpen(true)}
+            onCancelReject={() => {
+              setRejectOpen(false);
+              setRejectReason("");
+            }}
+            onRejectReasonChange={setRejectReason}
+            onReject={() => void decideInvoice(false)}
+          />,
+          document.body,
+        )}
     </>
   );
 }
