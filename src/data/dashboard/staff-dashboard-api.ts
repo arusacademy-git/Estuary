@@ -1,3 +1,4 @@
+import { invoiceIsRejected } from "@/domain/payment-requests/invoice-payment/workflow";
 import { fetchDashboardSummary } from "@/data/dashboard/api";
 
 // Staff-specific dashboard data mapping and requester-action rules.
@@ -89,6 +90,8 @@ function titleCase(value: string) {
 }
 
 export function staffNeedsAction(record: StaffDashboardRecord) {
+  if (record.type === "INVOICE_PAYMENT" && invoiceIsRejected(record.status))
+    return false;
   return actionStatuses.has(record.status);
 }
 

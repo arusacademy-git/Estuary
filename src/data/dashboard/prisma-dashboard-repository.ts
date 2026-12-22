@@ -1,3 +1,4 @@
+import { invoiceStatus } from "@/domain/payment-requests/invoice-payment/workflow";
 import { PaymentType, Prisma } from "@prisma/client";
 
 import type {
@@ -242,8 +243,10 @@ export async function listDashboardSummaryFromDatabase(scope: DashboardScope) {
       !claimUsesProject(requestSnapshot.claimType as ClaimType) &&
       record.submitted_by_id !== scope.userId &&
       requestSnapshot.managerApproverId !== scope.userId &&
-      !(Array.isArray(requestSnapshot.managerApproverIds) &&
-        requestSnapshot.managerApproverIds.includes(scope.userId))
+      !(
+        Array.isArray(requestSnapshot.managerApproverIds) &&
+        requestSnapshot.managerApproverIds.includes(scope.userId)
+      )
     ) {
       return [];
     }
@@ -262,13 +265,14 @@ export async function listDashboardSummaryFromDatabase(scope: DashboardScope) {
       ["PENDING_MANAGER_APPROVAL", "PENDING_DIRECTOR_APPROVAL"].includes(
         record.current_state_code,
       );
-    const status = claimFinanceHeld
-      ? "PENDING_FINANCE_VERIFICATION"
-      : legacyManagerHeld
-        ? record.payment_type === PaymentType.INVOICE_PAYMENT
-          ? "PENDING_DIRECTOR_REVIEW"
-          : "PENDING_DIRECTOR_APPROVAL"
-        : record.current_state_code;
+    const status =
+      record.payment_type === PaymentType.INVOICE_PAYMENT
+        ? invoiceStatus(record.current_state_code)
+        : claimFinanceHeld
+          ? "PENDING_FINANCE_VERIFICATION"
+          : legacyManagerHeld
+            ? "PENDING_DIRECTOR_APPROVAL"
+            : record.current_state_code;
     const directorId =
       typeof requestSnapshot.directorApproverId === "string"
         ? requestSnapshot.directorApproverId
