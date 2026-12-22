@@ -303,11 +303,11 @@ export async function saveAdminSettings(settings: AdminSettings) {
   return saved;
 }
 
-// Only Invoice is available until each following payment workflow is updated.
+// Enable each payment type only after its saved workflow is implemented.
 export const paymentWorkflowTypes = [
   { type: "INVOICE_PAYMENT", label: "Invoice Payment", available: true },
   { type: "EXPENSE_CLAIM", label: "Claims", available: false },
-  { type: "CASH_ADVANCE", label: "Cash Advance", available: false },
+  { type: "CASH_ADVANCE", label: "Cash Advance", available: true },
   { type: "PETTY_CASH", label: "Petty Cash", available: false },
   { type: "TRAVEL_ALLOWANCE", label: "Travel Allowance", available: false },
   { type: "PAYMENT_VOUCHER", label: "Payment Voucher", available: false },
@@ -319,7 +319,7 @@ export const paymentWorkflowSettingsSchema = z
       .object({
         INVOICE_PAYMENT: z.boolean(),
         EXPENSE_CLAIM: z.literal(false),
-        CASH_ADVANCE: z.literal(false),
+        CASH_ADVANCE: z.boolean(),
         PETTY_CASH: z.literal(false),
         TRAVEL_ALLOWANCE: z.literal(false),
         PAYMENT_VOUCHER: z.literal(false),
@@ -367,12 +367,13 @@ export async function loadPaymentWorkflowSettings() {
 export async function saveInvoiceManagerApproval(
   enabled: boolean,
   expected: boolean,
+  paymentType: "INVOICE_PAYMENT" | "CASH_ADVANCE" = "INVOICE_PAYMENT",
 ) {
   const response = await fetch("/api/v1/administration/settings", {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      paymentType: "INVOICE_PAYMENT",
+      paymentType,
       managerApprovalEnabled: enabled,
       expectedManagerApprovalEnabled: expected,
     }),

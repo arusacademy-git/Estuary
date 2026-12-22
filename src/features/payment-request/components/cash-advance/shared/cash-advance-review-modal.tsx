@@ -1,5 +1,9 @@
 "use client";
 import Image from "next/image";
+import {
+  cashAdvanceCanReview,
+  cashAdvanceWorkflow,
+} from "@/domain/payment-requests/cash-advance/policy";
 
 import type { CashAdvanceRecord } from "@/domain/payment-requests/cash-advance/types";
 import { CashAdvanceApprovalTracker } from "@/features/payment-request/components/cash-advance/cash-advance-approval-tracker";
@@ -111,6 +115,7 @@ export function CashAdvanceReviewModal({
 }: Props) {
   const isManager = mode === "manager";
   const canApprove = Boolean(signatureUrl);
+  const canAct = !readOnly && cashAdvanceCanReview(record, mode);
   const bankStatus = cashAdvanceBankStatus(record.status);
 
   return (
@@ -174,111 +179,113 @@ export function CashAdvanceReviewModal({
             />
 
             <aside className={styles.rail}>
-              {isManager
-                ? !readOnly &&
-                  !bankStatus && (
-                    <section className={styles.actionCard}>
-                      <p>Manager · for information</p>
-                      <h3>With the Director</h3>
-                      <span>
-                        Manager acknowledgement is optional and never blocks the
-                        process. Open the request details from your notification
-                        to sign. No Manager approval or rejection is required.
-                      </span>
-                    </section>
-                  )
-                : !readOnly && (
-                    <section className={styles.actionCard}>
-                      <p>{isManager ? "Manager action" : "Director action"}</p>
-                      <h3>
-                        {rejectOpen
-                          ? "Return or reject"
+              {isManager && !canAct && !bankStatus && (
+                <section className={styles.actionCard}>
+                  <p>Manager · for information</p>
+                  <h3>
+                    {cashAdvanceWorkflow(record).managerApprovalEnabled
+                      ? "Manager review recorded"
+                      : "Manager approval is off"}
+                  </h3>
+                  <span>
+                    {cashAdvanceWorkflow(record).managerApprovalEnabled
+                      ? "Follow the recorded progress below."
+                      : "No Manager approval or rejection is required for this saved request. Optional acknowledgement is available in request details. Admin changes apply to new requests only."}
+                  </span>
+                </section>
+              )}
+              {canAct && (
+                <section className={styles.actionCard}>
+                  <p>{isManager ? "Manager action" : "Director action"}</p>
+                  <h3>
+                    {rejectOpen
+                      ? "Reject request"
+                      : isManager
+                        ? "Approve and sign"
+                        : "Approve or reject"}
+                  </h3>
+                  <span>
+                    {rejectOpen
+                      ? "Rejection closes this request. The requester sees the reason and must submit a new form."
+                      : isManager
+                        ? "Check the planned expenses. Signing adds your saved signature and forwards it to the Director."
+                        : "Review and sign the request to send it to Finance."}
+                  </span>
+                  {rejectOpen ? (
+                    <div className={styles.rejectPanel}>
+                      <label>
+                        <span>Rejection reason *</span>
+                        <textarea
+                          autoFocus
+                          rows={4}
+                          value={rejectReason}
+                          onChange={(event) =>
+                            onRejectReasonChange(event.target.value)
+                          }
+                        />
+                      </label>
+                      <button
+                        className={styles.confirmRejectButton}
+                        disabled={saving || rejectReason.trim().length < 5}
+                        onClick={onReject}
+                        type="button"
+                      >
+                        Confirm rejection
+                      </button>
+                      <button
+                        className={styles.cancelRejectButton}
+                        disabled={saving}
+                        onClick={onCancelReject}
+                        type="button"
+                      >
+                        Back to approval
+                      </button>
+                    </div>
+                  ) : (
+                    <>
+                      <button
+                        className={styles.primaryButton}
+                        disabled={saving || !canApprove}
+                        onClick={onApprove}
+                        type="button"
+                      >
+                        {saving
+                          ? "Saving…"
                           : isManager
-                            ? "Sign or return"
-                            : "Approve or reject"}
-                      </h3>
-                      <span>
-                        {rejectOpen
-                          ? "Explain what needs correction. The requester will see these remarks."
-                          : isManager
-                            ? "Check the planned expenses. Signing adds your saved signature and forwards it to the Director."
-                            : "Review and sign the request to send it to Finance. The Manager is notified for information only."}
-                      </span>
-                      {rejectOpen ? (
-                        <div className={styles.rejectPanel}>
-                          <label>
-                            <span>Reason for returning / rejecting *</span>
-                            <textarea
-                              autoFocus
-                              rows={4}
-                              value={rejectReason}
-                              onChange={(event) =>
-                                onRejectReasonChange(event.target.value)
-                              }
-                            />
-                          </label>
-                          <button
-                            className={styles.confirmRejectButton}
-                            disabled={saving || !rejectReason.trim()}
-                            onClick={onReject}
-                            type="button"
-                          >
-                            Confirm return / reject
-                          </button>
-                          <button
-                            className={styles.cancelRejectButton}
-                            disabled={saving}
-                            onClick={onCancelReject}
-                            type="button"
-                          >
-                            Back to approval
-                          </button>
+                            ? "Sign & forward to Director"
+                            : "Approve & sign"}
+                      </button>
+                      <button
+                        className={styles.rejectButton}
+                        disabled={saving}
+                        onClick={onOpenReject}
+                        type="button"
+                      >
+                        Reject
+                      </button>
+                      {signatureUrl ? (
+                        <div className={styles.signatureChip}>
+                          <Image
+                            alt="Your saved signature"
+                            src={signatureUrl}
+                            width={100}
+                            height={40}
+                            unoptimized
+                            style={{ objectFit: "contain" }}
+                          />
+                          <span>Signs with your saved signature</span>
+                          <a href="/beta/settings/signature">Change</a>
                         </div>
                       ) : (
-                        <>
-                          <button
-                            className={styles.primaryButton}
-                            disabled={saving || isManager || !canApprove}
-                            onClick={onApprove}
-                            type="button"
-                          >
-                            {saving
-                              ? "Saving…"
-                              : isManager
-                                ? "Sign & forward to Director"
-                                : "Approve & sign"}
-                          </button>
-                          <button
-                            className={styles.rejectButton}
-                            disabled={saving || isManager}
-                            onClick={onOpenReject}
-                            type="button"
-                          >
-                            Return / reject
-                          </button>
-                          {signatureUrl ? (
-                            <div className={styles.signatureChip}>
-                              <Image
-                                alt="Your saved signature"
-                                src={signatureUrl}
-                                width={100}
-                                height={40}
-                                unoptimized
-                                style={{ objectFit: "contain" }}
-                              />
-                              <span>Signs with your saved signature</span>
-                              <a href="/beta/settings/signature">Change</a>
-                            </div>
-                          ) : (
-                            <div className={styles.missingSignature}>
-                              Upload a signature in Settings before approving.
-                            </div>
-                          )}
-                        </>
+                        <div className={styles.missingSignature}>
+                          Upload a signature in Settings before approving.
+                        </div>
                       )}
-                      {error && <p className={styles.error}>{error}</p>}
-                    </section>
+                    </>
                   )}
+                  {error && <p className={styles.error}>{error}</p>}
+                </section>
+              )}
               {bankStatus && (
                 <section
                   className={styles.actionCard}

@@ -105,6 +105,21 @@ export function CashAdvanceDirectorReview({ id }: { id: string }) {
   if (!record)
     return <div className={styles.notice}>Loading Cash Advance…</div>;
 
+  if (account?.id === record.requesterId)
+    return (
+      <CashAdvanceDetail
+        record={record}
+        actions={
+          <section className={styles.sideCard}>
+            <h3>Another reviewer is required</h3>
+            <p>
+              You can view your request. Another assigned reviewer must approve,
+              process payment or verify reconciliation.
+            </p>
+          </section>
+        }
+      />
+    );
   const actions =
     record.status === "PENDING_DIRECTOR_APPROVAL" ? (
       <section className={styles.sideCard}>
@@ -144,7 +159,7 @@ export function CashAdvanceDirectorReview({ id }: { id: string }) {
           </button>
         </div>
         <div className={styles.field}>
-          <label>Return remarks</label>
+          <label>Rejection reason</label>
           <textarea
             value={reason}
             onChange={(e) => setReason(e.target.value)}
@@ -156,7 +171,7 @@ export function CashAdvanceDirectorReview({ id }: { id: string }) {
           onClick={() => act("return")}
           type="button"
         >
-          Return to Staff
+          Reject request
         </button>
       </section>
     ) : undefined;
