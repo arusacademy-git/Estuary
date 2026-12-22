@@ -1,4 +1,5 @@
 "use client";
+import { invoiceCanProcess } from "@/domain/payment-requests/invoice-payment/workflow";
 import Link from "next/link";
 import type { CSSProperties } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -135,6 +136,14 @@ export function financeReconciliationDeadline(record: CashAdvanceRecord) {
   }
 }
 
+function financeCanAct(record: ManagerDashboardRecord, actorId: string) {
+  return record.type === "INVOICE_PAYMENT"
+    ? invoiceCanProcess(
+        { staffId: record.requesterId, status: record.status },
+        actorId,
+      )
+    : financeNeedsProcessing(record);
+}
 export function FinanceDashboard({ account }: { account: BetaAccount }) {
   const [records, setRecords] = useState<ManagerDashboardRecord[]>([]),
     [loading, setLoading] = useState(true),
@@ -261,8 +270,8 @@ export function FinanceDashboard({ account }: { account: BetaAccount }) {
               .includes(search.trim().toLowerCase()),
         )
         .sort((a, b) => {
-          const ap = financeNeedsProcessing(a),
-            bp = financeNeedsProcessing(b);
+          const ap = financeCanAct(a, account.id),
+            bp = financeCanAct(b, account.id);
           return (
             Number(bp) - Number(ap) ||
             (ap
@@ -272,7 +281,7 @@ export function FinanceDashboard({ account }: { account: BetaAccount }) {
               : b.updatedAt.localeCompare(a.updatedAt))
           );
         }),
-    [records, filter, type, action, search],
+    [records, filter, type, action, search, account.id],
   );
   const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize)),
     currentPage = Math.min(page, pageCount),
@@ -288,9 +297,9 @@ export function FinanceDashboard({ account }: { account: BetaAccount }) {
   const key = (r: ManagerDashboardRecord) =>
     `${managerTypeCodes[r.type]}:${r.id}`;
   const selected = filtered.filter(
-    (r) => financeNeedsProcessing(r) && selectedKeys.includes(key(r)),
+    (r) => financeCanAct(r, account.id) && selectedKeys.includes(key(r)),
   );
-  const selectable = rows.filter(financeNeedsProcessing),
+  const selectable = rows.filter((r) => financeCanAct(r, account.id)),
     allChecked =
       selectable.length > 0 &&
       selectable.every((r) => selectedKeys.includes(key(r)));
@@ -652,10 +661,10 @@ export function FinanceDashboard({ account }: { account: BetaAccount }) {
                             <input
                               type="checkbox"
                               aria-label={`Select ${r.reference}`}
-                              disabled={!financeNeedsProcessing(r)}
+                              disabled={!financeCanAct(r, account.id)}
                               checked={
                                 selectedKeys.includes(key(r)) &&
-                                financeNeedsProcessing(r)
+                                financeCanAct(r, account.id)
                               }
                               onChange={() =>
                                 select(
@@ -698,7 +707,7 @@ export function FinanceDashboard({ account }: { account: BetaAccount }) {
                             <small>Updated {date(r.updatedAt)}</small>
                           </td>
                           <td>
-                            {financeNeedsProcessing(r) ? (
+                            {financeCanAct(r, account.id) ? (
                               <button
                                 type="button"
                                 onClick={() =>
