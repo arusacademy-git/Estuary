@@ -1,8 +1,9 @@
-import { z } from 'zod';
+import { cashAdvanceActor } from "@/data/payment-requests/cash-advance/cash-advance-validation";
+import { z } from "zod";
 
-import { saveCashAdvanceReconciliationDraftInDatabase } from '@/data/payment-requests/cash-advance/prisma-cash-advance-repository';
-import type { CashAdvanceReconciliationInput } from '@/domain/payment-requests/cash-advance/types';
-import { dataResponse } from '@/lib/api/response';
+import { saveCashAdvanceReconciliationDraftInDatabase } from "@/data/payment-requests/cash-advance/prisma-cash-advance-repository";
+import type { CashAdvanceReconciliationInput } from "@/domain/payment-requests/cash-advance/types";
+import { dataResponse } from "@/lib/api/response";
 
 type Context = { params: Promise<{ id: string }> };
 
@@ -22,15 +23,33 @@ const draftSchema = z.object({
 export async function POST(request: Request, context: Context) {
   const parsed = draftSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
-    return Response.json({ message: 'The reconciliation draft could not be read.' }, { status: 400 });
+    return Response.json(
+      { message: "The reconciliation draft could not be read." },
+      { status: 400 },
+    );
   }
   try {
     const { id } = await context.params;
-    return dataResponse(await saveCashAdvanceReconciliationDraftInDatabase(
+    await cashAdvanceActor(
       decodeURIComponent(id),
-      parsed.data as unknown as CashAdvanceReconciliationInput,
-    ));
+      parsed.data.requesterId,
+      "requester",
+    );
+    return dataResponse(
+      await saveCashAdvanceReconciliationDraftInDatabase(
+        decodeURIComponent(id),
+        parsed.data as unknown as CashAdvanceReconciliationInput,
+      ),
+    );
   } catch (error) {
-    return Response.json({ message: error instanceof Error ? error.message : 'The reconciliation draft could not be saved.' }, { status: 409 });
+    return Response.json(
+      {
+        message:
+          error instanceof Error
+            ? error.message
+            : "The reconciliation draft could not be saved.",
+      },
+      { status: 409 },
+    );
   }
 }

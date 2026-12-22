@@ -1,3 +1,4 @@
+import { auth } from "@/auth";
 import { getCashAdvanceFromDatabase } from "@/data/payment-requests/cash-advance/prisma-cash-advance-repository";
 import { readSignatureDocument } from "@/data/signatures/prisma-signature-repository";
 import {
@@ -38,10 +39,24 @@ async function signature(
 }
 
 export async function GET(request: Request, context: RouteContext) {
+  const user = (await auth())?.user;
+  if (!user)
+    return Response.json({ message: "Sign in required." }, { status: 401 });
   try {
     const { id } = await context.params;
     const record = await getCashAdvanceFromDatabase(decodeURIComponent(id));
-    if (!record)
+    if (
+      !record ||
+      record.organizationId !== user.organizationId ||
+      !(
+        record.requesterId === user.userId ||
+        (record.managerApproverId === user.userId && user.isProjectManager) ||
+        (record.directorApproverId === user.userId &&
+          user.roles.includes("DIRECTOR")) ||
+        user.roles.includes("FINANCE_ADMIN") ||
+        user.isAdministrator
+      )
+    )
       return Response.json(
         {
           error: "CASH_ADVANCE_NOT_FOUND",

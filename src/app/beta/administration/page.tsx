@@ -102,16 +102,20 @@ export default function AdministrationPage() {
       );
     }
   }
-  async function toggleInvoiceManager() {
+  async function toggleInvoiceManager(
+    paymentType: "INVOICE_PAYMENT" | "CASH_ADVANCE",
+  ) {
     if (!allowed || !workflowReady || workflowSaving) return;
     setWorkflowSaving(true);
     setWorkflowError("");
     setWorkflowMessage("");
     try {
-      const enabled = !paymentWorkflows.managerApproval.INVOICE_PAYMENT;
-      setPaymentWorkflows(await saveInvoiceManagerApproval(enabled, !enabled));
+      const enabled = !paymentWorkflows.managerApproval[paymentType];
+      setPaymentWorkflows(
+        await saveInvoiceManagerApproval(enabled, !enabled, paymentType),
+      );
       setWorkflowMessage(
-        `Invoice Manager approval is ${enabled ? "on" : "off"} for new requests. Existing requests keep their saved workflow.`,
+        `${paymentType === "CASH_ADVANCE" ? "Cash Advance" : "Invoice"} Manager approval is ${enabled ? "on" : "off"} for new requests. Existing requests keep their saved workflow.`,
       );
     } catch (error) {
       setWorkflowError(
@@ -538,7 +542,13 @@ export default function AdministrationPage() {
                         !item.available || !workflowReady || workflowSaving
                       }
                       data-on={checked}
-                      onClick={() => void toggleInvoiceManager()}
+                      onClick={() => {
+                        if (
+                          item.type === "INVOICE_PAYMENT" ||
+                          item.type === "CASH_ADVANCE"
+                        )
+                          void toggleInvoiceManager(item.type);
+                      }}
                     >
                       <span aria-hidden="true" />
                       {checked ? "On" : "Off"}
