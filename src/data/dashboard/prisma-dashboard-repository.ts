@@ -1,4 +1,7 @@
-import { invoiceStatus } from "@/domain/payment-requests/invoice-payment/workflow";
+import {
+  invoiceStatus,
+  invoiceWorkflow,
+} from "@/domain/payment-requests/invoice-payment/workflow";
 import { PaymentType, Prisma } from "@prisma/client";
 
 import type {
@@ -257,6 +260,10 @@ export async function listDashboardSummaryFromDatabase(scope: DashboardScope) {
     ].includes(normalizedType(record.payment_type));
     const legacyManagerHeld =
       routedType &&
+      !(
+        record.payment_type === PaymentType.INVOICE_PAYMENT &&
+        invoiceWorkflow(requestSnapshot).managerApprovalEnabled
+      ) &&
       ["PENDING_MANAGER_APPROVAL", "PENDING_MANAGER_REVIEW"].includes(
         record.current_state_code,
       );
@@ -267,7 +274,10 @@ export async function listDashboardSummaryFromDatabase(scope: DashboardScope) {
       );
     const status =
       record.payment_type === PaymentType.INVOICE_PAYMENT
-        ? invoiceStatus(record.current_state_code)
+        ? invoiceStatus(
+            record.current_state_code,
+            invoiceWorkflow(requestSnapshot),
+          )
         : claimFinanceHeld
           ? "PENDING_FINANCE_VERIFICATION"
           : legacyManagerHeld

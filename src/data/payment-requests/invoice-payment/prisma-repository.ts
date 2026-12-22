@@ -1,8 +1,16 @@
+import type { EstuarySessionUser } from "@/lib/auth/types";
+import { loadInvoiceSubprojects } from "@/lib/administration/subproject-directory";
+import {
+  validateInvoiceSubproject,
+  type InvoiceSubprojectSnapshot,
+} from "@/features/administration/subprojects";
+import { readPaymentWorkflowSettings } from "@/data/administration/prisma-admin-repository";
 import {
   INVOICE_WORKFLOW,
   INVOICE_REJECTION_MESSAGE,
   invoiceStatus,
   invoiceIsRejected,
+  invoiceWorkflow,
   invoiceInitialState,
   invoiceCanReview,
   assertInvoiceDifferentActor,
@@ -23,6 +31,7 @@ import type {
   CreateInvoicePaymentRequestInput,
   InvoicePaymentRequestRecord,
   PaymentRequestDocument,
+  InvoiceWorkflowSnapshot,
 } from "@/domain/payment-requests/invoice-payment/types";
 import { singleProgrammeManagerId } from "@/data/payment-requests/shared/programme-managers";
 import { prisma } from "@/lib/db/prisma";
@@ -42,7 +51,10 @@ const include = {
 } satisfies Prisma.SubmissionInclude;
 
 type Stored = Prisma.SubmissionGetPayload<{ include: typeof include }>;
-type Snapshot = CreateInvoicePaymentRequestInput;
+type Snapshot = CreateInvoicePaymentRequestInput & {
+  workflow?: InvoiceWorkflowSnapshot;
+  projectSubproject?: InvoiceSubprojectSnapshot;
+};
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -106,7 +118,8 @@ function map(record: Stored): InvoicePaymentRequestRecord & {
     requestNumber:
       record.submission_number ?? `IV-DRAFT-${record.id.slice(-6)}`,
     requestType: "INVOICE_PAYMENT",
-    status: invoiceStatus(record.current_state_code),
+    status: invoiceStatus(record.current_state_code, invoiceWorkflow(data)),
+    workflow: invoiceWorkflow(data),
     totalAmount: Number(record.total_amount),
     managerReviewedAt:
       managerDecision?.decision_code === "APPROVED"
@@ -354,7 +367,7 @@ async function notifyInvoiceFinance(
     actorId,
     "manager_notified",
     "Invoice Payment — for information",
-    "The Director approved this request. Finance will verify and process it. No Manager approval is required.",
+    "The Director approved this request. Finance will verify and process it.",
   );
   const members = await tx.userOrgMembership.findMany({
     where: {
@@ -380,6 +393,7 @@ async function notifyInvoiceFinance(
 
 export async function createInvoicePaymentInDatabase(
   rawInput: CreateInvoicePaymentRequestInput,
+  actor?: Pick<EstuarySessionUser, "userId" | "organizationId" | "developer">,
 ) {
   if (
     rawInput.requestedAmount <= 0 ||
@@ -389,20 +403,62 @@ export async function createInvoicePaymentInDatabase(
   const now = new Date();
   return prisma.$transaction(
     async (tx) => {
+      const configured = await readPaymentWorkflowSettings(
+        tx,
+        rawInput.organizationId,
+        "share",
+      );
+      const workflow: InvoiceWorkflowSnapshot = {
+        version: 1,
+        ...INVOICE_WORKFLOW,
+        managerApprovalEnabled: configured.managerApproval.INVOICE_PAYMENT,
+      };
+      const subprojectChoices = await loadInvoiceSubprojects(
+        tx,
+        rawInput.organizationId,
+        rawInput.projectName,
+      );
+      const projectSubproject = validateInvoiceSubproject(
+        subprojectChoices,
+        rawInput.projectSubCode,
+      );
       const projectManagerId = await singleProgrammeManagerId(
         tx,
         rawInput.organizationId,
         [rawInput.projectName],
       );
-      const managerApproverId =
-        projectManagerId === rawInput.staffId
+      const developerManagerId = "estuary-developer-manager";
+      const developerChoice =
+        rawInput.managerApproverId === developerManagerId &&
+        projectManagerId !== developerManagerId;
+      const developerOverride = Boolean(
+        developerChoice &&
+        actor?.developer &&
+        actor.userId === rawInput.staffId &&
+        actor.organizationId === rawInput.organizationId,
+      );
+      if (developerChoice && rawInput.staffId === developerManagerId)
+        throw new Error(
+          "Choose another Manager; you cannot approve your own Invoice.",
+        );
+      if (
+        developerChoice &&
+        !developerOverride &&
+        projectManagerId !== rawInput.staffId
+      )
+        throw new Error(
+          "The Developer Test Manager override is available only to authenticated developer test accounts.",
+        );
+      const managerApproverId = developerOverride
+        ? developerManagerId
+        : projectManagerId === rawInput.staffId
           ? rawInput.managerApproverId
           : projectManagerId;
       if (!managerApproverId || managerApproverId === rawInput.staffId)
         throw new Error(
           "Choose another Manager to receive this request's notification.",
         );
-      if (projectManagerId === rawInput.staffId)
+      if (developerOverride || projectManagerId === rawInput.staffId)
         await requireInvoiceManager(
           tx,
           rawInput.organizationId,
@@ -420,10 +476,17 @@ export async function createInvoicePaymentInDatabase(
         rawInput.directorApproverId,
         "Director",
       );
-      const input = { ...rawInput, managerApproverId };
-      const firstState = invoiceInitialState();
+      const input: Snapshot = {
+        ...rawInput,
+        projectName: subprojectChoices.projectCode,
+        projectSubCode: projectSubproject.suffix,
+        projectSubproject,
+        managerApproverId,
+        workflow,
+      };
+      const firstState = invoiceInitialState(workflow);
       const steps = [
-        ...(INVOICE_WORKFLOW.managerApprovalEnabled
+        ...(workflow.managerApprovalEnabled
           ? [
               {
                 required_role: "MANAGER" as const,
@@ -431,7 +494,7 @@ export async function createInvoicePaymentInDatabase(
               },
             ]
           : []),
-        ...(INVOICE_WORKFLOW.directorApprovalEnabled
+        ...(workflow.directorApprovalEnabled
           ? [
               {
                 required_role: "DIRECTOR" as const,
@@ -440,7 +503,7 @@ export async function createInvoicePaymentInDatabase(
             ]
           : []),
       ];
-      const [organization, staff, director, project] = await Promise.all([
+      const [organization, staff, director] = await Promise.all([
         tx.organization.findUnique({
           where: { id: input.organizationId },
           select: { id: true },
@@ -451,13 +514,6 @@ export async function createInvoicePaymentInDatabase(
         }),
         tx.user.findUnique({
           where: { id: input.directorApproverId },
-          select: { id: true },
-        }),
-        tx.project.findFirst({
-          where: {
-            organization_id: input.organizationId,
-            code: input.projectName,
-          },
           select: { id: true },
         }),
       ]);
@@ -497,7 +553,7 @@ export async function createInvoicePaymentInDatabase(
               line_number: 1,
               description: input.title,
               amount: new Prisma.Decimal(input.requestedAmount.toFixed(2)),
-              project_id: project?.id,
+              project_id: subprojectChoices.projectId,
             },
           },
           approval_steps: {
@@ -530,6 +586,16 @@ export async function createInvoicePaymentInDatabase(
           payload_json: {
             requestNumber,
             totalAmount: input.requestedAmount.toFixed(2),
+            managerApproverId,
+            projectAssignedManagerId: projectManagerId,
+            managerSelectionSource: developerOverride
+              ? "DEVELOPER_TEST"
+              : projectManagerId === rawInput.staffId
+                ? "ALTERNATE"
+                : "PROJECT",
+            ...(developerOverride
+              ? { developerSignedInUserId: actor!.developer!.signedInUserId }
+              : {}),
           },
         },
       });
@@ -541,7 +607,9 @@ export async function createInvoicePaymentInDatabase(
           input.staffId,
           "submitted",
           "Invoice Payment requires approval",
-          "A new Invoice Payment is waiting for your request approval.",
+          workflow.managerApprovalEnabled
+            ? "A new Invoice Payment is waiting for Manager approval before Director review."
+            : "A new Invoice Payment is waiting for Director approval.",
         );
       else
         await notifyInvoiceFinance(
@@ -572,19 +640,6 @@ async function approvalAction(
   approved: boolean,
   reason?: string,
 ) {
-  const enabled =
-    role === "MANAGER"
-      ? INVOICE_WORKFLOW.managerApprovalEnabled
-      : INVOICE_WORKFLOW.directorApprovalEnabled;
-  if (!enabled)
-    throw new Error(
-      `${role} request approval is disabled. Managers are notified only.`,
-    );
-  const to = approved
-    ? role === "MANAGER" && INVOICE_WORKFLOW.directorApprovalEnabled
-      ? "PENDING_DIRECTOR_REVIEW"
-      : "PENDING_FINANCE_REVIEW"
-    : "REJECTED";
   const actionCode = approved ? `REVIEW_BY_${role}` : `REJECT_BY_${role}`;
   const cleanReason = reason?.trim();
   if (!approved && (!cleanReason || cleanReason.length < 5))
@@ -596,13 +651,28 @@ async function approvalAction(
       await assertBankReservation(tx, id);
       const current = await tx.submission.findFirst({
         where: { id, payment_type: PaymentType.INVOICE_PAYMENT },
-        include: { approval_steps: true },
+        include,
       });
       if (!current) throw new Error("Invoice Payment could not be found.");
+      const workflow = invoiceWorkflow(snapshot(current));
+      const enabled =
+        role === "MANAGER"
+          ? workflow.managerApprovalEnabled
+          : workflow.directorApprovalEnabled;
+      if (!enabled)
+        throw new Error(
+          `${role} request approval is disabled for this Invoice. Managers are notified only.`,
+        );
+      const to = approved
+        ? role === "MANAGER" && workflow.directorApprovalEnabled
+          ? "PENDING_DIRECTOR_REVIEW"
+          : "PENDING_FINANCE_REVIEW"
+        : "REJECTED";
       if (
         !invoiceCanReview(
           current.current_state_code,
           role.toLowerCase() as "manager" | "director",
+          workflow,
         )
       )
         throw new Error(
@@ -895,6 +965,7 @@ export async function uploadInvoicePaymentProofByFinanceInDatabase(
     async (tx) => {
       const current = await tx.submission.findFirst({
         where: { id, payment_type: PaymentType.INVOICE_PAYMENT },
+        include,
       });
       if (!current) throw new Error("Invoice Payment could not be found.");
       await requireInvoiceMember(
@@ -925,7 +996,7 @@ export async function uploadInvoicePaymentProofByFinanceInDatabase(
           } as unknown as Prisma.InputJsonValue,
         },
       });
-      const finish = INVOICE_WORKFLOW.completeOnProofUpload;
+      const finish = invoiceWorkflow(snapshot(current)).completeOnProofUpload;
       if (finish) {
         await tx.submissionTransition.create({
           data: {
