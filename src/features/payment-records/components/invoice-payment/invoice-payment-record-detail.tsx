@@ -16,6 +16,7 @@ import {
   readBetaSession,
   type BetaAccount,
 } from "@/lib/auth/beta-accounts";
+import { InvoicePaymentReviewDetails } from "@/features/payment-request/components/invoice-payment/shared/invoice-payment-review-details";
 import { PaymentRecordActionCard } from "../shared/payment-record-action-card";
 import { InvoicePaymentTracker } from "@/features/payment-request/components/invoice-payment/invoice-payment-tracker";
 import { invoiceIsRejected } from "@/domain/payment-requests/invoice-payment/workflow";
@@ -35,11 +36,11 @@ function date(value?: string) {
   return Number.isNaN(parsed.getTime())
     ? value
     : new Intl.DateTimeFormat("en-MY", {
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
-        timeZone: "Asia/Kuala_Lumpur",
-      }).format(parsed);
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+      timeZone: "Asia/Kuala_Lumpur",
+    }).format(parsed);
 }
 function download(document: PaymentRequestDocument) {
   const link = window.document.createElement("a");
@@ -196,75 +197,7 @@ export function InvoicePaymentRecordDetail({
       </header>
       <div className={styles.completedBody}>
         <div className={styles.activeLayout}>
-          <div className={`${styles.detailMain} ${styles.activeContent}`}>
-            <Section title="Request Overview">
-              <dl className={styles.detailGrid}>
-                <Value label="Request date" value={date(record.requestDate)} />
-                <Value label="Staff" value={record.staffName} />
-                <Value label="Project" value={record.projectName} />
-                <Value
-                  label="Sub-project code"
-                  value={record.projectSubCode || "Not provided"}
-                />
-                <Value label="Vendor" value={record.vendorName} />
-              </dl>
-            </Section>
-            <Section title="Invoice & Payment">
-              <dl className={styles.detailGrid}>
-                <Value
-                  label="Invoice total"
-                  value={money(record.invoiceTotal)}
-                />
-                <Value label="Tax / SST" value={money(record.taxAmount)} />
-                <Value
-                  label="Amount requested"
-                  value={money(record.requestedAmount)}
-                />
-                <Value
-                  label="Transfer type"
-                  value={
-                    record.transferType === "GIRO"
-                      ? "GIRO transfer"
-                      : "Instant transfer"
-                  }
-                />
-                <div>
-                  <dt>E-invoice</dt>
-                  <dd>
-                    <a
-                      href={record.eInvoiceLink}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      Open e-invoice ↗
-                    </a>
-                  </dd>
-                </div>
-              </dl>
-              <div className={styles.longValue}>
-                <span>Purpose</span>
-                <p>{record.purpose}</p>
-              </div>
-            </Section>
-            <Section title="Supporting Documents">
-              <div className={styles.documents}>
-                {record.supportingDocuments.map((document) => (
-                  <div key={document.id}>
-                    <span className={styles.documentIcon}>▧</span>
-                    <div>
-                      <strong>{document.fileName}</strong>
-                      <span>
-                        {Math.max(1, Math.round(document.size / 1024))} KB
-                      </span>
-                    </div>
-                    <button type="button" onClick={() => download(document)}>
-                      Download
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </Section>
-          </div>
+          <InvoicePaymentReviewDetails record={record} />
           <aside className={styles.detailRail}>
             <PaymentRecordActionCard
               account={account}
@@ -416,7 +349,7 @@ export function CompletedInvoiceRecordDetails({
                   value={record.projectSubCode || "Not provided"}
                 />
                 <Value label="Vendor" value={record.vendorName} />
-                <Value label="Manager (notified)" value={manager} />
+                <Value label="Project Manager" value={manager} />
                 <Value label="Director" value={director} />
               </dl>
             </Section>

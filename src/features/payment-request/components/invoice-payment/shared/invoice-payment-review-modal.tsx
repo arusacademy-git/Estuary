@@ -1,6 +1,7 @@
 "use client";
 import {
   invoiceCanReview,
+  invoiceWorkflow,
   invoiceIsRejected,
 } from "@/domain/payment-requests/invoice-payment/workflow";
 
@@ -111,7 +112,8 @@ export function InvoicePaymentReviewModal({
         copy: "Rejected requests cannot be edited. The requester must submit a new form if payment is still needed.",
       }
     : invoiceBankStatus(record.status);
-  const canReview = invoiceCanReview(record.status, mode);
+  const savedWorkflow = invoiceWorkflow(record);
+  const canReview = invoiceCanReview(record.status, mode, savedWorkflow);
 
   return (
     <div className={styles.backdrop} role="presentation">
@@ -177,7 +179,7 @@ export function InvoicePaymentReviewModal({
                   <span>
                     {rejectOpen
                       ? "Rejection closes this request permanently. Enter the reason for the audit record."
-                      : "Check the invoice and line items. Approval sends it directly to Finance."}
+                      : "Check the invoice and line items. Approval sends it to the next saved approval stage."}
                   </span>
                   {rejectOpen ? (
                     <div className={styles.rejectPanel}>
@@ -239,7 +241,7 @@ export function InvoicePaymentReviewModal({
                   <span>
                     {rejectOpen
                       ? "Rejection closes this request permanently. Enter the reason for the audit record."
-                      : "Check the invoice and line items. Approval sends it directly to Finance."}
+                      : "Check the invoice and line items. Approval sends it to the next saved approval stage."}
                   </span>
                   {rejectOpen ? (
                     <div className={styles.rejectPanel}>
@@ -292,6 +294,33 @@ export function InvoicePaymentReviewModal({
                     </>
                   )}
                   {error && <p className={styles.error}>{error}</p>}
+                </section>
+              )}
+              {isManager && !bankStatus && (readOnly || !canReview) && (
+                <section
+                  className={styles.actionCard}
+                  aria-label="Manager review status"
+                >
+                  <p>Manager status</p>
+                  <h3>
+                    {!savedWorkflow.managerApprovalEnabled
+                      ? "Notified for information"
+                      : record.managerReviewedAt
+                        ? "Manager approval recorded"
+                        : "No Manager action at this stage"}
+                  </h3>
+                  <span>
+                    {!savedWorkflow.managerApprovalEnabled
+                      ? "This Invoice was submitted with Manager approval OFF. You are notified only. Admin toggle changes apply to new submissions, so this request keeps its saved workflow."
+                      : record.managerReviewedAt
+                        ? "The Manager decision is already saved. Follow the next approval and payment stages below."
+                        : "Only the assigned Manager can approve or reject while this Invoice is waiting for Manager approval."}
+                  </span>
+                  {error && (
+                    <p className={styles.error} role="alert">
+                      {error}
+                    </p>
+                  )}
                 </section>
               )}
               {bankStatus && (

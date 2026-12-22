@@ -1,5 +1,5 @@
 "use client";
-import { PROJECT_SUB_CODE_OPTIONS } from "@/shared/constants/payment-options";
+import type { InvoiceSubprojectChoices } from "@/features/administration/subprojects";
 
 import { type ChangeEvent, useEffect, useMemo, useRef, useState } from "react";
 
@@ -20,7 +20,10 @@ import {
   FieldError,
   invalidFieldProps,
 } from "@/features/validation/field-error";
-import { readBetaSession } from "@/lib/auth/beta-accounts";
+import {
+  availableBetaAccounts,
+  readBetaSession,
+} from "@/lib/auth/beta-accounts";
 import { amountToMalayWords } from "@/lib/currency/amount-words";
 import { notifyManagerInvoicePaymentSubmitted } from "@/features/payment-request/notifications/invoice-payment-notifications";
 import { ManualDraftConfirmation } from "../../shared/manual-draft-confirmation";
@@ -113,6 +116,13 @@ export function InvoicePaymentForm({
   const [projectSubCode, setProjectSubCode] = useState(
     initialRecord?.projectSubCode ?? "",
   );
+  const [subprojectDirectory, setSubprojectDirectory] = useState<{
+    projectCode: string;
+    status: "loading" | "ready" | "error";
+    data?: InvoiceSubprojectChoices;
+    error?: string;
+  }>({ projectCode: "", status: "loading" });
+  const [subprojectRevision, setSubprojectRevision] = useState(0);
   const [purpose, setPurpose] = useState(initialRecord?.purpose ?? "");
   const [vendorName, setVendorName] = useState(initialRecord?.vendorName ?? "");
   const [eInvoiceLink, setEInvoiceLink] = useState(
@@ -237,14 +247,118 @@ export function InvoicePaymentForm({
     ).values(),
   ];
   const needsAlternateManager = Boolean(manager && manager.id === account?.id);
-  const managerApproverId = needsAlternateManager
-    ? alternateManagerId
-    : (manager?.id ?? "");
-  const managerName = needsAlternateManager
-    ? (alternateManagers.find((item) => item.id === alternateManagerId)?.name ??
-      "")
-    : (manager?.name ?? "");
+  const developerManager = account?.developer
+    ? availableBetaAccounts(account).find(
+        (item) =>
+          item.id === "estuary-developer-manager" && item.id !== account.id,
+      )
+    : undefined;
+  const developerManagerSelected = Boolean(
+    developerManager && alternateManagerId === developerManager.id,
+  );
+  const managerApproverId = developerManagerSelected
+    ? developerManager!.id
+    : needsAlternateManager
+      ? alternateManagerId
+      : (manager?.id ?? "");
+  const managerName = developerManagerSelected
+    ? developerManager!.name
+    : needsAlternateManager
+      ? (alternateManagers.find((item) => item.id === alternateManagerId)
+          ?.name ?? "")
+      : (manager?.name ?? "");
+  const managerChoices = needsAlternateManager
+    ? alternateManagers
+    : manager
+      ? [manager]
+      : [];
+  const developerManagerExtra =
+    developerManager &&
+    !managerChoices.some((item) => item.id === developerManager.id)
+      ? [developerManager]
+      : [];
 
+  const projectKey = projectName.trim().toUpperCase();
+  const subprojectReady =
+    subprojectDirectory.projectCode === projectKey &&
+    subprojectDirectory.status === "ready";
+  const subprojectOptions = subprojectReady
+    ? (subprojectDirectory.data?.options ?? [])
+    : [];
+  const selectedSubproject = subprojectOptions.find(
+    (option) => option.suffix === projectSubCode.trim().toUpperCase(),
+  );
+  const subprojectError =
+    subprojectDirectory.projectCode === projectKey
+      ? subprojectDirectory.error
+      : undefined;
+  useEffect(() => {
+    if (!projectKey) return;
+    let active = true,
+      revision = 0;
+    let controller: AbortController | undefined;
+    function load() {
+      const current = ++revision;
+      controller?.abort();
+      controller = new AbortController();
+      const signal = controller.signal;
+      setSubprojectDirectory({ projectCode: projectKey, status: "loading" });
+      void fetch(
+        `/api/v1/administration/subprojects?routing=1&projectCode=${encodeURIComponent(projectKey)}`,
+        { cache: "no-store", signal },
+      )
+        .then(async (response) => {
+          const body = (await response.json().catch(() => null)) as {
+            data?: InvoiceSubprojectChoices;
+            message?: string;
+          } | null;
+          if (!response.ok || !body?.data)
+            throw new Error(
+              body?.message ?? "Sub-projects could not be loaded.",
+            );
+          const data = body.data;
+          if (
+            typeof data.projectCode !== "string" ||
+            data.projectCode.toUpperCase() !== projectKey ||
+            !["ADMIN", "SHARED"].includes(data.source) ||
+            !Array.isArray(data.options) ||
+            data.options.some(
+              (option) =>
+                !option ||
+                typeof option.suffix !== "string" ||
+                typeof option.name !== "string" ||
+                typeof option.code !== "string",
+            )
+          )
+            throw new Error("The sub-project directory response is invalid.");
+          if (active && current === revision)
+            setSubprojectDirectory({
+              projectCode: projectKey,
+              status: "ready",
+              data,
+            });
+        })
+        .catch((error) => {
+          if (active && !signal.aborted && current === revision)
+            setSubprojectDirectory({
+              projectCode: projectKey,
+              status: "error",
+              error:
+                error instanceof Error
+                  ? error.message
+                  : "Sub-projects could not be loaded.",
+            });
+        });
+    }
+    const timer = window.setTimeout(load, 150);
+    window.addEventListener("focus", load);
+    return () => {
+      active = false;
+      controller?.abort();
+      window.clearTimeout(timer);
+      window.removeEventListener("focus", load);
+    };
+  }, [projectKey, subprojectRevision]);
   const requestedAmount = useMemo(() => {
     const total = Number(invoiceTotal) || 0;
     if (paymentPortion === "UPFRONT_50" || paymentPortion === "BALANCE_50") {
@@ -319,6 +433,7 @@ export function InvoicePaymentForm({
       projectSelection,
       projectName,
       projectSubCode,
+      projectSubCodeOptions: subprojectOptions.map((option) => option.suffix),
       otherProjectName,
       purpose,
       vendorName,
@@ -340,10 +455,14 @@ export function InvoicePaymentForm({
     }
     if (
       needsAlternateManager &&
+      !developerManagerSelected &&
       !alternateManagers.some((item) => item.id === alternateManagerId)
     )
       errors.managerApproverId =
         "Choose another active Manager to receive the notification.";
+    if (projectKey && !subprojectReady)
+      errors.projectSubCode =
+        subprojectError ?? "Wait for the project sub-codes to load.";
     return errors;
   }
 
@@ -485,6 +604,24 @@ export function InvoicePaymentForm({
           {error}
         </div>
       )}
+      {subprojectError && (
+        <div className={styles.errorNotice} role="alert">
+          {subprojectError}{" "}
+          <button
+            type="button"
+            className={styles.secondaryButton}
+            onClick={() => {
+              setSubprojectDirectory({
+                projectCode: projectKey,
+                status: "loading",
+              });
+              setSubprojectRevision((value) => value + 1);
+            }}
+          >
+            Reload sub-codes
+          </button>
+        </div>
+      )}
       <form
         className={styles.formLayout}
         noValidate
@@ -540,6 +677,7 @@ export function InvoicePaymentForm({
                   value={projectSelection}
                   onChange={(event) => {
                     setProjectSelection(event.target.value);
+                    setAlternateManagerId("");
                     setProjectSubCode("");
                     clearFieldError("projectSubCode");
                     clearFieldError("projectName");
@@ -570,6 +708,7 @@ export function InvoicePaymentForm({
                     value={otherProjectName}
                     onChange={(event) => {
                       setOtherProjectName(event.target.value);
+                      setAlternateManagerId("");
                       setProjectSubCode("");
                       clearFieldError("otherProjectName");
                       clearFieldError("managerApproverId");
@@ -586,9 +725,18 @@ export function InvoicePaymentForm({
                 error={fieldErrors.projectSubCode}
                 errorId="invoice-project-sub-code-error"
                 help={
-                  projectName.trim()
-                    ? "6 temporary sub-projects available"
-                    : "Pick a project to see its sub-projects"
+                  !projectKey
+                    ? "Pick a project to see its sub-projects"
+                    : (subprojectError ??
+                      (!subprojectReady
+                        ? "Loading sub-projects…"
+                        : !subprojectOptions.length
+                          ? "No active sub-projects. Ask an administrator to activate one."
+                          : projectSubCode && !selectedSubproject
+                            ? "The saved sub-code is no longer available. Choose a current sub-project."
+                            : subprojectDirectory.data?.source === "ADMIN"
+                              ? `${subprojectOptions.length} active sub-projects from Administration`
+                              : "Temporary shared codes — no Admin sub-projects have been added for this project yet."))
                 }
               >
                 <select
@@ -597,8 +745,10 @@ export function InvoicePaymentForm({
                     fieldErrors.projectSubCode,
                   )}
                   required
-                  disabled={!projectName.trim()}
-                  value={projectSubCode}
+                  disabled={
+                    !projectKey || !subprojectReady || !subprojectOptions.length
+                  }
+                  value={selectedSubproject?.suffix ?? ""}
                   onChange={(event) => {
                     setProjectSubCode(event.target.value);
                     clearFieldError("projectSubCode");
@@ -609,9 +759,14 @@ export function InvoicePaymentForm({
                       ? "Select sub-project code"
                       : "Select a project first"}
                   </option>
-                  {PROJECT_SUB_CODE_OPTIONS.map((code) => (
-                    <option key={code} value={code}>
-                      {code}
+                  {subprojectOptions.map((option) => (
+                    <option
+                      key={option.id ?? option.code}
+                      value={option.suffix}
+                    >
+                      {option.name
+                        ? `${option.suffix} — ${option.name}`
+                        : option.suffix}
                     </option>
                   ))}
                 </select>
@@ -915,18 +1070,19 @@ export function InvoicePaymentForm({
           <FormSection
             index="5"
             title="Review Workflow"
-            copy="Director reviews without a signature; Manager is notified for information"
+            copy="The Admin setting at submission determines whether Manager approval is required before Director review"
           >
             <div className={styles.fieldGrid}>
               <Field
                 error={fieldErrors.managerApproverId}
                 errorId="invoice-manager-error"
-                label="Project manager (notified)"
+                label="Project manager"
                 required
               >
-                {needsAlternateManager ? (
+                {needsAlternateManager || developerManager ? (
                   <select
-                    value={alternateManagerId}
+                    value={managerApproverId}
+                    disabled={!manager}
                     {...invalidFieldProps(
                       "invoice-manager-error",
                       fieldErrors.managerApproverId,
@@ -936,12 +1092,18 @@ export function InvoicePaymentForm({
                       clearFieldError("managerApproverId");
                     }}
                   >
-                    <option value="">Choose another active Manager</option>
-                    {alternateManagers.map((item) => (
-                      <option key={item.id} value={item.id}>
-                        {item.name}
-                      </option>
-                    ))}
+                    {!manager ? (
+                      <option value="">Select a project first</option>
+                    ) : needsAlternateManager ? (
+                      <option value="">Choose another active Manager</option>
+                    ) : null}
+                    {[...managerChoices, ...developerManagerExtra].map(
+                      (item) => (
+                        <option key={item.id} value={item.id}>
+                          {item.name}
+                        </option>
+                      ),
+                    )}
                   </select>
                 ) : (
                   <input
@@ -950,10 +1112,16 @@ export function InvoicePaymentForm({
                     placeholder="Assigned in Administration by project"
                   />
                 )}
+                {developerManager && (
+                  <small>
+                    Developer testing: you can select Developer Test Manager for
+                    this request only.
+                  </small>
+                )}
                 {needsAlternateManager && (
                   <small>
-                    Choose another Manager to be notified after Director
-                    approval.
+                    Choose another Manager for approval or
+                    notification.
                   </small>
                 )}
               </Field>

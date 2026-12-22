@@ -1,5 +1,8 @@
 "use client";
-import { invoiceCanReview } from "@/domain/payment-requests/invoice-payment/workflow";
+import {
+  invoiceCanReview,
+  invoiceWorkflow,
+} from "@/domain/payment-requests/invoice-payment/workflow";
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -184,7 +187,7 @@ export function InvoicePaymentDirectorReview({
 
   const canAct =
     account?.id !== record.staffId &&
-    invoiceCanReview(record.status, "director");
+    invoiceCanReview(record.status, "director", invoiceWorkflow(record));
   const managerName =
     getBetaAccount(record.managerApproverId)?.name ?? record.managerApproverId;
   const portion =
