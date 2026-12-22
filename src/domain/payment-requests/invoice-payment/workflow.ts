@@ -1,9 +1,11 @@
 import type {
   CreateInvoicePaymentRequestInput,
   PaymentRequestStatus,
+  InvoiceWorkflowSnapshot,
 } from "./types";
 
-// Shared by API, persistence and UI. Change stage switches here, never in a request body.
+// Defaults for legacy requests and new Invoice snapshots. Manager approval for NEW
+// submissions comes from the organization Admin setting, never a request body.
 export const INVOICE_WORKFLOW: Readonly<{
   managerApprovalEnabled: boolean;
   directorApprovalEnabled: boolean;
@@ -37,31 +39,69 @@ export function invoiceRequesterRole(
 export function invoiceIsRejected(status: string) {
   return ["REJECTED", "PAYMENT_REJECTED", "RETURNED_TO_STAFF"].includes(status);
 }
-export function invoiceStatus(status: string): PaymentRequestStatus {
-  if (invoiceIsRejected(status)) return "REJECTED";
+// Missing snapshots mean the previous Manager-OFF behavior. Current Admin settings
+// are deliberately never consulted while reading or acting on an existing request.
+export function invoiceWorkflow(record?: {
+  workflow?: unknown;
+}): InvoiceWorkflowSnapshot {
+  const saved = record?.workflow;
+  if (saved === undefined)
+    return {
+      version: 1,
+      managerApprovalEnabled: false,
+      directorApprovalEnabled: true,
+      completeOnProofUpload: true,
+    };
+  if (!saved || typeof saved !== "object" || Array.isArray(saved))
+    throw new Error("The saved Invoice workflow is invalid.");
+  const value = saved as Record<string, unknown>;
   if (
-    ["PENDING_MANAGER_REVIEW", "PENDING_MANAGER_APPROVAL"].includes(status) &&
-    !INVOICE_WORKFLOW.managerApprovalEnabled
+    value.version !== 1 ||
+    typeof value.managerApprovalEnabled !== "boolean" ||
+    typeof value.directorApprovalEnabled !== "boolean" ||
+    typeof value.completeOnProofUpload !== "boolean"
   )
-    return INVOICE_WORKFLOW.directorApprovalEnabled
-      ? "PENDING_DIRECTOR_REVIEW"
-      : "PENDING_FINANCE_REVIEW";
+    throw new Error("The saved Invoice workflow is invalid.");
+  return {
+    version: 1,
+    managerApprovalEnabled: value.managerApprovalEnabled,
+    directorApprovalEnabled: value.directorApprovalEnabled,
+    completeOnProofUpload: value.completeOnProofUpload,
+  };
+}
+export function invoiceStatus(
+  status: string,
+  workflow: InvoiceWorkflowSnapshot = invoiceWorkflow(),
+): PaymentRequestStatus {
+  if (invoiceIsRejected(status)) return "REJECTED";
+  if (["PENDING_MANAGER_REVIEW", "PENDING_MANAGER_APPROVAL"].includes(status))
+    return workflow.managerApprovalEnabled
+      ? "PENDING_MANAGER_REVIEW"
+      : workflow.directorApprovalEnabled
+        ? "PENDING_DIRECTOR_REVIEW"
+        : "PENDING_FINANCE_REVIEW";
   if (status === "PENDING_DIRECTOR_APPROVAL") return "PENDING_DIRECTOR_REVIEW";
   return status as PaymentRequestStatus;
 }
-export function invoiceInitialState(): PaymentRequestStatus {
-  return INVOICE_WORKFLOW.managerApprovalEnabled
+export function invoiceInitialState(
+  workflow: InvoiceWorkflowSnapshot = invoiceWorkflow(),
+): PaymentRequestStatus {
+  return workflow.managerApprovalEnabled
     ? "PENDING_MANAGER_REVIEW"
-    : INVOICE_WORKFLOW.directorApprovalEnabled
+    : workflow.directorApprovalEnabled
       ? "PENDING_DIRECTOR_REVIEW"
       : "PENDING_FINANCE_REVIEW";
 }
-export function invoiceCanReview(status: string, role: "manager" | "director") {
+export function invoiceCanReview(
+  status: string,
+  role: "manager" | "director",
+  workflow: InvoiceWorkflowSnapshot = invoiceWorkflow(),
+) {
   return role === "manager"
-    ? INVOICE_WORKFLOW.managerApprovalEnabled &&
-        status === "PENDING_MANAGER_REVIEW"
-    : INVOICE_WORKFLOW.directorApprovalEnabled &&
-        invoiceStatus(status) === "PENDING_DIRECTOR_REVIEW";
+    ? workflow.managerApprovalEnabled &&
+        invoiceStatus(status, workflow) === "PENDING_MANAGER_REVIEW"
+    : workflow.directorApprovalEnabled &&
+        invoiceStatus(status, workflow) === "PENDING_DIRECTOR_REVIEW";
 }
 export function invoiceCanProcess(
   record: { staffId: string; status: string },

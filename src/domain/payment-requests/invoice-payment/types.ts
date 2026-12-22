@@ -1,3 +1,4 @@
+import type { InvoiceSubprojectSnapshot } from "@/features/administration/subprojects";
 export type InvoiceTransferType = "GIRO" | "INSTANT";
 
 export type InvoicePaymentPortion =
@@ -83,7 +84,15 @@ export type CreateInvoicePaymentRequestInput = {
   remarks?: string;
 };
 
+export type InvoiceWorkflowSnapshot = {
+  version: 1;
+  managerApprovalEnabled: boolean;
+  directorApprovalEnabled: boolean;
+  completeOnProofUpload: boolean;
+};
 export type InvoicePaymentRequestRecord = CreateInvoicePaymentRequestInput & {
+  workflow?: InvoiceWorkflowSnapshot;
+  projectSubproject?: InvoiceSubprojectSnapshot;
   id: string;
   requestNumber: string;
   requestType: "INVOICE_PAYMENT";
