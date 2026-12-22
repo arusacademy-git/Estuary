@@ -1,5 +1,10 @@
 # AI_HANDOFF.md
 
+## Session update - Admin Manager approval settings migration
+
+- Imported the supplied migration and optional organization JSONB field. Existing and new organizations have NULL settings, which represents Manager approval OFF for every payment type. Admin controls and workflow routing are follow-up work.
+- Prisma schema validation and client generation passed. Applied all 19 migrations on an isolated PostgreSQL test instance and verified the column and its defaults. No shared database was migrated.
+
 ## Session update - Staff welfare Claim account codes
 
 - Issue #337 is assigned to `afiq-work`. PD, Tech and Medical use fixed account codes, and Internet/Commute exposes only codes 907-001 and 907-006. The form and repository apply the same mapping. No migration.
