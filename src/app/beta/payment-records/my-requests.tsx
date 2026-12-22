@@ -485,9 +485,8 @@ export function MyRequests() {
     let active = true;
     Promise.all([
       fetchInvoicePayments({
-        role: account.role,
+        role: "staff",
         userId: account.id,
-        includeAll: true,
       }),
       fetchTravelAllowances({
         role: account.role,
@@ -614,7 +613,11 @@ export function MyRequests() {
       ),
     );
     return [...draftRows, ...voucherRows, ...otherRows].filter(
-      (row) => row.draft || row.requesterId === account.id,
+      (row) =>
+        row.draft ||
+        // The Invoice API already scoped these rows to the signed-in submitter.
+        row.type === "INVOICE_PAYMENT" ||
+        row.requesterId === account.id,
     );
   }, [account, draftRows, otherRows, vouchers]);
   const statuses = useMemo(() => {

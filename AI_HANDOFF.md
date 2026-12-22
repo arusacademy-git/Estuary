@@ -1,5 +1,10 @@
 # AI_HANDOFF.md
 
+## Session update - Invoice requester visibility
+
+- Refs #254. My Requests uses the authenticated submitter scope for Invoice Payments, including completed invoices. Invoice details use the API's access decision and display a result only for the requested record.
+- A local regression check covered Staff and Manager views with a different cached account ID, an API-denied invoice, and another submitter's row. No migration is required.
+
 ## Session update - Admin Manager approval settings migration
 
 - Imported the supplied migration and optional organization JSONB field. Existing and new organizations have NULL settings, which represents Manager approval OFF for every payment type. Admin controls and workflow routing are follow-up work.
