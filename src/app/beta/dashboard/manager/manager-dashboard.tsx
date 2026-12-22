@@ -142,8 +142,8 @@ export function ManagerDashboard({ account }: { account: BetaAccount }) {
           </p>
           <h1>Manager workspace</h1>
           <span>
-            Stay informed on your team’s payment requests. Directors and Finance
-            handle decisions; you are kept informed.
+            Follow your team’s payment requests and review any approvals
+            assigned to you.
           </span>
           <button className={styles.managerGuide} type="button" disabled>
             How it works · step-by-step guide

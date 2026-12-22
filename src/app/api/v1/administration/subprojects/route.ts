@@ -1,12 +1,12 @@
-import { Prisma } from '@prisma/client';
-import { z } from 'zod';
+import { Prisma } from "@prisma/client";
+import { z } from "zod";
 
-import { auth } from '@/auth';
+import { auth } from "@/auth";
 import {
   SUBPROJECT_NAME_MAX_LENGTH,
   SUBPROJECT_SUFFIX_MAX_LENGTH,
   SUBPROJECT_SUFFIX_PATTERN,
-} from '@/features/administration/subprojects';
+} from "@/features/administration/subprojects";
 import {
   asSubproject,
   audit,
@@ -14,14 +14,15 @@ import {
   forbidden,
   hiddenProjectCodes,
   loadSubprojectDirectory,
+  loadInvoiceSubprojects,
   resolveParent,
   SubprojectError,
   withParent,
-} from '@/lib/administration/subproject-directory';
-import { dataResponse } from '@/lib/api/response';
-import { prisma } from '@/lib/db/prisma';
+} from "@/lib/administration/subproject-directory";
+import { dataResponse } from "@/lib/api/response";
+import { prisma } from "@/lib/db/prisma";
 
-export const dynamic = 'force-dynamic';
+export const dynamic = "force-dynamic";
 
 const identifier = z.string().trim().min(1).max(200);
 const inputSchema = z.object({
@@ -37,13 +38,54 @@ const inputSchema = z.object({
   active: z.boolean(),
 });
 const deleteSchema = z.object({ id: identifier });
-export async function GET() {
+export async function GET(request?: Request) {
   const actor = (await auth())?.user;
+  const query = request ? new URL(request.url).searchParams : null;
+  if (query?.get("routing") === "1") {
+    if (!actor)
+      return Response.json({ message: "Sign in required." }, { status: 401 });
+    const projectCode = z
+      .string()
+      .trim()
+      .min(1)
+      .max(200)
+      .safeParse(query.get("projectCode"));
+    if (!projectCode.success)
+      return Response.json(
+        { message: "Choose a project first." },
+        { status: 400 },
+      );
+    try {
+      const membership = await prisma.userOrgMembership.findFirst({
+        where: {
+          organization_id: actor.organizationId,
+          user_id: actor.userId,
+          is_active: true,
+          membership_status: "ACTIVE",
+        },
+        select: { id: true },
+      });
+      if (!membership)
+        return Response.json(
+          { message: "Active organization membership required." },
+          { status: 403 },
+        );
+      return dataResponse(
+        await loadInvoiceSubprojects(
+          prisma,
+          actor.organizationId,
+          projectCode.data,
+        ),
+      );
+    } catch (error) {
+      return errorResponse(error);
+    }
+  }
   if (!actor?.isAdministrator) return forbidden();
 
   try {
     return dataResponse(
-      await loadSubprojectDirectory(prisma, actor.organizationId)
+      await loadSubprojectDirectory(prisma, actor.organizationId),
     );
   } catch (error) {
     return errorResponse(error);
@@ -52,13 +94,13 @@ export async function GET() {
 async function findSubproject(
   tx: Prisma.TransactionClient,
   organizationId: string,
-  id: string
+  id: string,
 ) {
   const item = await tx.subproject.findFirst({
     where: { id, project: { organization_id: organizationId } },
     include: withParent,
   });
-  if (!item) throw new SubprojectError('Subproject not found.', 404);
+  if (!item) throw new SubprojectError("Subproject not found.", 404);
   return item;
 }
 
@@ -72,9 +114,9 @@ async function save(request: Request, editing: boolean) {
     return Response.json(
       {
         message:
-          'Choose a project, enter a subproject name, and use only letters and numbers in the code suffix.',
+          "Choose a project, enter a subproject name, and use only letters and numbers in the code suffix.",
       },
-      { status: 400 }
+      { status: 400 },
     );
   }
   const input = parsed.data;
@@ -95,8 +137,8 @@ async function save(request: Request, editing: boolean) {
           (project.is_archived && project.id !== existing?.project_id)
         ) {
           throw new SubprojectError(
-            'Choose a project that has not been removed.',
-            400
+            "Choose a project that has not been removed.",
+            400,
           );
         }
         const data = {
@@ -116,14 +158,14 @@ async function save(request: Request, editing: boolean) {
         await audit(
           tx,
           actor,
-          existing ? 'updated' : 'created',
+          existing ? "updated" : "created",
           saved,
           existing ? asSubproject(existing) : null,
-          saved
+          saved,
         );
         return saved;
       },
-      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
     );
     return dataResponse(result, { status: editing ? 200 : 201 });
   } catch (error) {
@@ -146,8 +188,8 @@ export async function DELETE(request: Request) {
   const parsed = deleteSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
     return Response.json(
-      { message: 'Choose a subproject to delete.' },
-      { status: 400 }
+      { message: "Choose a subproject to delete." },
+      { status: 400 },
     );
   }
   try {
@@ -156,13 +198,13 @@ export async function DELETE(request: Request) {
         const row = await findSubproject(
           tx,
           actor.organizationId,
-          parsed.data.id
+          parsed.data.id,
         );
         await tx.subproject.delete({ where: { id: row.id } });
         const item = asSubproject(row);
-        await audit(tx, actor, 'deleted', item, item, null);
+        await audit(tx, actor, "deleted", item, item, null);
       },
-      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
     );
     return new Response(null, { status: 204 });
   } catch (error) {
