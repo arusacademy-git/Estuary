@@ -21,6 +21,7 @@ export type BulkPaymentVoucherRow = {
    * This is not the official PV number.
    */
   rowId: string;
+  sourceRowKey?: string;
 
   pvDate: string;
   division: string;
@@ -52,7 +53,7 @@ export type BulkPaymentVoucherRow = {
 
 export type BulkPaymentVoucherField = keyof Omit<
   BulkPaymentVoucherRow,
-  "rowId" | "supportingDocumentNames"
+  "rowId" | "sourceRowKey" | "supportingDocumentNames"
 >;
 
 export type BulkValidationError = {

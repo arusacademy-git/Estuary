@@ -149,6 +149,8 @@ export function createRowsFromCsv(csvText: string, directory?: BulkSheetOptions)
       normalizeHeader(header),
     ),
   );
+  const keyColumn = headers.findIndex((header) => normalizeHeader(header) === "estuary row key");
+  const seenKeys = new Set<string>();
   const rows = dataRows
     .filter((values) => {
       if (!values.some((cell) => cell.trim())) return false;
@@ -176,7 +178,13 @@ export function createRowsFromCsv(csvText: string, directory?: BulkSheetOptions)
       if (directory && !directory.accounts.includes(accountLabel) && directory.accounts.includes(possibleCode)) {
         fields.accountCode = possibleCode;
       }
-      return normalizeBulkPaymentVoucherRow(fields);
+      const sourceRowKey = values[keyColumn]?.trim();
+      if (!sourceRowKey) return normalizeBulkPaymentVoucherRow(fields);
+      if (seenKeys.has(sourceRowKey)) {
+        throw new Error(`Voucher ${index + 1} duplicates an Estuary row key. Clear the key on the copied row and edit it again in Google Sheets.`);
+      }
+      seenKeys.add(sourceRowKey);
+      return { ...normalizeBulkPaymentVoucherRow(fields), sourceRowKey };
     });
 
   if (!rows.length) {

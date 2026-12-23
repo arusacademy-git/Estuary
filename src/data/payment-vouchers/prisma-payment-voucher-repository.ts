@@ -484,6 +484,7 @@ export async function createPaymentVoucherInDatabase(
   input: CreatePaymentVoucherInput,
   submitForApproval = true,
   fromGoogleSheet = false,
+  submissionId?: string,
 ) {
   const totalAmount = input.lines.reduce(
     (total, line) => total + line.quantity * line.unitAmount + line.taxAmount,
@@ -590,6 +591,7 @@ export async function createPaymentVoucherInDatabase(
 
     const submission = await transaction.submission.create({
       data: {
+        id: submissionId,
         organization_id: input.organizationId,
         payment_type: PaymentType.PAYMENT_VOUCHER,
         workflow_definition_id: workflow?.id,
@@ -665,6 +667,16 @@ export async function createPaymentVoucherInDatabase(
         },
       },
     });
+    if (submissionId && process.env.SLACK_BOT_TOKEN && process.env.SLACK_TEST_CHANNEL_ID) {
+      await transaction.jobQueue.create({
+        data: {
+          id: `pv-notice-${submission.id}`,
+          organization_id: input.organizationId,
+          job_type: "NOTIFY_BULK_PV_SUBMITTED",
+          payload_json: { submissionId: submission.id },
+        },
+      });
+    }
 
     return mapStoredPaymentVoucher(submission);
   });

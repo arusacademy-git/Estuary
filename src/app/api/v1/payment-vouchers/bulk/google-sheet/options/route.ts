@@ -1,38 +1,22 @@
-import { decode, encode } from "next-auth/jwt";
-
 import { auth } from "@/auth";
 import { hiddenProjectCodes } from "@/lib/administration/subproject-directory";
+import { issuePvSheetCode, readPvSheetCode } from "@/lib/auth/pv-sheet-code";
 import { prisma } from "@/lib/db/prisma";
 
-const salt = "estuary-pv-sheet-options";
-const maxAge = 5 * 60;
 const privateHeaders = { "Cache-Control": "private, no-store" };
-const secret = () => process.env.AUTH_SECRET ?? process.env.NEXTAUTH_SECRET;
 
-export async function POST() {
+export async function POST(request?: Request) {
   const actor = (await auth())?.user;
   if (!actor) return Response.json({ message: "Sign in to Estuary first." }, { status: 401 });
-  const key = secret();
-  if (!key) return Response.json({ message: "Sheet refresh is unavailable." }, { status: 503 });
-  const code = await encode({
-    token: { sub: actor.userId, organizationId: actor.organizationId, purpose: salt },
-    secret: key,
-    salt,
-    maxAge,
-  });
+  const input = await request?.json().catch(() => null);
+  const code = await issuePvSheetCode(actor, input?.purpose === "transfer" ? "transfer" : "options");
+  if (!code) return Response.json({ message: "Sheet access codes are unavailable." }, { status: 503 });
   return Response.json({ code }, { headers: privateHeaders });
 }
 
 export async function GET(request: Request) {
-  const code = request.headers.get("authorization")?.match(/^Bearer (\S+)$/i)?.[1];
-  const key = secret();
-  const token = code && code.length < 4096 && key
-    ? await decode({ token: code, secret: key, salt }).catch(() => null)
-    : null;
-  const actor = code
-    ? token?.purpose === salt && typeof token.sub === "string" && typeof token.organizationId === "string"
-      ? { userId: token.sub, organizationId: token.organizationId }
-      : null
+  const actor = request.headers.has("authorization")
+    ? await readPvSheetCode(request, "options")
     : (await auth())?.user;
   if (!actor) {
     return Response.json({ message: "Get a new refresh code in Estuary Bulk PV." }, { status: 401 });

@@ -1,5 +1,11 @@
 # AI_HANDOFF.md
 
+## Session update - Submit up to 100 Bulk PVs from a private Sheet
+
+- Closes #359. Bulk PV saves each result to the existing database queue and resumes interrupted work. Stable Sheet row keys prevent the same row from creating another voucher on retry or reimport. No Prisma migration is required.
+- The pilot Sheet has the new Apps Script menu. After deploying the branch, get a private Sheet code in Estuary, choose **Send private Sheet for import** in the Sheet, and paste the Payment Vouchers tab link into Estuary. After submission, choose **Update submission status** with a fresh code. Only saved rows are marked **Yes**, with their PV number in the cell note.
+- An isolated database run covered 100 dummy vouchers, repeated and reordered imports, interrupted-job recovery, partial failures, and requester isolation. The pilot menu was verified in Google Sheets. The live import and writeback still need testing after deployment.
+
 ## Session update - Match Bulk PV Generator date and IC formats
 
 - The pilot Sheet and downloadable Bulk PV template display dates as DD/MM/YYYY and validate the IC layout YYMMDD-XX-XXXX. Google Sheet import requires both current formats, rejects invalid dates, and submits ISO dates and unpunctuated IC digits. No migration is required.

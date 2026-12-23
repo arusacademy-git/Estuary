@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import Link from "next/link";
 
@@ -12,11 +12,9 @@ import { useActiveDirectors } from "@/features/payment-request/components/shared
 import { createLocalNotification } from "@/data/notifications/local-notification-store";
 
 import {
-  createPaymentVoucher,
   submitDraftPaymentVoucher,
 } from "@/data/payment-vouchers/payment-voucher-api";
 import {
-  deleteManualFormDraft,
   fetchManualFormDraft,
   saveManualFormDraft,
 } from "@/data/payment-requests/manual-drafts/api";
@@ -27,7 +25,7 @@ import {
 } from "@/domain/payment-vouchers/bulk-upload";
 
 import type { BulkPaymentVoucherRow } from "@/domain/payment-vouchers/bulk-upload";
-import { validateBulkSheetOptions, type BulkSheetOptions } from "@/domain/payment-vouchers/bulk-google-sheet";
+import { bulkVoucherLimit, type BulkVoucherResult } from "@/domain/payment-vouchers/bulk-voucher-job";
 
 import type { PaymentVoucherRecord } from "@/domain/payment-vouchers/types";
 
@@ -41,7 +39,7 @@ import styles from "./bulk-payment-voucher.module.css";
 
 type BulkEntryMode = "manual" | "spreadsheet";
 
-type BulkStep = "entry" | "preview" | "success";
+type BulkStep = "entry" | "preview" | "success" | "batch";
 
 type BulkPaymentVoucherDraftSnapshot = {
   creationMode: "multiple";
@@ -50,6 +48,16 @@ type BulkPaymentVoucherDraftSnapshot = {
   rows?: BulkPaymentVoucherRow[];
   sourceUrl?: string;
 };
+
+async function requestBulkJob(body?: object, id?: string): Promise<BulkVoucherResult | null> {
+  const endpoint = "/api/v1/payment-vouchers/bulk/jobs";
+  const response = await fetch(id ? `${endpoint}?id=${encodeURIComponent(id)}` : endpoint, body
+    ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }
+    : { cache: "no-store" });
+  const result = await response.json() as { data?: BulkVoucherResult | null; message?: string };
+  if (!response.ok) throw new Error(result.message ?? "Could not load the voucher batch.");
+  return result.data ?? null;
+}
 
 function formatCurrency(amount: number) {
   return new Intl.NumberFormat("en-MY", {
@@ -65,6 +73,10 @@ export function BulkPaymentVoucherCreateFlow({
   const [account] = useState(() => readBetaSession());
   const { directors } = useActiveDirectors(account);
   const [activeManualDraftId, setActiveManualDraftId] = useState<string>();
+  const requestId = useRef<string | undefined>(undefined);
+  const [batch, setBatch] = useState<BulkVoucherResult | null>(null);
+  const [batchError, setBatchError] = useState("");
+  const [batchAction, setBatchAction] = useState(false);
 
   useEffect(() => {
     if (!account) return;
@@ -131,6 +143,54 @@ export function BulkPaymentVoucherCreateFlow({
 
   const [submissionError, setSubmissionError] = useState("");
 
+  useEffect(() => {
+    if (!account) return;
+    let active = true;
+    void requestBulkJob().then((last) => {
+      if (active && last) setBatch((current) => current ?? last);
+    }).catch(() => undefined);
+    return () => { active = false; };
+  }, [account]);
+
+  const batchId = batch?.id;
+  const batchStatus = batch?.status;
+  useEffect(() => {
+    if (currentStep !== "batch" || !batchId || !["PENDING", "RUNNING"].includes(batchStatus ?? "")) return;
+    let active = true;
+    let checking = false;
+    const timer = window.setInterval(async () => {
+      if (checking) return;
+      checking = true;
+      try {
+        const latest = await requestBulkJob(undefined, batchId);
+        if (!active || !latest) return;
+        setBatch(latest);
+        setBatchError("");
+        if (latest.status === "PENDING") await requestBulkJob({ action: "resume", id: batchId });
+        if (latest.status === "COMPLETE") setActiveManualDraftId(undefined);
+      } catch (error) {
+        if (active) setBatchError(error instanceof Error ? error.message : "Could not refresh the batch.");
+      } finally {
+        checking = false;
+      }
+    }, 2500);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [batchId, batchStatus, currentStep]);
+
+  async function resumeBatch() {
+    if (!batch) return;
+    setBatchAction(true);
+    setBatchError("");
+    try {
+      const latest = await requestBulkJob({ action: batch.status === "FAILED" ? "retry" : "resume", id: batch.id });
+      if (latest) setBatch({ ...latest, status: latest.status === "FAILED" ? "PENDING" : latest.status });
+    } catch (error) {
+      setBatchError(error instanceof Error ? error.message : "Could not resume the batch.");
+    } finally {
+      setBatchAction(false);
+    }
+  }
+
   function openPreview(
     rows: BulkPaymentVoucherRow[],
     source: "spreadsheet" | "manual",
@@ -160,97 +220,24 @@ export function BulkPaymentVoucherCreateFlow({
   }
 
   async function handleCreateDrafts(selectedRows: BulkPaymentVoucherRow[]) {
-    if (!account || !["staff", "manager", "finance"].includes(account.role)) {
-      throw new Error(
-        "Only Staff, Manager and Finance accounts can create Payment Vouchers.",
-      );
-    }
-
-    if (selectedRows.length === 0) {
-      throw new Error("Select at least one valid Payment Voucher.");
-    }
-
-    if (previewSource === "spreadsheet") {
-      const response = await fetch("/api/v1/payment-vouchers/bulk/google-sheet/options", { cache: "no-store" });
-      if (!response.ok) throw new Error("Could not check the current Estuary dropdowns.");
-      const directory = await response.json() as BulkSheetOptions;
-      for (const row of selectedRows) {
-        const [error] = validateBulkSheetOptions(row, directory);
-        if (error) throw new Error(`${row.recipientName}: ${error.message} Reload the sheet and try again.`);
-      }
-    }
-
-    /*
-     * Validate and convert all selected rows
-     * before saving anything.
-     */
-    const voucherInputs = selectedRows.map((row) =>
-      convertBulkRowToCreatePaymentVoucherInput(row, account.id, directors),
-    );
-
-    const newVouchers: PaymentVoucherRecord[] = [];
-
-    for (const voucherInput of voucherInputs) {
-      /*
-       * Bulk preview confirmation is a real submission.
-       * Draft batches are stored separately in PaymentRequestDraft.
-       */
-      const createdVoucher = await createPaymentVoucher(voucherInput, true, previewSource === "spreadsheet");
-
-      newVouchers.push(createdVoucher);
-
-      try {
-        createLocalNotification({
-          recipientId: createdVoucher.directorId,
-          actorId: account.id,
-          type: "PAYMENT_VOUCHER_SUBMITTED",
-          entityType: "PAYMENT_VOUCHER",
-          entityId: createdVoucher.id,
-          referenceNumber: createdVoucher.voucherNumber,
-          title: "Payment Voucher requires approval",
-          message: `${createdVoucher.voucherNumber} was submitted by ${account.name} and requires your approval.`,
-          href: `/beta/payment-vouchers/${createdVoucher.id}`,
-        });
-      } catch (notificationError) {
-        console.error(
-          "The Payment Voucher was submitted, but the Director notification could not be created.",
-          notificationError,
-        );
-      }
-    }
-
-    if (activeManualDraftId) {
-      try {
-        await deleteManualFormDraft(
-          activeManualDraftId,
-          "beta-arus-org",
-          account.id,
-        );
-        setActiveManualDraftId(undefined);
-        window.dispatchEvent(new Event("estuary:action-counts-changed"));
-      } catch (draftCleanupError) {
-        console.error(
-          "The vouchers were submitted, but the saved batch draft could not be removed.",
-          draftCleanupError,
-        );
-      }
-    }
-
-    setCreatedVouchers(newVouchers);
-
-    /*
-     * Submitted vouchers are no longer represented as drafts.
-     */
-    setSelectedDraftIds([]);
-
-    setSubmissionMessage("");
-    setSubmissionError("");
-    setCurrentStep("success");
-
-    window.scrollTo({
-      top: 0,
-      behavior: "smooth",
+    if (!account) throw new Error("Sign in to submit a voucher batch.");
+    if (!selectedRows.length || selectedRows.length > bulkVoucherLimit)
+      throw new Error(`Select between 1 and ${bulkVoucherLimit} vouchers.`);
+    const fromGoogleSheet = previewSource === "spreadsheet";
+    requestId.current ??= crypto.randomUUID();
+    const job = await requestBulkJob({
+      action: "start", requestId: requestId.current,
+      sourceUrl: fromGoogleSheet ? spreadsheetSourceUrl : undefined,
+      draftId: activeManualDraftId,
+      rows: selectedRows.map((row) => ({
+        sourceRowKey: row.sourceRowKey,
+        voucher: { ...convertBulkRowToCreatePaymentVoucherInput(row, account.id, directors), fromGoogleSheet },
+      })),
     });
+    if (!job) throw new Error("Estuary did not return a voucher batch.");
+    setBatch(job);
+    setCurrentStep("batch");
+    window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   async function handleSaveBatchDraft(selectedRows: BulkPaymentVoucherRow[]) {
@@ -431,6 +418,44 @@ export function BulkPaymentVoucherCreateFlow({
       top: 0,
       behavior: "smooth",
     });
+  }
+
+  if (currentStep === "batch" && batch) {
+    const saved = batch.items.filter((item) => item.voucherNumber).length;
+    const failed = batch.items.filter((item) => item.error).length;
+    return (
+      <section className={styles.panel}>
+        <div className={styles.pageHeading}>
+          <h1>Bulk submission</h1>
+          <p role="status">{saved} of {batch.items.length} vouchers submitted{failed ? ` · ${failed} need attention` : ""}.</p>
+          {batchError && <p role="alert" className={styles.notice}>{batchError}</p>}
+        </div>
+        <div className={styles.sheetPreviewWrapper}>
+          <table className={styles.sheetPreviewTable}>
+            <thead><tr><th>Voucher</th><th>Recipient</th><th>Result</th></tr></thead>
+            <tbody>{batch.items.map((item) => (
+              <tr key={item.number}>
+                <td>{item.number}</td><td>{item.recipientName}</td>
+                <td>{item.voucherId && item.voucherNumber
+                  ? <Link href={`/beta/payment-vouchers/${encodeURIComponent(item.voucherId)}`}>{item.voucherNumber}</Link>
+                  : item.error ?? "Waiting"}</td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </div>
+        <div className={styles.formActions}>
+          {batch.canResume && (
+            <button className={styles.primary} type="button" onClick={resumeBatch} disabled={batchAction}>
+              {batch.status === "FAILED" ? "Retry unfinished vouchers" : "Resume submission"}
+            </button>
+          )}
+          <button className={styles.secondaryButton} type="button" onClick={() => {
+            requestId.current = undefined;
+            setCurrentStep("entry");
+          }}>Back to Bulk PV</button>
+        </div>
+      </section>
+    );
   }
 
   if (currentStep === "preview") {
@@ -747,6 +772,11 @@ export function BulkPaymentVoucherCreateFlow({
           </div>
           <div className={styles.multipleHeaderActions}>
             <span className={styles.multipleDraftBadge}>Draft</span>
+            {batch && (
+              <button className={styles.changeMethodButton} type="button" onClick={() => setCurrentStep("batch")}>
+                View last submission
+              </button>
+            )}
             {onChangeCreationMethod && (
               <button
                 className={styles.changeMethodButton}

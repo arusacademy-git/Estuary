@@ -40,14 +40,18 @@ export function BulkCsvUploadPanel({
   const [loadedUrl, setLoadedUrl] = useState(initialSourceUrl);
   const [errorMessage, setErrorMessage] = useState("");
   const [refreshCode, setRefreshCode] = useState("");
+  const [codePurpose, setCodePurpose] = useState<"options" | "transfer">("options");
   const [directory, setDirectory] = useState<BulkSheetOptions | null>(null);
 
-  async function getRefreshCode() {
+  async function getRefreshCode(purpose: "options" | "transfer") {
     setErrorMessage("");
     setRefreshCode("");
+    setCodePurpose(purpose);
     try {
       const response = await fetch("/api/v1/payment-vouchers/bulk/google-sheet/options", {
         method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ purpose }),
       });
       const body = (await response.json()) as { code?: string; message?: string };
       if (!response.ok || !body.code) {
@@ -177,12 +181,17 @@ export function BulkCsvUploadPanel({
       </aside>
 
       <div className={styles.googleSheetForm}>
-        <button className={styles.secondaryButton} type="button" onClick={getRefreshCode}>
+        <button className={styles.secondaryButton} type="button" onClick={() => getRefreshCode("options")}>
           Get dropdown refresh code
+        </button>
+        <button className={styles.secondaryButton} type="button" onClick={() => getRefreshCode("transfer")}>
+          Get private Sheet code
         </button>
         {refreshCode && (
           <label className={styles.googleSheetField}>
-            <span>Copy this code into Estuary → Refresh dropdowns in Google Sheets. It expires in five minutes.</span>
+            <span>{codePurpose === "options"
+              ? "Copy this code into Estuary → Refresh dropdowns in Google Sheets."
+              : "Use this code in Estuary → Send private Sheet for import or Update submission status in Google Sheets."} It expires in five minutes.</span>
             <input readOnly value={refreshCode} onFocus={(event) => event.target.select()} />
           </label>
         )}
@@ -196,12 +205,12 @@ export function BulkCsvUploadPanel({
             <h2>Attach your completed sheet link</h2>
             <div className={styles.sheetGuidance}>
               <span>
-                Use a copy of the PV master sheet and share it as “Anyone with
-                the link can view”.
+                In your copy, use Estuary → Send private Sheet for import, then
+                paste the link here. You can keep the copy restricted.
               </span>
               <span>
-                Use Submission Status to mark rows you have already submitted.
-                Estuary skips rows marked Submitted, Imported, Completed, or Yes.
+                After submission, use Estuary → Update submission status to mark
+                rows that received a PV number.
               </span>
             </div>
           </div>
