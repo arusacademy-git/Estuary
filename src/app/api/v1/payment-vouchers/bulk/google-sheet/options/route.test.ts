@@ -68,4 +68,29 @@ describe("Bulk PV Sheet refresh", () => {
     expect(response.status).toBe(403);
     expect(mocks.projects).not.toHaveBeenCalled();
   });
+
+  it("leaves the Manager blank for projects shown as unassigned in Admin", async () => {
+    mocks.auth.mockResolvedValue({ user: actor });
+    mocks.membership.mockResolvedValue({ id: "active" });
+    mocks.accounts.mockResolvedValue([]);
+    mocks.directors.mockResolvedValue([]);
+    const assignment = (email: string, ...roles: string[]) => ({
+      membership: { user: { email }, roles: roles.map((role) => ({ role })) },
+    });
+    const projects = [
+      ["NO-MANAGER", []],
+      ["FINANCE-MANAGER", [assignment("finance@example.invalid", "FINANCE_ADMIN")]],
+      ["DIRECTOR-MANAGER", [assignment("director@example.invalid", "DIRECTOR", "STAFF")]],
+      ["HIDDEN-MANAGER", [assignment("persona@estuary.invalid", "STAFF")]],
+      ["ASSIGNED-MANAGER", [assignment("manager@example.invalid")]],
+    ] as const;
+    mocks.projects.mockResolvedValue(projects.map(([code, manager_assignments]) => ({
+      code, subprojects: [], manager_assignments,
+    })));
+
+    const response = await GET(new Request(url));
+    expect(response.status).toBe(200);
+    expect((await response.json()).projects.map(({ managerEmail }: { managerEmail: string }) => managerEmail))
+      .toEqual(["", "", "", "", "manager@example.invalid"]);
+  });
 });

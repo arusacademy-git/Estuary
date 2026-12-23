@@ -43,6 +43,11 @@ function sendPrivatePvSheet() {
   const keys = values.slice(1).map((row) => [row[keyColumn] || (row[nameColumn] ? Utilities.getUuid() : '')]);
   if (keys.length) sheet.getRange(2, keyColumn + 1, keys.length).setValues(keys);
   keys.forEach(([key], index) => { values[index + 1][keyColumn] = key; });
+  const purposeColumn = headers.indexOf('Purpose of Payment');
+  if (!headers.includes('Line Description') && purposeColumn >= 0) {
+    values[0].push('Line Description');
+    for (const row of values.slice(1)) row.push(row[purposeColumn]);
+  }
   const csv = values.map((row) => row.map((cell) => '"' + cell.replace(/"/g, '""') + '"').join(',')).join('\n');
   const response = UrlFetchApp.fetch(PV_TRANSFER_URL, {
     method: 'post',

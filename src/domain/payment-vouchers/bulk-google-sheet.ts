@@ -39,7 +39,6 @@ const requiredFields: BulkPaymentVoucherField[] = [
   "paymentMethod",
   "purpose",
   "accountCode",
-  "lineDescription",
   "quantity",
   "unitAmount",
 ];
@@ -165,6 +164,7 @@ export function createRowsFromCsv(csvText: string, directory?: BulkSheetOptions)
       indexes.forEach((column, field) => {
         fields[field] = values[column] ?? "";
       });
+      if (!String(fields.lineDescription ?? "").trim()) fields.lineDescription = fields.purpose;
       const date = String(fields.pvDate ?? "").trim();
       const ic = String(fields.recipientIc ?? "").trim();
       if (!/^\d{2}\/\d{2}\/\d{4}$/.test(date) || !normalizeBulkPvDate(date)) {

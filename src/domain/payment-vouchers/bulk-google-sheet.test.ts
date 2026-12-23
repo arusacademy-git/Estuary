@@ -24,8 +24,17 @@ describe("PV pilot spreadsheet import", () => {
       projectSubCode: "TRAVEL",
       recipientIc: "010101010101",
       directorId: "pilot-director",
-      lines: [{ accountCode: "900-001", unitAmount: 25 }],
+      lines: [{ accountCode: "900-001", description: "Dummy transport", unitAmount: 25 }],
     });
+  });
+
+  it.each([
+    [headers.replace("Line Description,", ""), data.replace("Dummy transport,", "")],
+    [headers, data.replace("Dummy transport", "")],
+  ])("uses the payment purpose when the Sheet does not supply a line description", (header, rowData) => {
+    const [row] = createRowsFromCsv(`${header}\n${rowData}`);
+    expect(validateBulkPaymentVoucherRow(row, directors).isValid).toBe(true);
+    expect(convertBulkRowToCreatePaymentVoucherInput(row, "requester", directors).lines[0].description).toBe("TEST ONLY");
   });
 
   it("matches an account label to the current account code", () => {

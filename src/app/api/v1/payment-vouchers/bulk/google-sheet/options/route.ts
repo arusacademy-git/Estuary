@@ -1,4 +1,5 @@
 import { auth } from "@/auth";
+import { employeeAccessRole } from "@/features/administration/employee-access";
 import { hiddenProjectCodes } from "@/lib/administration/subproject-directory";
 import { issuePvSheetCode, readPvSheetCode } from "@/lib/auth/pv-sheet-code";
 import { prisma } from "@/lib/db/prisma";
@@ -46,7 +47,7 @@ export async function GET(request: Request) {
             OR: [{ effective_until: null }, { effective_until: { gt: now } }],
             membership: { organization_id: organizationId, is_active: true, membership_status: "ACTIVE" },
           },
-          select: { membership: { select: { user: { select: { email: true } } } } },
+          select: { membership: { select: { roles: { select: { role: true } }, user: { select: { email: true } } } } },
         },
       },
     }),
@@ -65,11 +66,19 @@ export async function GET(request: Request) {
     }),
   ]);
   return Response.json({
-    projects: projects.map((project) => ({
-      code: project.code,
-      managerEmail: project.manager_assignments.length === 1 ? project.manager_assignments[0].membership.user.email : "",
-      subprojects: project.subprojects.filter((subproject) => subproject.is_active).map(({ suffix }) => suffix),
-    })),
+    projects: projects.map((project) => {
+      const [assignment] = project.manager_assignments;
+      const manager = project.manager_assignments.length === 1 ? assignment.membership : null;
+      const managerEmail = manager &&
+        employeeAccessRole(manager.roles.map(({ role }) => role)) === "staff" &&
+        !manager.user.email.toLowerCase().endsWith("@estuary.invalid")
+        ? manager.user.email : "";
+      return {
+        code: project.code,
+        managerEmail,
+        subprojects: project.subprojects.filter((subproject) => subproject.is_active).map(({ suffix }) => suffix),
+      };
+    }),
     accounts: accounts.map(({ code }) => code),
     directors,
   }, { headers: privateHeaders });

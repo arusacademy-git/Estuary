@@ -5,6 +5,7 @@ import { auth } from '@/auth';
 import {
   EMPLOYEE_PHONE_MAX_LENGTH,
   EMPLOYEE_POSITION_MAX_LENGTH,
+  employeeAccessRole as accessRole,
   type EmployeeAccessRecord,
   type EmployeeAccessRole,
 } from '@/features/administration/employee-access';
@@ -67,14 +68,6 @@ async function administrator() {
   return session?.user?.isAdministrator && session.user.organizationId === organizationId()
     ? session.user
     : null;
-}
-
-function accessRole(roles: OrgRole[]): EmployeeAccessRole {
-  if (roles.includes(OrgRole.DIRECTOR) || roles.includes(OrgRole.OWNER)) {
-    return 'director';
-  }
-  if (roles.includes(OrgRole.FINANCE_ADMIN)) return 'finance';
-  return 'staff';
 }
 
 async function directory(): Promise<EmployeeAccessRecord[]> {
