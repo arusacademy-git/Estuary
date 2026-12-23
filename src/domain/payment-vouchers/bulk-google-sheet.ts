@@ -1,4 +1,5 @@
 import {
+  normalizeBulkPvDate,
   normalizeBulkPaymentVoucherRow,
   type BulkPaymentVoucherField,
   type BulkPaymentVoucherRow,
@@ -33,6 +34,7 @@ const requiredFields: BulkPaymentVoucherField[] = [
   "division",
   "directorEmail",
   "recipientName",
+  "recipientIc",
   "recipientIsMalaysian",
   "paymentMethod",
   "purpose",
@@ -156,11 +158,19 @@ export function createRowsFromCsv(csvText: string, directory?: BulkSheetOptions)
         .toUpperCase();
       return !["IMPORTED", "SUBMITTED", "COMPLETED", "YES"].includes(status);
     })
-    .map((values) => {
+    .map((values, index) => {
       const fields: Partial<Record<BulkPaymentVoucherField, unknown>> = {};
       indexes.forEach((column, field) => {
         fields[field] = values[column] ?? "";
       });
+      const date = String(fields.pvDate ?? "").trim();
+      const ic = String(fields.recipientIc ?? "").trim();
+      if (!/^\d{2}\/\d{2}\/\d{4}$/.test(date) || !normalizeBulkPvDate(date)) {
+        throw new Error(`Voucher ${index + 1}: enter a valid PV date in DD/MM/YYYY format.`);
+      }
+      if (!/^\d{6}-\d{2}-\d{4}$/.test(ic)) {
+        throw new Error(`Voucher ${index + 1}: enter the recipient IC as YYMMDD-XX-XXXX, including both hyphens.`);
+      }
       const accountLabel = String(fields.accountCode ?? "").trim();
       const possibleCode = accountLabel.split(/\s+/, 1)[0];
       if (directory && !directory.accounts.includes(accountLabel) && directory.accounts.includes(possibleCode)) {

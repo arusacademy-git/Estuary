@@ -2,7 +2,7 @@
 
 ## Session update - Match Bulk PV Generator date and IC formats
 
-- The pilot Sheet and downloadable Bulk PV template display dates as DD/MM/YYYY and validate the IC layout YYMMDD-XX-XXXX. The importer supports the Generator display and legacy ISO dates, rejects invalid dates, and submits ISO dates and unpunctuated IC digits. No migration is required.
+- The pilot Sheet and downloadable Bulk PV template display dates as DD/MM/YYYY and validate the IC layout YYMMDD-XX-XXXX. Google Sheet import requires both current formats, rejects invalid dates, and submits ISO dates and unpunctuated IC digits. No migration is required.
 
 ## Session update - Optional PV recipient email and Bank Rakyat account lengths
 

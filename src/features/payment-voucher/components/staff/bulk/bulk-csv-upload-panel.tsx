@@ -161,7 +161,8 @@ export function BulkCsvUploadPanel({
           <h2>Payment Voucher master sheet</h2>
           <p>
             Open the standard Google Sheet template in a new tab, make a copy
-            for your batch and complete the voucher rows there.
+            for your batch. Enter PV dates as DD/MM/YYYY and recipient ICs as
+            YYMMDD-XX-XXXX.
           </p>
         </div>
         {paymentVoucherTemplateUrl ? (
