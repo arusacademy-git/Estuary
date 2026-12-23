@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import {
   calculateBulkPaymentVoucherAmount,
+  displayBulkPvDate,
   validateBulkPaymentVoucherRows,
 } from "@/domain/payment-vouchers/bulk-upload";
 
@@ -295,7 +296,7 @@ export function BulkPreviewPanel({
                       </strong>
                       <small>{row.recipientEmail || "No email"}</small>
                     </td>
-                    <td>{row.pvDate || "—"}</td>
+                    <td>{displayBulkPvDate(row.pvDate) || "—"}</td>
                     <td>{row.division || "—"}</td>
                     <td>{row.projectSubCode || "—"}</td>
                     <td>

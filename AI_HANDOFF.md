@@ -1,5 +1,26 @@
 # AI_HANDOFF.md
 
+## Session update - Submit up to 100 Bulk PVs from a private Sheet
+
+- Closes #359. Bulk PV saves each result to the existing database queue and resumes interrupted work. Stable Sheet row keys prevent the same row from creating another voucher on retry or reimport. No Prisma migration is required.
+- The pilot Sheet has the new Apps Script menu. After deploying the branch, get a private Sheet code in Estuary, choose **Send private Sheet for import** in the Sheet, and paste the Payment Vouchers tab link into Estuary. After submission, choose **Update submission status** with a fresh code. Only saved rows are marked **Yes**, with their PV number in the cell note.
+- An isolated database run covered 100 dummy vouchers, repeated and reordered imports, interrupted-job recovery, partial failures, and requester isolation. The pilot menu was verified in Google Sheets. The live import and writeback still need testing after deployment.
+
+## Session update - Match Bulk PV Generator date and IC formats
+
+- The pilot Sheet and downloadable Bulk PV template display dates as DD/MM/YYYY and validate the IC layout YYMMDD-XX-XXXX. Google Sheet import requires both current formats, rejects invalid dates, and submits ISO dates and unpunctuated IC digits. No migration is required.
+
+## Session update - Optional PV recipient email and Bank Rakyat account lengths
+
+- Recipient email is optional in manual forms, bulk Sheets, and the create and resubmit APIs. Provided emails are still validated. Records without email use the existing manually signed PV upload and continue to Finance verification.
+- Bank Rakyat account validation accepts exactly 10 or 12 digits. Both dummy lengths pass the updated pilot Sheet formula. No migration is required.
+
+## Session update - Bulk Payment Voucher Google Sheets pilot
+
+- Created a separate native pilot Sheet with dummy data, a Subproject column, and a bound Estuary menu. The main template and organization gallery were left alone. Tested the menu appearing and a dummy Project edit updating the available subprojects and Manager in the Sheet.
+- Bulk PV accepts the revised headers and the original layout. It checks project, optional subproject, account code, and Director against the current organization before submitting Sheet rows. Official PV numbers still come from the existing server allocator.
+- The refresh menu uses a five-minute lookup code from signed-in Estuary Bulk PV. The source is in scripts/pv-bulk-sheet.gs. Pending merge/deploy and a test-only run from a fresh Sheet copy through PV number creation. Private Sheet link import is still required for real IC and bank details.
+
 ## Session update - Invoice requester visibility
 
 - Refs #254. My Requests uses the authenticated submitter scope for Invoice Payments, including completed invoices. Invoice details use the API's access decision and display a result only for the requested record.

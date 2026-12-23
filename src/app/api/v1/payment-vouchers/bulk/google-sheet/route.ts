@@ -1,4 +1,7 @@
 import { NextResponse } from 'next/server';
+import { auth } from '@/auth';
+import { readPrivatePvSheet } from '@/data/payment-vouchers/private-sheet-transfer';
+import { bulkVoucherSheetKey } from '@/domain/payment-vouchers/bulk-voucher-job';
 
 const maximumSheetSize = 2_000_000;
 const googleSheetCacheTtlMs = 30_000;
@@ -175,13 +178,20 @@ async function fetchGoogleSheetCsv(
     `Google could not export this sheet (${
       failures.join('; ') ||
       'unknown response'
-    }). Open the exact worksheet tab, copy its URL so it includes gid, and confirm anyone with the link can view it.`,
+    }). Open the Payment Vouchers tab, use Estuary → Send private Sheet for import, then paste the tab link here.`,
   );
 }
 
 export async function POST(
   request: Request,
 ) {
+  const actor = (await auth())?.user;
+  if (!actor) {
+    return NextResponse.json(
+      { error: { message: 'Sign in to import a Payment Voucher sheet.' } },
+      { status: 401 },
+    );
+  }
   try {
     const body =
       (await request.json()) as {
@@ -193,10 +203,8 @@ export async function POST(
       exportUrls,
     } = googleSheetDetails(body.url);
 
-    const csv =
-      await fetchGoogleSheetCsv(
-        exportUrls,
-      );
+    const sheetKey = bulkVoucherSheetKey(sourceUrl);
+    const csv = (await readPrivatePvSheet(actor, sheetKey)) ?? await fetchGoogleSheetCsv(exportUrls);
 
     return NextResponse.json({
       data: {

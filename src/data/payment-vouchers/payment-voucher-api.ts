@@ -46,6 +46,7 @@ export async function fetchPaymentVoucher(id: string) {
 export async function createPaymentVoucher(
   input: CreatePaymentVoucherInput,
   submitForApproval = true,
+  fromGoogleSheet = false,
 ) {
   const response = await fetch("/api/v1/payment-vouchers", {
     method: "POST",
@@ -55,6 +56,7 @@ export async function createPaymentVoucher(
     body: JSON.stringify({
       ...input,
       submitForApproval,
+      fromGoogleSheet,
     }),
   });
 

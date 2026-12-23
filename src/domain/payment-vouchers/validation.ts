@@ -58,7 +58,9 @@ export function validatePaymentVoucher(
   const errors: PaymentVoucherValidationErrors = {
     pvDate: requiredText(input.pvDate, "PV date"),
     recipientName: requiredText(input.recipientName, "Recipient name"),
-    recipientEmail: validEmail(input.recipientEmail, "Recipient email"),
+    recipientEmail: input.recipientEmail.trim()
+      ? validEmail(input.recipientEmail, "Recipient email")
+      : undefined,
     recipientIdentity:
       requiredText(input.recipientIdentity, "IC / identity number") ??
       (identificationNumberError(input.recipientIdentity) || undefined),

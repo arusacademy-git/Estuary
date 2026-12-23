@@ -179,10 +179,12 @@ export function RecipientLinkPanel({
     currentVoucher.submitterId ===
     requesterUserId;
 
-  const canSendRecipientLink =
+  const canManageSignature =
     currentVoucher.status ===
       'AWAITING_RECIPIENT_SIGNATURE' &&
     isOriginalSubmitter;
+
+  const hasRecipientEmail = Boolean(currentVoucher.recipientEmail.trim());
 
   const linkHasBeenSent =
     Boolean(
@@ -481,7 +483,7 @@ export function RecipientLinkPanel({
     }
   }
 
-  if (!canSendRecipientLink) {
+  if (!canManageSignature) {
     return null;
   }
 
@@ -494,14 +496,13 @@ export function RecipientLinkPanel({
           </p>
 
           <h2>
-            Send Payment Voucher to recipient
+            {hasRecipientEmail ? 'Send Payment Voucher to recipient' : 'Collect the recipient’s signature'}
           </h2>
 
           <p className={styles.description}>
-            Finance has generated the completed
-            Payment Voucher. Send the secure link
-            to the recipient so they can review,
-            confirm and sign it.
+            {hasRecipientEmail
+              ? 'Finance has generated the completed Payment Voucher. Send the secure link to the recipient so they can review, confirm and sign it.'
+              : 'Download the Payment Voucher, collect the recipient’s signature and upload the signed copy for Finance verification.'}
           </p>
         </div>
 
@@ -514,7 +515,7 @@ export function RecipientLinkPanel({
         >
           {linkHasBeenSent
             ? 'Waiting for recipient'
-            : 'Ready to send'}
+            : hasRecipientEmail ? 'Ready to send' : 'Manual signature'}
         </span>
       </header>
 
@@ -545,7 +546,7 @@ export function RecipientLinkPanel({
           <span>Recipient email</span>
 
           <strong>
-            {currentVoucher.recipientEmail}
+            {currentVoucher.recipientEmail || 'Not provided'}
           </strong>
         </div>
 
@@ -602,6 +603,7 @@ export function RecipientLinkPanel({
           </div>
         </article>
 
+        {hasRecipientEmail && <>
         <article className={styles.stepCard}>
           <span className={styles.stepNumber}>
             2
@@ -684,6 +686,7 @@ export function RecipientLinkPanel({
             </div>
           </div>
         </article>
+        </>}
       </div>
 
       {linkHasBeenSent && (
@@ -725,7 +728,7 @@ export function RecipientLinkPanel({
         <div>
           <strong>Received a manually signed copy?</strong>
           <p>
-            If the recipient returned the signed PV by email, upload it here for Finance verification.
+            Upload the PV signed by the recipient for Finance verification.
           </p>
         </div>
 
@@ -759,13 +762,13 @@ export function RecipientLinkPanel({
         </div>
       )}
 
-      <aside className={styles.betaNotice}>
+      {hasRecipientEmail && <aside className={styles.betaNotice}>
         <strong>Beta behaviour:</strong>{' '}
         Estuary opens a prepared email in your
         default email application. Production
         can send this email automatically through
         the configured email service.
-      </aside>
+      </aside>}
 
       {isManualModalOpen && (
         <div

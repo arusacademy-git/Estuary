@@ -10,6 +10,7 @@ import { dataResponse } from "@/lib/api/response";
 import {
   bankAccountNumberError,
   identificationNumberError,
+  normalizeNumericIdentifier,
 } from "@/shared/payment-identity-validation";
 
 export const dynamic = "force-dynamic";
@@ -42,7 +43,7 @@ const resubmitPaymentVoucherSchema = z
       })
       .optional(),
     recipientName: z.string().trim().min(1),
-    recipientEmail: z.string().trim().email(),
+    recipientEmail: z.string().trim().pipe(z.union([z.literal(""), z.email()])).default(""),
     recipientReference: z.string().trim().optional(),
     recipientIc: z.string().trim().optional(),
     recipientIsMalaysian: z.boolean(),
@@ -105,6 +106,7 @@ export async function POST(request: Request, context: RouteContext) {
       decodeURIComponent(id),
       {
         ...parsed.data,
+        recipientIc: normalizeNumericIdentifier(parsed.data.recipientIc ?? ""),
         organizationId: session.user.organizationId,
         submitterId: session.user.userId,
       },
