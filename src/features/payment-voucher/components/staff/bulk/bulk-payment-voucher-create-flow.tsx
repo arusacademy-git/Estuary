@@ -27,6 +27,7 @@ import {
 } from "@/domain/payment-vouchers/bulk-upload";
 
 import type { BulkPaymentVoucherRow } from "@/domain/payment-vouchers/bulk-upload";
+import { validateBulkSheetOptions, type BulkSheetOptions } from "@/domain/payment-vouchers/bulk-google-sheet";
 
 import type { PaymentVoucherRecord } from "@/domain/payment-vouchers/types";
 
@@ -88,10 +89,7 @@ export function BulkPaymentVoucherCreateFlow({
           setSpreadsheetRows(restoredRows);
         }
         setSpreadsheetSourceUrl(savedDraft.snapshot.sourceUrl ?? "");
-        // A Google Sheets draft already contains the parsed voucher rows in
-        // PaymentRequestDraft. Continue it in the editable multiple-entry form
-        // instead of asking the requester to retrieve the same sheet again.
-        setEntryMode("manual");
+        setEntryMode(savedDraft.snapshot.entryMode === "spreadsheet" ? "spreadsheet" : "manual");
         setCurrentStep("entry");
       })
       .catch(() => {
@@ -172,6 +170,16 @@ export function BulkPaymentVoucherCreateFlow({
       throw new Error("Select at least one valid Payment Voucher.");
     }
 
+    if (previewSource === "spreadsheet") {
+      const response = await fetch("/api/v1/payment-vouchers/bulk/google-sheet/options", { cache: "no-store" });
+      if (!response.ok) throw new Error("Could not check the current Estuary dropdowns.");
+      const directory = await response.json() as BulkSheetOptions;
+      for (const row of selectedRows) {
+        const [error] = validateBulkSheetOptions(row, directory);
+        if (error) throw new Error(`${row.recipientName}: ${error.message} Reload the sheet and try again.`);
+      }
+    }
+
     /*
      * Validate and convert all selected rows
      * before saving anything.
@@ -187,7 +195,7 @@ export function BulkPaymentVoucherCreateFlow({
        * Bulk preview confirmation is a real submission.
        * Draft batches are stored separately in PaymentRequestDraft.
        */
-      const createdVoucher = await createPaymentVoucher(voucherInput, true);
+      const createdVoucher = await createPaymentVoucher(voucherInput, true, previewSource === "spreadsheet");
 
       newVouchers.push(createdVoucher);
 

@@ -1,4 +1,4 @@
-import { isProjectSubCode } from "@/shared/constants/payment-options";
+import { isSubprojectSuffix } from "@/features/administration/subprojects";
 import { betaAccounts } from "@/lib/auth/beta-accounts";
 import {
   bankAccountNumberError,
@@ -213,7 +213,9 @@ export function normalizeBulkPaymentVoucherRow(
 
     division: normalizeText(values.division),
 
-    directorEmail: normalizeText(values.directorEmail).toLowerCase(),
+    projectSubCode: normalizeText(values.projectSubCode).toUpperCase() || undefined,
+
+    directorEmail: normalizeText(values.directorEmail).replace(/^.*<([^<>]+)>$/, "$1").trim().toLowerCase(),
 
     projectManagerEmail: normalizeText(
       values.projectManagerEmail,
@@ -337,11 +339,11 @@ export function validateBulkPaymentVoucherRow(
 
   if (
     row.projectSubCode !== undefined &&
-    !isProjectSubCode(row.projectSubCode.trim())
+    !isSubprojectSuffix(row.projectSubCode.trim())
   ) {
     errors.push({
       field: "projectSubCode",
-      message: "Choose a sub-project code (A1–A6).",
+      message: "Choose a valid subproject code.",
     });
   }
 

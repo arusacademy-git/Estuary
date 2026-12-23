@@ -16,6 +16,8 @@ import {
 } from "@prisma/client";
 
 import { programmeManagerIds } from "@/data/payment-requests/shared/programme-managers";
+import { loadInvoiceSubprojects } from "@/lib/administration/subproject-directory";
+import { validateInvoiceSubproject } from "@/features/administration/subprojects";
 import { prisma } from "@/lib/db/prisma";
 
 import type {
@@ -481,6 +483,7 @@ export async function getPaymentVoucherFromDatabase(id: string) {
 export async function createPaymentVoucherInDatabase(
   input: CreatePaymentVoucherInput,
   submitForApproval = true,
+  fromGoogleSheet = false,
 ) {
   const totalAmount = input.lines.reduce(
     (total, line) => total + line.quantity * line.unitAmount + line.taxAmount,
@@ -534,6 +537,16 @@ export async function createPaymentVoucherInDatabase(
       input.submitterId,
     );
 
+    if (fromGoogleSheet) {
+      await requireDirectorMembership(transaction, input.organizationId, input.directorId);
+      const subprojects = await loadInvoiceSubprojects(transaction, input.organizationId, input.division);
+      if (input.projectSubCode) {
+        if (subprojects.source !== "ADMIN")
+          throw new Error("The selected project has no subprojects configured in Estuary.");
+        validateInvoiceSubproject(subprojects, input.projectSubCode);
+      }
+    }
+
     const accountCodes = [
       ...new Set(input.lines.map((line) => line.accountCode)),
     ];
@@ -541,12 +554,16 @@ export async function createPaymentVoucherInDatabase(
       where: {
         organization_id: input.organizationId,
         code: { in: accountCodes },
+        ...(fromGoogleSheet ? { is_active: true } : {}),
       },
       select: { id: true, code: true },
     });
     const accountIdByCode = new Map(
       accounts.map((account) => [account.code, account.id]),
     );
+    if (fromGoogleSheet && accountIdByCode.size !== accountCodes.length) {
+      throw new Error("Choose active account codes in Estuary and reload the Google Sheet.");
+    }
     const voucherNumber = await nextVoucherNumber(
       transaction,
       input.organizationId,

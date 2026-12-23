@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { auth } from '@/auth';
 
 const maximumSheetSize = 2_000_000;
 const googleSheetCacheTtlMs = 30_000;
@@ -182,6 +183,12 @@ async function fetchGoogleSheetCsv(
 export async function POST(
   request: Request,
 ) {
+  if (!(await auth())?.user) {
+    return NextResponse.json(
+      { error: { message: 'Sign in to import a Payment Voucher sheet.' } },
+      { status: 401 },
+    );
+  }
   try {
     const body =
       (await request.json()) as {

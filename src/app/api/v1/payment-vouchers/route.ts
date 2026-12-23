@@ -1,4 +1,5 @@
 import { isProjectSubCode } from "@/shared/constants/payment-options";
+import { isSubprojectSuffix } from "@/features/administration/subprojects";
 import { auth } from "@/auth";
 import { z } from "zod";
 
@@ -33,9 +34,6 @@ const createPaymentVoucherSchema = z
     projectSubCode: z
       .string()
       .trim()
-      .refine(isProjectSubCode, {
-        message: "Choose a project sub-code (A1–A6).",
-      })
       .optional(),
     recipientName: z.string().trim().min(1),
     recipientEmail: z.string().trim().email(),
@@ -48,8 +46,13 @@ const createPaymentVoucherSchema = z
     purpose: z.string().trim().min(1),
     lines: z.array(lineSchema).min(1),
     submitForApproval: z.boolean().default(true),
+    fromGoogleSheet: z.boolean().default(false),
   })
   .superRefine((value, context) => {
+    if (value.projectSubCode !== undefined &&
+      !(value.fromGoogleSheet ? isSubprojectSuffix : isProjectSubCode)(value.projectSubCode)) {
+      context.addIssue({ code: "custom", path: ["projectSubCode"], message: "Choose a valid subproject code." });
+    }
     const identityError = identificationNumberError(value.recipientIc ?? "");
     if (identityError)
       context.addIssue({
@@ -118,7 +121,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const { submitForApproval, ...input } = parsed.data;
+  const { submitForApproval, fromGoogleSheet, ...input } = parsed.data;
 
   try {
     const voucher = await createPaymentVoucherInDatabase(
@@ -128,6 +131,7 @@ export async function POST(request: Request) {
         submitterId: session.user.userId,
       },
       submitForApproval,
+      fromGoogleSheet,
     );
     if (submitForApproval) scheduleSlackRequestNotice(voucher.id, "submitted");
     return dataResponse(voucher, { status: 201 });

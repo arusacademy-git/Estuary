@@ -1,0 +1,45 @@
+import { describe, expect, it } from "vitest";
+
+import { createRowsFromCsv, validateBulkSheetOptions } from "./bulk-google-sheet";
+import { convertBulkRowToCreatePaymentVoucherInput } from "./bulk-upload";
+
+const headers =
+  "PV Date,Recipient Name,Recipient Email,Recipient Is Malaysian,Recipient IC Number,Payment Method,Purpose of Payment,Project Name,Subproject,Director Email,Account Code,Line Description,Quantity,Unit Amount";
+const data =
+  "2026-12-23,Dummy One,one@example.invalid,Yes,010101010101,Cash,TEST ONLY,PILOT-A,travel,Example Director <director@example.invalid>,900-001,Dummy transport,1,25";
+const directors = [{ email: "director@example.invalid", name: "Example Director", id: "pilot-director" }];
+const directory = {
+  projects: [{ code: "PILOT-A", subprojects: ["TRAVEL"], managerEmail: "" }],
+  accounts: ["900-001"],
+  directors,
+};
+
+describe("PV pilot spreadsheet import", () => {
+  it("maps reordered headers and preserves subproject, recipient identifiers, and amount", () => {
+    const rows = createRowsFromCsv(`${headers}\n${data}\n${data.replace("Dummy One", "Dummy Two")}`);
+    expect(rows).toHaveLength(2);
+    expect(validateBulkSheetOptions(rows[0], directory)).toEqual([]);
+    expect(convertBulkRowToCreatePaymentVoucherInput(rows[0], "requester", directors)).toMatchObject({
+      projectSubCode: "TRAVEL",
+      recipientIc: "010101010101",
+      directorId: "pilot-director",
+      lines: [{ accountCode: "900-001", unitAmount: 25 }],
+    });
+  });
+
+  it("accepts an older sheet without a Subproject column", () => {
+    const [row] = createRowsFromCsv(
+      `${headers.replace("Subproject,", "")}\n${data.replace("travel,", "").replace("900-001", "900-001 Transport")}`,
+      directory,
+    );
+    expect(row.projectSubCode).toBeUndefined();
+    expect(row.accountCode).toBe("900-001");
+    expect(validateBulkSheetOptions(row, directory)).toEqual([]);
+  });
+
+  it("reports stale directory choices before approval", () => {
+    const [row] = createRowsFromCsv(`${headers}\n${data}`);
+    expect(validateBulkSheetOptions({ ...row, projectSubCode: "OTHER", accountCode: "OLD" }, directory)
+      .map(({ field }) => field)).toEqual(["projectSubCode", "accountCode"]);
+  });
+});

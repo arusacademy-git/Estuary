@@ -1,4 +1,4 @@
-import { isProjectSubCode } from "@/shared/constants/payment-options";
+import { isSubprojectSuffix } from "@/features/administration/subprojects";
 import { betaAccounts } from "@/lib/auth/beta-accounts";
 import type { BulkDirector } from "@/domain/payment-vouchers/bulk-upload";
 import {
@@ -88,9 +88,9 @@ export function validateBulkPaymentVoucherRow(
     addError(errors, "division", sharedErrors.project);
     if (
         row.projectSubCode !== undefined &&
-        !isProjectSubCode(row.projectSubCode.trim())
+        !isSubprojectSuffix(row.projectSubCode.trim())
     ) {
-        addError(errors, "projectSubCode", "Choose a sub-project code (A1–A6).");
+        addError(errors, "projectSubCode", "Choose a valid subproject code.");
     }
     addError(
         errors,

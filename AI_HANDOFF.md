@@ -1,5 +1,11 @@
 # AI_HANDOFF.md
 
+## Session update - Bulk Payment Voucher Google Sheets pilot
+
+- Created a separate native pilot Sheet with dummy data, a Subproject column, and a bound Estuary menu. The main template and organization gallery were left alone. Tested the menu appearing and a dummy Project edit updating the available subprojects and Manager in the Sheet.
+- Bulk PV accepts the revised headers and the original layout. It checks project, optional subproject, account code, and Director against the current organization before submitting Sheet rows. Official PV numbers still come from the existing server allocator.
+- The refresh menu uses a five-minute lookup code from signed-in Estuary Bulk PV. The source is in scripts/pv-bulk-sheet.gs. Pending merge/deploy and a test-only run from a fresh Sheet copy through PV number creation. Private Sheet link import is still required for real IC and bank details.
+
 ## Session update - Invoice requester visibility
 
 - Refs #254. My Requests uses the authenticated submitter scope for Invoice Payments, including completed invoices. Invoice details use the API's access decision and display a result only for the requested record.
