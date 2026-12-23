@@ -1,3 +1,7 @@
+/**
+ * @OnlyCurrentDoc
+ */
+
 const PV_OPTIONS_URL = 'https://estuary.arus.cc/api/v1/payment-vouchers/bulk/google-sheet/options';
 const PV_TRANSFER_URL = 'https://estuary.arus.cc/api/v1/payment-vouchers/bulk/google-sheet/transfer';
 const PV_ENTRY_TAB = 'Payment Vouchers';
@@ -53,7 +57,7 @@ function sendPrivatePvSheet() {
     muteHttpExceptions: true,
   });
   if (response.getResponseCode() !== 200) {
-    SpreadsheetApp.getUi().alert('Could not send this copy. Get a fresh private Sheet code and try again.');
+    SpreadsheetApp.getUi().alert('Could not send this copy (HTTP ' + response.getResponseCode() + '). Get a fresh private Sheet code and try again.');
     return;
   }
   workbook.toast('Private copy sent. Paste the Payment Vouchers tab link into Estuary Bulk PV.');

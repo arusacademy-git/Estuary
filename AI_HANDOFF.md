@@ -1,5 +1,10 @@
 # AI_HANDOFF.md
 
+## Session update - Bulk PV access for assigned Project Managers
+
+- Refs #361. Penang returned HTTP 401 at private Sheet transfer for an account with an active project manager assignment and no direct organization role. Sheet transfer, bulk jobs, and voucher creation now share the requester membership check and recognize active Project Manager assignments in the same organization.
+- Restricted the pilot Apps Script to its current document and verified the resulting Google consent prompt. The isolated integration test uses a manager without a direct role and covers the transfer and status endpoints, 100 vouchers, and loss of access after deactivating the assignment. Live import and writeback need a rerun after deploying the fix.
+
 ## Session update - Submit up to 100 Bulk PVs from a private Sheet
 
 - Closes #359. Bulk PV saves each result to the existing database queue and resumes interrupted work. Stable Sheet row keys prevent the same row from creating another voucher on retry or reimport. No Prisma migration is required.

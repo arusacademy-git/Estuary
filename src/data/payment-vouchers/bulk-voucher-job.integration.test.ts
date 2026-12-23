@@ -17,12 +17,14 @@ vi.mock("@/auth", () => ({ auth: vi.fn() }));
 vi.mock("@/lib/slack/request-thread", () => ({ deliverSlackRequestNotice: vi.fn() }));
 
 import { prisma } from "@/lib/db/prisma";
-import { startBulkVoucherJob, getBulkVoucherJob, processBulkVoucherJob, runNextBulkVoucherJob, bulkVoucherSheetStatuses } from "./bulk-voucher-job";
-import { stagePrivatePvSheet, readPrivatePvSheet } from "./private-sheet-transfer";
+import { startBulkVoucherJob, getBulkVoucherJob, processBulkVoucherJob, runNextBulkVoucherJob, bulkVoucherSheetStatuses, canSubmitBulkVouchers } from "./bulk-voucher-job";
+import { readPrivatePvSheet } from "./private-sheet-transfer";
 import { bulkVoucherSheetKey } from "@/domain/payment-vouchers/bulk-voucher-job";
+import { GET as sheetStatus, POST as sendSheet } from "@/app/api/v1/payment-vouchers/bulk/google-sheet/transfer/route";
+import { issuePvSheetCode } from "@/lib/auth/pv-sheet-code";
 
 describe.skipIf(!deps)("Bulk PV with disposable PostgreSQL", () => {
-  const actor = { userId: "bulk-fixture-staff", organizationId: "bulk-fixture-org" };
+  const actor = { userId: "bulk-fixture-manager", organizationId: "bulk-fixture-org" };
   const directorId = "bulk-fixture-director";
   const sourceUrl = "https://docs.google.com/spreadsheets/d/isolated-test-fixture/edit?gid=42";
   let db: { exec(sql: string): Promise<unknown>; close(): Promise<void> } | undefined;
@@ -43,15 +45,18 @@ describe.skipIf(!deps)("Bulk PV with disposable PostgreSQL", () => {
     server = socket;
     await socket.start();
     await prisma.organization.create({ data: { id: actor.organizationId, name: "Isolated Dummy Org", registration_no: "TEST", registered_address: "Fixture" } });
-    for (const [id, role] of [[actor.userId, "STAFF"], [directorId, "DIRECTOR"]] as const) {
+    for (const [id, role] of [[actor.userId, null], [directorId, "DIRECTOR"]] as const) {
       await prisma.user.create({ data: { id, email: id + "@example.invalid", name: id } });
-      await prisma.userOrgMembership.create({ data: { user_id: id, organization_id: actor.organizationId, membership_status: "ACTIVE", roles: { create: { role } } } });
+      await prisma.userOrgMembership.create({ data: { user_id: id, organization_id: actor.organizationId, membership_status: "ACTIVE", ...(role ? { roles: { create: { role } } } : {}) } });
     }
-    await prisma.project.create({ data: { organization_id: actor.organizationId, code: "PILOT-A", name: "Dummy", subprojects: { create: { suffix: "TRAVEL", name: "Dummy" } } } });
+    const project = await prisma.project.create({ data: { organization_id: actor.organizationId, code: "PILOT-A", name: "Dummy", subprojects: { create: { suffix: "TRAVEL", name: "Dummy" } } } });
+    const manager = await prisma.userOrgMembership.findFirstOrThrow({ where: { user_id: actor.userId } });
+    await prisma.projectManagerAssignment.create({ data: { project_id: project.id, membership_id: manager.id } });
     await prisma.glAccount.create({ data: { organization_id: actor.organizationId, code: "900-001", name: "Dummy" } });
   }, 90_000);
 
   afterAll(async () => {
+    vi.unstubAllEnvs();
     await prisma.$disconnect();
     await server?.stop();
     await db?.close();
@@ -68,7 +73,12 @@ describe.skipIf(!deps)("Bulk PV with disposable PostgreSQL", () => {
     const rows = Array.from({ length: 100 }, (_, i) => row(`Dummy ${i}`));
     const sheetKey = bulkVoucherSheetKey(sourceUrl);
     const anotherUser = { ...actor, userId: "different-user" };
-    await stagePrivatePvSheet(actor, sheetKey, "fixture,only");
+    vi.stubEnv("AUTH_SECRET", "disposable-pv-sheet-test-secret");
+    const transferUrl = "https://estuary.example/api/v1/payment-vouchers/bulk/google-sheet/transfer";
+    const headers = { Authorization: `Bearer ${await issuePvSheetCode(actor, "transfer")}` };
+    expect(await canSubmitBulkVouchers(actor)).toBe(true);
+    expect(await canSubmitBulkVouchers({ ...actor, userId: directorId })).toBe(false);
+    expect((await sendSheet(new Request(transferUrl, { headers, method: "POST", body: JSON.stringify({ url: sourceUrl, csv: "fixture,only" }) }))).status).toBe(200);
     expect(await readPrivatePvSheet(actor, sheetKey)).toBe("fixture,only");
     expect(await readPrivatePvSheet(anotherUser, sheetKey)).toBeNull();
     const start = (entries: typeof rows) => startBulkVoucherJob(actor, { requestId: randomUUID(), sourceUrl, rows: entries });
@@ -80,6 +90,10 @@ describe.skipIf(!deps)("Bulk PV with disposable PostgreSQL", () => {
     expect(new Set(completed?.items.map(({ voucherNumber }) => voucherNumber)).size).toBe(100);
     expect(await prisma.submission.count()).toBe(100);
     expect(await bulkVoucherSheetStatuses(actor, sheetKey)).toHaveLength(100);
+    const statusRequest = () => new Request(`${transferUrl}?url=${encodeURIComponent(sourceUrl)}`, { headers });
+    const statuses = await sheetStatus(statusRequest());
+    expect(statuses.status).toBe(200);
+    expect((await statuses.json()).statuses).toHaveLength(100);
     console.log(`100 dummy PVs written in ${Math.round(performance.now() - initialTime)} ms.`);
 
     const repeat = await start(rows.slice().reverse());
@@ -103,5 +117,8 @@ describe.skipIf(!deps)("Bulk PV with disposable PostgreSQL", () => {
     expect((await getBulkVoucherJob(actor, interrupted.id))?.status).toBe("COMPLETE");
     expect(await prisma.submission.count()).toBe(102);
     expect(await getBulkVoucherJob(anotherUser, job.id)).toBeNull();
+    await prisma.projectManagerAssignment.updateMany({ data: { is_active: false } });
+    expect(await canSubmitBulkVouchers(actor)).toBe(false);
+    expect((await sheetStatus(statusRequest())).status).toBe(401);
   }, 120_000);
 });

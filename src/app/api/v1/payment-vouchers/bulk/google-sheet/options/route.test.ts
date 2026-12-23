@@ -33,6 +33,17 @@ describe("Bulk PV Sheet refresh", () => {
     expect((await POST()).status).toBe(401);
   });
 
+  it("cannot issue a private transfer code to an ineligible member", async () => {
+    mocks.auth.mockResolvedValue({ user: actor });
+    mocks.membership.mockResolvedValue(null);
+    const response = await POST(new Request(url, {
+      method: "POST",
+      body: JSON.stringify({ purpose: "transfer" }),
+    }));
+    expect(response.status).toBe(403);
+    expect(await response.json()).not.toHaveProperty("code");
+  });
+
   it("uses the refresh code's organization and exposes only active choices", async () => {
     mocks.auth.mockResolvedValue({ user: actor });
     const { code } = await (await POST()).json();

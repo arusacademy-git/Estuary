@@ -1,4 +1,5 @@
 import { auth } from "@/auth";
+import { canSubmitBulkVouchers } from "@/data/payment-vouchers/bulk-voucher-job";
 import { hiddenProjectCodes } from "@/lib/administration/subproject-directory";
 import { issuePvSheetCode, readPvSheetCode } from "@/lib/auth/pv-sheet-code";
 import { prisma } from "@/lib/db/prisma";
@@ -9,7 +10,11 @@ export async function POST(request?: Request) {
   const actor = (await auth())?.user;
   if (!actor) return Response.json({ message: "Sign in to Estuary first." }, { status: 401 });
   const input = await request?.json().catch(() => null);
-  const code = await issuePvSheetCode(actor, input?.purpose === "transfer" ? "transfer" : "options");
+  const purpose = input?.purpose === "transfer" ? "transfer" : "options";
+  if (purpose === "transfer" && !(await canSubmitBulkVouchers(actor))) {
+    return Response.json({ message: "You need an active Staff, Project Manager or Finance membership to submit Payment Vouchers." }, { status: 403, headers: privateHeaders });
+  }
+  const code = await issuePvSheetCode(actor, purpose);
   if (!code) return Response.json({ message: "Sheet access codes are unavailable." }, { status: 503 });
   return Response.json({ code }, { headers: privateHeaders });
 }
