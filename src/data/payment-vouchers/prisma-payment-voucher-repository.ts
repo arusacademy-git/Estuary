@@ -1118,30 +1118,44 @@ export class PaymentVoucherRequesterMembershipError extends Error {
   }
 }
 
-async function requirePaymentVoucherRequesterMembership(
+export function findPaymentVoucherRequesterMembership(
   transaction: Prisma.TransactionClient,
   organizationId: string,
   requesterId: string,
 ) {
-  const membership = await transaction.userOrgMembership.findFirst({
+  const now = new Date();
+  return transaction.userOrgMembership.findFirst({
     where: {
       organization_id: organizationId,
       user_id: requesterId,
       is_active: true,
       membership_status: "ACTIVE",
-      roles: {
-        some: {
-          role: {
-            in: ["STAFF", "MANAGER", "FINANCE_ADMIN"],
+      OR: [
+        { roles: { some: { role: { in: ["STAFF", "MANAGER", "FINANCE_ADMIN"] } } } },
+        {
+          managed_projects: {
+            some: {
+              is_active: true,
+              effective_from: { lte: now },
+              OR: [{ effective_until: null }, { effective_until: { gt: now } }],
+              project: { organization_id: organizationId, is_active: true, is_archived: false },
+            },
           },
         },
-      },
+      ],
     },
     select: {
       id: true,
     },
   });
+}
 
+async function requirePaymentVoucherRequesterMembership(
+  transaction: Prisma.TransactionClient,
+  organizationId: string,
+  requesterId: string,
+) {
+  const membership = await findPaymentVoucherRequesterMembership(transaction, organizationId, requesterId);
   if (!membership) {
     throw new PaymentVoucherRequesterMembershipError();
   }

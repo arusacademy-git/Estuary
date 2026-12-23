@@ -3,7 +3,7 @@ import type { Prisma } from "@prisma/client";
 import type { z } from "zod";
 
 import { auth } from "@/auth";
-import { createPaymentVoucherInDatabase } from "@/data/payment-vouchers/prisma-payment-voucher-repository";
+import { createPaymentVoucherInDatabase, findPaymentVoucherRequesterMembership } from "@/data/payment-vouchers/prisma-payment-voucher-repository";
 import { bulkVoucherSheetKey, type BulkVoucherResult } from "@/domain/payment-vouchers/bulk-voucher-job";
 import type { createPaymentVoucherSchema } from "@/domain/payment-vouchers/submission-schema";
 import { hiddenProjectCodes } from "@/lib/administration/subproject-directory";
@@ -41,16 +41,7 @@ export async function signedInBulkVoucherActor() {
 }
 
 export async function canSubmitBulkVouchers(actor: BulkVoucherActor) {
-  return Boolean(await prisma.userOrgMembership.findFirst({
-    where: {
-      organization_id: actor.organizationId,
-      user_id: actor.userId,
-      is_active: true,
-      membership_status: "ACTIVE",
-      roles: { some: { role: { in: ["STAFF", "MANAGER", "FINANCE_ADMIN"] } } },
-    },
-    select: { id: true },
-  }));
+  return Boolean(await findPaymentVoucherRequesterMembership(prisma, actor.organizationId, actor.userId));
 }
 
 function ownedJobs(actor: BulkVoucherActor) {
