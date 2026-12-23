@@ -1,5 +1,10 @@
 # AI_HANDOFF.md
 
+## Session update - Optional PV recipient email and Bank Rakyat account lengths
+
+- Recipient email is optional in manual forms, bulk Sheets, and the create and resubmit APIs. Provided emails are still validated. Records without email use the existing manually signed PV upload and continue to Finance verification.
+- Bank Rakyat account validation accepts exactly 10 or 12 digits. Both dummy lengths pass the updated pilot Sheet formula. No migration is required.
+
 ## Session update - Bulk Payment Voucher Google Sheets pilot
 
 - Created a separate native pilot Sheet with dummy data, a Subproject column, and a bound Estuary menu. The main template and organization gallery were left alone. Tested the menu appearing and a dummy Project edit updating the available subprojects and Manager in the Sheet.

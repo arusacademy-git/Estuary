@@ -5,7 +5,7 @@ const BANK_ACCOUNT_LENGTHS: Record<string, readonly number[]> = {
   ALRAJHI: [15, 16],
   'BANK ISLAM': [14],
   MUAMALAT: [14],
-  'BANK RAKYAT': [12],
+  'BANK RAKYAT': [10, 12],
   BSN: [16],
   CIMB: [10, 14],
   'HONG LEONG': [11, 13],

@@ -556,9 +556,7 @@ export function PaymentVoucherForm({
                 </FieldError>
               </label>
               <label className={styles.field}>
-                <span>
-                  Recipient email <em className={styles.requiredMarker}>*</em>
-                </span>
+                <span>Recipient email (optional)</span>
 
                 <input
                   {...invalidFieldProps(
@@ -569,7 +567,6 @@ export function PaymentVoucherForm({
                   placeholder="name@email.com"
                   name="recipientEmail"
                   onInput={() => clearFieldError("recipientEmail")}
-                  required
                   type="email"
                 />
                 <FieldError id="recipient-email-error">

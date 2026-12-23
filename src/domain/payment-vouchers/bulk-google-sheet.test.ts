@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { createRowsFromCsv, validateBulkSheetOptions } from "./bulk-google-sheet";
 import { convertBulkRowToCreatePaymentVoucherInput } from "./bulk-upload";
+import { validateBulkPaymentVoucherRow } from "./bulk-validation";
 
 const headers =
   "PV Date,Recipient Name,Recipient Email,Recipient Is Malaysian,Recipient IC Number,Payment Method,Purpose of Payment,Project Name,Subproject,Director Email,Account Code,Line Description,Quantity,Unit Amount";
@@ -41,5 +42,14 @@ describe("PV pilot spreadsheet import", () => {
     const [row] = createRowsFromCsv(`${headers}\n${data}`);
     expect(validateBulkSheetOptions({ ...row, projectSubCode: "OTHER", accountCode: "OLD" }, directory)
       .map(({ field }) => field)).toEqual(["projectSubCode", "accountCode"]);
+  });
+
+  it("imports and validates a voucher without a Recipient Email column", () => {
+    const [row] = createRowsFromCsv(
+      `${headers.replace("Recipient Email,", "")}\n${data.replace("one@example.invalid,", "")}`,
+    );
+    expect(validateBulkPaymentVoucherRow(row, directors).isValid).toBe(true);
+    expect(convertBulkRowToCreatePaymentVoucherInput(row, "requester", directors).recipientEmail).toBe("");
+    expect(validateBulkPaymentVoucherRow({ ...row, recipientEmail: "invalid" }, directors).isValid).toBe(false);
   });
 });

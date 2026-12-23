@@ -324,7 +324,7 @@ export async function downloadPaymentVoucherExcelTemplate() {
     ],
     [
       'Required fields',
-      'Complete all required fields before uploading.',
+      'Complete all required fields before uploading. Recipient email is optional.',
     ],
     [
       'Sample row',

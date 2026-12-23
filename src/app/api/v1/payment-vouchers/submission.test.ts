@@ -50,10 +50,10 @@ const input = {
   ],
 };
 
-function request() {
+function request(overrides: Partial<typeof input> = {}) {
   return new Request('http://localhost/api/v1/payment-vouchers', {
     method: 'POST',
-    body: JSON.stringify(input),
+    body: JSON.stringify({ ...input, ...overrides }),
   });
 }
 
@@ -75,7 +75,8 @@ describe('Payment Voucher requester', () => {
         organizationId: staff.organizationId,
         submitterId: staff.userId,
       }),
-      true
+      true,
+      false,
     );
     expect((await resubmitVoucher(request(), context)).status).toBe(200);
     expect(resubmit).toHaveBeenCalledWith(
@@ -101,6 +102,28 @@ describe('Payment Voucher requester', () => {
     expect(create).not.toHaveBeenCalled();
     expect(resubmit).not.toHaveBeenCalled();
     expect(submitDraft).not.toHaveBeenCalled();
+  });
+
+  it.each(['0123456789', '012345678901'])(
+    'accepts Bank Rakyat account %s and optional recipient email',
+    async (bankAccountNumber) => {
+      const payment = { paymentMethod: 'Bank Transfer', bankName: 'BANK RAKYAT', bankAccountNumber };
+      expect((await createVoucher(request({ ...payment, recipientEmail: undefined }))).status).toBe(201);
+      expect(create).toHaveBeenCalledWith(
+        expect.objectContaining({ recipientEmail: '', bankAccountNumber }),
+        true,
+        false,
+      );
+      expect((await resubmitVoucher(request({ ...payment, recipientEmail: '   ' }), context)).status).toBe(200);
+      expect(resubmit).toHaveBeenCalledWith(voucher.id, expect.objectContaining({ recipientEmail: '', bankAccountNumber }));
+    },
+  );
+
+  it('rejects an invalid recipient email when one is entered', async () => {
+    expect((await createVoucher(request({ recipientEmail: 'invalid' }))).status).toBe(400);
+    expect((await resubmitVoucher(request({ recipientEmail: 'invalid' }), context)).status).toBe(400);
+    expect(create).not.toHaveBeenCalled();
+    expect(resubmit).not.toHaveBeenCalled();
   });
 
   it('reports an ineligible membership as forbidden and skips Slack', async () => {

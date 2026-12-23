@@ -36,7 +36,7 @@ const createPaymentVoucherSchema = z
       .trim()
       .optional(),
     recipientName: z.string().trim().min(1),
-    recipientEmail: z.string().trim().email(),
+    recipientEmail: z.string().trim().pipe(z.union([z.literal(""), z.email()])).default(""),
     recipientReference: z.string().trim().optional(),
     recipientIc: z.string().trim().optional(),
     recipientIsMalaysian: z.boolean(),

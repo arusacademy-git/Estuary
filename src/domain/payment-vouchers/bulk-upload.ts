@@ -380,14 +380,7 @@ export function validateBulkPaymentVoucherRow(
     "Recipient name is required.",
   );
 
-  addRequiredError(
-    errors,
-    "recipientEmail",
-    row.recipientEmail,
-    "Recipient email is required.",
-  );
-
-  if (row.recipientEmail && !isValidEmail(row.recipientEmail)) {
+  if (row.recipientEmail.trim() && !isValidEmail(row.recipientEmail.trim())) {
     errors.push({
       field: "recipientEmail",
       message: "Recipient email is not valid.",

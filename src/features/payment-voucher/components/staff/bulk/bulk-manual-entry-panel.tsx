@@ -259,10 +259,9 @@ function VoucherEditor({
             errorId={errorId("recipientEmail")}
             errorMessage={fieldErrors.recipientEmail}
             field="recipientEmail"
-            label="Recipient email"
+            label="Recipient email (optional)"
             onUpdate={onUpdate}
             placeholder="name@email.com"
-            required
             type="email"
             value={row.recipientEmail}
           />

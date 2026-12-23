@@ -33,7 +33,6 @@ const requiredFields: BulkPaymentVoucherField[] = [
   "division",
   "directorEmail",
   "recipientName",
-  "recipientEmail",
   "recipientIsMalaysian",
   "paymentMethod",
   "purpose",
