@@ -1,5 +1,9 @@
 # AI_HANDOFF.md
 
+## Session update - Blank Manager cells in Bulk PV Sheets
+
+- Refs #363. Bulk PV dropdown refresh follows the Admin Manager picker eligibility across projects. It sends an empty Manager email when there is no eligible saved assignee, including a saved assignee who is filtered out of the Admin employee list. The existing Apps Script overwrites old values with that empty result on refresh. No live assignments were changed.
+
 ## Session update - Submit up to 100 Bulk PVs from a private Sheet
 
 - Closes #359. Bulk PV saves each result to the existing database queue and resumes interrupted work. Stable Sheet row keys prevent the same row from creating another voucher on retry or reimport. No Prisma migration is required.
