@@ -6,7 +6,7 @@ import { createRowsFromCsv, validateBulkSheetOptions, type BulkSheetOptions } fr
 import { validateBulkPaymentVoucherRows } from "@/domain/payment-vouchers/bulk-validation";
 import { readBetaSession } from "@/lib/auth/beta-accounts";
 import { useActiveDirectors } from "@/features/payment-request/components/shared/use-active-directors";
-import type { BulkPaymentVoucherRow } from "@/domain/payment-vouchers/bulk-upload";
+import { displayBulkPvDate, type BulkPaymentVoucherRow } from "@/domain/payment-vouchers/bulk-upload";
 
 import styles from "./bulk-payment-voucher.module.css";
 
@@ -283,7 +283,7 @@ export function BulkCsvUploadPanel({
                   return (
                     <tr key={row.rowId}>
                       <td>{index + 1}</td>
-                      <td>{row.pvDate || "—"}</td>
+                      <td>{displayBulkPvDate(row.pvDate) || "—"}</td>
                       <td>
                         <strong>{row.recipientName || "—"}</strong>
                         <small>{row.recipientEmail}</small>

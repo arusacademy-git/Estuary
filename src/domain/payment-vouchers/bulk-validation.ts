@@ -4,12 +4,12 @@ import type { BulkDirector } from "@/domain/payment-vouchers/bulk-upload";
 import {
     nonNegativeNumber,
     requiredText,
-    validDate,
     validEmail,
 } from "@/domain/validation/common-validation";
 import { validatePaymentVoucher } from "@/domain/payment-vouchers/validation";
 import {
     calculateBulkPaymentVoucherAmount,
+    normalizeBulkPvDate,
     type BulkPaymentVoucherField,
     type BulkPaymentVoucherRow,
     type BulkRowValidationResult,
@@ -81,7 +81,9 @@ export function validateBulkPaymentVoucherRow(
         ],
     });
 
-    addError(errors, "pvDate", validDate(row.pvDate, "PV date"));
+    addError(errors, "pvDate", row.pvDate.trim() && !normalizeBulkPvDate(row.pvDate)
+        ? "Enter a valid PV date in DD/MM/YYYY format."
+        : sharedErrors.pvDate);
     addError(errors, "recipientName", sharedErrors.recipientName);
     addError(errors, "recipientEmail", sharedErrors.recipientEmail);
     addError(errors, "recipientIc", sharedErrors.recipientIdentity);

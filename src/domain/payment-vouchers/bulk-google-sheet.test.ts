@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { createRowsFromCsv, validateBulkSheetOptions } from "./bulk-google-sheet";
-import { convertBulkRowToCreatePaymentVoucherInput } from "./bulk-upload";
+import { convertBulkRowToCreatePaymentVoucherInput, displayBulkPvDate } from "./bulk-upload";
 import { validateBulkPaymentVoucherRow } from "./bulk-validation";
 
 const headers =
@@ -51,5 +51,18 @@ describe("PV pilot spreadsheet import", () => {
     expect(validateBulkPaymentVoucherRow(row, directors).isValid).toBe(true);
     expect(convertBulkRowToCreatePaymentVoucherInput(row, "requester", directors).recipientEmail).toBe("");
     expect(validateBulkPaymentVoucherRow({ ...row, recipientEmail: "invalid" }, directors).isValid).toBe(false);
+  });
+
+  it("reads Generator dates as day/month/year and normalizes dates and dashed ICs for submission", () => {
+    const [row] = createRowsFromCsv(
+      `${headers}\n${data.replace("2026-12-23", "03/04/2026").replace("010101010101", "010101-01-0101")}`,
+    );
+    expect(displayBulkPvDate(row.pvDate)).toBe("03/04/2026");
+    expect(convertBulkRowToCreatePaymentVoucherInput(row, "requester", directors)).toMatchObject({
+      pvDate: "2026-04-03",
+      recipientIc: "010101010101",
+    });
+    expect(validateBulkPaymentVoucherRow({ ...row, pvDate: "31/02/2026" }, directors).errors)
+      .toContainEqual({ field: "pvDate", message: "Enter a valid PV date in DD/MM/YYYY format." });
   });
 });

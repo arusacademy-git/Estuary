@@ -209,7 +209,7 @@ export function normalizeBulkPaymentVoucherRow(
   return {
     rowId: createRowId(),
 
-    pvDate: normalizeText(values.pvDate),
+    pvDate: normalizeBulkPvDate(normalizeText(values.pvDate)) || normalizeText(values.pvDate),
 
     division: normalizeText(values.division),
 
@@ -288,14 +288,20 @@ function isValidEmail(value: string) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
 }
 
-function isValidDate(value: string) {
-  if (!value.trim()) {
-    return false;
-  }
+export function normalizeBulkPvDate(value: string) {
+  const text = value.trim();
+  const slashDate = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(text);
+  const iso = slashDate
+    ? `${slashDate[3]}-${slashDate[2].padStart(2, "0")}-${slashDate[1].padStart(2, "0")}`
+    : text;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return "";
+  const date = new Date(`${iso}T00:00:00Z`);
+  return Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== iso ? "" : iso;
+}
 
-  const date = new Date(`${value}T00:00:00`);
-
-  return !Number.isNaN(date.getTime());
+export function displayBulkPvDate(value: string) {
+  const iso = normalizeBulkPvDate(value);
+  return iso ? iso.split("-").reverse().join("/") : value;
 }
 
 function requiresBankInformation(paymentMethod: string) {
@@ -328,10 +334,10 @@ export function validateBulkPaymentVoucherRow(
 
   addRequiredError(errors, "pvDate", row.pvDate, "PV date is required.");
 
-  if (row.pvDate && !isValidDate(row.pvDate)) {
+  if (row.pvDate.trim() && !normalizeBulkPvDate(row.pvDate)) {
     errors.push({
       field: "pvDate",
-      message: "PV date must use a valid YYYY-MM-DD date.",
+      message: "Enter a valid PV date in DD/MM/YYYY format.",
     });
   }
 
@@ -541,7 +547,7 @@ export function convertBulkRowToCreatePaymentVoucherInput(
     directorId: director.id,
 
 
-    pvDate: row.pvDate.trim(),
+    pvDate: normalizeBulkPvDate(row.pvDate),
     division: row.division.trim(),
     ...(row.projectSubCode
       ? { projectSubCode: row.projectSubCode.trim() }

@@ -10,6 +10,7 @@ import { dataResponse } from "@/lib/api/response";
 import {
   bankAccountNumberError,
   identificationNumberError,
+  normalizeNumericIdentifier,
 } from "@/shared/payment-identity-validation";
 
 export const dynamic = "force-dynamic";
@@ -105,6 +106,7 @@ export async function POST(request: Request, context: RouteContext) {
       decodeURIComponent(id),
       {
         ...parsed.data,
+        recipientIc: normalizeNumericIdentifier(parsed.data.recipientIc ?? ""),
         organizationId: session.user.organizationId,
         submitterId: session.user.userId,
       },

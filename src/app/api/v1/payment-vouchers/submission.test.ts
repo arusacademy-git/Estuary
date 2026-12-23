@@ -126,6 +126,14 @@ describe('Payment Voucher requester', () => {
     expect(resubmit).not.toHaveBeenCalled();
   });
 
+  it('accepts a dashed IC and passes the normalized digits to storage', async () => {
+    const dashed = { recipientIc: '010101-01-0101' };
+    expect((await createVoucher(request(dashed))).status).toBe(201);
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({ recipientIc: '010101010101' }), true, false);
+    expect((await resubmitVoucher(request(dashed), context)).status).toBe(200);
+    expect(resubmit).toHaveBeenCalledWith(voucher.id, expect.objectContaining({ recipientIc: '010101010101' }));
+  });
+
   it('reports an ineligible membership as forbidden and skips Slack', async () => {
     create.mockRejectedValue(new PaymentVoucherRequesterMembershipError());
     expect((await createVoucher(request())).status).toBe(403);

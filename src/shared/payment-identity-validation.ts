@@ -26,7 +26,16 @@ export function identificationNumberError(value: string) {
   const digits = normalizeNumericIdentifier(value);
   if (!/^\d+$/.test(digits)) return 'Identification number must contain digits only.';
   if (digits.length !== 12) return 'Identification number must contain exactly 12 digits.';
+  const compact = value.replace(/\s/g, '');
+  if (!/^(?:\d{12}|\d{6}-\d{2}-\d{4})$/.test(compact)) {
+    return 'Use the identification number format YYMMDD-XX-XXXX.';
+  }
   return '';
+}
+
+export function formatIdentificationNumber(value: string) {
+  if (identificationNumberError(value)) return value;
+  return normalizeNumericIdentifier(value).replace(/^(\d{6})(\d{2})(\d{4})$/, '$1-$2-$3');
 }
 
 export function bankAccountNumberError(bankName: string, value: string) {

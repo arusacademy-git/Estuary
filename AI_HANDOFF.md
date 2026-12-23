@@ -1,5 +1,9 @@
 # AI_HANDOFF.md
 
+## Session update - Match Bulk PV Generator date and IC formats
+
+- The pilot Sheet and downloadable Bulk PV template display dates as DD/MM/YYYY and validate the IC layout YYMMDD-XX-XXXX. The importer supports the Generator display and legacy ISO dates, rejects invalid dates, and submits ISO dates and unpunctuated IC digits. No migration is required.
+
 ## Session update - Optional PV recipient email and Bank Rakyat account lengths
 
 - Recipient email is optional in manual forms, bulk Sheets, and the create and resubmit APIs. Provided emails are still validated. Records without email use the existing manually signed PV upload and continue to Finance verification.

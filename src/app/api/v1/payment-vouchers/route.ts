@@ -13,6 +13,7 @@ import { scheduleSlackRequestNotice } from "@/lib/slack/request-thread";
 import {
   bankAccountNumberError,
   identificationNumberError,
+  normalizeNumericIdentifier,
 } from "@/shared/payment-identity-validation";
 
 export const dynamic = "force-dynamic";
@@ -127,6 +128,7 @@ export async function POST(request: Request) {
     const voucher = await createPaymentVoucherInDatabase(
       {
         ...input,
+        recipientIc: normalizeNumericIdentifier(input.recipientIc ?? ""),
         organizationId: session.user.organizationId,
         submitterId: session.user.userId,
       },

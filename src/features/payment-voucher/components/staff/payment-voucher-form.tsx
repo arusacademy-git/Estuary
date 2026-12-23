@@ -19,7 +19,7 @@ import {
 import { useAdminAccountingOptions } from "@/features/administration/use-admin-accounting-options";
 import { parsePaymentAmountInput } from "@/shared/utils/payment-amount";
 import { PaymentAmountInput } from "@/shared/payment-amount-input";
-import { normalizeNumericIdentifier } from "@/shared/payment-identity-validation";
+import { formatIdentificationNumber, normalizeNumericIdentifier } from "@/shared/payment-identity-validation";
 import { hasValidationErrors } from "@/domain/validation/common-validation";
 import {
   type PaymentVoucherValidationErrors,
@@ -532,23 +532,16 @@ export function PaymentVoucherForm({
                     "recipient-identity-error",
                     fieldErrors.recipientIdentity,
                   )}
-                  defaultValue={initialVoucher?.recipientIc ?? ""}
+                  defaultValue={formatIdentificationNumber(initialVoucher?.recipientIc ?? "")}
                   placeholder="e.g. 900101-07-1234"
                   name="recipientIdentity"
                   inputMode="numeric"
-                  maxLength={12}
+                  maxLength={14}
                   required
                   type="text"
-                  onInput={(event) => {
-                    event.currentTarget.value = event.currentTarget.value
-                      .replace(/\D/g, "")
-                      .slice(0, 12);
-                    if (fieldErrors.recipientIdentity) {
-                      setFieldErrors((current) => ({
-                        ...current,
-                        recipientIdentity: undefined,
-                      }));
-                    }
+                  onInput={() => clearFieldError("recipientIdentity")}
+                  onBlur={(event) => {
+                    event.currentTarget.value = formatIdentificationNumber(event.currentTarget.value);
                   }}
                 />
                 <FieldError id="recipient-identity-error">

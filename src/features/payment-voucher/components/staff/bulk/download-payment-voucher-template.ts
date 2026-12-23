@@ -32,7 +32,7 @@ const sampleValues: Array<
   'amir@arus.example',
   'Demo Recipient',
   'recipient@example.com',
-  '000000000000',
+  '000000-00-0000',
   'Yes',
   'Bank Transfer',
   'Maybank',
@@ -92,7 +92,7 @@ export async function downloadPaymentVoucherExcelTemplate() {
    * initial page bundle until Staff requests
    * the template.
    */
-  const ExcelJS = await import('exceljs');
+  const { default: ExcelJS } = await import('exceljs');
 
   const workbook =
     new ExcelJS.Workbook();
@@ -185,7 +185,7 @@ export async function downloadPaymentVoucherExcelTemplate() {
    * Date formatting.
    */
   worksheet.getColumn(1).numFmt =
-    'yyyy-mm-dd';
+    'dd/mm/yyyy';
 
   /*
    * Prevent identifiers from becoming
@@ -224,7 +224,7 @@ export async function downloadPaymentVoucherExcelTemplate() {
       worksheet.getRow(rowNumber);
 
     row.getCell(1).numFmt =
-      'yyyy-mm-dd';
+      'dd/mm/yyyy';
 
     textColumnNumbers.forEach(
       (columnNumber) => {
@@ -242,6 +242,19 @@ export async function downloadPaymentVoucherExcelTemplate() {
 
     row.getCell(16).numFmt =
       '#,##0.00';
+
+    const ic = `F${rowNumber}`;
+    const digits = `SUBSTITUTE(${ic},"-","")`;
+    row.getCell(6).dataValidation = {
+      type: 'custom',
+      allowBlank: true,
+      formulae: [
+        `AND(LEN(${ic})=14,MID(${ic},7,1)="-",MID(${ic},10,1)="-",IFERROR(TEXT(VALUE(${digits}),"000000000000")=${digits},FALSE))`,
+      ],
+      showErrorMessage: true,
+      errorTitle: 'Invalid identification number',
+      error: 'Use YYMMDD-XX-XXXX.',
+    };
 
     /*
      * Malaysian dropdown.
@@ -316,11 +329,11 @@ export async function downloadPaymentVoucherExcelTemplate() {
     ],
     [
       'PV Date',
-      'Use the yyyy-mm-dd format.',
+      'Use the dd/mm/yyyy format.',
     ],
     [
       'IC and bank account',
-      'These columns are formatted as text. Do not change them to number format.',
+      'Use YYMMDD-XX-XXXX for the IC. Keep IC and bank account numbers formatted as text.',
     ],
     [
       'Required fields',
