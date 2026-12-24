@@ -1,3 +1,5 @@
+import { loadInvoiceSubprojects as loadTravelSubprojects } from "@/lib/administration/subproject-directory";
+import { validateInvoiceSubproject as validateTravelSubproject } from "@/features/administration/subprojects";
 import {
   bankTransaction,
   assertBankReservation,
@@ -7,7 +9,6 @@ import { ActorType, PaymentType, Prisma, StateGroup } from "@prisma/client";
 import type { DashboardSummaryRecord } from "@/domain/dashboard/types";
 import { findActiveRequesterProfile } from "@/data/employees/requester-profile";
 import type { SessionBetaRole } from "@/lib/auth/types";
-import { singleProgrammeManagerId } from "@/data/payment-requests/shared/programme-managers";
 import { prisma } from "@/lib/db/prisma";
 import { travelAllowancePaymentTarget } from "@/domain/payment-requests/travel-allowance/payment-timing";
 import type {
@@ -111,7 +112,9 @@ async function mapTravelAllowance(record: StoredTravelAllowance): Promise<
     requestNumber:
       record.submission_number ?? `TA-DRAFT-${record.id.slice(-6)}`,
     requestType: "TRAVEL_ALLOWANCE",
-    status: record.current_state_code as TravelAllowanceRecord["status"],
+    status: (record.current_state_code === "RETURNED_TO_STAFF"
+      ? "REJECTED"
+      : record.current_state_code) as TravelAllowanceRecord["status"],
     totalAmount: Number(record.total_amount),
     paymentDueDate: paymentTarget?.dueDate ?? "",
     paymentDueAt: paymentTarget?.dueAt,
@@ -430,11 +433,22 @@ export async function createTravelAllowanceInDatabase(
   const now = new Date();
 
   return prisma.$transaction(async (transaction) => {
-    const managerApproverId = await singleProgrammeManagerId(
+    await requireTravelManager(
       transaction,
       rawInput.organizationId,
-      rawInput.lines.map((line) => line.projectName),
+      rawInput.requesterId,
     );
+    if (rawInput.projectDirectorId === rawInput.requesterId)
+      throw Error(
+        "Choose another Director. You cannot approve your own request.",
+      );
+    await requireTravelRole(
+      transaction,
+      rawInput.organizationId,
+      rawInput.projectDirectorId,
+      "DIRECTOR",
+    );
+    const managerApproverId = rawInput.requesterId;
     const [organization, requester, director, profile] = await Promise.all([
       transaction.organization.findUnique({
         where: { id: rawInput.organizationId },
@@ -461,27 +475,42 @@ export async function createTravelAllowanceInDatabase(
       throw new Error("The Staff requester was not found in PostgreSQL.");
     if (!director)
       throw new Error("The assigned Director was not found in PostgreSQL.");
+    const directories = await Promise.all(
+      [
+        ...new Set(
+          rawInput.lines.map((line) => line.projectName.trim().toUpperCase()),
+        ),
+      ].map((code) =>
+        loadTravelSubprojects(transaction, rawInput.organizationId, code),
+      ),
+    );
+    const lines = rawInput.lines.map((line) => {
+      const directory = directories.find(
+        (entry) =>
+          entry.projectCode.toUpperCase() ===
+          line.projectName.trim().toUpperCase(),
+      )!;
+      const projectSubproject = validateTravelSubproject(
+        directory,
+        line.projectSubCode,
+      );
+      return {
+        ...line,
+        projectName: projectSubproject.projectCode,
+        projectSubCode: projectSubproject.suffix,
+        projectSubproject,
+      };
+    });
     const input = {
       ...rawInput,
+      lines,
+      requesterRole: "manager" as const,
       requesterPosition:
         profile?.position?.trim() || rawInput.requesterPosition,
       managerApproverId,
       managerApproverIds: [managerApproverId],
     };
 
-    const projectCodes = [
-      ...new Set(input.lines.map((line) => line.projectName)),
-    ];
-    const projects = await transaction.project.findMany({
-      where: {
-        organization_id: input.organizationId,
-        code: { in: projectCodes },
-      },
-      select: { id: true, code: true },
-    });
-    const projectIdByCode = new Map(
-      projects.map((project) => [project.code, project.id]),
-    );
     const requestNumber = await nextTravelAllowanceNumber(
       transaction,
       input.organizationId,
@@ -525,19 +554,13 @@ export async function createTravelAllowanceInDatabase(
                 ) + line.specialAllowance
               ).toFixed(2),
             ),
-            project_id: projectIdByCode.get(line.projectName),
+            project_id: line.projectSubproject.projectId,
           })),
         },
         approval_steps: {
           create: [
             {
               step_number: 1,
-              required_role: "MANAGER",
-              assigned_user_id: input.managerApproverId,
-              status_code: "BYPASSED",
-            },
-            {
-              step_number: 2,
               required_role: "DIRECTOR",
               assigned_user_id: input.projectDirectorId,
               status_code: "ACTIVE",
@@ -580,365 +603,32 @@ export async function createTravelAllowanceInDatabase(
 }
 
 export async function resubmitTravelAllowanceInDatabase(
-  id: string,
-  rawInput: CreateTravelAllowanceInput,
-) {
-  const totalAmount = rawInput.lines.reduce(
-    (sum, line) =>
-      sum +
-      line.meals.reduce(
-        (mealTotal, meal) => mealTotal + (meal === "BREAKFAST" ? 10 : 20),
-        0,
-      ) +
-      line.specialAllowance,
-    0,
-  );
-  if (totalAmount <= 0)
-    throw new Error("Travel Allowance total must be greater than RM 0.00.");
-
-  const startDate = [...rawInput.lines]
-    .map((line) => line.travelDate)
-    .sort()[0];
-  const endDate =
-    [...rawInput.lines]
-      .map((line) => line.travelDate)
-      .sort()
-      .at(-1) ?? startDate;
-
-  return prisma.$transaction(
-    async (transaction) => {
-      const current = await transaction.submission.findFirst({
-        where: { id, payment_type: PaymentType.TRAVEL_ALLOWANCE },
-        include: { approval_steps: true },
-      });
-      if (!current) throw new Error("Travel Allowance could not be found.");
-      if (current.current_state_code !== "RETURNED_TO_STAFF")
-        throw new Error(
-          "Only a Travel Allowance returned for correction can be edited.",
-        );
-      if (current.submitted_by_id !== rawInput.requesterId)
-        throw new Error(
-          "Only the original requester can edit this Travel Allowance.",
-        );
-
-      const managerApproverId = await singleProgrammeManagerId(
-        transaction,
-        current.organization_id,
-        rawInput.lines.map((line) => line.projectName),
-      );
-      const [director, profile] = await Promise.all([
-        transaction.user.findUnique({
-          where: { id: rawInput.projectDirectorId },
-          select: { id: true },
-        }),
-        findActiveRequesterProfile(
-          transaction,
-          current.organization_id,
-          current.submitted_by_id,
-        ),
-      ]);
-      if (!director)
-        throw new Error("The assigned Director was not found in PostgreSQL.");
-      const input = {
-        ...rawInput,
-        requesterPosition:
-          profile?.position?.trim() || rawInput.requesterPosition,
-        managerApproverId,
-        managerApproverIds: [managerApproverId],
-      };
-
-      const projectCodes = [
-        ...new Set(input.lines.map((line) => line.projectName)),
-      ];
-      const projects = await transaction.project.findMany({
-        where: {
-          organization_id: current.organization_id,
-          code: { in: projectCodes },
-        },
-        select: { id: true, code: true },
-      });
-      const projectIdByCode = new Map(
-        projects.map((project) => [project.code, project.id]),
-      );
-      const nextState = "PENDING_DIRECTOR_APPROVAL";
-      const nextAssignee = input.projectDirectorId;
-
-      const stepIds = current.approval_steps.map((step) => step.id);
-      await transaction.approvalDecision.deleteMany({
-        where: { approval_step_id: { in: stepIds } },
-      });
-      const managerStep = current.approval_steps.find(
-        (step) => step.required_role === "MANAGER",
-      );
-      const directorStep = current.approval_steps.find(
-        (step) => step.required_role === "DIRECTOR",
-      );
-      if (!managerStep || !directorStep)
-        throw new Error("Travel Allowance approval steps are incomplete.");
-      await transaction.approvalStep.update({
-        where: { id: managerStep.id },
-        data: {
-          assigned_user_id: input.managerApproverId,
-          status_code: "BYPASSED",
-        },
-      });
-      await transaction.approvalStep.update({
-        where: { id: directorStep.id },
-        data: {
-          assigned_user_id: input.projectDirectorId,
-          status_code: "ACTIVE",
-        },
-      });
-
-      await transaction.travelAllowanceDetail.update({
-        where: { submission_id: id },
-        data: {
-          purpose_text: input.remarks,
-          travel_start_date: new Date(`${startDate}T12:00:00Z`),
-          travel_end_date: new Date(`${endDate}T12:00:00Z`),
-          manager_user_id: input.managerApproverId,
-          director_user_id: input.projectDirectorId,
-          paid_at: null,
-          paid_reference: null,
-        },
-      });
-      await transaction.submissionLine.deleteMany({
-        where: { submission_id: id },
-      });
-      await transaction.submissionLine.createMany({
-        data: input.lines.map((line, index) => ({
-          submission_id: id,
-          line_number: index + 1,
-          description: line.reason,
-          amount: new Prisma.Decimal(
-            (
-              line.meals.reduce(
-                (sum, meal) => sum + (meal === "BREAKFAST" ? 10 : 20),
-                0,
-              ) + line.specialAllowance
-            ).toFixed(2),
-          ),
-          project_id: projectIdByCode.get(line.projectName),
-        })),
-      });
-      await transaction.submissionTransition.create({
-        data: {
-          submission_id: id,
-          from_state_code: "RETURNED_TO_STAFF",
-          action_code: "RESUBMIT",
-          to_state_code: nextState,
-          actor_type: ActorType.INTERNAL_USER,
-          actor_user_id: input.requesterId,
-          metadata_json: { snapshot: input } as Prisma.InputJsonValue,
-        },
-      });
-      await transaction.submission.update({
-        where: { id },
-        data: {
-          current_state_code: nextState,
-          current_state_group: StateGroup.IN_REVIEW,
-          current_assignee_id: nextAssignee,
-          total_amount: new Prisma.Decimal(totalAmount.toFixed(2)),
-          description: `Travel Allowance for ${input.lines.length} travel ${input.lines.length === 1 ? "entry" : "entries"}`,
-          submitted_at: new Date(),
-          closed_at: null,
-        },
-      });
-      await transaction.auditEvent.create({
-        data: {
-          organization_id: current.organization_id,
-          submission_id: id,
-          event_type: "travel_allowance.resubmitted",
-          actor_type: ActorType.INTERNAL_USER,
-          actor_user_id: input.requesterId,
-          payload_json: {
-            requestNumber: current.submission_number,
-            totalAmount: totalAmount.toFixed(2),
-            managerId: input.managerApproverId,
-            directorId: input.projectDirectorId,
-          },
-        },
-      });
-      return mapTravelAllowance(
-        await transaction.submission.findUniqueOrThrow({
-          where: { id },
-          include: travelAllowanceInclude,
-        }),
-      );
-    },
-    { timeout: 15_000 },
+  _id: string,
+  _input: CreateTravelAllowanceInput,
+): Promise<TravelAllowanceRecord> {
+  void _id;
+  void _input;
+  throw Error(
+    "Rejected Travel Allowances are closed and cannot be amended. Submit a new form.",
   );
 }
-
 export async function reviewTravelAllowanceByManagerInDatabase(
-  id: string,
-  managerId: string,
-  organizationId: string,
-) {
-  return prisma.$transaction(async (transaction) => {
-    const current = await transaction.submission.findFirst({
-      where: {
-        id,
-        organization_id: organizationId,
-        payment_type: PaymentType.TRAVEL_ALLOWANCE,
-      },
-      include: { travel_detail: true, approval_steps: true },
-    });
-    if (!current) throw new Error("Travel Allowance could not be found.");
-    if (current.current_state_code !== "PENDING_MANAGER_REVIEW") {
-      throw new Error(
-        "This Travel Allowance is no longer awaiting Manager review.",
-      );
-    }
-    if (current.current_assignee_id !== managerId) {
-      throw new Error("This Travel Allowance is assigned to another Manager.");
-    }
-    const directorId = current.travel_detail?.director_user_id;
-    if (!directorId)
-      throw new Error("The assigned Project Director is missing.");
-    const managerStep = current.approval_steps.find(
-      (step) => step.required_role === "MANAGER",
-    );
-    const directorStep = current.approval_steps.find(
-      (step) => step.required_role === "DIRECTOR",
-    );
-    if (!managerStep || !directorStep) {
-      throw new Error("Travel Allowance approval steps are incomplete.");
-    }
-
-    await transaction.approvalDecision.create({
-      data: {
-        approval_step_id: managerStep.id,
-        decision_code: "APPROVED",
-        decided_by_user_id: managerId,
-      },
-    });
-    await transaction.approvalStep.update({
-      where: { id: managerStep.id },
-      data: { status_code: "COMPLETE" },
-    });
-    await transaction.approvalStep.update({
-      where: { id: directorStep.id },
-      data: { status_code: "ACTIVE", assigned_user_id: directorId },
-    });
-    await transaction.submissionTransition.create({
-      data: {
-        submission_id: current.id,
-        from_state_code: current.current_state_code,
-        action_code: "REVIEW_BY_MANAGER",
-        to_state_code: "PENDING_DIRECTOR_APPROVAL",
-        actor_type: ActorType.INTERNAL_USER,
-        actor_user_id: managerId,
-      },
-    });
-    await transaction.submission.update({
-      where: { id: current.id },
-      data: {
-        current_state_code: "PENDING_DIRECTOR_APPROVAL",
-        current_assignee_id: directorId,
-      },
-    });
-    await transaction.auditEvent.create({
-      data: {
-        organization_id: current.organization_id,
-        submission_id: current.id,
-        event_type: "travel_allowance.manager_reviewed",
-        actor_type: ActorType.INTERNAL_USER,
-        actor_user_id: managerId,
-        payload_json: { directorId },
-      },
-    });
-
-    const updated = await transaction.submission.findUniqueOrThrow({
-      where: { id: current.id },
-      include: travelAllowanceInclude,
-    });
-    return mapTravelAllowance(updated);
-  });
+  _id: string,
+  _managerId: string,
+): Promise<TravelAllowanceRecord> {
+  void _id;
+  void _managerId;
+  throw Error("Travel Allowance has no Manager approval stage.");
 }
-
 export async function returnTravelAllowanceByManagerInDatabase(
-  id: string,
-  managerId: string,
-  organizationId: string,
-  reason: string,
-) {
-  const cleanReason = reason.trim();
-  if (cleanReason.length < 5) {
-    throw new Error("Enter a clear reason for returning the request.");
-  }
-
-  return prisma.$transaction(async (transaction) => {
-    const current = await transaction.submission.findFirst({
-      where: {
-        id,
-        organization_id: organizationId,
-        payment_type: PaymentType.TRAVEL_ALLOWANCE,
-      },
-      include: { approval_steps: true },
-    });
-    if (!current) throw new Error("Travel Allowance could not be found.");
-    if (current.current_state_code !== "PENDING_MANAGER_REVIEW") {
-      throw new Error(
-        "This Travel Allowance is no longer awaiting Manager review.",
-      );
-    }
-    if (current.current_assignee_id !== managerId) {
-      throw new Error("This Travel Allowance is assigned to another Manager.");
-    }
-    const managerStep = current.approval_steps.find(
-      (step) => step.required_role === "MANAGER",
-    );
-    if (!managerStep) throw new Error("The Manager approval step is missing.");
-
-    await transaction.approvalDecision.create({
-      data: {
-        approval_step_id: managerStep.id,
-        decision_code: "REJECTED",
-        decided_by_user_id: managerId,
-        reason_text: cleanReason,
-      },
-    });
-    await transaction.approvalStep.update({
-      where: { id: managerStep.id },
-      data: { status_code: "COMPLETE" },
-    });
-    await transaction.submissionTransition.create({
-      data: {
-        submission_id: current.id,
-        from_state_code: current.current_state_code,
-        action_code: "RETURN_BY_MANAGER",
-        to_state_code: "RETURNED_TO_STAFF",
-        actor_type: ActorType.INTERNAL_USER,
-        actor_user_id: managerId,
-        reason_text: cleanReason,
-      },
-    });
-    await transaction.submission.update({
-      where: { id: current.id },
-      data: {
-        current_state_code: "RETURNED_TO_STAFF",
-        current_state_group: StateGroup.REJECTED,
-        current_assignee_id: current.submitted_by_id,
-      },
-    });
-    await transaction.auditEvent.create({
-      data: {
-        organization_id: current.organization_id,
-        submission_id: current.id,
-        event_type: "travel_allowance.returned_by_manager",
-        actor_type: ActorType.INTERNAL_USER,
-        actor_user_id: managerId,
-        payload_json: { reason: cleanReason },
-      },
-    });
-
-    const updated = await transaction.submission.findUniqueOrThrow({
-      where: { id: current.id },
-      include: travelAllowanceInclude,
-    });
-    return mapTravelAllowance(updated);
-  });
+  _id: string,
+  _managerId: string,
+  _reason: string,
+): Promise<TravelAllowanceRecord> {
+  void _id;
+  void _managerId;
+  void _reason;
+  throw Error("Travel Allowance has no Manager rejection stage.");
 }
 
 export async function approveTravelAllowanceByDirectorInDatabase(
@@ -951,6 +641,16 @@ export async function approveTravelAllowanceByDirectorInDatabase(
       include: { approval_steps: true },
     });
     if (!current) throw new Error("Travel Allowance could not be found.");
+    await requireTravelRole(
+      transaction,
+      current.organization_id,
+      directorId,
+      "DIRECTOR",
+    );
+    if (current.submitted_by_id === directorId)
+      throw Error(
+        "Another reviewer must handle this request. You cannot act on your own request.",
+      );
     if (current.current_state_code !== "PENDING_DIRECTOR_APPROVAL") {
       throw new Error(
         "This Travel Allowance is no longer awaiting Director approval.",
@@ -1019,7 +719,7 @@ export async function returnTravelAllowanceByDirectorInDatabase(
 ) {
   const cleanReason = reason.trim();
   if (cleanReason.length < 5) {
-    throw new Error("Enter a clear reason for returning the request.");
+    throw new Error("Enter a clear reason for rejecting the request.");
   }
 
   return prisma.$transaction(async (transaction) => {
@@ -1028,6 +728,16 @@ export async function returnTravelAllowanceByDirectorInDatabase(
       include: { approval_steps: true },
     });
     if (!current) throw new Error("Travel Allowance could not be found.");
+    await requireTravelRole(
+      transaction,
+      current.organization_id,
+      directorId,
+      "DIRECTOR",
+    );
+    if (current.submitted_by_id === directorId)
+      throw Error(
+        "Another reviewer must handle this request. You cannot act on your own request.",
+      );
     if (current.current_state_code !== "PENDING_DIRECTOR_APPROVAL") {
       throw new Error(
         "This Travel Allowance is no longer awaiting Director approval.",
@@ -1059,7 +769,7 @@ export async function returnTravelAllowanceByDirectorInDatabase(
         submission_id: current.id,
         from_state_code: current.current_state_code,
         action_code: "RETURN_BY_DIRECTOR",
-        to_state_code: "RETURNED_TO_STAFF",
+        to_state_code: "REJECTED",
         actor_type: ActorType.INTERNAL_USER,
         actor_user_id: directorId,
         reason_text: cleanReason,
@@ -1068,9 +778,10 @@ export async function returnTravelAllowanceByDirectorInDatabase(
     await transaction.submission.update({
       where: { id: current.id },
       data: {
-        current_state_code: "RETURNED_TO_STAFF",
+        current_state_code: "REJECTED",
         current_state_group: StateGroup.REJECTED,
-        current_assignee_id: current.submitted_by_id,
+        current_assignee_id: null,
+        closed_at: new Date(),
       },
     });
     await transaction.auditEvent.create({
@@ -1111,6 +822,16 @@ export async function completeTravelAllowanceByFinanceInDatabase(
       where: { id, payment_type: PaymentType.TRAVEL_ALLOWANCE },
     });
     if (!current) throw new Error("Travel Allowance could not be found.");
+    await requireTravelRole(
+      transaction,
+      current.organization_id,
+      financeId,
+      "FINANCE_ADMIN",
+    );
+    if (current.submitted_by_id === financeId)
+      throw Error(
+        "Another Finance user must process this request. You cannot process your own request.",
+      );
     if (
       ![
         "PENDING_FINANCE_VERIFICATION",
@@ -1170,7 +891,7 @@ export async function completeTravelAllowanceByFinanceInDatabase(
           submission_id: current.id,
           from_state_code: "APPROVED_IN_BANK",
           action_code: "UPLOAD_TRANSACTION_PROOF",
-          to_state_code: "TRANSACTION_PROOF_UPLOADED",
+          to_state_code: "COMPLETED",
           actor_type: ActorType.INTERNAL_USER,
           actor_user_id: financeId,
           metadata_json: {
@@ -1181,9 +902,10 @@ export async function completeTravelAllowanceByFinanceInDatabase(
       await transaction.submission.update({
         where: { id: current.id },
         data: {
-          current_state_code: "TRANSACTION_PROOF_UPLOADED",
-          current_state_group: StateGroup.PENDING_VERIFICATION,
-          current_assignee_id: financeId,
+          current_state_code: "COMPLETED",
+          current_state_group: StateGroup.COMPLETE,
+          current_assignee_id: null,
+          closed_at: new Date(),
         },
       });
       await transaction.auditEvent.create({
@@ -1268,6 +990,14 @@ export async function decideTravelAllowanceInBankInDatabase(
         "Only a payment waiting for bank approval can be decided.",
       );
     }
+    await requireTravelRole(
+      transaction,
+      current.organization_id,
+      directorId,
+      "DIRECTOR",
+    );
+    if (current.submitted_by_id === directorId)
+      throw Error("You cannot approve your own request.");
     const snapshot = readSnapshot(current);
     if (snapshot.projectDirectorId !== directorId) {
       throw new Error(
@@ -1333,7 +1063,7 @@ export async function returnTravelAllowanceByFinanceInDatabase(
 ) {
   const cleanReason = reason.trim();
   if (cleanReason.length < 5) {
-    throw new Error("Enter a clear reason for returning the request.");
+    throw new Error("Enter a clear reason for rejecting the request.");
   }
 
   return prisma.$transaction(async (transaction) => {
@@ -1341,6 +1071,16 @@ export async function returnTravelAllowanceByFinanceInDatabase(
       where: { id, payment_type: PaymentType.TRAVEL_ALLOWANCE },
     });
     if (!current) throw new Error("Travel Allowance could not be found.");
+    await requireTravelRole(
+      transaction,
+      current.organization_id,
+      financeId,
+      "FINANCE_ADMIN",
+    );
+    if (current.submitted_by_id === financeId)
+      throw Error(
+        "Another reviewer must handle this request. You cannot act on your own request.",
+      );
     if (current.current_state_code !== "PENDING_FINANCE_VERIFICATION") {
       throw new Error(
         "This Travel Allowance is no longer awaiting Finance verification.",
@@ -1352,7 +1092,7 @@ export async function returnTravelAllowanceByFinanceInDatabase(
         submission_id: current.id,
         from_state_code: current.current_state_code,
         action_code: "RETURN_BY_FINANCE",
-        to_state_code: "RETURNED_TO_STAFF",
+        to_state_code: "REJECTED",
         actor_type: ActorType.INTERNAL_USER,
         actor_user_id: financeId,
         reason_text: cleanReason,
@@ -1361,9 +1101,10 @@ export async function returnTravelAllowanceByFinanceInDatabase(
     await transaction.submission.update({
       where: { id: current.id },
       data: {
-        current_state_code: "RETURNED_TO_STAFF",
+        current_state_code: "REJECTED",
         current_state_group: StateGroup.REJECTED,
-        current_assignee_id: current.submitted_by_id,
+        current_assignee_id: null,
+        closed_at: new Date(),
       },
     });
     await transaction.auditEvent.create({
@@ -1383,4 +1124,70 @@ export async function returnTravelAllowanceByFinanceInDatabase(
     });
     return mapTravelAllowance(updated);
   });
+}
+
+async function requireTravelRole(
+  tx: Prisma.TransactionClient,
+  organizationId: string,
+  userId: string,
+  role: "DIRECTOR" | "FINANCE_ADMIN",
+) {
+  const member = await tx.userOrgMembership.findFirst({
+    where: {
+      organization_id: organizationId,
+      user_id: userId,
+      is_active: true,
+      membership_status: "ACTIVE",
+      roles: { some: { role } },
+    },
+    select: { id: true },
+  });
+  if (!member)
+    throw Error(`An active ${role} in this organization is required.`);
+}
+async function requireTravelManager(
+  tx: Prisma.TransactionClient,
+  organizationId: string,
+  userId: string,
+) {
+  const now = new Date();
+  const assignment = await tx.projectManagerAssignment.findFirst({
+    where: {
+      is_active: true,
+      effective_from: { lte: now },
+      OR: [{ effective_until: null }, { effective_until: { gt: now } }],
+      project: {
+        organization_id: organizationId,
+        is_active: true,
+        is_archived: false,
+      },
+      membership: {
+        organization_id: organizationId,
+        user_id: userId,
+        is_active: true,
+        membership_status: "ACTIVE",
+      },
+    },
+    select: { id: true },
+  });
+  if (!assignment)
+    throw Error("Only an active project Manager can request Travel Allowance.");
+}
+export async function assertTravelAllowanceActionAccess(
+  id: string,
+  actorId: string,
+  role: "DIRECTOR" | "FINANCE_ADMIN",
+  organizationId: string,
+) {
+  const record = await prisma.submission.findFirst({
+    where: {
+      id,
+      payment_type: PaymentType.TRAVEL_ALLOWANCE,
+      organization_id: organizationId,
+    },
+    select: { id: true },
+  });
+  if (!record)
+    throw Error("Travel Allowance could not be found in this organization.");
+  await requireTravelRole(prisma, organizationId, actorId, role);
 }

@@ -1,3 +1,4 @@
+import { pettyCashWorkflow } from "@/domain/payment-requests/petty-cash/policy";
 import { cashAdvanceWorkflow } from "@/domain/payment-requests/cash-advance/policy";
 import {
   invoiceStatus,
@@ -60,7 +61,9 @@ const select = {
       project: { select: { code: true, name: true } },
     },
   },
-  approval_steps: { select: { assigned_user_id: true } },
+  approval_steps: {
+    select: { assigned_user_id: true, required_role: true, status_code: true },
+  },
   transitions: {
     where: {
       action_code: {
@@ -257,6 +260,7 @@ export async function listDashboardSummaryFromDatabase(scope: DashboardScope) {
     const routedType = [
       "INVOICE_PAYMENT",
       "CASH_ADVANCE",
+      "PETTY_CASH",
       "EXPENSE_CLAIM",
     ].includes(normalizedType(record.payment_type));
     const legacyManagerHeld =
@@ -265,7 +269,9 @@ export async function listDashboardSummaryFromDatabase(scope: DashboardScope) {
         (record.payment_type === PaymentType.INVOICE_PAYMENT &&
           invoiceWorkflow(requestSnapshot).managerApprovalEnabled) ||
         (record.payment_type === PaymentType.CASH_ADVANCE &&
-          cashAdvanceWorkflow(requestSnapshot).managerApprovalEnabled)
+          cashAdvanceWorkflow(requestSnapshot).managerApprovalEnabled) ||
+        (record.payment_type === PaymentType.PETTY_CASH_TOPUP &&
+          pettyCashWorkflow(requestSnapshot).managerApprovalEnabled)
       ) &&
       ["PENDING_MANAGER_APPROVAL", "PENDING_MANAGER_REVIEW"].includes(
         record.current_state_code,
@@ -275,23 +281,37 @@ export async function listDashboardSummaryFromDatabase(scope: DashboardScope) {
       ["PENDING_MANAGER_APPROVAL", "PENDING_DIRECTOR_APPROVAL"].includes(
         record.current_state_code,
       );
-    const status =
-      record.payment_type === PaymentType.INVOICE_PAYMENT
-        ? invoiceStatus(
-            record.current_state_code,
-            invoiceWorkflow(requestSnapshot),
+    const ownPettyCashStep =
+      record.payment_type === PaymentType.PETTY_CASH_TOPUP &&
+      scope.role === "manager" &&
+      record.current_state_code === "PENDING_MANAGER_APPROVAL" &&
+      pettyCashWorkflow(requestSnapshot).managerApprovalEnabled
+        ? record.approval_steps.find(
+            (step) =>
+              step.required_role === "MANAGER" &&
+              step.assigned_user_id === scope.userId,
           )
-        : record.payment_type === PaymentType.CASH_ADVANCE &&
-            record.current_state_code === "RETURNED_TO_STAFF" &&
-            !record.transitions.some(
-              (t) => t.action_code === "RETURN_RECONCILIATION",
+        : undefined;
+    const status =
+      ownPettyCashStep?.status_code === "COMPLETE"
+        ? "PENDING_OTHER_MANAGER_APPROVAL"
+        : record.payment_type === PaymentType.INVOICE_PAYMENT
+          ? invoiceStatus(
+              record.current_state_code,
+              invoiceWorkflow(requestSnapshot),
             )
-          ? "REJECTED"
-          : claimFinanceHeld
-            ? "PENDING_FINANCE_VERIFICATION"
-            : legacyManagerHeld
-              ? "PENDING_DIRECTOR_APPROVAL"
-              : record.current_state_code;
+          : (record.payment_type === PaymentType.CASH_ADVANCE ||
+                record.payment_type === PaymentType.PETTY_CASH_TOPUP) &&
+              record.current_state_code === "RETURNED_TO_STAFF" &&
+              !record.transitions.some(
+                (t) => t.action_code === "RETURN_RECONCILIATION",
+              )
+            ? "REJECTED"
+            : claimFinanceHeld
+              ? "PENDING_FINANCE_VERIFICATION"
+              : legacyManagerHeld
+                ? "PENDING_DIRECTOR_APPROVAL"
+                : record.current_state_code;
     const directorId =
       typeof requestSnapshot.directorApproverId === "string"
         ? requestSnapshot.directorApproverId
@@ -309,11 +329,14 @@ export async function listDashboardSummaryFromDatabase(scope: DashboardScope) {
       updatedAt: record.updated_at.toISOString(),
       projectCode: linkedProject?.code ?? fallbackProject?.code,
       projectName: linkedProject?.name ?? fallbackProject?.name,
-      currentAssigneeId: claimFinanceHeld
-        ? undefined
-        : legacyManagerHeld
-          ? directorId
-          : (record.current_assignee_id ?? undefined),
+      currentAssigneeId:
+        ownPettyCashStep?.status_code === "ACTIVE"
+          ? scope.userId
+          : claimFinanceHeld
+            ? undefined
+            : legacyManagerHeld
+              ? directorId
+              : (record.current_assignee_id ?? undefined),
       approverIds: [
         ...new Set(
           [
