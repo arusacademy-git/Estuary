@@ -1,5 +1,9 @@
 import { addCalendarHours } from "@/domain/payment-vouchers/payment-timing";
-import type { CreatePettyCashInput, PettyCashRequestLine } from "./types";
+import type {
+  CreatePettyCashInput,
+  PettyCashRequestLine,
+  PettyCashRole,
+} from "./types";
 
 export const PETTY_CASH_MONTHLY_ALLOCATION = 500;
 export const PETTY_CASH_REQUEST_LIMIT = 300;
@@ -19,26 +23,8 @@ export function validatePettyCashInput(input: CreatePettyCashInput) {
     return "Complete the request date and contact number.";
   }
   if (!input.location) return "Select the Petty Cash location.";
-  if (
-    input.requesterRole === "staff" &&
-    (!input.managerApproverId || !input.directorApproverId)
-  ) {
-    return "Select the Manager reviewer and Director previewer.";
-  }
-  if (input.requesterRole === "manager" && !input.directorApproverId) {
-    return "Select the Director previewer.";
-  }
-  if (input.requesterRole === "director" && !input.directorApproverId) {
-    return "The Director requester could not be identified.";
-  }
-  if (input.requesterRole === "finance") {
-    if (!input.financeReviewerId || !input.financeReviewerRole) {
-      return "Select another Finance user, Manager or Director to preview this request.";
-    }
-    if (input.financeReviewerId === input.requesterId) {
-      return "A Finance requester cannot preview their own Petty Cash request.";
-    }
-  }
+  if (!input.managerApproverId || !input.directorApproverId)
+    return "Select the assigned Managers and another Director reviewer.";
   if (!input.lines.length) return "Add at least one expense.";
 
   const incomplete = input.lines.some(
@@ -58,4 +44,82 @@ export function validatePettyCashInput(input: CreatePettyCashInput) {
     return "Petty Cash requests must be below RM300.00.";
   }
   return "";
+}
+
+export function pettyCashWorkflow(record?: { workflow?: unknown }) {
+  const v = record?.workflow;
+  if (v === undefined)
+    return {
+      version: 1 as const,
+      managerApprovalEnabled: false,
+      directorApprovalEnabled: true as const,
+      allManagersRequired: true as const,
+    };
+  if (!v || typeof v !== "object" || Array.isArray(v))
+    throw Error("Invalid saved Petty Cash workflow.");
+  const value = v as Record<string, unknown>;
+  if (
+    value.version !== 1 ||
+    typeof value.managerApprovalEnabled !== "boolean" ||
+    value.directorApprovalEnabled !== true ||
+    value.allManagersRequired !== true
+  )
+    throw Error("Invalid saved Petty Cash workflow.");
+  return {
+    version: 1 as const,
+    managerApprovalEnabled: value.managerApprovalEnabled,
+    directorApprovalEnabled: true as const,
+    allManagersRequired: true as const,
+  };
+}
+export function pettyCashCanReview(
+  record: {
+    status: string;
+    workflow?: unknown;
+    managerApproverId: string;
+    managerApproverIds?: string[];
+    managerApprovedByIds?: string[];
+  },
+  role: "manager" | "director",
+  actorId?: string,
+) {
+  if (role === "director") return record.status === "PENDING_DIRECTOR_APPROVAL";
+  return (
+    pettyCashWorkflow(record).managerApprovalEnabled &&
+    record.status === "PENDING_MANAGER_APPROVAL" &&
+    (!actorId ||
+      ([
+        record.managerApproverId,
+        ...(record.managerApproverIds ?? []),
+      ].includes(actorId) &&
+        !record.managerApprovedByIds?.includes(actorId)))
+  );
+}
+export function assertPettyCashDifferentActor(
+  requesterId: string,
+  actorId: string,
+  role: string,
+) {
+  if (requesterId === actorId)
+    throw Error(
+      `Another ${role} must handle this Petty Cash request. You cannot approve or process your own request.`,
+    );
+}
+export function pettyCashRequesterRole(
+  identity: {
+    primaryRole: PettyCashRole;
+    roles: string[];
+    isProjectManager: boolean;
+  },
+  requested?: PettyCashRole,
+): PettyCashRole {
+  const role = requested ?? identity.primaryRole;
+  if (
+    role === "staff" ||
+    (role === "manager" && identity.isProjectManager) ||
+    (role === "director" && identity.roles.includes("DIRECTOR")) ||
+    (role === "finance" && identity.roles.includes("FINANCE_ADMIN"))
+  )
+    return role;
+  throw Error("This request workspace is not available to your account.");
 }

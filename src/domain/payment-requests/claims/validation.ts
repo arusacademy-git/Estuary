@@ -6,7 +6,7 @@ import {
   validHttpUrl,
 } from "@/domain/validation/common-validation";
 import { claimLimit, claimTotal, claimUsesProject } from "./policy";
-import { claimReceipts } from "./receipts";
+import { claimReceipts } from "@/domain/payment-requests/claims/receipts";
 import { isProjectSubCode } from "@/shared/constants/payment-options";
 import type { ClaimLine, ClaimPolicyContext, ClaimType } from "./types";
 
@@ -66,19 +66,18 @@ export function validateClaimLine(
     errors.from = requiredText(line.from, "Starting point");
     errors.to = requiredText(line.to, "Destination");
     errors.kilometers = positiveNumber(line.kilometers, "Total distance");
-    return errors;
-  }
-
-  errors.supplier = requiredText(line.supplier, "Supplier or merchant");
-  errors.amount = positiveNumber(line.amount, "Amount");
-  if (claimType === "EXPENSE") {
-    errors.accountType = requiredText(line.accountType, "Type of account");
-    errors.division = requiredText(line.division, "Project name");
+  } else {
+    errors.supplier = requiredText(line.supplier, "Supplier or merchant");
+    errors.amount = positiveNumber(line.amount, "Amount");
+    if (claimType === "EXPENSE") {
+      errors.accountType = requiredText(line.accountType, "Type of account");
+      errors.division = requiredText(line.division, "Project name");
+    }
   }
 
   const receipts = claimReceipts(line);
   if (!hasUploadedReceipt && !receipts.length) {
-    errors.receipt = "At least one supporting document is required.";
+    errors.receipt = claimType === "MILEAGE" ? "Map or distance proof is required." : "At least one supporting document is required.";
   } else {
     for (const receipt of receipts) {
       if (!receipt.receiptLink?.trim()) continue;

@@ -35,6 +35,7 @@ export type CashAdvanceExpense = {
   description: string;
   accountType: string;
   division?: string;
+  projectSubCode?: string;
   amount: number;
   receiptLink?: string;
   receiptLabel?: string;
