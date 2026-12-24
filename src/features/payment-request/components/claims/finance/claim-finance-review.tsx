@@ -142,7 +142,7 @@ export function ClaimFinanceReview({
       window.dispatchEvent(new Event("estuary:finance-queue-changed"));
       window.dispatchEvent(new Event("estuary:action-counts-changed"));
       setSuccess(
-        "Transaction proof uploaded. Confirm completion to move this Claim to Payment Records.",
+        "Transaction proof uploaded. This Claim is completed and stored in Payment Records.",
       );
       setPaymentProof(null);
     } catch (caught) {
@@ -177,8 +177,8 @@ export function ClaimFinanceReview({
   }
   async function returnRequest() {
     if (!account || !record) return;
-    if (remarks.trim().length < 3)
-      return setError("Enter correction remarks before returning the Claim.");
+    if (remarks.trim().length < 5)
+      return setError("Enter a rejection reason of at least five characters.");
     setSaving(true);
     setError("");
     try {
@@ -195,7 +195,7 @@ export function ClaimFinanceReview({
       setError(
         caught instanceof Error
           ? caught.message
-          : "The Claim could not be returned.",
+          : "The Claim could not be rejected.",
       );
     } finally {
       setSaving(false);
@@ -219,12 +219,13 @@ export function ClaimFinanceReview({
         copy={error || "This Claim could not be found."}
       />
     );
-  const readyForPayment = [
+  const ownClaim = record.requesterId === account.id;
+  const readyForPayment = !ownClaim && [
     "PENDING_FINANCE_VERIFICATION",
     "APPROVED_FOR_PAYMENT",
   ].includes(record.status);
-  const awaitingProof = record.status === "APPROVED_IN_BANK";
-  const proofUploaded = record.status === "TRANSACTION_PROOF_UPLOADED";
+  const awaitingProof = !ownClaim && record.status === "APPROVED_IN_BANK";
+  const proofUploaded = !ownClaim && record.status === "TRANSACTION_PROOF_UPLOADED";
   const actionable = readyForPayment;
   return (
     <main className={styles.page}>
@@ -235,6 +236,7 @@ export function ClaimFinanceReview({
           </Link>
         </div>
       )}
+      {ownClaim && <p role="status">Another Finance user must verify, process and close your Claim.</p>}
       {error && (
         <div className={styles.error} role="alert">
           {error}
@@ -338,23 +340,23 @@ export function ClaimFinanceReview({
                     ? "Verify details →"
                     : "Mark as payment processed →"}
                 </button>
-                <div className={styles.divider}>or return with notes</div>
+                <div className={styles.divider}>or reject with a reason</div>
                 <label>
-                  <span>Reason for returning</span>
+                  <span>Rejection reason</span>
                   <textarea
                     onChange={(event) => setRemarks(event.target.value)}
-                    placeholder="Explain what the claimant must correct"
+                    placeholder="Explain why this Claim is rejected"
                     rows={4}
                     value={remarks}
                   />
                 </label>
                 <button
                   className={styles.returnButton}
-                  disabled={saving || remarks.trim().length < 3}
+                  disabled={saving || remarks.trim().length < 5}
                   onClick={returnRequest}
                   type="button"
                 >
-                  Return to claimant
+                  Reject Claim
                 </button>
               </>
             ) : awaitingProof ? (

@@ -125,6 +125,8 @@ export function TravelAllowanceFinanceReview({
 
   async function complete() {
     if (!record || !account) return;
+    if (record.requesterId === account.id)
+      return setError("Another Finance user must process this request.");
     const isProofStage = record.status === "APPROVED_IN_BANK";
     const isCompletionStage = record.status === "TRANSACTION_PROOF_UPLOADED";
     if (
@@ -179,7 +181,7 @@ export function TravelAllowanceFinanceReview({
         updated.status === "COMPLETED"
           ? "The Travel Allowance is completed and available in Payment Records."
           : updated.status === "TRANSACTION_PROOF_UPLOADED"
-            ? "The transaction proof was uploaded. Confirm completion to move this record to Payment Records."
+            ? "The proof was uploaded and the request is completed."
             : "The payment was recorded and is waiting for Director bank approval before proof can be uploaded.",
       );
     } catch (caught) {
@@ -207,7 +209,9 @@ export function TravelAllowanceFinanceReview({
       setRecord(updated);
       window.dispatchEvent(new Event("estuary:finance-queue-changed"));
       window.dispatchEvent(new Event("estuary:action-counts-changed"));
-      setSuccess("The Travel Allowance was returned for correction.");
+      setSuccess(
+        "The Travel Allowance was rejected and closed. Start a new request if payment is still needed.",
+      );
     } catch (caught) {
       setError(
         caught instanceof Error
@@ -257,11 +261,13 @@ export function TravelAllowanceFinanceReview({
       />
     );
 
-  const canAct = [
-    "PENDING_FINANCE_VERIFICATION",
-    "APPROVED_IN_BANK",
-    "TRANSACTION_PROOF_UPLOADED",
-  ].includes(record.status);
+  const canAct =
+    record.requesterId !== account.id &&
+    [
+      "PENDING_FINANCE_VERIFICATION",
+      "APPROVED_IN_BANK",
+      "TRANSACTION_PROOF_UPLOADED",
+    ].includes(record.status);
   const isProofStage = record.status === "APPROVED_IN_BANK";
   const isCompletionStage = record.status === "TRANSACTION_PROOF_UPLOADED";
   return (
@@ -402,16 +408,16 @@ export function TravelAllowanceFinanceReview({
                   {isCompletionStage
                     ? "Complete and move to Payment Records →"
                     : isProofStage
-                      ? "Upload transaction proof →"
+                      ? "Upload proof and complete →"
                       : onPreparePayment
                         ? "Verify details →"
                         : "Mark as payment processed →"}
                 </button>
                 {!isProofStage && !isCompletionStage && (
                   <>
-                    <div className={styles.divider}>or return with notes</div>
+                    <div className={styles.divider}>or reject this request</div>
                     <label>
-                      <span>Reason for returning</span>
+                      <span>Reason for rejection</span>
                       <textarea
                         rows={4}
                         value={returnReason}
@@ -426,7 +432,7 @@ export function TravelAllowanceFinanceReview({
                       type="button"
                       onClick={returnToRequester}
                     >
-                      Return to requester
+                      Reject request
                     </button>
                   </>
                 )}

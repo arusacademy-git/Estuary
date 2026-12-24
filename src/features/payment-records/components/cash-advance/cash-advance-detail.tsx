@@ -1,5 +1,7 @@
 "use client";
 
+import { CashAdvanceReconciliation } from "@/features/payment-request/components/cash-advance/staff/reconciliation/cash-advance-reconciliation";
+
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
@@ -347,7 +349,7 @@ export function CompletedCashAdvanceRecordDetails({
               {reconciliation && (
                 <>
                   <div className={styles.completedTableWrap}>
-                    <table>
+                    <table className={styles.completedReconciliationTable}>
                       <thead>
                         <tr>
                           <th>Date</th>
@@ -703,6 +705,9 @@ export function CashAdvancePaymentRecordDetail({
       record.returnedStage === "RECONCILIATION");
   const needsRequesterAction =
     account.id === record.requesterId && needsReconciliation;
+  if (needsRequesterAction) {
+    return <CashAdvanceReconciliation record={record} onClose={onClose} />;
+  }
   const requesterActionHref = `/beta/payment-requests/cash-advance/${encodeURIComponent(record.requestNumber)}?view=reconciliation`;
   const actionDescription =
     "Complete the Cash Spent Summary and submit the reconciliation to Finance. The original deadline remains unchanged.";

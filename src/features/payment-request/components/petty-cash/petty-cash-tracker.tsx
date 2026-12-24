@@ -1,3 +1,4 @@
+import { pettyCashWorkflow } from "@/domain/payment-requests/petty-cash/policy";
 import type { PettyCashRecord } from "@/domain/payment-requests/petty-cash/types";
 import { paymentVoucherProofDueAt } from "@/domain/payment-vouchers/payment-timing";
 import { betaAccounts } from "@/lib/auth/beta-accounts";
@@ -23,32 +24,53 @@ export function PettyCashTracker({ record }: { record: PettyCashRecord }) {
   const submittedAt = record.submittedAt ?? record.createdAt;
   const directorName = personName(record.directorApproverId) ?? "Director";
   const managerName = personName(record.managerApproverId) ?? "Manager";
+  const managerOn = pettyCashWorkflow(record).managerApprovalEnabled;
+  const managerCount = new Set([
+    record.managerApproverId,
+    ...(record.managerApproverIds ?? []),
+  ]).size;
+  const managerDone =
+    (record.managerApprovedByIds?.length ?? 0) >= managerCount;
   const directorDone = Boolean(record.directorApprovedAt);
   const financeDone =
     Boolean(record.paidAt || record.paymentDate) &&
     record.status !== "PENDING_FINANCE_PAYMENT";
-  const staffDone = Boolean(record.reconciliation);
+  const staffDone =
+    record.status !== "PENDING_RECONCILIATION" &&
+    Boolean(record.reconciliation);
   const completed = ["PAID", "RECONCILED"].includes(record.status);
-  const returned = record.status === "RETURNED_TO_STAFF";
+  const returned = ["REJECTED", "RETURNED_TO_STAFF"].includes(record.status);
   const stages: PaymentProgressStage[] = [
     {
       id: "submission",
       title: "Petty Cash submitted",
       description: `Submitted the expenses with ${record.lines.length} ${record.lines.length === 1 ? "receipt" : "receipts"}.`,
       actorName: record.requesterName,
-      actorRole: "Staff",
+      actorRole: record.requesterRole,
       state: "complete",
       receivedAt: submittedAt,
       completedAt: submittedAt,
     },
     {
       id: "manager-notified",
-      title: "Manager notified (for info)",
-      description: "Notified of the request. No action is needed.",
+      title: managerOn
+        ? "All project Managers approve"
+        : "Managers notified (for info)",
+      description: managerOn
+        ? `${record.managerApprovedByIds?.length ?? 0} of ${managerCount} Managers approved. All approvals are required before Director review.`
+        : "Managers are informed after Director approval; no approval is required.",
       actorName: managerName,
       actorRole: "Manager",
-      informational: true,
-      state: record.managerApprovedAt ? "complete" : "pending",
+      informational: !managerOn,
+      state: managerOn
+        ? managerDone
+          ? "complete"
+          : record.status === "PENDING_MANAGER_APPROVAL"
+            ? "current"
+            : "pending"
+        : directorDone
+          ? "complete"
+          : "pending",
       receivedAt: submittedAt,
       completedAt: record.managerApprovedAt,
     },
@@ -56,7 +78,7 @@ export function PettyCashTracker({ record }: { record: PettyCashRecord }) {
       id: "director-approval",
       title: "Director approval",
       description: returned
-        ? "Returned to the requester with correction remarks."
+        ? "Rejected and closed. The requester must submit a new form."
         : directorDone
           ? "Approved and sent directly to Finance."
           : "Waiting for you to review and approve.",
@@ -74,7 +96,7 @@ export function PettyCashTracker({ record }: { record: PettyCashRecord }) {
     },
     {
       id: "finance-payment",
-      title: "Finance pays from petty cash",
+      title: "Finance verifies and processes payment",
       description:
         "Process payment and upload transaction proof within 24 elapsed hours of submission.",
       actorRole: "Finance team",
@@ -89,8 +111,7 @@ export function PettyCashTracker({ record }: { record: PettyCashRecord }) {
     {
       id: "bank-approval",
       title: "Director bank approval",
-      description:
-        "The Director confirms bank approval or returns payment to Finance.",
+      description: "The assigned Director records bank approval through Slack.",
       actorName: directorName,
       actorRole: "Director",
       state: record.bankApprovedAt
@@ -122,7 +143,7 @@ export function PettyCashTracker({ record }: { record: PettyCashRecord }) {
         ? `Submit receipts and balance details within 24 elapsed hours. Due ${new Date(record.reconciliationDueAt).toLocaleString("en-MY", { timeZone: "Asia/Kuala_Lumpur" })}.`
         : "Submit receipts and balance details within 24 elapsed hours of receiving cash.",
       actorName: record.requesterName,
-      actorRole: "Staff",
+      actorRole: record.requesterRole,
       state: staffDone
         ? "complete"
         : record.status === "PENDING_RECONCILIATION" ||
@@ -153,12 +174,27 @@ export function PettyCashTracker({ record }: { record: PettyCashRecord }) {
       completedAt: completed ? record.updatedAt : null,
     },
   ];
+  if (!managerOn) {
+    const managerStage = stages.splice(1, 1)[0];
+    stages.splice(2, 0, managerStage);
+  }
   const waitingMinutes = elapsedMinutesBetween(
     submittedAt,
     record.paymentProofUploadedAt ?? new Date(),
   );
   const summaries: PaymentProgressSummary[] = [
-    { label: "Waiting with", value: directorDone ? "Finance" : "Director" },
+    {
+      label: "Waiting with",
+      value: returned
+        ? "Closed"
+        : record.status === "PENDING_MANAGER_APPROVAL"
+          ? "Project Managers"
+          : record.status === "PENDING_RECONCILIATION"
+            ? record.requesterName
+            : directorDone
+              ? "Finance"
+              : "Director",
+    },
     {
       label: record.paymentProofUploadedAt
         ? "Submission to proof"

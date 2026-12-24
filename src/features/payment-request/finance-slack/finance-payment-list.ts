@@ -278,6 +278,31 @@ const slackCall = async <T>(
   return result;
 };
 
+/** Bank-list testing only; request notifications retain the existing Slack app. */
+export function financeBankSlackConfiguration() {
+  const development = process.env.ESTUARY_BANK_SLACK_DEV === "true";
+  const configuration = development
+    ? {
+        token: process.env.SLACK_DEV_BOT_TOKEN?.trim(),
+        signingSecret: process.env.SLACK_DEV_SIGNING_SECRET?.trim(),
+        channel: process.env.SLACK_DEV_FINANCE_APPROVAL_CHANNEL_ID?.trim(),
+      }
+    : {
+        token: process.env.SLACK_BOT_TOKEN?.trim(),
+        signingSecret: process.env.SLACK_SIGNING_SECRET?.trim(),
+        channel: process.env.SLACK_FINANCE_APPROVAL_CHANNEL_ID?.trim(),
+      };
+  if (
+    development &&
+    (!configuration.token || !configuration.signingSecret || !configuration.channel)
+  ) {
+    throw new Error(
+      "Bank Slack development mode requires SLACK_DEV_BOT_TOKEN, SLACK_DEV_SIGNING_SECRET and SLACK_DEV_FINANCE_APPROVAL_CHANNEL_ID. Existing Slack credentials will not be used.",
+    );
+  }
+  return configuration;
+}
+
 export async function sendFinancePaymentListToSlack(
   list: FinancePaymentList,
 ): Promise<SlackResult> {
@@ -289,8 +314,7 @@ export async function sendFinancePaymentListToSlack(
     mode,
   };
   if (mode === "mock") return result;
-  const token = process.env.SLACK_BOT_TOKEN,
-    channel = process.env.SLACK_FINANCE_APPROVAL_CHANNEL_ID;
+  const { token, channel } = financeBankSlackConfiguration();
   if (!token || !channel)
     throw new Error(
       "Slack live mode requires a bot token and approval channel ID.",
@@ -314,7 +338,7 @@ export async function openFinanceReturnModal(
   triggerId: string,
   batchId: string,
 ) {
-  const token = process.env.SLACK_BOT_TOKEN;
+  const { token } = financeBankSlackConfiguration();
   if (!token) throw new Error("Slack bot token is not configured.");
   await slackCall(
     "views.open",
@@ -361,8 +385,7 @@ export async function reportFinanceSlackDecision(
     if (!response.ok) throw new Error("Slack decision reply failed.");
     return;
   }
-  const token = process.env.SLACK_BOT_TOKEN;
-  const channel = process.env.SLACK_FINANCE_APPROVAL_CHANNEL_ID;
+  const { token, channel } = financeBankSlackConfiguration();
   if (!token || !channel)
     throw new Error("Slack approval channel is not configured.");
   await slackCall(
@@ -380,7 +403,12 @@ export function verifySlackSignature(
   timestamp: string | null,
   signature: string | null,
 ) {
-  const secret = process.env.SLACK_SIGNING_SECRET;
+  let secret: string | undefined;
+  try {
+    secret = financeBankSlackConfiguration().signingSecret;
+  } catch {
+    return false;
+  }
   if (!secret || !timestamp || !signature || !/^\d+$/.test(timestamp))
     return false;
   if (Math.abs(Date.now() / 1000 - Number(timestamp)) > 60 * 5) return false;

@@ -136,6 +136,8 @@ export function PettyCashFinanceReview({
 
   async function verify() {
     if (!account || !record) return;
+    if (account.id === record.requesterId)
+      return setError("Another Finance user must process this request.");
     const uploadingProof = record.status === "APPROVED_IN_BANK";
     if (!paymentDate || !paymentReference.trim() || !paymentProcessed) {
       setError("Confirm the payment date and reference before continuing.");
@@ -272,7 +274,7 @@ export function PettyCashFinanceReview({
 
   async function returnRequest() {
     if (!account || !record) return;
-    if (remarks.trim().length < 3) {
+    if (remarks.trim().length < 5) {
       setError("Enter correction remarks before returning the request.");
       return;
     }
@@ -311,7 +313,7 @@ export function PettyCashFinanceReview({
       setError("Confirm that Finance received the returned balance.");
       return;
     }
-    if (kind === "return" && remarks.trim().length < 3) {
+    if (kind === "return" && remarks.trim().length < 5) {
       setError("Enter correction remarks before returning the reconciliation.");
       return;
     }
@@ -366,11 +368,15 @@ export function PettyCashFinanceReview({
       />
     );
 
-  const canVerify = record.status === "PENDING_FINANCE_PAYMENT";
-  const canUploadProof = record.status === "APPROVED_IN_BANK";
-  const canComplete = record.status === "TRANSACTION_PROOF_UPLOADED";
-  const canReconcile = record.status === "PENDING_FINANCE_RECONCILIATION";
+  const independent = record.requesterId !== account.id;
+  const canVerify = independent && record.status === "PENDING_FINANCE_PAYMENT";
+  const canUploadProof = independent && record.status === "APPROVED_IN_BANK";
+  const canComplete =
+    independent && record.status === "TRANSACTION_PROOF_UPLOADED";
+  const canReconcile =
+    independent && record.status === "PENDING_FINANCE_RECONCILIATION";
   const canPeerReview =
+    !record.workflow &&
     record.requesterRole === "finance" &&
     record.financeReviewerRole === "finance" &&
     record.financeReviewerId === account.id &&
@@ -634,20 +640,20 @@ export function PettyCashFinanceReview({
                   Verify and complete <b aria-hidden="true">→</b>
                 </button>
                 <div className={styles.managerActionDivider}>
-                  <span>or return with notes</span>
+                  <span>or reject this request</span>
                 </div>
                 <label>
-                  <span>Correction remarks</span>
+                  <span>Reason for rejection</span>
                   <textarea
                     rows={4}
                     value={remarks}
                     onChange={(event) => setRemarks(event.target.value)}
-                    placeholder="Explain what the requester must correct"
+                    placeholder="Explain why this request is rejected"
                   />
                 </label>
                 <button
                   className={styles.managerReturnButton}
-                  disabled={saving || remarks.trim().length < 3}
+                  disabled={saving || remarks.trim().length < 5}
                   onClick={() => reconcile("return")}
                   type="button"
                 >
@@ -663,36 +669,36 @@ export function PettyCashFinanceReview({
                 </small>
               </>
             )}
-            {record.status === "RETURNED_TO_STAFF" && (
+            {["REJECTED", "RETURNED_TO_STAFF"].includes(record.status) && (
               <>
-                <span>This request was returned to Staff.</span>
+                <span>This request is rejected and closed.</span>
                 <div className={styles.managerReturnedReason}>
                   <strong>Return reason</strong>
                   <p>{record.returnRemarks}</p>
                 </div>
               </>
             )}
-            {!canPeerReview && (canVerify || canUploadProof || canComplete) && (
+            {!canPeerReview && canVerify && (
               <>
                 <div className={styles.managerActionDivider}>
-                  <span>or return with notes</span>
+                  <span>or reject this request</span>
                 </div>
                 <label>
-                  <span>Correction remarks</span>
+                  <span>Reason for rejection</span>
                   <textarea
                     rows={4}
                     value={remarks}
                     onChange={(event) => setRemarks(event.target.value)}
-                    placeholder="Explain what the requester must correct"
+                    placeholder="Explain why this request is rejected"
                   />
                 </label>
                 <button
                   className={styles.managerReturnButton}
-                  disabled={saving || remarks.trim().length < 3}
+                  disabled={saving || remarks.trim().length < 5}
                   onClick={returnRequest}
                   type="button"
                 >
-                  Return to requester
+                  Reject request
                 </button>
               </>
             )}
@@ -718,7 +724,7 @@ export function PettyCashFinanceReview({
               copy={
                 canReconcile
                   ? "Review purchase receipts and returned-balance evidence, then complete or return the reconciliation."
-                  : "Complete the current Finance action or return the request with correction remarks."
+                  : "Complete the current Finance action. Initial rejection closes the request; reconciliation corrections remain separate."
               }
             />
           ) : (

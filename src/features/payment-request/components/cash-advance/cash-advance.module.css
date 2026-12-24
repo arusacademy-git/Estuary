@@ -5395,3 +5395,457 @@
     flex-wrap: wrap;
   }
 }
+
+/* Reconciliation matches the Petty Cash full-width header and content gutters. */
+.reconciliationOverlay.page {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+}
+
+.reconciliationOverlayHeader {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px;
+  margin: 0;
+  padding: 24px 32px;
+  border-bottom: 1px solid #dbe5f1;
+  background: #fff;
+  color: #203e64;
+}
+
+.reconciliationOverlayHeader>.reconciliationTypeTile {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  margin: 0;
+  border-radius: 12px;
+  background: #d91d48;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.reconciliationOverlayHeader p {
+  margin: 0 0 6px;
+  color: #7186a1;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+
+.reconciliationOverlayHeader h1 {
+  margin: 0 0 8px;
+  font-size: 28px;
+  line-height: 1.25;
+}
+
+.reconciliationOverlayHeader span,
+.reconciliationOverlayHeader small {
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.reconciliationHeaderAmount {
+  display: grid;
+  gap: 7px;
+  justify-items: end;
+  text-align: right;
+}
+
+.reconciliationHeaderAmount small {
+  color: #7186a1;
+}
+
+.reconciliationHeaderAmount strong {
+  font-size: 22px;
+  white-space: nowrap;
+}
+
+.reconciliationHeaderAmount span {
+  padding: 5px 10px;
+  border-radius: 999px;
+  color: #7435d8;
+  background: #f2ebff;
+}
+
+.reconciliationContent {
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+  padding: 28px 32px 40px;
+}
+
+.reconciliationContent>.notice,
+.reconciliationContent>.returnNotice,
+.reconciliationContent>.error {
+  margin: 0;
+}
+
+.reconciliationContent .reconciliationWorkspace {
+  gap: 24px;
+}
+
+.reconciliationContent .reconciliationSummaryRail,
+.reconciliationContent .receiptSection,
+.reconciliationContent .reconciliationEntrySection {
+  padding: 24px;
+}
+
+@media (max-width: 700px) {
+  .reconciliationOverlayHeader {
+    grid-template-columns: 42px minmax(0, 1fr);
+    gap: 12px;
+    padding: 20px 18px;
+  }
+
+  .reconciliationOverlayHeader>.reconciliationTypeTile {
+    width: 42px;
+    height: 42px;
+  }
+
+  .reconciliationHeaderAmount {
+    grid-column: 2;
+    justify-items: start;
+    text-align: left;
+  }
+
+  .reconciliationContent {
+    padding: 20px 18px 28px;
+    gap: 18px;
+  }
+
+  .reconciliationContent .reconciliationWorkspace {
+    gap: 18px;
+  }
+
+  .reconciliationContent .reconciliationSummaryRail,
+  .reconciliationContent .receiptSection,
+  .reconciliationContent .reconciliationEntrySection {
+    padding: 18px;
+  }
+}
+
+.reconciliationOverlayHeader[data-closable] {
+  position: relative;
+  padding-right: 84px;
+}
+
+.reconciliationClose {
+  position: absolute;
+  top: 20px;
+  right: 20px;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border: 1px solid #d8e4f4;
+  border-radius: 50%;
+  background: #fff;
+  color: #203e64;
+  font: inherit;
+  font-size: 21px;
+  cursor: pointer;
+}
+
+.reconciliationClose:focus-visible {
+  outline: 3px solid #8fb4f8;
+  outline-offset: 3px;
+}
+
+@media (max-width: 700px) {
+  .reconciliationOverlayHeader[data-closable] {
+    padding-right: 64px;
+  }
+
+  .reconciliationClose {
+    top: 14px;
+    right: 14px;
+  }
+}
+
+/* Summary stays in normal document flow rather than following the scroll. */
+.reconciliationContent .reconciliationSummaryRail {
+  position: static;
+  top: auto;
+}
+
+.reconciliationExpenseGrid>.reconciliationExpenseFull {
+  grid-column: 1 / -1;
+}
+
+.reconciliationExpenseGrid input[readonly] {
+  background: #f1f5fa;
+  color: #203e64;
+  cursor: default;
+}
+
+/* Reconciliation review shares the initial request's two-column review card. */
+.reconciliationReviewPage.cashReviewPage {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+}
+
+.reconciliationReviewPage .cashReviewMain,
+.reconciliationReviewPage .cashReviewAside {
+  min-width: 0;
+}
+
+.reconciliationReviewPage .cashReviewSection {
+  min-width: 0;
+}
+
+.reconciliationReviewPage .cashReviewTitle {
+  margin-bottom: 24px;
+}
+
+.reconciliationReviewPage .tableShell {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.reconciliationReviewPage td small {
+  display: block;
+  margin-top: 4px;
+  color: #7186a1;
+}
+
+.reconciliationReviewSummary {
+  display: grid;
+  gap: 16px;
+  margin: 18px 0;
+}
+
+.reconciliationReviewSummary div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.reconciliationReviewSummary dt {
+  color: #7186a1;
+  font-size: 12px;
+}
+
+.reconciliationReviewSummary dd {
+  margin: 0;
+  color: #203e64;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: right;
+}
+
+@media (max-width: 1000px) {
+  .reconciliationReviewPage .cashReviewCard {
+    grid-template-columns: 1fr;
+  }
+
+  .reconciliationReviewPage .cashReviewAside {
+    border-left: 0;
+    border-top: 1px solid #dce5ef;
+  }
+}
+
+/* Finance reconciliation notes are body copy, not uppercase card eyebrows. */
+.financeReconciliationCard.financeReconciliationCard>p,
+.deadlineCard.deadlineCard>p {
+  margin: 0 0 14px;
+  color: #6a809e;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.65;
+  letter-spacing: normal;
+  text-transform: none;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.financeReconciliationCard.financeReconciliationCard .detailGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px 16px;
+  margin: 18px 0 22px;
+}
+
+.financeReconciliationCard .detailGrid>div {
+  min-width: 0;
+}
+
+.financeReconciliationCard .detailGrid>div:first-child {
+  grid-column: 1 / -1;
+}
+
+.financeReconciliationCard.financeReconciliationCard .detailGrid dt {
+  margin-bottom: 6px;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.financeReconciliationCard.financeReconciliationCard .detailGrid dd {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.6;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+
+.financeReconciliationCard>.primary,
+.financeReconciliationCard>.danger {
+  width: 100%;
+  margin-top: 8px;
+}
+
+.financeReconciliationCard>.field {
+  margin-top: 20px;
+}
+
+.financeReceiptTableWrap {
+  max-width: 100%;
+  overflow-x: auto;
+  margin-top: 16px;
+  border: 1px solid #dce5f1;
+  border-radius: 12px;
+}
+
+.financeReceiptTable {
+  width: 100%;
+  min-width: 650px;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.financeReceiptTable th,
+.financeReceiptTable td {
+  padding: 14px 12px;
+  vertical-align: top;
+  text-align: left;
+  border-bottom: 1px solid #e6edf6;
+  overflow-wrap: anywhere;
+}
+
+.financeReceiptTable th {
+  color: #7186a1;
+  background: #f3f6fb;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+}
+
+.financeReceiptTable th:nth-child(1) {
+  width: 15%;
+}
+
+.financeReceiptTable th:nth-child(2) {
+  width: 24%;
+}
+
+.financeReceiptTable th:nth-child(3) {
+  width: 25%;
+}
+
+.financeReceiptTable th:nth-child(4) {
+  width: 23%;
+}
+
+.financeReceiptTable th:nth-child(5) {
+  width: 13%;
+}
+
+.financeReceiptTable th:last-child,
+.financeReceiptTable td:last-child {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.financeReceiptTable small {
+  display: block;
+  margin-top: 5px;
+  color: #7186a1;
+  line-height: 1.5;
+}
+
+.financeReceiptActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
+}
+
+.financeReceiptActions>span {
+  flex-basis: 100%;
+  overflow-wrap: anywhere;
+}
+
+.financeReceiptActions button,
+.financeReceiptActions a,
+.financeReceiptPreview button {
+  padding: 6px 9px;
+  border: 1px solid #cfdaea;
+  border-radius: 8px;
+  background: #fff;
+  color: #203e64;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.financeReceiptEvidence {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid #e6edf6;
+}
+
+.financeReceiptEvidence h4 {
+  margin: 0 0 10px;
+}
+
+.financeReceiptEvidence p {
+  margin: 0 0 10px;
+  color: #7186a1;
+  line-height: 1.6;
+}
+
+.financeReceiptPreview {
+  margin-top: 20px;
+  border: 1px solid #dce5f1;
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.financeReceiptPreview>div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  background: #f3f6fb;
+}
+
+.financeReceiptPreview img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 650px;
+  object-fit: contain;
+}
+
+.financeReceiptPreview iframe {
+  display: block;
+  width: 100%;
+  height: 560px;
+  border: 0;
+}

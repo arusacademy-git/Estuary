@@ -214,10 +214,15 @@ export function ClaimForm({
   }, [account, claimDate]);
 
   const projects = useProjectManagerDirectory();
-  const managerNameFor = (projectCode: string) =>
-    projectManagersFor(projects, [projectCode])[0]?.name ?? "No Manager assigned";
+  const managerNameFor = (projectCode: string, developerManagerId?: string) =>
+    developerManagerId === "estuary-developer-manager" && account?.developer
+      ? "Developer Test Manager"
+      : projectManagersFor(projects, [projectCode])[0]?.name ?? "No Manager assigned";
   const fixedDirector = directors.find((director) => director.email.toLowerCase() === ENTITLEMENT_CLAIM_DIRECTOR_EMAIL);
-  const selectedDirectorId = usesProject ? directorId : fixedDirector?.id ?? "";
+  const developerDirectorTesting = Boolean(account?.developer);
+  const selectedDirectorId = usesProject ? directorId
+    : developerDirectorTesting && directorId === "estuary-developer-director"
+      ? directorId : fixedDirector?.id ?? "";
   const total = useMemo(() => claimTotal(claimType, lines), [claimType, lines]);
   const limit = claimLimit({ claimType, techExtended }, context);
   const type = claimTypeDetails(claimType);
@@ -353,12 +358,12 @@ export function ClaimForm({
         return;
       }
     }
-    if (!usesProject && !fixedDirector)
+    if (!usesProject && !selectedDirectorId)
       return setError(directorDirectoryError || "Felicia must have an active Director role in Administration.");
     if (usesProject && !initialRecord && !directors.length)
       return setError(
         directorDirectoryError ||
-          "No active Director is assigned in Administration.",
+        "No active Director is assigned in Administration.",
       );
     setError("");
     const nextFieldErrors = validateClaimRequest({
@@ -388,12 +393,12 @@ export function ClaimForm({
 
   async function submit() {
     if (!account) return setError("Sign in before creating a claim.");
-    if (!usesProject && !fixedDirector)
+    if (!usesProject && !selectedDirectorId)
       return setError(directorDirectoryError || "Felicia must have an active Director role in Administration.");
     if (usesProject && !initialRecord && !directors.length)
       return setError(
         directorDirectoryError ||
-          "No active Director is assigned in Administration.",
+        "No active Director is assigned in Administration.",
       );
     const nextFieldErrors = validateClaimRequest({
       claimDate,
@@ -822,41 +827,41 @@ export function ClaimForm({
                   <span>
                     Director (bank payment approval) <em>*</em>
                   </span>
-                  {!usesProject ? (
+                  {!usesProject && !developerDirectorTesting ? (
                     <input readOnly value={fixedDirector?.name ?? "Felicia Yoon Pui Shi"} />
                   ) : (
-                  <select
-                    value={directorId}
-                    {...invalidFieldProps(
-                      "claim-director-error",
-                      fieldErrors.directorId,
-                    )}
-                    onChange={(event) => {
-                      setDirectorId(event.target.value);
-                      setFieldErrors((current) => ({
-                        ...current,
-                        directorId: undefined,
-                      }));
-                    }}
-                  >
-                    <option value="">Choose a Director</option>
-                    {initialRecord?.directorApproverId &&
-                      !directors.some(
-                        (item) => item.id === initialRecord.directorApproverId,
-                      ) && (
-                        <option value={initialRecord.directorApproverId}>
-                          {initialRecord.directorApproverId} (previously
-                          assigned)
-                        </option>
+                    <select
+                      value={selectedDirectorId}
+                      {...invalidFieldProps(
+                        "claim-director-error",
+                        fieldErrors.directorId,
                       )}
-                    {directors
-                      .filter((item) => item.id !== account?.id)
-                      .map((item) => (
-                        <option key={item.id} value={item.id}>
-                          {item.name} — {item.position}
-                        </option>
-                      ))}
-                  </select>
+                      onChange={(event) => {
+                        setDirectorId(event.target.value);
+                        setFieldErrors((current) => ({
+                          ...current,
+                          directorId: undefined,
+                        }));
+                      }}
+                    >
+                      <option value="">Choose a Director</option>
+                      {usesProject && initialRecord?.directorApproverId &&
+                        !directors.some(
+                          (item) => item.id === initialRecord.directorApproverId,
+                        ) && (
+                          <option value={initialRecord.directorApproverId}>
+                            {initialRecord.directorApproverId} (previously
+                            assigned)
+                          </option>
+                        )}
+                      {directors
+                        .filter((item) => item.id !== account?.id && (usesProject || item.email.toLowerCase() === ENTITLEMENT_CLAIM_DIRECTOR_EMAIL || (developerDirectorTesting && item.id === "estuary-developer-director")))
+                        .map((item) => (
+                          <option key={item.id} value={item.id}>
+                            {item.name} — {item.position}
+                          </option>
+                        ))}
+                    </select>
                   )}
                   <FieldError id="claim-director-error">
                     {fieldErrors.directorId || directorDirectoryError}
@@ -949,12 +954,10 @@ export function ClaimForm({
               <div>
                 <dt>Missing receipts</dt>
                 <dd>
-                  {claimType === "MILEAGE"
-                    ? 0
-                    : lines.filter(
-                        (line) =>
-                          !claimReceipts(line).length,
-                      ).length}
+                  {lines.filter(
+                    (line) =>
+                      !claimReceipts(line).length,
+                  ).length}
                 </dd>
               </div>
               <div>
@@ -1036,6 +1039,7 @@ export function ClaimForm({
       </form>
       {entryModal && (
         <ClaimEntryModal
+          developerTesting={Boolean(account?.developer && account.id !== "estuary-developer-manager")}
           claimType={claimType}
           projectCodes={projects.map((project) => project.code)}
           managerNameFor={managerNameFor}
@@ -1115,7 +1119,7 @@ function ClaimEntriesTable({
 }: {
   claimType: ClaimType;
   lines: ClaimLine[];
-  managerNameFor: (projectCode: string) => string;
+  managerNameFor: (projectCode: string, developerManagerId?: string) => string;
   onDuplicate: (line: ClaimLine) => void;
   onEdit: (line: ClaimLine) => void;
   onRemove: (id: string) => void;
@@ -1152,7 +1156,7 @@ function ClaimEntriesTable({
                 <td>
                   <strong>{line.division || "—"}</strong>
                   <span>{line.projectSubCode || "—"}</span>
-                  <span>Manager to notify: {managerNameFor(line.division)}</span>
+                  <span>Manager to notify: {managerNameFor(line.division, line.developerManagerId)}</span>
                 </td>
               )}
               <td>
@@ -1194,6 +1198,7 @@ function ClaimEntriesTable({
 }
 
 function ClaimEntryModal({
+  developerTesting,
   claimType,
   projectCodes,
   managerNameFor,
@@ -1205,9 +1210,10 @@ function ClaimEntryModal({
   onReceipt,
   onSave,
 }: {
+  developerTesting: boolean;
   claimType: ClaimType;
   projectCodes: string[];
-  managerNameFor: (projectCode: string) => string;
+  managerNameFor: (projectCode: string, developerManagerId?: string) => string;
   errors: ClaimLineValidationErrors;
   line: ClaimLine;
   mode: "ADD" | "EDIT";
@@ -1343,10 +1349,14 @@ function ClaimEntryModal({
               </label>
               <label className={styles.modalProjectManagerField}>
                 <span>Project Manager (notified)</span>
-                <input
-                  readOnly
-                  value={line.division ? managerNameFor(line.division) : "Choose a project first"}
-                />
+                {developerTesting ? (
+                  <select aria-label="Project Manager (notified)" disabled={!line.division}
+                    value={line.developerManagerId ?? ""}
+                    onChange={(event) => onChange({ developerManagerId: event.target.value === "estuary-developer-manager" ? "estuary-developer-manager" : undefined })}>
+                    <option value="">{line.division ? managerNameFor(line.division) : "Choose a project first"} (assigned)</option>
+                    <option value="estuary-developer-manager">Developer Test Manager</option>
+                  </select>
+                ) : <input readOnly value={line.division ? managerNameFor(line.division) : "Choose a project first"} />}
               </label>
             </>
           )}
@@ -1518,27 +1528,25 @@ function ClaimEntryModal({
               {errors.details}
             </FieldError>
           </label>
-          {!mileage && (
-            <div
-              {...invalidFieldProps(
-                "claim-entry-receipt-error",
-                errors.receipt,
-              )}
-              className={styles.modalFullField}
-              tabIndex={errors.receipt ? -1 : undefined}
-            >
-              <span>Supporting documents <em>*</em></span>
-              <small>Add up to two files or Google Drive links.</small>
-              <ClaimProofInput slot={1} receipt={line} onChange={onReceipt} />
-              <details open={Boolean(line.additionalReceipt?.receiptLink || line.additionalReceipt?.receiptFileName) || undefined}>
-                <summary>Second supporting document</summary>
-                <ClaimProofInput slot={2} receipt={line.additionalReceipt} onChange={onReceipt} />
-              </details>
-              <FieldError id="claim-entry-receipt-error">
-                {errors.receipt}
-              </FieldError>
-            </div>
-          )}
+          <div
+            {...invalidFieldProps(
+              "claim-entry-receipt-error",
+              errors.receipt,
+            )}
+            className={styles.modalFullField}
+            tabIndex={errors.receipt ? -1 : undefined}
+          >
+            <span>Supporting documents <em>*</em></span>
+            <small>{mileage ? "Attach a map or distance proof. Add up to two files or Google Drive links." : "Add up to two files or Google Drive links."}</small>
+            <ClaimProofInput slot={1} receipt={line} onChange={onReceipt} />
+            <details open={Boolean(line.additionalReceipt?.receiptLink || line.additionalReceipt?.receiptFileName) || undefined}>
+              <summary>Second supporting document</summary>
+              <ClaimProofInput slot={2} receipt={line.additionalReceipt} onChange={onReceipt} />
+            </details>
+            <FieldError id="claim-entry-receipt-error">
+              {errors.receipt}
+            </FieldError>
+          </div>
         </div>
 
         <footer>

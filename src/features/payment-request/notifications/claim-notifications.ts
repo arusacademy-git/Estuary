@@ -26,7 +26,7 @@ function notifyFinance(
 ) {
   const recipients =
     record.requesterRole === "finance"
-      ? betaAccounts.filter((item) => item.id === record.requesterId)
+      ? betaAccounts.filter((item) => item.role === "finance" && item.id !== record.requesterId)
       : betaAccounts.filter((item) => item.role === "finance");
 
   recipients.forEach((finance) =>
@@ -91,13 +91,9 @@ export function notifyClaimReturned(
     entityId: record.id,
     referenceNumber: record.claimNumber,
     title:
-      stage === "Director"
-        ? "Claim payment rejected"
-        : "Claim returned for correction",
+      "Claim rejected and closed",
     message:
-      stage === "Director"
-        ? `${actor.name} rejected ${record.claimNumber}. Review the rejection reason in Payment Records.`
-        : `${stage} returned ${record.claimNumber}. Review the correction notes before resubmitting.`,
+      `${stage} rejected ${record.claimNumber}. This Claim cannot be edited. Review the reason and submit a new Claim if payment is still needed.`,
     href: recordHref(record),
   });
 }

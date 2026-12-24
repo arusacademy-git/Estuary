@@ -9,6 +9,7 @@ import {
 } from "@/data/payment-requests/cash-advance/cash-advance-api";
 import {
   cashAdvanceBalance,
+  cashAdvanceReconciliationExpenses,
   cashAdvanceExpenseTotal,
   cashAdvanceOutcome,
 } from "@/domain/payment-requests/cash-advance/policy";
@@ -38,15 +39,17 @@ const newExpense = (): CashAdvanceExpense => ({
 
 export function CashAdvanceReconciliation({
   record,
+  onClose,
 }: {
   record: CashAdvanceRecord;
+  onClose?: () => void;
 }) {
   const router = useRouter();
   const previous = record.reconciliation;
   const [stage, setStage] = useState<"EDIT" | "REVIEW">("EDIT");
   const [entryMode, setEntryMode] = useState<"MANUAL" | "SHEET">("MANUAL");
   const [expenses, setExpenses] = useState<CashAdvanceExpense[]>(
-    previous?.expenses ?? [newExpense()],
+    cashAdvanceReconciliationExpenses(record, previous?.expenses ?? [newExpense()]),
   );
   const [includesParticipants, setIncludesParticipants] = useState(
     previous?.includesParticipantAllowance ?? false,
@@ -81,7 +84,7 @@ export function CashAdvanceReconciliation({
   function reconciliationInput(requesterId: string) {
     return {
       requesterId,
-      expenses,
+      expenses: cashAdvanceReconciliationExpenses(record, expenses),
       includesParticipantAllowance: includesParticipants,
       participants: [],
       participantProof: includesParticipants ? participantProof : undefined,
@@ -204,9 +207,28 @@ export function CashAdvanceReconciliation({
     }
   }
 
+  const reconciliationHeader = (
+    <header className={styles.reconciliationOverlayHeader} data-closable={onClose ? true : undefined}>
+      <span className={styles.reconciliationTypeTile} aria-label="Cash Advance">CA</span>
+      <div>
+        <p>Cash Advance record</p>
+        <h1>{record.requestNumber}</h1>
+        <span>Submitted by {record.requesterName}</span>
+      </div>
+      <div className={styles.reconciliationHeaderAmount}>
+        <small>Advance received</small>
+        <strong>RM {record.totalAmount.toFixed(2)}</strong>
+        <span>{stage === "REVIEW" ? "Review reconciliation" : "Reconciliation"}</span>
+      </div>
+      {onClose && <button className={styles.reconciliationClose} type="button" aria-label="Close Cash Advance reconciliation" onClick={onClose}>×</button>}
+    </header>
+  );
+
   if (stage === "REVIEW") {
     return (
-      <div className={styles.page}>
+      <div className={`${styles.page} ${styles.reconciliationOverlay}`}>
+        {reconciliationHeader}
+        <div className={styles.reconciliationContent}>
         <p className={styles.notice}>Your reconciliation and Finance verification must both finish within 30 calendar days of payment{record.reconciliationDueAt ? ` — due ${new Date(record.reconciliationDueAt).toLocaleString('en-MY', { timeZone: 'Asia/Kuala_Lumpur' })}` : ''}. Submit early enough for Finance to verify it.</p>
         {error && <div className={styles.error}>{error}</div>}
         <ReconciliationReview
@@ -227,23 +249,17 @@ export function CashAdvanceReconciliation({
           saving={saving}
           totalSpent={totalSpent}
         />
+        </div>
       </div>
     );
   }
 
   return (
-    <div className={styles.page}>
-      <header className={styles.reconciliationPrototypeHeader}>
-        <div>
-          <p><span>CA</span> Cash Advance · Reconciliation</p>
-          <h1>Reconcile {record.requestNumber}</h1>
-          <p>Your reconciliation and Finance verification must both finish within 30 calendar days of payment{record.reconciliationDueAt ? ` — due ${new Date(record.reconciliationDueAt).toLocaleString('en-MY', { timeZone: 'Asia/Kuala_Lumpur' })}` : ''}. Corrections do not restart this deadline.</p>
-          <small>
-            Complete Appendix A, the optional Participant Allowance, and balance
-            proof where required.
-          </small>
-        </div>
-      </header>
+    <div className={`${styles.page} ${styles.reconciliationOverlay}`}>
+      {reconciliationHeader}
+      <div className={styles.reconciliationContent}>
+      <p className={styles.notice}>Your reconciliation and Finance verification must both finish within 30 calendar days of payment{record.reconciliationDueAt ? ` — due ${new Date(record.reconciliationDueAt).toLocaleString('en-MY', { timeZone: 'Asia/Kuala_Lumpur' })}` : ''}. Corrections do not restart this deadline.</p>
+      <p className={styles.muted}>Complete Appendix A, the optional Participant Allowance, and balance proof where required.</p>
       {record.returnedStage === "RECONCILIATION" && record.returnRemarks && (
         <div className={styles.returnNotice}>
           <strong>Finance requested corrections</strong>
@@ -260,11 +276,11 @@ export function CashAdvanceReconciliation({
               <button aria-selected={entryMode === "SHEET"} onClick={() => setEntryMode("SHEET")} role="tab" type="button">Retrieve from Appendix A</button>
             </div>
             {entryMode === "MANUAL" ? (
-              <CashSpentSummary expenses={expenses} onChange={setExpenses} onError={setError} totalSpent={totalSpent} />
+              <CashSpentSummary expenses={expenses} onChange={(next) => setExpenses(cashAdvanceReconciliationExpenses(record, next))} onError={setError} totalSpent={totalSpent} projectName={record.projectName} projectSubCode={record.projectSubCode} />
             ) : (
               <CashSpentGoogleSheet
                 onApply={(retrieved) => {
-                  setExpenses(retrieved);
+                  setExpenses(cashAdvanceReconciliationExpenses(record, retrieved));
                   setError("");
                   setEntryMode("MANUAL");
                 }}
@@ -318,6 +334,7 @@ export function CashAdvanceReconciliation({
           <button className={styles.reconciliationDraftButton} disabled={saving} onClick={saveDraft} type="button">{saving ? "Saving draft…" : "Save as draft"}</button>
           <small>Review all entries before submitting.</small>
         </aside>
+      </div>
       </div>
     </div>
   );

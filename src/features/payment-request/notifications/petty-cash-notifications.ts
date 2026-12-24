@@ -1,3 +1,4 @@
+import { pettyCashWorkflow } from "@/domain/payment-requests/petty-cash/policy";
 import { createLocalNotification } from "@/data/notifications/local-notification-store";
 import type { CreateNotificationInput } from "@/domain/notifications/types";
 import type { PettyCashRecord } from "@/domain/payment-requests/petty-cash/types";
@@ -19,83 +20,31 @@ export function notifyPettyCashSubmitted(
   record: PettyCashRecord,
   actor: BetaAccount,
 ) {
-  if (record.requesterRole === "staff") {
-    for (const managerId of new Set(record.managerApproverIds ?? [record.managerApproverId])) {
-      if (!managerId || managerId === actor.id) continue;
-      createSafely({
-        recipientId: managerId,
-        actorId: actor.id,
-        type: "PETTY_CASH_SUBMITTED",
-        entityType: "PETTY_CASH",
-        entityId: record.id,
-        referenceNumber: record.requestNumber,
-        title: "Petty Cash request · for your information",
-        message: `${actor.name} submitted ${record.requestNumber}. The Director will approve it; no action is required from you.`,
-        href: `/beta/project-manager/payment-requests/petty-cash/${encodeURIComponent(record.requestNumber)}`,
-      });
-    }
+  const enabled = pettyCashWorkflow(record).managerApprovalEnabled;
+  const recipients = enabled
+    ? [
+        ...new Set([
+          record.managerApproverId,
+          ...(record.managerApproverIds ?? []),
+        ]),
+      ]
+    : [record.directorApproverId];
+  for (const recipientId of recipients) {
+    if (!recipientId || recipientId === actor.id) continue;
     createSafely({
-      recipientId: record.directorApproverId,
+      recipientId,
       actorId: actor.id,
       type: "PETTY_CASH_SUBMITTED",
       entityType: "PETTY_CASH",
       entityId: record.id,
       referenceNumber: record.requestNumber,
-      title: "Petty Cash request requires Director approval",
-      message: `${actor.name} submitted ${record.requestNumber}. Approve it before Finance can process the payment.`,
-      href: `/beta/director/payment-requests/petty-cash/${encodeURIComponent(record.requestNumber)}`,
-    });
-  } else if (record.requesterRole === "manager") {
-    createSafely({
-      recipientId: record.directorApproverId,
-      actorId: actor.id,
-      type: "PETTY_CASH_SUBMITTED",
-      entityType: "PETTY_CASH",
-      entityId: record.id,
-      referenceNumber: record.requestNumber,
-      title: "Petty Cash request available for preview",
-      message: `${actor.name} submitted ${record.requestNumber}. Your Director preview is informational and does not block Finance.`,
-      href: `/beta/director/payment-requests/petty-cash/${encodeURIComponent(record.requestNumber)}`,
-    });
-  } else if (
-    record.requesterRole === "finance" &&
-    record.financeReviewerId &&
-    record.financeReviewerRole
-  ) {
-    const base =
-      record.financeReviewerRole === "manager"
-        ? "/beta/project-manager"
-        : record.financeReviewerRole === "director"
-          ? "/beta/director"
-          : "/beta/finance";
-    createSafely({
-      recipientId: record.financeReviewerId,
-      actorId: actor.id,
-      type: "PETTY_CASH_SUBMITTED",
-      entityType: "PETTY_CASH",
-      entityId: record.id,
-      referenceNumber: record.requestNumber,
-      title: "Petty Cash request available for independent preview",
-      message: `${actor.name} submitted ${record.requestNumber}. Your preview is informational and Finance may process it immediately.`,
-      href: `${base}/payment-requests/petty-cash/${encodeURIComponent(record.requestNumber)}`,
+      title: "Petty Cash approval required",
+      message: enabled
+        ? "All assigned project Managers must approve before Director review."
+        : "Director approval is required before Finance processing.",
+      href: recordHref(record),
     });
   }
-  if (record.requesterRole !== "staff")
-    betaAccounts
-      .filter((item) => item.role === "finance")
-      .forEach((finance) =>
-        createSafely({
-          recipientId: finance.id,
-          actorId: actor.id,
-          type: "PETTY_CASH_SUBMITTED",
-          entityType: "PETTY_CASH",
-          entityId: record.id,
-          referenceNumber: record.requestNumber,
-          title: "Petty Cash request requires processing",
-          message: `${actor.name} submitted ${record.requestNumber}. Finance processing is required.`,
-          href: `/beta/finance/payment-requests/petty-cash/${encodeURIComponent(record.requestNumber)}`,
-        }),
-      );
 }
 export function notifyPettyCashManagerApproved(
   record: PettyCashRecord,
@@ -108,8 +57,8 @@ export function notifyPettyCashManagerApproved(
     entityType: "PETTY_CASH",
     entityId: record.id,
     referenceNumber: record.requestNumber,
-    title: "Manager viewed Petty Cash request",
-    message: `${actor.name} marked ${record.requestNumber} as seen. Director approval continues independently.`,
+    title: "Manager approved Petty Cash request",
+    message: `${actor.name} approved ${record.requestNumber}. Director review starts after every assigned Manager approves.`,
     href: recordHref(record),
   });
 }
@@ -124,32 +73,25 @@ export function notifyPettyCashDirectorApproved(
     entityType: "PETTY_CASH",
     entityId: record.id,
     referenceNumber: record.requestNumber,
-    title:
-      record.requesterRole === "staff"
-        ? "Director approved Petty Cash request"
-        : "Director preview recorded",
-    message:
-      record.requesterRole === "staff"
-        ? `${actor.name} approved ${record.requestNumber}. It is now waiting for Finance processing.`
-        : `${actor.name} previewed ${record.requestNumber}. Finance processing continues independently.`,
+    title: "Director approved Petty Cash request",
+    message: `${actor.name} approved ${record.requestNumber}. Finance processing can now begin.`,
     href: recordHref(record),
   });
-  if (record.requesterRole === "staff")
-    betaAccounts
-      .filter((item) => item.role === "finance")
-      .forEach((finance) =>
-        createSafely({
-          recipientId: finance.id,
-          actorId: actor.id,
-          type: "PETTY_CASH_DIRECTOR_APPROVED",
-          entityType: "PETTY_CASH",
-          entityId: record.id,
-          referenceNumber: record.requestNumber,
-          title: "Petty Cash request requires processing",
-          message: `${actor.name} approved ${record.requestNumber}. Finance processing can now begin.`,
-          href: `/beta/finance/payment-requests/petty-cash/${encodeURIComponent(record.requestNumber)}`,
-        }),
-      );
+  betaAccounts
+    .filter((item) => item.role === "finance" && item.id !== record.requesterId)
+    .forEach((finance) =>
+      createSafely({
+        recipientId: finance.id,
+        actorId: actor.id,
+        type: "PETTY_CASH_DIRECTOR_APPROVED",
+        entityType: "PETTY_CASH",
+        entityId: record.id,
+        referenceNumber: record.requestNumber,
+        title: "Petty Cash request requires processing",
+        message: `${actor.name} approved ${record.requestNumber}. Finance processing can now begin.`,
+        href: `/beta/finance/payment-requests/petty-cash/${encodeURIComponent(record.requestNumber)}`,
+      }),
+    );
 }
 export function notifyPettyCashFinancePeerReviewed(
   record: PettyCashRecord,
@@ -179,8 +121,8 @@ export function notifyPettyCashReturned(
     entityType: "PETTY_CASH",
     entityId: record.id,
     referenceNumber: record.requestNumber,
-    title: "Petty Cash request returned",
-    message: `${stage} returned ${record.requestNumber}. Review the correction notes before resubmitting.`,
+    title: "Petty Cash request rejected",
+    message: `${stage} rejected ${record.requestNumber}. This request is closed. Submit a new request if payment is still needed.`,
     href: recordHref(record),
   });
 }

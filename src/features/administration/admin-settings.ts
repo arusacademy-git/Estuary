@@ -308,7 +308,7 @@ export const paymentWorkflowTypes = [
   { type: "INVOICE_PAYMENT", label: "Invoice Payment", available: true },
   { type: "EXPENSE_CLAIM", label: "Claims", available: false },
   { type: "CASH_ADVANCE", label: "Cash Advance", available: true },
-  { type: "PETTY_CASH", label: "Petty Cash", available: false },
+  { type: "PETTY_CASH", label: "Petty Cash", available: true },
   { type: "TRAVEL_ALLOWANCE", label: "Travel Allowance", available: false },
   { type: "PAYMENT_VOUCHER", label: "Payment Voucher", available: false },
 ] as const;
@@ -320,7 +320,7 @@ export const paymentWorkflowSettingsSchema = z
         INVOICE_PAYMENT: z.boolean(),
         EXPENSE_CLAIM: z.literal(false),
         CASH_ADVANCE: z.boolean(),
-        PETTY_CASH: z.literal(false),
+        PETTY_CASH: z.boolean(),
         TRAVEL_ALLOWANCE: z.literal(false),
         PAYMENT_VOUCHER: z.literal(false),
       })
@@ -367,7 +367,10 @@ export async function loadPaymentWorkflowSettings() {
 export async function saveInvoiceManagerApproval(
   enabled: boolean,
   expected: boolean,
-  paymentType: "INVOICE_PAYMENT" | "CASH_ADVANCE" = "INVOICE_PAYMENT",
+  paymentType:
+    | "INVOICE_PAYMENT"
+    | "CASH_ADVANCE"
+    | "PETTY_CASH" = "INVOICE_PAYMENT",
 ) {
   const response = await fetch("/api/v1/administration/settings", {
     method: "PUT",

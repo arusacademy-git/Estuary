@@ -1,5 +1,4 @@
 import type { CashAdvanceRecord } from '@/domain/payment-requests/cash-advance/types';
-
 import styles from '../cash-advance.module.css';
 
 type CashAdvanceReconciliationReviewProps = {
@@ -12,10 +11,6 @@ type CashAdvanceReconciliationReviewProps = {
   onReturn: () => void;
 };
 
-function formatDueDate(value: string) {
-  return new Date(value).toLocaleString('en-MY', { timeZone: 'Asia/Kuala_Lumpur' });
-}
-
 export function CashAdvanceReconciliationReview({
   record,
   error,
@@ -25,47 +20,74 @@ export function CashAdvanceReconciliationReview({
   onComplete,
   onReturn,
 }: CashAdvanceReconciliationReviewProps) {
-  const { reconciliation } = record;
+  const reconciliation = record.reconciliation;
+
   if (!reconciliation) {
     return (
-      <section className={styles.sideCard}>
+      <section className={`${styles.sideCard} ${styles.financeReconciliationCard}`}>
         <h3>Verify reconciliation</h3>
-        <div className={styles.error}>The reconciliation information is unavailable.</div>
+        <div className={styles.error}>
+          The reconciliation information is unavailable.
+        </div>
       </section>
     );
   }
 
-  const balanceLabel = reconciliation.outcome === 'OVERSPEND' ? 'Excess' : 'Balance';
-  const formattedBalance = `RM ${Math.abs(reconciliation.balance).toFixed(2)}`;
-  const formattedTotalSpent = `RM ${reconciliation.totalSpent.toFixed(2)}`;
-
   return (
-    <section className={styles.sideCard}>
+    <section className={`${styles.sideCard} ${styles.financeReconciliationCard}`}>
       <h3>Verify reconciliation</h3>
+
       {record.reconciliationDueAt && (
         <p>
-          Complete Finance verification by {formatDueDate(record.reconciliationDueAt)}. The 30-day
-          clock continues after requester submission and is not reset by corrections.
+          Complete Finance verification by{' '}
+          {new Date(record.reconciliationDueAt).toLocaleString('en-MY', {
+            timeZone: 'Asia/Kuala_Lumpur',
+          })}
+          . Requester submission and corrections do not reset the original
+          30-day deadline.
         </p>
       )}
+
       {error && <div className={styles.error}>{error}</div>}
+
       <dl className={styles.detailGrid}>
         <div>
-          <dt>Total spent</dt>
-          <dd>{formattedTotalSpent}</dd>
+          <dt>Project</dt>
+          <dd>{record.projectName || 'Not recorded'}</dd>
         </div>
         <div>
-          <dt>{balanceLabel}</dt>
-          <dd>{formattedBalance}</dd>
+          <dt>Project sub-code</dt>
+          <dd>{record.projectSubCode || 'Not recorded'}</dd>
+        </div>
+        <div>
+          <dt>Total spent</dt>
+          <dd>RM {reconciliation.totalSpent.toFixed(2)}</dd>
+        </div>
+        <div>
+          <dt>{reconciliation.outcome === 'OVERSPEND' ? 'Excess' : 'Balance'}</dt>
+          <dd>RM {Math.abs(reconciliation.balance).toFixed(2)}</dd>
         </div>
         <div>
           <dt>Outcome</dt>
-          <dd>{reconciliation.outcome}</dd>
+          <dd>
+            {reconciliation.outcome === 'EXACT'
+              ? 'Fully spent'
+              : reconciliation.outcome === 'UNDERSPEND'
+                ? 'Balance returned'
+                : 'Overspent'}
+          </dd>
         </div>
       </dl>
-      <button className={styles.primary} disabled={saving} onClick={onComplete} type="button">
+
+      <button
+        className={styles.primary}
+        disabled={saving}
+        onClick={onComplete}
+        type="button"
+      >
         Verify and complete
       </button>
+
       <div className={styles.field}>
         <label>Correction remarks</label>
         <textarea
@@ -74,6 +96,7 @@ export function CashAdvanceReconciliationReview({
           value={reason}
         />
       </div>
+
       <button
         className={styles.danger}
         disabled={saving || reason.trim().length < 5}

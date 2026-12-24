@@ -14,8 +14,13 @@ import {
   readBetaSession,
   type BetaAccount,
 } from "@/lib/auth/beta-accounts";
+import { PettyCashManagerActions } from "../shared/petty-cash-review-modal";
+import { PettyCashTracker } from "../petty-cash-tracker";
 import { PettyCashStatusBadge } from "../petty-cash-status-badge";
-import { PettyCashSupportingDocumentLink, pettyCashSupportingDocumentUrl } from "../shared/petty-cash-supporting-document";
+import {
+  PettyCashSupportingDocumentLink,
+  pettyCashSupportingDocumentUrl,
+} from "../shared/petty-cash-supporting-document";
 import { PettyCashReconciliationForm } from "./petty-cash-reconciliation";
 import { PaymentRecordActionCard } from "@/features/payment-records/components/shared/payment-record-action-card";
 import { PaymentProgressTimeline } from "@/features/payment-records/components/shared/payment-progress-timeline";
@@ -23,10 +28,7 @@ import {
   elapsedMinutesBetween,
   formatElapsedDuration,
 } from "@/features/payment-records/components/shared/payment-progress-duration";
-import type {
-  PaymentProgressStage,
-  PaymentProgressSummary,
-} from "@/features/payment-records/components/shared/payment-progress-types";
+import type { PaymentProgressStage } from "@/features/payment-records/components/shared/payment-progress-types";
 import styles from "../petty-cash.module.css";
 import completedStyles from "@/features/payment-records/components/invoice-payment/invoice-payment-records.module.css";
 import detailStateStyles from "@/features/payment-records/components/shared/my-request-action.module.css";
@@ -141,8 +143,6 @@ export function PettyCashDetail({
   const manager =
     getBetaAccount(record.managerApproverId)?.name ?? record.managerApproverId;
   const location = record.location === "PENANG" ? "Penang" : "Kuala Lumpur";
-  const canCorrect =
-    record.status === "RETURNED_TO_STAFF" && record.requesterId === account.id;
   const isRequesterReconciliation =
     record.status === "PENDING_RECONCILIATION" &&
     record.requesterId === account.id;
@@ -168,6 +168,7 @@ export function PettyCashDetail({
           </Link>
         </div>
         <header className={`${styles.detailHero} ${styles.reconciliationHero}`}>
+          <span className={styles.reconciliationTypeTile} aria-label="Petty Cash">PC</span>
           <div>
             <p>Petty Cash record</p>
             <h1>{record.requestNumber}</h1>
@@ -227,7 +228,10 @@ export function PettyCashDetail({
                         <td>{index + 1}</td>
                         <td>
                           <strong>{line.details}</strong>
-                          <small>{line.division} · Sub-project: {line.projectSubCode || "—"}</small>
+                          <small>
+                            {line.division} · Sub-project:{" "}
+                            {line.projectSubCode || "—"}
+                          </small>
                         </td>
                         <td>{line.accountType}</td>
                         <td>
@@ -265,7 +269,7 @@ export function PettyCashDetail({
               )}
             </section>
 
-            <Progress record={record} manager={manager} />
+            <PettyCashTracker record={record} />
           </aside>
         </div>
       </main>
@@ -341,7 +345,12 @@ export function PettyCashDetail({
                         <td>{index + 1}</td>
                         <td>{line.details}</td>
                         <td>{line.accountType}</td>
-                        <td>{line.division}<small>Sub-project: {line.projectSubCode || "—"}</small></td>
+                        <td>
+                          {line.division}
+                          <small>
+                            Sub-project: {line.projectSubCode || "—"}
+                          </small>
+                        </td>
                         <td>
                           <strong>{money(line.amount)}</strong>
                         </td>
@@ -451,7 +460,18 @@ export function PettyCashDetail({
             )}
           </section>
           <aside className={styles.detailRail}>
-            {showRoleAction && (
+            {account.role === "manager" &&
+              [
+                record.managerApproverId,
+                ...(record.managerApproverIds ?? []),
+              ].includes(account.id) && (
+                <PettyCashManagerActions
+                  record={record}
+                  actorId={account.id}
+                  onUpdated={setRecord}
+                />
+              )}
+            {showRoleAction && account.role !== "manager" && (
               <PaymentRecordActionCard
                 account={account}
                 directorApproverId={record.directorApproverId}
@@ -462,25 +482,19 @@ export function PettyCashDetail({
                 status={record.status}
               />
             )}
-            {record.status === "RETURNED_TO_STAFF" && record.returnRemarks && (
-              <div className={styles.detailReturnNotice}>
-                <strong>Action required</strong>
-                <small>Manager&apos;s remarks</small>
-                <blockquote>{record.returnRemarks}</blockquote>
-                <p>
-                  Update the requested information and resubmit it to the
-                  Manager.
-                </p>
-                {canCorrect && (
-                  <Link
-                    href={`/beta/payment-requests/petty-cash/new?amend=${encodeURIComponent(record.id)}`}
-                  >
-                    Start Corrections →
-                  </Link>
-                )}
-              </div>
-            )}
-            <Progress record={record} manager={manager} />
+            {["REJECTED", "RETURNED_TO_STAFF"].includes(record.status) &&
+              record.returnRemarks && (
+                <div className={styles.detailReturnNotice}>
+                  <strong>Rejected request</strong>
+                  <small>Rejection reason</small>
+                  <blockquote>{record.returnRemarks}</blockquote>
+                  <p>
+                    This request is closed and cannot be edited. Submit a new
+                    request if the payment is still needed.
+                  </p>
+                </div>
+              )}
+            <PettyCashTracker record={record} />
           </aside>
         </div>
       </div>
@@ -579,11 +593,11 @@ function completedDate(value?: string) {
   return Number.isNaN(parsed.getTime())
     ? "Not recorded"
     : parsed.toLocaleDateString("en-MY", {
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
-      timeZone: "Asia/Kuala_Lumpur",
-    });
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+        timeZone: "Asia/Kuala_Lumpur",
+      });
 }
 function completedPerson(id?: string) {
   return id ? (getBetaAccount(id)?.name ?? id) : "Not recorded";
@@ -635,9 +649,9 @@ export function CompletedPettyCashDetails({
   const proof =
     record.paymentProofLink && pettyCashFileUrl(record.paymentProofLink)
       ? linkFile(
-        record.paymentProofLink,
-        record.requestNumber + "-payment-proof",
-      )
+          record.paymentProofLink,
+          record.requestNumber + "-payment-proof",
+        )
       : undefined;
   const files = (reconciliation?.receipts ?? []).map(receiptFile);
   if (record.supportingDocument) {
@@ -790,7 +804,10 @@ export function CompletedPettyCashDetails({
                         <td>{line.details}</td>
                         <td>
                           {line.accountType}
-                          <small>{line.division} · Sub-project: {line.projectSubCode || "—"}</small>
+                          <small>
+                            {line.division} · Sub-project:{" "}
+                            {line.projectSubCode || "—"}
+                          </small>
                         </td>
                         <td>{money(line.amount)}</td>
                         <td>
@@ -967,7 +984,7 @@ export function CompletedPettyCashDetails({
                     </button>
                   </header>
                   {preview.mime?.startsWith("image/") ||
-                    /\.(?:png|jpe?g)(?:[?#].*)?$/i.test(preview.url) ? (
+                  /\.(?:png|jpe?g)(?:[?#].*)?$/i.test(preview.url) ? (
                     <Image
                       src={preview.url}
                       alt={preview.name}
@@ -1174,8 +1191,8 @@ function CompletedPettyCashProgress({
               <strong>
                 {record.paidAt && reconciliationAt
                   ? formatElapsedDuration(
-                    elapsedMinutesBetween(record.paidAt, reconciliationAt),
-                  )
+                      elapsedMinutesBetween(record.paidAt, reconciliationAt),
+                    )
                   : "Not recorded"}
               </strong>
               <small>
@@ -1196,362 +1213,6 @@ function CompletedPettyCashProgress({
           )}
         </div>
       }
-    />
-  );
-}
-
-function Progress({
-  record,
-  manager,
-}: {
-  record: PettyCashRecord;
-  manager: string;
-}) {
-  const requesterRole = record.requesterRole ?? "staff";
-  const director =
-    getBetaAccount(record.directorApproverId)?.name ?? "Director";
-  const finance = record.financeVerifiedById
-    ? (getBetaAccount(record.financeVerifiedById)?.name ??
-      record.financeVerifiedById)
-    : "Finance";
-  const reconciliationSubmittedAt = record.reconciliation?.submittedAt;
-  const reconciliationCompletedAt = record.reconciliation?.financeVerifiedAt;
-  const reconciled = record.status === "RECONCILED";
-  const returned = record.status === "RETURNED_TO_STAFF";
-  const returnedStage = !returned
-    ? null
-    : record.returnedById === record.managerApproverId
-      ? "manager-review"
-      : record.returnedById === record.directorApproverId
-        ? "director-review"
-        : reconciliationSubmittedAt || record.paidAt
-          ? "finance-reconciliation"
-          : "finance-processing";
-  const proofComplete =
-    Boolean(record.paymentProofUploadedAt) ||
-    [
-      "TRANSACTION_PROOF_UPLOADED",
-      "PENDING_RECONCILIATION",
-      "PENDING_FINANCE_RECONCILIATION",
-      "RECONCILED",
-    ].includes(record.status);
-  const stages: PaymentProgressStage[] = [
-    {
-      id: "submission",
-      kind: "submission",
-      title: "Petty Cash submitted",
-      description: "The requester submitted the planned Petty Cash expenses.",
-      actorName: record.requesterName,
-      actorRole: requesterRole,
-      state: "complete",
-      receivedAt: record.createdAt,
-      completedAt: record.createdAt,
-    },
-  ];
-
-  if (requesterRole === "staff") {
-    stages.push(
-      {
-        id: "manager-review",
-        kind: "approval",
-        title: "Manager approval",
-        description:
-          returnedStage === "manager-review"
-            ? "The Manager returned the request for correction."
-            : record.managerApprovedAt
-              ? "The Manager approved the Petty Cash request."
-              : "Waiting for mandatory Manager approval.",
-        actorName: manager,
-        actorRole: "Manager",
-        state:
-          returnedStage === "manager-review"
-            ? "returned"
-            : record.managerApprovedAt
-              ? "complete"
-              : record.status === "PENDING_MANAGER_APPROVAL"
-                ? "current"
-                : "pending",
-        receivedAt: record.createdAt,
-        completedAt:
-          returnedStage === "manager-review"
-            ? record.returnedAt
-            : record.managerApprovedAt,
-      },
-      {
-        id: "director-review",
-        kind: "approval",
-        title: "Director approval",
-        description:
-          returnedStage === "director-review"
-            ? "The Director returned the request for correction."
-            : record.directorApprovedAt
-              ? "The Director approved the Petty Cash request."
-              : "Director approval begins after Manager approval.",
-        actorName: director,
-        actorRole: "Director",
-        state:
-          returnedStage === "director-review"
-            ? "returned"
-            : record.directorApprovedAt
-              ? "complete"
-              : record.status === "PENDING_DIRECTOR_APPROVAL"
-                ? "current"
-                : "pending",
-        receivedAt: record.managerApprovedAt,
-        completedAt:
-          returnedStage === "director-review"
-            ? record.returnedAt
-            : record.directorApprovedAt,
-      },
-    );
-  } else if (requesterRole === "manager") {
-    stages.push({
-      id: "director-preview",
-      kind: "approval",
-      title: "Director preview",
-      description: record.directorApprovedAt
-        ? "The Director previewed the request."
-        : "Informational preview; Finance is not blocked.",
-      actorName: director,
-      actorRole: "Director",
-      informational: true,
-      state: record.directorApprovedAt ? "complete" : "pending",
-      receivedAt: record.createdAt,
-      completedAt: record.directorApprovedAt,
-    });
-  } else if (requesterRole === "finance") {
-    const previewAt =
-      record.requesterReviewedAt ??
-      (record.financeReviewerRole === "director"
-        ? record.directorApprovedAt
-        : record.managerApprovedAt);
-    stages.push({
-      id: "independent-preview",
-      kind: "approval",
-      title: "Independent preview",
-      description: previewAt
-        ? "The assigned independent reviewer previewed the request."
-        : "Informational independent preview; Finance processing is not blocked.",
-      actorName: record.financeReviewerId
-        ? getBetaAccount(record.financeReviewerId)?.name
-        : undefined,
-      actorRole: record.financeReviewerRole,
-      informational: true,
-      state: previewAt ? "complete" : "pending",
-      receivedAt: record.createdAt,
-      completedAt: previewAt,
-    });
-  }
-
-  const approvalEnd =
-    requesterRole === "staff" ? record.directorApprovedAt : record.createdAt;
-  stages.push(
-    {
-      id: "finance-processing",
-      kind: "payment",
-      title: "Finance verification and payment",
-      description:
-        returnedStage === "finance-processing"
-          ? "Finance returned the request for correction."
-          : record.paidAt
-            ? "Finance verified and released the Petty Cash payment."
-            : "Finance verifies the request and releases payment.",
-      actorName: finance,
-      actorRole: "Finance",
-      state:
-        returnedStage === "finance-processing"
-          ? "returned"
-          : record.paidAt
-            ? "complete"
-            : ["PENDING_FINANCE_REVIEW", "PENDING_FINANCE_PAYMENT"].includes(
-              record.status,
-            )
-              ? "current"
-              : "pending",
-      receivedAt: approvalEnd,
-      actionStartedAt: record.financeVerifiedAt,
-      completedAt:
-        returnedStage === "finance-processing"
-          ? record.returnedAt
-          : record.paidAt,
-    },
-    {
-      id: "bank-approval",
-      kind: "approval",
-      title: "Director bank approval",
-      description:
-        "The Director confirms bank approval or returns payment to Finance.",
-      actorRole: "Director",
-      state: record.bankApprovedAt
-        ? "complete"
-        : record.status === "PAYMENT_PROCESSED"
-          ? "current"
-          : "pending",
-      completedAt: record.bankApprovedAt,
-    },
-    {
-      id: "transaction-proof",
-      kind: "payment",
-      title: "Payment transaction proof uploaded",
-      description: proofComplete
-        ? "Finance uploaded the payment transaction proof."
-        : "Finance uploads transaction proof after bank approval, within 24 elapsed hours of submission.",
-      actorName: finance,
-      actorRole: "Finance",
-      state: proofComplete
-        ? "complete"
-        : [
-          "FINANCE_VERIFIED",
-          "TRANSACTION_PROOF_UPLOADED",
-          "APPROVED_IN_BANK",
-          "PAID",
-        ].includes(record.status)
-          ? "current"
-          : "pending",
-      receivedAt: record.bankApprovedAt,
-      completedAt: record.paymentProofUploadedAt,
-    },
-    {
-      id: "reconciliation-submission",
-      kind: "reconciliation",
-      title: "Requester reconciliation",
-      description: reconciliationSubmittedAt
-        ? "The requester submitted receipts and balance information."
-        : `Submit receipts and unused-balance details within 24 elapsed hours of receiving cash${record.reconciliationDueAt ? `, by ${new Date(record.reconciliationDueAt).toLocaleString("en-MY", { timeZone: "Asia/Kuala_Lumpur" })}` : ""}.`,
-      actorName: record.requesterName,
-      actorRole: requesterRole,
-      state: reconciliationSubmittedAt
-        ? "complete"
-        : record.status === "PENDING_RECONCILIATION"
-          ? "current"
-          : "pending",
-      receivedAt: record.paidAt,
-      completedAt: reconciliationSubmittedAt,
-    },
-    {
-      id: "finance-reconciliation",
-      kind: "reconciliation",
-      title: "Finance reconciliation review",
-      description:
-        returnedStage === "finance-reconciliation"
-          ? "Finance returned the reconciliation for correction."
-          : reconciled
-            ? "Finance verified the receipts and returned balance."
-            : "Finance reviews the submitted reconciliation evidence.",
-      actorName: record.reconciliation?.financeVerifiedById
-        ? getBetaAccount(record.reconciliation.financeVerifiedById)?.name
-        : undefined,
-      actorRole: "Finance",
-      state:
-        returnedStage === "finance-reconciliation"
-          ? "returned"
-          : reconciled
-            ? "complete"
-            : record.status === "PENDING_FINANCE_RECONCILIATION"
-              ? "current"
-              : "pending",
-      receivedAt: reconciliationSubmittedAt,
-      completedAt:
-        returnedStage === "finance-reconciliation"
-          ? record.returnedAt
-          : reconciliationCompletedAt,
-    },
-    {
-      id: "completed",
-      kind: "completion",
-      title: "Reconciled and completed",
-      description: reconciled
-        ? "The Petty Cash request is reconciled, closed and locked."
-        : "The record closes after Finance verifies reconciliation.",
-      state: reconciled ? "complete" : "pending",
-      receivedAt: reconciliationCompletedAt,
-      completedAt: reconciled
-        ? (reconciliationCompletedAt ?? record.updatedAt)
-        : null,
-    },
-  );
-
-  if (returned) {
-    const returnedIndex = stages.findIndex(
-      (stage) => stage.state === "returned",
-    );
-    stages.splice(returnedIndex >= 0 ? returnedIndex + 1 : 1, 0, {
-      id:
-        returnedStage === "finance-reconciliation"
-          ? "reconciliation-correction"
-          : "request-correction",
-      kind: "correction",
-      title:
-        returnedStage === "finance-reconciliation"
-          ? "Correct and resubmit reconciliation"
-          : "Correct and resubmit request",
-      description:
-        record.returnRemarks ||
-        "Review the return remarks, make the required corrections and resubmit.",
-      actorName: record.requesterName,
-      actorRole: requesterRole,
-      state: "current",
-      receivedAt: record.returnedAt,
-    });
-  }
-
-  const lifecycleEnd =
-    reconciliationCompletedAt ?? (reconciled ? record.updatedAt : new Date());
-  const summaries: PaymentProgressSummary[] = [
-    {
-      label: "Current update",
-      value: reconciled
-        ? "Petty Cash reconciled"
-        : returned
-          ? "Correction required"
-          : record.status.replaceAll("_", " ").toLowerCase(),
-      tone: reconciled ? "success" : returned ? "warning" : "active",
-    },
-    {
-      label: reconciled ? "Total lifecycle time" : "Elapsed lifecycle time",
-      value: formatElapsedDuration(
-        elapsedMinutesBetween(record.createdAt, lifecycleEnd),
-      ),
-      tone: reconciled ? "success" : "neutral",
-    },
-  ];
-  if (record.paidAt)
-    summaries.push({
-      label: "Reconciliation period",
-      value: formatElapsedDuration(
-        elapsedMinutesBetween(record.paidAt, lifecycleEnd),
-      ),
-      tone: reconciled ? "success" : returned ? "warning" : "neutral",
-    });
-
-  return (
-    <PaymentProgressTimeline
-      deadlines={[
-        ...(record.paymentProofDueAt
-          ? [
-            {
-              label: "Transaction proof due",
-              dueAt: record.paymentProofDueAt,
-              achievedAt: record.paymentProofUploadedAt ?? null,
-              startedAt: record.submittedAt ?? record.createdAt,
-              targetMinutes: 24 * 60,
-            },
-          ]
-          : []),
-        ...(record.reconciliationDueAt
-          ? [
-            {
-              label: "Requester reconciliation due",
-              dueAt: record.reconciliationDueAt,
-              achievedAt: record.reconciliation?.submittedAt ?? null,
-              startedAt: record.paidAt,
-              targetMinutes: 24 * 60,
-            },
-          ]
-          : []),
-      ]}
-      stages={stages}
-      summaries={summaries}
     />
   );
 }
