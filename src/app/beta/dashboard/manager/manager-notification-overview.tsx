@@ -85,7 +85,7 @@ export function ManagerNotificationOverview({
   const pendingApprovals = records.filter(
     (record) =>
       needsInvoiceApproval(record) ||
-      (record.type === "CASH_ADVANCE" &&
+      (["CASH_ADVANCE", "PETTY_CASH"].includes(record.type) &&
         managerNeedsApproval(record) &&
         record.currentAssigneeId === account.id &&
         record.requesterId !== account.id),
@@ -438,8 +438,9 @@ export function ManagerNotificationOverview({
                           <>
                             <MyRequestAction
                               label={
-                                record.type === "CASH_ADVANCE" &&
-                                managerNeedsApproval(record)
+                                ["CASH_ADVANCE", "PETTY_CASH"].includes(
+                                  record.type,
+                                ) && managerNeedsApproval(record)
                                   ? "Review"
                                   : "View"
                               }

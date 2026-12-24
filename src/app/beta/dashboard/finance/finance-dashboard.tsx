@@ -96,7 +96,7 @@ const cards: {
 ];
 const actionLabels: Record<string, string> = {
   PROCESS: "Process",
-  RECONCILE: "Review reconciliation",
+  RECONCILE: "Review",
   GENERATE_PV: "Generate PV",
   UPLOAD_PROOF: "Upload proof",
   REVIEW_PROOF: "Review proof",

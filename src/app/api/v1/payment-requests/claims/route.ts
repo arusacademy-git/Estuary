@@ -1,3 +1,4 @@
+import { auth } from "@/auth";
 import { z } from "zod";
 import { CLAIM_RECEIPT_SLOTS, claimReceiptFileKey } from "@/domain/payment-requests/claims/receipts";
 import { isProjectSubCode } from "@/shared/constants/payment-options";
@@ -41,6 +42,7 @@ const lineSchema = z.object({
     .trim()
     .refine(isProjectSubCode, "Choose a valid sub-project code.")
     .optional(),
+  developerManagerId: z.literal("estuary-developer-manager").optional(),
   internetCommuteKind: z.enum(["INTERNET", "COMMUTE"]).optional(),
   amount: z.coerce.number().nonnegative(),
   from: z.string(),
@@ -124,6 +126,8 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  const user = (await auth())?.user;
+  if (!user) return Response.json({ message: "Sign in to submit a Claim." }, { status: 401 });
   const form = await request.formData().catch(() => null);
   const payload = form?.get("payload");
   const mode = form?.get("mode") === "draft" ? "draft" : "submit";
@@ -151,7 +155,11 @@ export async function POST(request: Request) {
     );
   }
   try {
-    const input = parsed.data as CreateClaimInput;
+    const input: CreateClaimInput = { ...parsed.data,
+      organizationId: user.organizationId, requesterId: user.userId,
+      requesterName: user.name, requesterPosition: user.position || parsed.data.requesterPosition,
+      requesterRole: user.primaryRole,
+    };
     const uploads: ClaimReceiptUpload[] = [];
     for (const line of input.lines) {
       for (const slot of CLAIM_RECEIPT_SLOTS) {
