@@ -1,12 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { type ChangeEvent, type FormEvent, useEffect, useMemo, useRef, useState } from "react";
-
 import {
-  createPettyCashRequest,
-  resubmitPettyCashRequest,
-} from "@/data/payment-requests/petty-cash/api";
+  type ChangeEvent,
+  type FormEvent,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+
+import { createPettyCashRequest } from "@/data/payment-requests/petty-cash/api";
 import {
   PETTY_CASH_REQUEST_LIMIT,
   pettyCashTotal,
@@ -26,14 +30,21 @@ import {
   PETTY_CASH_SUPPORTING_MAX_BYTES,
   PETTY_CASH_SUPPORTING_TYPES,
   type CreatePettyCashInput,
+  type PettyCashAvailability,
   type PettyCashRecord,
   type PettyCashRequestLine,
   type PettyCashSupportingUpload,
 } from "@/domain/payment-requests/petty-cash/types";
-import { availableBetaAccounts, readBetaSession } from "@/lib/auth/beta-accounts";
+import {
+  availableBetaAccounts,
+  readBetaSession,
+} from "@/lib/auth/beta-accounts";
 import { useActiveDirectors } from "@/features/payment-request/components/shared/use-active-directors";
-import { projectManagersFor, useProjectManagerDirectory } from "@/features/payment-request/components/shared/use-project-manager-directory";
-import { PROJECT_SUB_CODE_OPTIONS } from "@/shared/constants/payment-options";
+import {
+  projectManagersFor,
+  useProjectManagerDirectory,
+} from "@/features/payment-request/components/shared/use-project-manager-directory";
+import type { InvoiceSubprojectChoices } from "@/features/administration/subprojects";
 import { notifyPettyCashSubmitted } from "@/features/payment-request/notifications/petty-cash-notifications";
 import { ManualDraftConfirmation } from "../../shared/manual-draft-confirmation";
 import { ManualDraftStatus } from "../../shared/manual-draft-status";
@@ -58,17 +69,19 @@ const makeLine = (): PettyCashRequestLine => ({
   amount: 0,
 });
 
-export function PettyCashForm({
+function PettyCashFormContent({
   initialRecord,
 }: {
   initialRecord?: PettyCashRecord;
-}) {
-  const [account, setAccount] =
-    useState<ReturnType<typeof readBetaSession>>(null);
+} = {}) {
+  const [account] = useState(() => readBetaSession());
   const [requestDate, setRequestDate] = useState(
     initialRecord?.requestDate ?? today(),
   );
-  const [contact, setContact] = useRequesterContact(account?.id, initialRecord?.requesterContact);
+  const [contact, setContact] = useRequesterContact(
+    account?.id,
+    initialRecord?.requesterContact,
+  );
   const [location, setLocation] = useState<CreatePettyCashInput["location"]>(
     initialRecord?.location ?? "PENANG",
   );
@@ -82,12 +95,14 @@ export function PettyCashForm({
     "manager" | "director" | "finance" | ""
   >(initialRecord?.financeReviewerRole ?? "");
   const [notes, setNotes] = useState(initialRecord?.notes ?? "");
-  const [supportingDocument, setSupportingDocument] = useState<PettyCashSupportingUpload | null>();
+  const [supportingDocument, setSupportingDocument] =
+    useState<PettyCashSupportingUpload | null>();
   const [readingDocument, setReadingDocument] = useState(false);
   const [documentError, setDocumentError] = useState("");
-  const supportingFileName = supportingDocument === undefined
-    ? initialRecord?.supportingDocument?.fileName
-    : supportingDocument?.fileName;
+  const supportingFileName =
+    supportingDocument === undefined
+      ? initialRecord?.supportingDocument?.fileName
+      : supportingDocument?.fileName;
   const [lines, setLines] = useState<PettyCashRequestLine[]>(
     initialRecord?.lines ?? [makeLine()],
   );
@@ -100,18 +115,172 @@ export function PettyCashForm({
   const [created, setCreated] = useState<PettyCashRecord | null>(null);
   const [stage, setStage] = useState<"FORM" | "REVIEW">("FORM");
 
-  useEffect(() => setAccount(readBetaSession()), []);
   const projects = useProjectManagerDirectory();
-  const managers = projectManagersFor(projects, lines.map((line) => line.division));
-  const managerId = managers[0]?.id ?? "";
-  const managerName = managers.map((manager) => manager.name).join(", ");
-  const { directors, directorDirectoryError } = useActiveDirectors(account);
-  const financeReviewers = [
-    ...availableBetaAccounts(account).filter((item) => item.role === "finance" && item.id !== account?.id),
-    ...directors.map((item) => ({ ...item, role: "director" as const })),
-    ...managers.map((item) => ({ ...item, role: "manager" as const })),
+  const managers = projectManagersFor(
+    projects,
+    lines.map((line) => line.division),
+  );
+  const [alternateManagerId, setAlternateManagerId] = useState("");
+  const managerChoices = [
+    ...new Map(
+      projects
+        .filter((p) => p.managerId && p.managerId !== account?.id)
+        .map((p) => [
+          p.managerId,
+          { id: p.managerId!, name: p.managerName || "Assigned Manager" },
+        ]),
+    ).values(),
   ];
+  const developerManager = account?.developer
+    ? availableBetaAccounts(account).find(
+        (a) => a.id === "estuary-developer-manager" && a.id !== account.id,
+      )
+    : undefined;
+  if (
+    developerManager &&
+    !managerChoices.some((m) => m.id === developerManager.id)
+  )
+    managerChoices.push(developerManager);
+  const needsAlternate = managers.some((m) => m.id === account?.id);
+  const useDeveloper = Boolean(
+    developerManager && alternateManagerId === developerManager.id,
+  );
+  const routedManagers = useDeveloper
+    ? [developerManager!]
+    : managers
+        .map((m) =>
+          m.id === account?.id
+            ? managerChoices.find((c) => c.id === alternateManagerId)
+            : m,
+        )
+        .filter((m): m is { id: string; name: string } => Boolean(m));
+  const managerId =
+    needsAlternate || useDeveloper
+      ? alternateManagerId
+      : (routedManagers[0]?.id ?? "");
+  const managerName = routedManagers.map((m) => m.name).join(", ");
+  const { directors: allDirectors, directorDirectoryError } =
+    useActiveDirectors(account);
+  const directors = allDirectors.filter((d) => d.id !== account?.id);
+  const [subprojects, setSubprojects] = useState<
+    Record<string, { data?: InvoiceSubprojectChoices; error?: string }>
+  >({});
+  const [directoryVersion, setDirectoryVersion] = useState(0);
+  const projectKey = [
+    ...new Set(
+      lines.map((l) => l.division.trim().toUpperCase()).filter(Boolean),
+    ),
+  ]
+    .sort()
+    .join("|");
+  useEffect(() => {
+    const refresh = () => setDirectoryVersion((v) => v + 1);
+    window.addEventListener("focus", refresh);
+    return () => window.removeEventListener("focus", refresh);
+  }, []);
+  useEffect(() => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      setSubprojects({});
+      for (const projectCode of projectKey.split("|").filter(Boolean)) {
+        void fetch(
+          `/api/v1/administration/subprojects?routing=1&projectCode=${encodeURIComponent(projectCode)}`,
+          { cache: "no-store", signal: controller.signal },
+        )
+          .then(async (response) => {
+            const body = await response.json();
+            if (!response.ok)
+              throw Error(
+                body.message || body.error || "Unable to load sub-codes.",
+              );
+            return body.data as InvoiceSubprojectChoices;
+          })
+          .then((data) => {
+            if (!controller.signal.aborted)
+              setSubprojects((v) => ({ ...v, [projectCode]: { data } }));
+          })
+          .catch((error) => {
+            if (!controller.signal.aborted)
+              setSubprojects((v) => ({
+                ...v,
+                [projectCode]: {
+                  error:
+                    error instanceof Error
+                      ? error.message
+                      : "Unable to load sub-codes.",
+                },
+              }));
+          });
+      }
+    }, 0);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [projectKey, directoryVersion]);
   const total = useMemo(() => pettyCashTotal(lines), [lines]);
+  const [officeFunds, setOfficeFunds] = useState<
+    Partial<Record<CreatePettyCashInput["location"], PettyCashAvailability>>
+  >({});
+  const [officeError, setOfficeError] = useState("");
+  const [fundVersion, setFundVersion] = useState(0);
+  const availableFund = officeFunds[location] ?? null;
+  useEffect(() => {
+    const refresh = () => setFundVersion((v) => v + 1);
+    window.addEventListener("focus", refresh);
+    const timer = window.setInterval(refresh, 30000);
+    return () => {
+      window.removeEventListener("focus", refresh);
+      window.clearInterval(timer);
+    };
+  }, []);
+  useEffect(() => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      setOfficeError("");
+      void fetch(
+        `/api/v1/payment-requests/petty-cash/ledger?view=availability&location=${location}`,
+        { cache: "no-store", signal: controller.signal },
+      )
+        .then(async (response) => {
+          const body = await response.json();
+          if (!response.ok)
+            throw Error(
+              body.message || "The office balance could not be loaded.",
+            );
+          const data = body.data as PettyCashAvailability;
+          if (
+            data?.location !== location ||
+            !Number.isFinite(data.balance) ||
+            data.balance < 0 ||
+            !Number.isFinite(data.allocation) ||
+            data.allocation <= 0
+          )
+            throw Error("The office balance could not be loaded.");
+          return data;
+        })
+        .then((data) => {
+          if (!controller.signal.aborted)
+            setOfficeFunds((current) => ({ ...current, [location]: data }));
+        })
+        .catch((e) => {
+          if (!controller.signal.aborted)
+            setOfficeError(
+              e instanceof Error
+                ? e.message
+                : "The office balance could not be loaded.",
+            );
+        });
+    }, 0);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [location, fundVersion]);
+  const fundExceeded = Boolean(
+    availableFund &&
+    Math.round(total * 100) > Math.round(availableFund.balance * 100),
+  );
   const draft = useManualFormDraft({
     paymentType: "PETTY_CASH",
     requesterId: account?.id,
@@ -121,6 +290,7 @@ export function PettyCashForm({
       contact,
       location,
       directorId,
+      alternateManagerId,
       financeReviewerId,
       financeReviewerRole,
       notes,
@@ -132,6 +302,7 @@ export function PettyCashForm({
       contact?: string;
       location?: CreatePettyCashInput["location"];
       directorId?: string;
+      alternateManagerId?: string;
       financeReviewerId?: string;
       financeReviewerRole?: "manager" | "director" | "finance" | "";
       notes?: string;
@@ -142,6 +313,7 @@ export function PettyCashForm({
       setContact(value.contact?.trim() ? value.contact : undefined);
       setLocation(value.location ?? "PENANG");
       setDirectorId(value.directorId ?? "");
+      setAlternateManagerId(value.alternateManagerId ?? "");
       setFinanceReviewerId(value.financeReviewerId ?? "");
       setFinanceReviewerRole(value.financeReviewerRole ?? "");
       setNotes(value.notes ?? "");
@@ -150,13 +322,22 @@ export function PettyCashForm({
     },
   });
 
-  async function selectSupportingDocument(event: ChangeEvent<HTMLInputElement>) {
+  async function selectSupportingDocument(
+    event: ChangeEvent<HTMLInputElement>,
+  ) {
     const file = event.currentTarget.files?.[0];
     event.currentTarget.value = "";
     if (!file) return;
     setDocumentError("");
-    const mimeType = PETTY_CASH_SUPPORTING_TYPES.find((type) => type === file.type);
-    if (!mimeType || !file.size || file.size > PETTY_CASH_SUPPORTING_MAX_BYTES || file.name.length > 255) {
+    const mimeType = PETTY_CASH_SUPPORTING_TYPES.find(
+      (type) => type === file.type,
+    );
+    if (
+      !mimeType ||
+      !file.size ||
+      file.size > PETTY_CASH_SUPPORTING_MAX_BYTES ||
+      file.name.length > 255
+    ) {
       setDocumentError("Choose a PDF, JPG or PNG file no larger than 2.5 MB.");
       return;
     }
@@ -171,7 +352,9 @@ export function PettyCashForm({
       });
       setSupportingDocument({ fileName: file.name, mimeType, dataUrl });
     } catch {
-      setDocumentError("The supporting document could not be read. Try selecting it again.");
+      setDocumentError(
+        "The supporting document could not be read. Try selecting it again.",
+      );
     } finally {
       setReadingDocument(false);
     }
@@ -194,7 +377,8 @@ export function PettyCashForm({
       if (fields.includes("details")) nextLine.details = undefined;
       if (fields.includes("accountType")) nextLine.accountType = undefined;
       if (fields.includes("division")) nextLine.division = undefined;
-      if (fields.includes("projectSubCode")) nextLine.projectSubCode = undefined;
+      if (fields.includes("projectSubCode"))
+        nextLine.projectSubCode = undefined;
       if (fields.includes("amount")) nextLine.amount = undefined;
       return {
         ...current,
@@ -218,15 +402,31 @@ export function PettyCashForm({
       managerId,
       directorId,
       financeReviewerId,
-      lines: lines.map((line) => ({ ...line, projectSubCode: line.projectSubCode ?? "" })),
+      lines: lines.map((line) => ({
+        ...line,
+        projectSubCode: line.projectSubCode ?? "",
+      })),
       confirmed,
+      projectSubCodeOptions: Object.fromEntries(
+        Object.entries(subprojects).map(([code, value]) => [
+          code,
+          value.data?.options.map((o) => o.suffix) ?? [],
+        ]),
+      ),
     });
-    if (financeReviewerRole === "manager" && !managers.some((manager) => manager.id === financeReviewerId)) {
-      errors.financeReviewerId = "Choose a Manager assigned to a selected project.";
-    }
-    if (!initialRecord && directorId && !directors.some((director) => director.id === directorId)) {
+    if (
+      !initialRecord &&
+      directorId &&
+      !directors.some((director) => director.id === directorId)
+    ) {
       errors.directorId = "Choose an active Director from Administration.";
     }
+    if (!availableFund)
+      errors.total =
+        officeError ||
+        "Wait for the selected office balance to load before continuing.";
+    else if (fundExceeded)
+      errors.total = `Only RM${availableFund.balance.toFixed(2)} remains in this office fund. Reduce the request or ask Finance to top up.`;
     return errors;
   }
 
@@ -242,23 +442,9 @@ export function PettyCashForm({
       requesterContact: contact.trim(),
       requestDate,
       location,
-      managerApproverId: currentAccount.role === "finance" && financeReviewerRole === "manager"
-        ? financeReviewerId
-        : managerId,
-      directorApproverId:
-        currentAccount.role === "staff" || currentAccount.role === "manager"
-          ? directorId
-          : currentAccount.role === "finance" &&
-              financeReviewerRole === "director"
-            ? financeReviewerId
-            : currentAccount.id,
-      managerApproverIds: currentAccount.role === "staff" ? managers.map((manager) => manager.id) : undefined,
-      financeReviewerId:
-        currentAccount.role === "finance" ? financeReviewerId : undefined,
-      financeReviewerRole:
-        currentAccount.role === "finance" && financeReviewerRole
-          ? financeReviewerRole
-          : undefined,
+      managerApproverId: managerId,
+      managerApproverIds: [...new Set(routedManagers.map((m) => m.id))],
+      directorApproverId: directorId,
       lines,
       notes: notes.trim() || undefined,
       supportingDocument,
@@ -296,13 +482,15 @@ export function PettyCashForm({
       setStage("FORM");
       return;
     }
+    if (initialRecord)
+      return setError(
+        "Rejected requests cannot be edited. Start a new request.",
+      );
     const input = buildInput(account);
     setSaving(true);
     setError("");
     try {
-      const record = initialRecord
-        ? await resubmitPettyCashRequest(initialRecord.id, input)
-        : await createPettyCashRequest(input);
+      const record = await createPettyCashRequest(input);
       notifyPettyCashSubmitted(record, account);
       await draft.clearDraft();
       setCreated(record);
@@ -418,7 +606,12 @@ export function PettyCashForm({
                         <td>{index + 1}</td>
                         <td>{line.details}</td>
                         <td>{line.accountType}</td>
-                        <td>{line.division}<small>Sub-project: {line.projectSubCode || "—"}</small></td>
+                        <td>
+                          {line.division}
+                          <small>
+                            Sub-project: {line.projectSubCode || "—"}
+                          </small>
+                        </td>
                         <td>
                           <strong>RM {Number(line.amount).toFixed(2)}</strong>
                         </td>
@@ -595,7 +788,7 @@ export function PettyCashForm({
                     ))}
                   </select>
                 </label>
-                {(account?.role === "staff" || account?.role === "manager") && (
+                {
                   <label
                     className={`${styles.reviewerField} ${
                       account?.role === "manager"
@@ -619,9 +812,16 @@ export function PettyCashForm({
                       }}
                     >
                       <option value="">Choose Director</option>
-                      {initialRecord?.directorApproverId && !directors.some((item) => item.id === initialRecord.directorApproverId) && (
-                        <option value={initialRecord.directorApproverId}>{initialRecord.directorApproverId} (previously assigned)</option>
-                      )}
+                      {initialRecord?.directorApproverId &&
+                        !directors.some(
+                          (item) =>
+                            item.id === initialRecord.directorApproverId,
+                        ) && (
+                          <option value={initialRecord.directorApproverId}>
+                            {initialRecord.directorApproverId} (previously
+                            assigned)
+                          </option>
+                        )}
                       {directors.map((item) => (
                         <option key={item.id} value={item.id}>
                           {item.name}
@@ -631,76 +831,57 @@ export function PettyCashForm({
                     <FieldError id="petty-director-error">
                       {fieldErrors.directorId}
                     </FieldError>
-                    {directorDirectoryError && <small role="alert">{directorDirectoryError}</small>}
+                    {directorDirectoryError && (
+                      <small role="alert">{directorDirectoryError}</small>
+                    )}
                   </label>
-                )}
-                {account?.role === "staff" && (
+                }
+                {
                   <label className={styles.reviewerField}>
                     <span>
-                      Manager (notified){" "}
+                      Assigned project Managers{" "}
                       <em className={styles.requiredMark}>*</em>
                     </span>
                     <input
-                    {...invalidFieldProps("petty-manager-error", fieldErrors.managerId)}
-                    readOnly
-                    value={managerName}
-                    placeholder="Assigned in Administration by project"
-                  />
+                      {...invalidFieldProps(
+                        "petty-manager-error",
+                        fieldErrors.managerId,
+                      )}
+                      readOnly
+                      value={managerName}
+                      placeholder="Assigned in Administration by project"
+                    />
                     <FieldError id="petty-manager-error">
                       {fieldErrors.managerId}
                     </FieldError>
                   </label>
-                )}
-                {account?.role === "finance" && (
-                  <label>
+                }
+                {(needsAlternate || developerManager) && (
+                  <label className={`${styles.reviewerField} ${styles.reviewerFieldFull}`}>
                     <span>
-                      Independent previewer{" "}
-                      <em className={styles.requiredMark}>*</em>
+                      {needsAlternate
+                        ? "Choose another active Manager"
+                        : "Developer Manager testing (optional)"}
                     </span>
                     <select
-                      {...invalidFieldProps(
-                        "petty-finance-reviewer-error",
-                        fieldErrors.financeReviewerId,
-                      )}
-                      value={
-                        financeReviewerRole && financeReviewerId
-                          ? `${financeReviewerRole}:${financeReviewerId}`
-                          : ""
-                      }
-                      onChange={(event) => {
-                        const [role, id] = event.target.value.split(":");
-                        setFinanceReviewerRole(
-                          (role as "manager" | "director" | "finance") || "",
-                        );
-                        setFinanceReviewerId(id || "");
-                        clearFieldError("financeReviewerId");
-                      }}
+                      value={alternateManagerId}
+                      onChange={(e) => setAlternateManagerId(e.target.value)}
                     >
-                      <option value="">
-                        Choose another Finance user, Manager or Director
-                      </option>
-                      {financeReviewers.map((item) => {
-                        const reviewerRole = item.role;
-                        return (
-                          <option
-                            key={item.id}
-                            value={`${reviewerRole}:${item.id}`}
-                          >
-                            {item.name} ·{" "}
-                            {reviewerRole === "finance"
-                              ? "Finance"
-                              : reviewerRole === "manager"
-                                ? "Manager"
-                                : "Director"}
-                          </option>
-                        );
-                      })}
+                      <option value="">Use assigned project Managers</option>
+                      {managerChoices.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.name}
+                        </option>
+                      ))}
                     </select>
-                    <FieldError id="petty-finance-reviewer-error">
-                      {fieldErrors.financeReviewerId}
-                    </FieldError>
                   </label>
                 )}
+                <p className={styles.workflowHelp}>
+                  The Admin setting at submission determines whether every
+                  assigned Manager must approve before Director review. Finance
+                  processing is handled by another Finance user when you are the
+                  requester.
+                </p>
               </div>
             </section>
             <section className={styles.pettySection}>
@@ -814,7 +995,9 @@ export function PettyCashForm({
                         >
                           <option value="">Choose project</option>
                           {line.division &&
-                            !projects.some((project) => project.code === line.division) && (
+                            !projects.some(
+                              (project) => project.code === line.division,
+                            ) && (
                               <option value={line.division}>
                                 {line.division} (saved value)
                               </option>
@@ -830,15 +1013,60 @@ export function PettyCashForm({
                         </FieldError>
                       </label>
                       <label>
-                        <span>Sub-project code <em className={styles.requiredMark}>*</em></span>
-                        <select aria-label={`Expense ${index + 1} sub-project code`}
-                          value={line.projectSubCode ?? ""} disabled={!line.division}
-                          {...invalidFieldProps(`${line.id}-petty-sub-code-error`, fieldErrors.lines?.[line.id]?.projectSubCode)}
-                          onChange={(event) => updateLine(line.id, { projectSubCode: event.target.value })}>
-                          <option value="">{line.division ? "Select sub-project code" : "Select a project first"}</option>
-                          {PROJECT_SUB_CODE_OPTIONS.map((code) => <option key={code} value={code}>{code}</option>)}
+                        <span>
+                          Sub-project code{" "}
+                          <em className={styles.requiredMark}>*</em>
+                        </span>
+                        <select
+                          aria-label={`Expense ${index + 1} sub-project code`}
+                          value={line.projectSubCode ?? ""}
+                          disabled={
+                            !subprojects[line.division.trim().toUpperCase()]
+                              ?.data
+                          }
+                          {...invalidFieldProps(
+                            `${line.id}-petty-sub-code-error`,
+                            fieldErrors.lines?.[line.id]?.projectSubCode,
+                          )}
+                          onChange={(event) =>
+                            updateLine(line.id, {
+                              projectSubCode: event.target.value,
+                            })
+                          }
+                        >
+                          <option value="">
+                            {line.division
+                              ? "Select sub-project code"
+                              : "Select a project first"}
+                          </option>
+                          {(
+                            subprojects[line.division.trim().toUpperCase()]
+                              ?.data?.options ?? []
+                          ).map((option) => (
+                            <option key={option.suffix} value={option.suffix}>
+                              {option.code} · {option.name}
+                            </option>
+                          ))}
                         </select>
-                        <FieldError id={`${line.id}-petty-sub-code-error`}>{fieldErrors.lines?.[line.id]?.projectSubCode}</FieldError>
+                        {line.division &&
+                          !subprojects[line.division.trim().toUpperCase()]
+                            ?.data && (
+                            <small>
+                              {subprojects[line.division.trim().toUpperCase()]
+                                ?.error || "Loading project sub-codes…"}{" "}
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setDirectoryVersion((v) => v + 1)
+                                }
+                              >
+                                Retry
+                              </button>
+                            </small>
+                          )}
+                        <FieldError id={`${line.id}-petty-sub-code-error`}>
+                          {fieldErrors.lines?.[line.id]?.projectSubCode}
+                        </FieldError>
                       </label>
                       <label>
                         <span>
@@ -870,51 +1098,71 @@ export function PettyCashForm({
                 <div>
                   <span>3</span>
                   <div>
-                    <h2>Purpose</h2>
-                    <p>Give the approver the context they need.</p>
+                    <h2>Documents and remarks</h2>
+                    <p>Add any supporting information available now.</p>
                   </div>
                 </div>
               </div>
-              <label className={styles.notesField}>
-                <span>Notes / purpose justification</span>
-                <textarea
-                  rows={3}
-                  value={notes}
-                  onChange={(event) => setNotes(event.target.value)}
-                  placeholder="Add project context or an explanation for these expenses"
-                />
-              </label>
-              <label className={styles.notesField}>
-                <span>Supporting document (optional)</span>
-                <span className={styles.reconciliationUpload}>
-                  <input
-                    type="file"
-                    accept={PETTY_CASH_SUPPORTING_TYPES.join(",")}
-                    disabled={readingDocument || saving || draft.isSavingDraft}
-                    onChange={selectSupportingDocument}
-                  />
-                </span>
-                <small>PDF, JPG or PNG · maximum 2.5 MB</small>
-              </label>
-              {documentError && <p role="alert">{documentError}</p>}
-              {supportingFileName && (
-                <div className={styles.reconciliationUpload}>
-                  <span>{supportingFileName}</span>
-                  <button
-                    className={styles.secondaryButton}
-                    disabled={readingDocument || saving || draft.isSavingDraft}
-                    type="button"
-                    onClick={() => { setSupportingDocument(null); setDocumentError(""); }}
-                  >
-                    Remove supporting document
-                  </button>
+              <div className={styles.documentsGrid}>
+                <div>
+                  <label className={styles.notesField}>
+                    <span>Supporting document (optional)</span>
+                    <span className={styles.supportingUpload}>
+                      <strong>Choose file</strong>
+                      <small>PDF, JPG or PNG · maximum 2.5 MB</small>
+                      <input
+                        type="file"
+                        accept={PETTY_CASH_SUPPORTING_TYPES.join(",")}
+                        disabled={
+                          readingDocument || saving || draft.isSavingDraft
+                        }
+                        onChange={selectSupportingDocument}
+                      />
+                    </span>
+                  </label>
+                  {documentError && <p role="alert">{documentError}</p>}
+                  {supportingFileName && (
+                    <div className={styles.reconciliationUpload}>
+                      <span>{supportingFileName}</span>
+                      <button
+                        className={styles.secondaryButton}
+                        disabled={
+                          readingDocument || saving || draft.isSavingDraft
+                        }
+                        type="button"
+                        onClick={() => {
+                          setSupportingDocument(null);
+                          setDocumentError("");
+                        }}
+                      >
+                        Remove supporting document
+                      </button>
+                    </div>
+                  )}
                 </div>
-              )}
+                <label className={styles.notesField}>
+                  <span>Additional remarks</span>
+                  <textarea
+                    rows={3}
+                    value={notes}
+                    onChange={(event) => setNotes(event.target.value)}
+                    placeholder="Add project context or an explanation for these expenses"
+                  />
+                </label>
+              </div>
             </section>
           </article>
           <aside className={styles.pettySummaryCard}>
             <span>Request total</span>
-            <strong className={total >= PETTY_CASH_REQUEST_LIMIT ? styles.pettyTotalOverLimit : ""}>RM {total.toFixed(2)}</strong>
+            <strong
+              className={
+                total >= PETTY_CASH_REQUEST_LIMIT
+                  ? styles.pettyTotalOverLimit
+                  : ""
+              }
+            >
+              RM {total.toFixed(2)}
+            </strong>
             <dl>
               <div>
                 <dt>Request type</dt>
@@ -929,23 +1177,56 @@ export function PettyCashForm({
                 <dd>Below RM{PETTY_CASH_REQUEST_LIMIT.toFixed(2)}</dd>
               </div>
               <div>
-                <dt>Remaining</dt>
+                <dt>
+                  {location === "PENANG" ? "Penang" : "KL"} balance / allocation
+                </dt>
                 <dd>
-                  RM
-                  {Math.max(0, PETTY_CASH_REQUEST_LIMIT - total).toFixed(2)}
+                  {availableFund
+                    ? `RM${availableFund.balance.toFixed(2)} / RM${availableFund.allocation.toFixed(2)}`
+                    : officeError
+                      ? "Unavailable"
+                      : "Loading…"}
+                </dd>
+              </div>
+              <div>
+                <dt>After this request</dt>
+                <dd>
+                  {availableFund
+                    ? `RM${Math.max(0, availableFund.balance - total).toFixed(2)}`
+                    : "—"}
                 </dd>
               </div>
             </dl>
+            {officeError && (
+              <p role="alert">
+                {officeError}{" "}
+                <button
+                  type="button"
+                  onClick={() => setFundVersion((v) => v + 1)}
+                >
+                  Retry office balance
+                </button>
+              </p>
+            )}
+            <small className={styles.balanceHelp}>
+              Available cash updates after Finance records top-ups, cash release
+              and returned balances. Pending requests do not reserve cash;
+              Finance checks the balance again at release.
+            </small>
             <div
               {...invalidFieldProps("petty-total-error", fieldErrors.total)}
-              className={`${styles.pettyPolicyBox} ${total >= PETTY_CASH_REQUEST_LIMIT || fieldErrors.total ? styles.pettyPolicyError : ""}`}
+              className={`${styles.pettyPolicyBox} ${total >= PETTY_CASH_REQUEST_LIMIT || fundExceeded || fieldErrors.total ? styles.pettyPolicyError : ""}`}
               tabIndex={fieldErrors.total ? -1 : undefined}
             >
               <b>Policy check</b>
               <p>
-                {total < PETTY_CASH_REQUEST_LIMIT
-                  ? `Compliant. The total must stay below RM${PETTY_CASH_REQUEST_LIMIT.toFixed(2)}.`
-                  : `Limit exceeded. Reduce the total to below RM${PETTY_CASH_REQUEST_LIMIT.toFixed(2)}.`}
+                {!availableFund
+                  ? officeError || "Checking the selected office fund…"
+                  : fundExceeded
+                    ? `Insufficient office balance. Available RM${availableFund.balance.toFixed(2)}.`
+                    : total < PETTY_CASH_REQUEST_LIMIT
+                      ? `Compliant. The total must stay below RM${PETTY_CASH_REQUEST_LIMIT.toFixed(2)}.`
+                      : `Limit exceeded. Reduce the total to below RM${PETTY_CASH_REQUEST_LIMIT.toFixed(2)}.`}
               </p>
             </div>
             <FieldError id="petty-total-error">{fieldErrors.total}</FieldError>
@@ -1045,4 +1326,26 @@ function DecimalInput({
       }}
     />
   );
+}
+
+export function PettyCashForm({
+  initialRecord,
+}: {
+  initialRecord?: PettyCashRecord;
+}) {
+  if (initialRecord)
+    return (
+      <main className={styles.requestPage}>
+        <h1>Submitted Petty Cash request</h1>
+        <p>
+          Submitted requests cannot be amended or resubmitted. If a request was
+          rejected, start a new form for the audit record. Reconciliation
+          corrections use the existing reconciliation page.
+        </p>
+        <Link href="/beta/payment-requests/petty-cash/new">
+          Start a new request
+        </Link>
+      </main>
+    );
+  return <PettyCashFormContent />;
 }

@@ -44,6 +44,11 @@ function statusLabel(status: TravelAllowanceRecord["status"]) {
 export function travelAllowanceBankStatus(
   status: string,
 ): { title: string; copy: string } | null {
+  if (["REJECTED", "RETURNED_TO_STAFF"].includes(status))
+    return {
+      title: "Rejected and closed",
+      copy: "Rejected requests cannot be amended. The requester must submit a new form if payment is still needed.",
+    };
   if (status === "PAYMENT_PROCESSED")
     return {
       title: "Awaiting bank approval via Slack",
@@ -168,7 +173,7 @@ export function TravelAllowanceDirectorReview({
       notifyTravelAllowanceReturned(updated, account, "Director");
       setRecord(updated);
       setSuccess(
-        "The Travel Allowance was returned to the requester for correction.",
+        "The Travel Allowance was rejected and closed. The requester must submit a new form.",
       );
     } catch (caught) {
       setError(
@@ -307,7 +312,7 @@ export function TravelAllowanceDirectorReview({
               <>
                 <span>
                   Approve this allowance for Finance verification, or return it
-                  with correction notes.
+                  with a rejection reason.
                 </span>
                 <button
                   className={styles.primary}
@@ -319,7 +324,7 @@ export function TravelAllowanceDirectorReview({
                 </button>
                 <div className={styles.divider}>or return with notes</div>
                 <label>
-                  <span>Reason for returning</span>
+                  <span>Reason for rejection</span>
                   <textarea
                     rows={4}
                     value={remarks}
@@ -332,7 +337,7 @@ export function TravelAllowanceDirectorReview({
                   type="button"
                   onClick={returnToRequester}
                 >
-                  Return to requester
+                  Reject request
                 </button>
               </>
             ) : (
@@ -461,70 +466,72 @@ export function TravelAllowanceReviewModal({
                   {error && <p className={modalStyles.error}>{error}</p>}
                 </section>
               )}
-              {!readOnly && !bankStatus && (
-                <section className={modalStyles.actionCard}>
-                  <p>Director action</p>
-                  <h3>
-                    {rejectOpen ? "Return or reject" : "Approve or reject"}
-                  </h3>
-                  <span>
-                    {rejectOpen
-                      ? "Explain what needs correction. The requester will see these remarks."
-                      : "Check the travel dates, staff, projects and meals. Approval sends this request to Finance."}
-                  </span>
-                  {rejectOpen ? (
-                    <div className={modalStyles.rejectPanel}>
-                      <label>
-                        <span>Reason for returning / rejecting *</span>
-                        <textarea
-                          autoFocus
-                          rows={4}
-                          value={rejectReason}
-                          onChange={(event) =>
-                            onRejectReasonChange(event.target.value)
-                          }
-                        />
-                      </label>
-                      <button
-                        className={modalStyles.confirmRejectButton}
-                        disabled={saving || !rejectReason.trim()}
-                        onClick={onReject}
-                        type="button"
-                      >
-                        Confirm return / reject
-                      </button>
-                      <button
-                        className={modalStyles.cancelRejectButton}
-                        disabled={saving}
-                        onClick={onCancelReject}
-                        type="button"
-                      >
-                        Back to approval
-                      </button>
-                    </div>
-                  ) : (
-                    <>
-                      <button
-                        className={modalStyles.primaryButton}
-                        disabled={saving}
-                        onClick={onApprove}
-                        type="button"
-                      >
-                        {saving ? "Saving…" : "Approve"}
-                      </button>
-                      <button
-                        className={modalStyles.rejectButton}
-                        disabled={saving}
-                        onClick={onOpenReject}
-                        type="button"
-                      >
-                        Return / reject
-                      </button>
-                    </>
-                  )}
-                  {error && <p className={modalStyles.error}>{error}</p>}
-                </section>
-              )}
+              {!readOnly &&
+                !bankStatus &&
+                record.status === "PENDING_DIRECTOR_APPROVAL" && (
+                  <section className={modalStyles.actionCard}>
+                    <p>Director action</p>
+                    <h3>
+                      {rejectOpen ? "Reject request" : "Approve or reject"}
+                    </h3>
+                    <span>
+                      {rejectOpen
+                        ? "Rejection closes this request. Give a reason for the audit record."
+                        : "Check the travel dates, staff, projects and meals. Approval sends this request to Finance."}
+                    </span>
+                    {rejectOpen ? (
+                      <div className={modalStyles.rejectPanel}>
+                        <label>
+                          <span>Reason for rejection *</span>
+                          <textarea
+                            autoFocus
+                            rows={4}
+                            value={rejectReason}
+                            onChange={(event) =>
+                              onRejectReasonChange(event.target.value)
+                            }
+                          />
+                        </label>
+                        <button
+                          className={modalStyles.confirmRejectButton}
+                          disabled={saving || rejectReason.trim().length < 5}
+                          onClick={onReject}
+                          type="button"
+                        >
+                          Confirm rejection
+                        </button>
+                        <button
+                          className={modalStyles.cancelRejectButton}
+                          disabled={saving}
+                          onClick={onCancelReject}
+                          type="button"
+                        >
+                          Back to approval
+                        </button>
+                      </div>
+                    ) : (
+                      <>
+                        <button
+                          className={modalStyles.primaryButton}
+                          disabled={saving}
+                          onClick={onApprove}
+                          type="button"
+                        >
+                          {saving ? "Saving…" : "Approve"}
+                        </button>
+                        <button
+                          className={modalStyles.rejectButton}
+                          disabled={saving}
+                          onClick={onOpenReject}
+                          type="button"
+                        >
+                          Reject request
+                        </button>
+                      </>
+                    )}
+                    {error && <p className={modalStyles.error}>{error}</p>}
+                  </section>
+                )}
               <TravelAllowanceApprovalTracker record={record} />
             </aside>
           </div>
@@ -548,7 +555,7 @@ function TravelAllowanceApprovalTracker({
     record.financeVerifiedAt || record.financePaymentDate,
   );
   const complete = record.status === "COMPLETED";
-  const returned = record.status === "RETURNED_TO_STAFF";
+  const returned = ["REJECTED", "RETURNED_TO_STAFF"].includes(record.status);
   const stages: PaymentProgressStage[] = [
     {
       id: "submission",
@@ -637,7 +644,7 @@ function TravelAllowanceApprovalTracker({
       state: record.financeTransactionProof
         ? "complete"
         : record.status === "APPROVED_IN_BANK" ||
-            record.status === "TRANSACTION_PROOF_UPLOADED"
+          record.status === "TRANSACTION_PROOF_UPLOADED"
           ? "current"
           : "pending",
       receivedAt: record.bankApprovedAt,
@@ -691,7 +698,7 @@ function TravelAllowanceApprovalTracker({
             "Payment made by the calendar day before the earliest travel date; weekends and public holidays are included.",
         },
       ]}
-      stages={stages}
+      stages={stages.filter((stage) => stage.id !== "manager")}
       summaries={summaries}
       title="Approval progress"
       variant="approval"
@@ -708,28 +715,28 @@ function reviewDate(value: string) {
   return Number.isNaN(parsed.getTime())
     ? value
     : parsed.toLocaleDateString("en-MY", {
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
-      });
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+    });
 }
 
 function Progress({ record }: { record: TravelAllowanceRecord }) {
   const steps =
     record.requesterRole === "manager"
       ? [
-          "Request Submitted by Manager",
-          "Director Review",
-          "Finance Verification",
-          "Completed",
-        ]
+        "Request Submitted by Manager",
+        "Director Review",
+        "Finance Verification",
+        "Completed",
+      ]
       : [
-          "Request Submitted",
-          "Manager Review",
-          "Director Review",
-          "Finance Verification",
-          "Completed",
-        ];
+        "Request Submitted",
+        "Manager Review",
+        "Director Review",
+        "Finance Verification",
+        "Completed",
+      ];
   const active =
     record.status === "PENDING_MANAGER_REVIEW"
       ? 2
@@ -757,7 +764,7 @@ function Progress({ record }: { record: TravelAllowanceRecord }) {
           const number = index + 1;
           const state =
             number < active ||
-            (record.status === "COMPLETED" && number === steps.length)
+              (record.status === "COMPLETED" && number === steps.length)
               ? "complete"
               : number === active
                 ? "active"

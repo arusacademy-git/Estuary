@@ -2,10 +2,7 @@
 
 import { type ChangeEvent, useEffect, useMemo, useRef, useState } from "react";
 
-import {
-  createTravelAllowance,
-  resubmitTravelAllowance,
-} from "@/data/payment-requests/travel-allowance/api";
+import { createTravelAllowance } from "@/data/payment-requests/travel-allowance/api";
 import { notifyTravelAllowanceSubmitted } from "@/features/payment-request/notifications/travel-allowance-notifications";
 import { ManualDraftConfirmation } from "../../shared/manual-draft-confirmation";
 import { ManualDraftStatus } from "../../shared/manual-draft-status";
@@ -32,16 +29,15 @@ import {
   travelLineMealSubtotal,
   travelLineTotal,
 } from "@/domain/payment-requests/travel-allowance/types";
-import {
-  readBetaSession,
-} from "@/lib/auth/beta-accounts";
+import { readBetaSession } from "@/lib/auth/beta-accounts";
 import { useActiveDirectors } from "@/features/payment-request/components/shared/use-active-directors";
-import { projectManagersFor, useProjectManagerDirectory } from "@/features/payment-request/components/shared/use-project-manager-directory";
-import { PROJECT_SUB_CODE_OPTIONS } from "@/shared/constants/payment-options";
-import { TravelEntryDialog } from "./travel-entry-dialog";
 import {
-  isProjectManagerAccount,
-} from "@/features/administration/admin-settings";
+  projectManagersFor,
+  useProjectManagerDirectory,
+} from "@/features/payment-request/components/shared/use-project-manager-directory";
+import type { InvoiceSubprojectChoices } from "@/features/administration/subprojects";
+import { TravelEntryDialog } from "./travel-entry-dialog";
+import { isProjectManagerAccount } from "@/features/administration/admin-settings";
 import { EMPLOYEE_OPTIONS } from "@/shared/constants/employee-options";
 import { TravelAllowanceConfirmation } from "./travel-allowance-confirmation";
 import { TravelAllowanceGroupedTable } from "../travel-allowance-grouped-table";
@@ -116,20 +112,22 @@ function readDocument(file: File): Promise<PaymentRequestDocument> {
   });
 }
 
-export function TravelAllowanceForm({
-  mode = "staff",
+function ManagerTravelAllowanceForm({
+  mode = "manager",
   initialRecord,
 }: {
   mode?: "staff" | "manager";
   initialRecord?: TravelAllowanceRecord;
 }) {
   const requestMode = initialRecord?.requesterRole ?? mode;
-  const [account, setAccount] =
-    useState<ReturnType<typeof readBetaSession>>(null);
+  const [account] = useState(() => readBetaSession());
   const [requestDate, setRequestDate] = useState(
     initialRecord?.requestDate ?? today(),
   );
-  const { contact, setContact, position } = useRequesterProfile(account?.id, initialRecord?.contact);
+  const { contact, setContact, position } = useRequesterProfile(
+    account?.id,
+    initialRecord?.contact,
+  );
   const requesterPosition = position || account?.position || "";
   const [projectDirectorId, setProjectDirectorId] = useState(
     initialRecord?.projectDirectorId ?? "",
@@ -158,17 +156,78 @@ export function TravelAllowanceForm({
   const [editingGroup, setEditingGroup] = useState<string | null>(null);
   const beforeEdit = useRef<EditableTravelLine[]>([]);
 
-  useEffect(() => setAccount(readBetaSession()), []);
-
-  const { directors, directorDirectoryError } = useActiveDirectors(account);
+  const { directors: allDirectors, directorDirectoryError } =
+    useActiveDirectors(account);
+  const directors = allDirectors.filter((d) => d.id !== account?.id);
   const isDirector = account?.role === "director";
   const projects = useProjectManagerDirectory();
   const availableProjects = projects.map((project) => project.code);
-  const managers = projectManagersFor(projects, lines.map((line) => line.projectName));
+  const managers = projectManagersFor(
+    projects,
+    lines.map((line) => line.projectName),
+  );
   const assignedManagerIds = managers.map((manager) => manager.id);
-  const managerApproverId = assignedManagerIds.length === 1 ? assignedManagerIds[0] : "";
-  const managerName = managers.map((manager) => manager.name).join(", ");
+  const managerApproverId = account?.id ?? "";
   const employees = EMPLOYEE_OPTIONS;
+  const [subprojects, setSubprojects] = useState<
+    Record<string, { data?: InvoiceSubprojectChoices; error?: string }>
+  >({});
+  const [directoryVersion, setDirectoryVersion] = useState(0);
+  const projectKey = [
+    ...new Set(
+      lines
+        .map((line) => line.projectName.trim().toUpperCase())
+        .filter(Boolean),
+    ),
+  ]
+    .sort()
+    .join("|");
+  useEffect(() => {
+    const refresh = () => setDirectoryVersion((v) => v + 1);
+    window.addEventListener("focus", refresh);
+    return () => window.removeEventListener("focus", refresh);
+  }, []);
+  useEffect(() => {
+    const controller = new AbortController();
+    for (const projectCode of projectKey.split("|").filter(Boolean)) {
+      void fetch(
+        `/api/v1/administration/subprojects?routing=1&projectCode=${encodeURIComponent(projectCode)}`,
+        { cache: "no-store", signal: controller.signal },
+      )
+        .then(async (response) => {
+          const body = await response.json();
+          if (!response.ok)
+            throw Error(body.message || "Unable to load project sub-codes.");
+          const data = body.data as InvoiceSubprojectChoices;
+          if (
+            data?.projectCode?.toUpperCase() !== projectCode ||
+            !Array.isArray(data.options)
+          )
+            throw Error("Unable to load project sub-codes.");
+          return data;
+        })
+        .then((data) => {
+          if (!controller.signal.aborted)
+            setSubprojects((current) => ({
+              ...current,
+              [projectCode]: { data },
+            }));
+        })
+        .catch((error) => {
+          if (!controller.signal.aborted)
+            setSubprojects((current) => ({
+              ...current,
+              [projectCode]: {
+                error:
+                  error instanceof Error
+                    ? error.message
+                    : "Unable to load project sub-codes.",
+              },
+            }));
+        });
+    }
+    return () => controller.abort();
+  }, [projectKey, directoryVersion]);
   const draft = useManualFormDraft({
     paymentType: "TRAVEL_ALLOWANCE",
     requesterId: account?.id,
@@ -209,7 +268,8 @@ export function TravelAllowanceForm({
   );
 
   function updateLine(id: string, patch: Partial<TravelAllowanceLine>) {
-    if ("projectName" in patch) patch = { ...patch, projectSubCode: "" };
+    if ("projectName" in patch)
+      patch = { ...patch, projectSubCode: "", projectSubproject: undefined };
     setLines((current) =>
       current.map((line) => {
         const target = current.find((item) => item.id === id);
@@ -377,11 +437,18 @@ export function TravelAllowanceForm({
       availableProjects,
       isDirector,
       assignedManagerCount: assignedManagerIds.length,
+      projectSubCodeOptions: Object.fromEntries(
+        Object.entries(subprojects).map(([code, value]) => [
+          code,
+          value.data?.options.map((option) => option.suffix) ?? [],
+        ]),
+      ),
     });
     if (requestMode === "manager" && !managerApproverId) {
-      errors.managerApproverId = managers.length > 1
-        ? "Submit separate requests for projects with different Managers."
-        : "Select a project with a Manager assigned in Administration.";
+      errors.managerApproverId =
+        managers.length > 1
+          ? "Submit separate requests for projects with different Managers."
+          : "Select a project with a Manager assigned in Administration.";
     }
     if (
       !initialRecord &&
@@ -493,9 +560,7 @@ export function TravelAllowanceForm({
         supportingDocuments: documents,
         remarks: remarks.trim() || undefined,
       } as const;
-      const created = initialRecord
-        ? await resubmitTravelAllowance(initialRecord.id, input)
-        : await createTravelAllowance(input);
+      const created = await createTravelAllowance(input);
       notifyTravelAllowanceSubmitted(created, account);
       await draft.clearDraft();
       setRecord(created);
@@ -673,14 +738,17 @@ export function TravelAllowanceForm({
               </label>
               <label>
                 <span>
-                  Project Manager (notified) <em>*</em>
+                  Requesting Manager <em>*</em>
                 </span>
                 <input
-                    {...invalidFieldProps("travel-manager-error", fieldErrors.managerApproverId)}
-                    readOnly
-                    value={managerName}
-                    placeholder="Assigned in Administration by project"
-                  />
+                  {...invalidFieldProps(
+                    "travel-manager-error",
+                    fieldErrors.managerApproverId,
+                  )}
+                  readOnly
+                  value={account?.name ?? ""}
+                  placeholder="Assigned in Administration by project"
+                />
                 <FieldError id="travel-manager-error">
                   {fieldErrors.managerApproverId}
                 </FieldError>
@@ -1164,7 +1232,11 @@ export function TravelAllowanceForm({
                               <select
                                 aria-label="Sub-project code"
                                 value={line.projectSubCode ?? ""}
-                                disabled={!line.projectName.trim()}
+                                disabled={
+                                  !subprojects[
+                                    line.projectName.trim().toUpperCase()
+                                  ]?.data
+                                }
                                 {...invalidFieldProps(
                                   `${line.id}-travel-sub-code-error`,
                                   groupErrors?.projectSubCode,
@@ -1180,12 +1252,54 @@ export function TravelAllowanceForm({
                                     ? "Select sub-project code"
                                     : "Select a project first"}
                                 </option>
-                                {PROJECT_SUB_CODE_OPTIONS.map((code) => (
-                                  <option key={code} value={code}>
-                                    {code}
+                                {(
+                                  subprojects[
+                                    line.projectName.trim().toUpperCase()
+                                  ]?.data?.options ?? []
+                                ).map((option) => (
+                                  <option
+                                    key={option.suffix}
+                                    value={option.suffix}
+                                  >
+                                    {option.code} · {option.name}
                                   </option>
                                 ))}
                               </select>
+                              {line.projectName &&
+                                !subprojects[
+                                  line.projectName.trim().toUpperCase()
+                                ]?.data && (
+                                  <small
+                                    role={
+                                      subprojects[
+                                        line.projectName.trim().toUpperCase()
+                                      ]?.error
+                                        ? "alert"
+                                        : undefined
+                                    }
+                                  >
+                                    {subprojects[
+                                      line.projectName.trim().toUpperCase()
+                                    ]?.error ||
+                                      "Loading project sub-codes…"}{" "}
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setDirectoryVersion((v) => v + 1)
+                                      }
+                                    >
+                                      Retry sub-codes
+                                    </button>
+                                  </small>
+                                )}
+                              {subprojects[
+                                line.projectName.trim().toUpperCase()
+                              ]?.data?.options.length === 0 && (
+                                <small>
+                                  No active sub-codes are available for this
+                                  project. Ask an administrator to activate one.
+                                </small>
+                              )}
                               <FieldError
                                 id={`${line.id}-travel-sub-code-error`}
                               >
@@ -1661,4 +1775,29 @@ function TravelAllowanceReview({
       </section>
     </main>
   );
+}
+
+export function TravelAllowanceForm(props: {
+  mode?: "staff" | "manager";
+  initialRecord?: TravelAllowanceRecord;
+}) {
+  const [account] = useState(() => readBetaSession());
+  if (!account || !isProjectManagerAccount(account))
+    return (
+      <main>
+        <h1>Manager access required</h1>
+        <p>Only active project Managers can request Travel Allowance.</p>
+      </main>
+    );
+  if (props.initialRecord)
+    return (
+      <main>
+        <h1>Submitted request is closed to editing</h1>
+        <p>
+          Rejected requests cannot be corrected or resubmitted. Start a new
+          Travel Allowance form.
+        </p>
+      </main>
+    );
+  return <ManagerTravelAllowanceForm mode="manager" />;
 }

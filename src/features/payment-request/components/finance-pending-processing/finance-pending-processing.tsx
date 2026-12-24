@@ -149,7 +149,7 @@ const stageNote = (row: Row) => {
   if (row.type === "PV" && row.status === "PENDING_FINANCE_VERIFICATION")
     return "Check signed PV and archive";
   const value = stage(row);
-  if (value === "RECONCILIATION") return "Review reconciliation";
+  if (value === "RECONCILIATION") return "Review";
   if (value === "VERIFICATION") return "Waiting for Director bank approval";
   if (value === "PROOF") return "Upload transaction proof";
   if (value === "PROOF_UPLOADED") return "Transaction proof uploaded";

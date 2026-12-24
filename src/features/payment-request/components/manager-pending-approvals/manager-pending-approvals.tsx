@@ -41,6 +41,7 @@ import { useUserSignature } from "@/features/signatures/hooks/use-user-signature
 import { isProjectManagerAccount } from "@/features/administration/admin-settings";
 import { DIVISION_SELECT_OPTIONS } from "@/shared/constants/payment-options";
 import { PaymentVoucherReviewModal } from "@/features/payment-voucher/components/shared/payment-voucher-review-modal";
+import { pettyCashCanReview } from "@/domain/payment-requests/petty-cash/policy";
 import { PettyCashReviewModal } from "@/features/payment-request/components/petty-cash/shared/petty-cash-review-modal";
 import { InvoicePaymentReviewModal } from "@/features/payment-request/components/invoice-payment/shared/invoice-payment-review-modal";
 import { notifyDirectorInvoicePaymentApprovedByManager } from "@/features/payment-request/notifications/invoice-payment-notifications";
@@ -157,7 +158,10 @@ function requiresManagerApproval(row: ApprovalRow) {
     return Boolean(
       row.cashAdvance && cashAdvanceCanReview(row.cashAdvance, "manager"),
     );
-  if (row.type === "PC") return false;
+  if (row.type === "PC")
+    return Boolean(
+      row.pettyCash && pettyCashCanReview(row.pettyCash, "manager"),
+    );
   return row.type === "CL";
 }
 
@@ -363,13 +367,13 @@ export function ManagerPendingApprovals() {
               amount: record.totalAmount,
               submittedAt: record.requestDate,
               status: record.status,
-              stage: record.managerApprovedAt ? "Seen" : "Notified",
-              actionable:
-                !record.managerApprovedAt &&
-                !["RETURNED_TO_STAFF", "RECONCILED", "PAID"].includes(
-                  record.status,
-                ),
-              reviewed: Boolean(record.managerApprovedAt),
+              stage: pettyCashCanReview(record, "manager", account.id)
+                ? "Manager approval"
+                : "Notified",
+              actionable: pettyCashCanReview(record, "manager", account.id),
+              reviewed: Boolean(
+                record.managerApprovedByIds?.includes(account.id),
+              ),
               details: [
                 {
                   label: "Location",
@@ -1441,6 +1445,31 @@ export function ManagerPendingApprovals() {
 
       {activeReview?.pettyCash && (
         <PettyCashReviewModal
+          actorId={account?.id}
+          onUpdated={(record) => {
+            setRows((current) =>
+              current.map((row) =>
+                row.id === record.id
+                  ? {
+                      ...row,
+                      pettyCash: record,
+                      actionable: false,
+                      reviewed: true,
+                    }
+                  : row,
+              ),
+            );
+            setStandaloneReview((current) =>
+              current?.id === record.id
+                ? {
+                    ...current,
+                    pettyCash: record,
+                    actionable: false,
+                    reviewed: true,
+                  }
+                : current,
+            );
+          }}
           error={error}
           mode="manager"
           nextDisabled={
