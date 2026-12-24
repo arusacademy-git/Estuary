@@ -67,6 +67,7 @@ const expenseSchema = z.object({
   description: z.string().trim().min(1),
   accountType: z.enum(CASH_ADVANCE_ACCOUNT_TYPES),
   division: z.string().trim().optional(),
+  projectSubCode: z.string().trim().optional(),
   amount: z.coerce.number().positive(),
   receiptLink: z.string().trim().optional(),
   receipt: documentSchema.optional(),

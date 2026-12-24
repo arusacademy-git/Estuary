@@ -47,7 +47,10 @@ export async function saveInvoiceManagerApprovalSetting(
   actor: EstuarySessionUser,
   enabled: boolean,
   expected: boolean,
-  paymentType: "INVOICE_PAYMENT" | "CASH_ADVANCE" = "INVOICE_PAYMENT",
+  paymentType:
+    | "INVOICE_PAYMENT"
+    | "CASH_ADVANCE"
+    | "PETTY_CASH" = "INVOICE_PAYMENT",
 ) {
   return prisma.$transaction(async (tx) => {
     await requireWorkflowAdministrator(tx, actor);
@@ -71,7 +74,7 @@ export async function saveInvoiceManagerApprovalSetting(
         actor,
         action: "payment_workflow.updated",
         subjectId: actor.organizationId,
-        subject: `${paymentType === "CASH_ADVANCE" ? "Cash Advance" : "Invoice Payment"} Manager approval`,
+        subject: `${paymentType === "PETTY_CASH" ? "Petty Cash" : paymentType === "CASH_ADVANCE" ? "Cash Advance" : "Invoice Payment"} Manager approval`,
         changes: [
           {
             field: `managerApproval.${paymentType}`,

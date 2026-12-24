@@ -19,6 +19,7 @@ import { prisma } from "@/lib/db/prisma";
 import { paymentVoucherProofDueAt } from "@/domain/payment-vouchers/payment-timing";
 import {
   cashAdvanceReconciliationDueAt,
+  cashAdvanceReconciliationExpenses,
   cashAdvanceWorkflow,
   assertCashAdvanceDifferentActor,
   canAcknowledgeCashAdvance,
@@ -189,17 +190,17 @@ function mapCashAdvance(record: StoredCashAdvance): CashAdvanceRecord {
     requestType: "CASH_ADVANCE",
     workflow: cashAdvanceWorkflow(snapshot),
     status: (record.current_state_code === "RETURNED_TO_STAFF" &&
-    !(isRecord(returnedMetadata) && returnedMetadata.stage === "RECONCILIATION")
+      !(isRecord(returnedMetadata) && returnedMetadata.stage === "RECONCILIATION")
       ? "REJECTED"
       : record.current_state_code === "PENDING_MANAGER_APPROVAL" &&
-          !cashAdvanceWorkflow(snapshot).managerApprovalEnabled
+        !cashAdvanceWorkflow(snapshot).managerApprovalEnabled
         ? "PENDING_DIRECTOR_APPROVAL"
         : record.current_state_code) as CashAdvanceRecord["status"],
     totalAmount: Number(record.total_amount),
     staffSignedAt: record.created_at.toISOString(),
     managerAcknowledgementSignatureKey:
       isRecord(acknowledgementMetadata) &&
-      typeof acknowledgementMetadata.signatureKey === "string"
+        typeof acknowledgementMetadata.signatureKey === "string"
         ? acknowledgementMetadata.signatureKey
         : undefined,
     managerAcknowledgedAt: acknowledgement?.created_at.toISOString(),
@@ -230,8 +231,8 @@ function mapCashAdvance(record: StoredCashAdvance): CashAdvanceRecord {
           : undefined,
     reconciliationDueDate: reconciliationDueAt
       ? new Date(new Date(reconciliationDueAt).getTime() + 8 * 60 * 60 * 1000)
-          .toISOString()
-          .slice(0, 10)
+        .toISOString()
+        .slice(0, 10)
       : undefined,
     reconciliation: readReconciliation(record),
     returnRemarks: returned?.reason_text ?? undefined,
@@ -739,13 +740,13 @@ export async function createCashAdvanceInDatabase(
             create: [
               ...(workflow.managerApprovalEnabled
                 ? [
-                    {
-                      step_number: 1,
-                      required_role: "MANAGER" as const,
-                      assigned_user_id: managerApproverId,
-                      status_code: "ACTIVE",
-                    },
-                  ]
+                  {
+                    step_number: 1,
+                    required_role: "MANAGER" as const,
+                    assigned_user_id: managerApproverId,
+                    status_code: "ACTIVE",
+                  },
+                ]
                 : []),
               {
                 step_number: workflow.managerApprovalEnabled ? 2 : 1,
@@ -1336,6 +1337,7 @@ export async function submitCashAdvanceReconciliationInDatabase(
     async (tx) => {
       const record = await getStored(tx, id);
       const mapped = mapCashAdvance(record);
+      input = { ...input, expenses: cashAdvanceReconciliationExpenses(mapped, input.expenses) };
       const returnedReconciliation =
         record.current_state_code === "RETURNED_TO_STAFF" &&
         mapped.returnedStage === "RECONCILIATION";
@@ -1445,6 +1447,7 @@ export async function saveCashAdvanceReconciliationDraftInDatabase(
     async (tx) => {
       const record = await getStored(tx, id);
       const mapped = mapCashAdvance(record);
+      input = { ...input, expenses: cashAdvanceReconciliationExpenses(mapped, input.expenses) };
       const returnedReconciliation =
         record.current_state_code === "RETURNED_TO_STAFF" &&
         mapped.returnedStage === "RECONCILIATION";
