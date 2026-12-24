@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { isProjectManagerAccount } from "@/features/administration/admin-settings";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -128,7 +129,7 @@ async function loadReview(
   }
 }
 
-const createOptions = [
+const allCreateOptions = [
   {
     type: "PAYMENT_VOUCHER",
     label: "Payment Voucher",
@@ -511,6 +512,11 @@ function ReviewOverlay({
   );
 }
 export function DirectorDashboard({ account }: { account: BetaAccount }) {
+  const createOptions = allCreateOptions.filter(
+    (option) =>
+      option.type !== "TRAVEL_ALLOWANCE" || isProjectManagerAccount(account),
+  );
+
   const [tab, setTab] = useState<"APPROVALS" | "MINE">("APPROVALS"),
     [insights, setInsights] = useState(false),
     [filter, setFilter] = useState<Filter | null>(null);

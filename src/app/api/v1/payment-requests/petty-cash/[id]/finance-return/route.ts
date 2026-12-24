@@ -1,12 +1,9 @@
-import { z } from 'zod';
+import { pettyCashAccess } from "../../schema";
+import { z } from "zod";
 
-import {
-  returnPettyCashByFinanceInDatabase,
-} from '@/data/payment-requests/petty-cash/prisma-repository';
-import {
-  dataResponse,
-} from '@/lib/api/response';
-import { scheduleSlackRequestNotice } from '@/lib/slack/request-thread';
+import { returnPettyCashByFinanceInDatabase } from "@/data/payment-requests/petty-cash/prisma-repository";
+import { dataResponse } from "@/lib/api/response";
+import { scheduleSlackRequestNotice } from "@/lib/slack/request-thread";
 
 type Context = {
   params: Promise<{
@@ -15,29 +12,20 @@ type Context = {
 };
 
 const inputSchema = z.object({
-  financeId:
-    z.string().trim().min(1),
+  financeId: z.string().trim().min(5),
 
-  reason:
-    z.string().trim().min(3),
+  reason: z.string().trim().min(5),
 });
 
-export async function POST(
-  request: Request,
-  context: Context,
-) {
-  const body = await request
-    .json()
-    .catch(() => null);
+export async function POST(request: Request, context: Context) {
+  const body = await request.json().catch(() => null);
 
-  const parsed =
-    inputSchema.safeParse(body);
+  const parsed = inputSchema.safeParse(body);
 
   if (!parsed.success) {
     return Response.json(
       {
-        message:
-          'Finance user and correction remarks are required.',
+        message: "Finance user and correction remarks are required.",
       },
       {
         status: 400,
@@ -47,15 +35,20 @@ export async function POST(
 
   try {
     const { id } = await context.params;
+    const denied = await pettyCashAccess(
+      decodeURIComponent(id),
+      parsed.data.financeId,
+      "finance",
+    );
+    if (denied) return denied;
 
-    const updated =
-      await returnPettyCashByFinanceInDatabase(
-        decodeURIComponent(id),
-        parsed.data.financeId,
-        parsed.data.reason,
-      );
+    const updated = await returnPettyCashByFinanceInDatabase(
+      decodeURIComponent(id),
+      parsed.data.financeId,
+      parsed.data.reason,
+    );
 
-    scheduleSlackRequestNotice(updated.id, 'status');
+    scheduleSlackRequestNotice(updated.id, "status");
 
     return dataResponse(updated);
   } catch (error) {
@@ -64,7 +57,7 @@ export async function POST(
         message:
           error instanceof Error
             ? error.message
-            : 'The request could not be returned.',
+            : "The request could not be returned.",
       },
       {
         status: 500,

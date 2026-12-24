@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { isProjectManagerAccount } from "@/features/administration/admin-settings";
 import { useEffect, useRef, useState } from "react";
 import { PersonalPaymentTracker } from "../shared/personal-payment-tracker";
 import { MyRequestAction } from "@/features/payment-records/components/shared/my-request-action";
@@ -21,7 +22,7 @@ import {
 } from "./staff-overview-status";
 import styles from "./staff-dashboard.module.css";
 
-const createOptions = [
+const allCreateOptions = [
   {
     type: "PAYMENT_VOUCHER",
     label: "Payment Voucher",
@@ -105,6 +106,10 @@ export function StaffDashboard({
   embedded?: boolean;
   suppliedRecords?: StaffDashboardRecord[];
 }) {
+  const createOptions = allCreateOptions.filter(
+    (option) =>
+      option.type !== "TRAVEL_ALLOWANCE" || isProjectManagerAccount(account),
+  );
   const [records, setRecords] = useState<StaffDashboardRecord[]>([]);
   const [loadedAccount, setLoadedAccount] = useState("");
   const [warning, setWarning] = useState("");
@@ -570,8 +575,8 @@ export function StaffDashboard({
         </div>
         {bucket === "REJECTED" && (
           <p className={styles.rejectedNotice}>
-            <strong>Rejected requests can’t be edited.</strong>{" "}
-            Use “Request again” to start a new request with the same details filled in.
+            <strong>Rejected requests can’t be edited.</strong> Use “Request
+            again” to start a new request with the same details filled in.
           </p>
         )}
         {table(sorted(filtered).slice(pageStart, pageStart + pageSize), false)}
