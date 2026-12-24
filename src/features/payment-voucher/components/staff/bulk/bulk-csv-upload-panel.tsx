@@ -2,14 +2,11 @@
 
 import { useMemo, useState } from "react";
 
-import { normalizeBulkPaymentVoucherRow } from "@/domain/payment-vouchers/bulk-upload";
+import { createRowsFromCsv, validateBulkSheetOptions, type BulkSheetOptions } from "@/domain/payment-vouchers/bulk-google-sheet";
 import { validateBulkPaymentVoucherRows } from "@/domain/payment-vouchers/bulk-validation";
 import { readBetaSession } from "@/lib/auth/beta-accounts";
 import { useActiveDirectors } from "@/features/payment-request/components/shared/use-active-directors";
-import type {
-  BulkPaymentVoucherField,
-  BulkPaymentVoucherRow,
-} from "@/domain/payment-vouchers/bulk-upload";
+import { displayBulkPvDate, type BulkPaymentVoucherRow } from "@/domain/payment-vouchers/bulk-upload";
 
 import styles from "./bulk-payment-voucher.module.css";
 
@@ -19,148 +16,8 @@ type Props = {
   onContinue: (rows: BulkPaymentVoucherRow[], sourceUrl: string) => void;
 };
 
-const requiredFields: BulkPaymentVoucherField[] = [
-  "pvDate",
-  "division",
-  "directorEmail",
-  "recipientName",
-  "recipientEmail",
-  "recipientIsMalaysian",
-  "paymentMethod",
-  "purpose",
-  "accountCode",
-  "lineDescription",
-  "quantity",
-  "unitAmount",
-];
-
 const paymentVoucherTemplateUrl =
   process.env.NEXT_PUBLIC_PAYMENT_VOUCHER_TEMPLATE_SHEET_URL?.trim() ?? "";
-
-const headerAliases: Record<string, BulkPaymentVoucherField> = {
-  "pv date": "pvDate",
-  division: "division",
-  "project name": "division",
-  "project code": "division",
-  "director email": "directorEmail",
-  "approve by": "directorEmail",
-  "approved by": "directorEmail",
-  "project manager email": "projectManagerEmail",
-  "recipient name": "recipientName",
-  "recipient email": "recipientEmail",
-  "recipient ic number": "recipientIc",
-  "recipient ic": "recipientIc",
-  "ic number": "recipientIc",
-  "recipient is malaysian": "recipientIsMalaysian",
-  "malaysia or not": "recipientIsMalaysian",
-  "payment method": "paymentMethod",
-  "bank name": "bankName",
-  "bank account number": "bankAccountNumber",
-  "purpose of payment": "purpose",
-  purpose: "purpose",
-  "account code": "accountCode",
-  "line description": "lineDescription",
-  description: "lineDescription",
-  quantity: "quantity",
-  "unit amount": "unitAmount",
-  "unit price": "unitAmount",
-  "tax amount": "taxAmount",
-  tax: "taxAmount",
-};
-
-function normalizeHeader(value: string) {
-  return value
-    .replace(/^\uFEFF/, "")
-    .trim()
-    .replace(/\s+/g, " ")
-    .toLowerCase();
-}
-
-function parseCsv(csvText: string) {
-  const rows: string[][] = [];
-  let row: string[] = [];
-  let value = "";
-  let quoted = false;
-
-  for (let index = 0; index < csvText.length; index += 1) {
-    const character = csvText[index];
-    const next = csvText[index + 1];
-    if (character === '"') {
-      if (quoted && next === '"') {
-        value += '"';
-        index += 1;
-      } else quoted = !quoted;
-    } else if (character === "," && !quoted) {
-      row.push(value);
-      value = "";
-    } else if ((character === "\n" || character === "\r") && !quoted) {
-      if (character === "\r" && next === "\n") index += 1;
-      row.push(value);
-      if (row.some((cell) => cell.trim())) rows.push(row);
-      row = [];
-      value = "";
-    } else value += character;
-  }
-
-  if (quoted)
-    throw new Error("The Google Sheet contains an unclosed quoted value.");
-  row.push(value);
-  if (row.some((cell) => cell.trim())) rows.push(row);
-  return rows;
-}
-
-function createRowsFromCsv(csvText: string) {
-  const parsed = parseCsv(csvText);
-  if (parsed.length < 2) {
-    throw new Error(
-      "The Google Sheet must contain a header row and at least one Payment Voucher row.",
-    );
-  }
-
-  const [headers, ...dataRows] = parsed;
-  const indexes = new Map<BulkPaymentVoucherField, number>();
-  headers.forEach((header, index) => {
-    const field = headerAliases[normalizeHeader(header)];
-    if (field) indexes.set(field, index);
-  });
-  const missing = requiredFields.filter((field) => !indexes.has(field));
-  if (missing.length) {
-    throw new Error(
-      `The Google Sheet is missing required columns: ${missing
-        .map((field) => (field === "division" ? "Project Name" : field))
-        .join(", ")}.`,
-    );
-  }
-
-  const importStatusIndex = headers.findIndex((header) =>
-    ["import status", "submission status", "estuary status"].includes(
-      normalizeHeader(header),
-    ),
-  );
-  const rows = dataRows
-    .filter((values) => {
-      if (!values.some((cell) => cell.trim())) return false;
-      if (importStatusIndex < 0) return true;
-      const status = String(values[importStatusIndex] ?? "")
-        .trim()
-        .toUpperCase();
-      return !["IMPORTED", "SUBMITTED", "COMPLETED", "YES"].includes(status);
-    })
-    .map((values) => {
-      const fields: Partial<Record<BulkPaymentVoucherField, unknown>> = {};
-      indexes.forEach((column, field) => {
-        fields[field] = values[column] ?? "";
-      });
-      return normalizeBulkPaymentVoucherRow(fields);
-    });
-
-  if (!rows.length) {
-    throw new Error(
-      "No unimported Payment Voucher rows were found in the Google Sheet.",
-    );
-  }
-  return rows;
-}
 
 function formatCurrency(amount: number) {
   return new Intl.NumberFormat("en-MY", {
@@ -182,10 +39,37 @@ export function BulkCsvUploadPanel({
   const [isLoading, setIsLoading] = useState(false);
   const [loadedUrl, setLoadedUrl] = useState(initialSourceUrl);
   const [errorMessage, setErrorMessage] = useState("");
+  const [refreshCode, setRefreshCode] = useState("");
+  const [codePurpose, setCodePurpose] = useState<"options" | "transfer">("options");
+  const [directory, setDirectory] = useState<BulkSheetOptions | null>(null);
+
+  async function getRefreshCode(purpose: "options" | "transfer") {
+    setErrorMessage("");
+    setRefreshCode("");
+    setCodePurpose(purpose);
+    try {
+      const response = await fetch("/api/v1/payment-vouchers/bulk/google-sheet/options", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ purpose }),
+      });
+      const body = (await response.json()) as { code?: string; message?: string };
+      if (!response.ok || !body.code) {
+        throw new Error(body.message ?? "Could not get a Sheet refresh code.");
+      }
+      setRefreshCode(body.code);
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : "Could not get a Sheet refresh code.");
+    }
+  }
 
   const validations = useMemo(
-    () => validateBulkPaymentVoucherRows(parsedRows, directors),
-    [parsedRows, directors],
+    () => validateBulkPaymentVoucherRows(parsedRows, directors).map((result, index) => {
+      if (!directory) return result;
+      const errors = [...result.errors, ...validateBulkSheetOptions(parsedRows[index], directory)];
+      return { ...result, errors, isValid: errors.length === 0 };
+    }),
+    [parsedRows, directors, directory],
   );
   const validationById = useMemo(
     () =>
@@ -196,6 +80,11 @@ export function BulkCsvUploadPanel({
     (validation) => validation.isValid,
   ).length;
   const invalidCount = validations.length - validCount;
+  const directoryErrors = directory
+    ? parsedRows.flatMap((row, index) =>
+        validateBulkSheetOptions(row, directory).map(({ message }) => `Voucher ${index + 1}: ${message}`),
+      )
+    : [];
 
   async function loadSheet() {
     setErrorMessage("");
@@ -207,14 +96,14 @@ export function BulkCsvUploadPanel({
     }
     setIsLoading(true);
     try {
-      const response = await fetch(
+      const [response, optionsResponse] = await Promise.all([fetch(
         "/api/v1/payment-vouchers/bulk/google-sheet",
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ url: sheetUrl.trim() }),
         },
-      );
+      ), fetch("/api/v1/payment-vouchers/bulk/google-sheet/options", { cache: "no-store" })]);
       const body = (await response.json()) as {
         data?: { csv: string; sourceUrl: string };
         error?: { message?: string };
@@ -224,7 +113,10 @@ export function BulkCsvUploadPanel({
           body.error?.message ?? "Unable to read the Google Sheet.",
         );
       }
-      setParsedRows(createRowsFromCsv(body.data.csv));
+      if (!optionsResponse.ok) throw new Error("Could not load current Estuary dropdowns.");
+      const currentDirectory = await optionsResponse.json() as BulkSheetOptions;
+      setParsedRows(createRowsFromCsv(body.data.csv, currentDirectory));
+      setDirectory(currentDirectory);
       setLoadedUrl(body.data.sourceUrl);
     } catch (error) {
       setErrorMessage(
@@ -257,6 +149,12 @@ export function BulkCsvUploadPanel({
           {errorMessage}
         </div>
       )}
+      {directoryErrors.length > 0 && (
+        <div className={styles.notice} role="alert">
+          <strong>Refresh the dropdowns, correct these rows, and reload the sheet.</strong>
+          <ul>{directoryErrors.map((error) => <li key={error}>{error}</li>)}</ul>
+        </div>
+      )}
 
       <aside
         className={`${styles.templateSheetCallout} ${styles.numberedTemplateStep}`}
@@ -267,7 +165,8 @@ export function BulkCsvUploadPanel({
           <h2>Payment Voucher master sheet</h2>
           <p>
             Open the standard Google Sheet template in a new tab, make a copy
-            for your batch and complete the voucher rows there.
+            for your batch. Enter PV dates as DD/MM/YYYY and recipient ICs as
+            YYMMDD-XX-XXXX.
           </p>
         </div>
         {paymentVoucherTemplateUrl ? (
@@ -281,6 +180,23 @@ export function BulkCsvUploadPanel({
         )}
       </aside>
 
+      <div className={styles.googleSheetForm}>
+        <button className={styles.secondaryButton} type="button" onClick={() => getRefreshCode("options")}>
+          Get dropdown refresh code
+        </button>
+        <button className={styles.secondaryButton} type="button" onClick={() => getRefreshCode("transfer")}>
+          Get private Sheet code
+        </button>
+        {refreshCode && (
+          <label className={styles.googleSheetField}>
+            <span>{codePurpose === "options"
+              ? "Copy this code into Estuary → Refresh dropdowns in Google Sheets."
+              : "Use this code in Estuary → Send private Sheet for import or Update submission status in Google Sheets."} It expires in five minutes.</span>
+            <input readOnly value={refreshCode} onFocus={(event) => event.target.select()} />
+          </label>
+        )}
+      </div>
+
       <section className={`${styles.formSection} ${styles.completedSheetStep}`}>
         <div className={styles.numberedSectionHeading}>
           <span className={styles.sheetStepNumber}>2</span>
@@ -289,13 +205,12 @@ export function BulkCsvUploadPanel({
             <h2>Attach your completed sheet link</h2>
             <div className={styles.sheetGuidance}>
               <span>
-                Use a copy of the PV master sheet and share it as “Anyone with
-                the link can view”.
+                In your copy, use Estuary → Send private Sheet for import, then
+                paste the link here. You can keep the copy restricted.
               </span>
               <span>
-                Keep an Import Status, Submission Status or Estuary Status
-                column. Rows marked YES or NO are excluded so a submitted PV is
-                not imported twice.
+                After submission, use Estuary → Update submission status to mark
+                rows that received a PV number.
               </span>
             </div>
           </div>
@@ -378,7 +293,7 @@ export function BulkCsvUploadPanel({
                   return (
                     <tr key={row.rowId}>
                       <td>{index + 1}</td>
-                      <td>{row.pvDate || "—"}</td>
+                      <td>{displayBulkPvDate(row.pvDate) || "—"}</td>
                       <td>
                         <strong>{row.recipientName || "—"}</strong>
                         <small>{row.recipientEmail}</small>
@@ -414,7 +329,7 @@ export function BulkCsvUploadPanel({
           </p>
           <p className={styles.copy}>
             Rows needing attention remain visible but cannot be selected when
-            creating drafts.
+            submitting vouchers.
           </p>
         </section>
       )}
@@ -423,7 +338,7 @@ export function BulkCsvUploadPanel({
         <footer className={styles.formActions}>
           <button
             className={styles.primary}
-            disabled={isLoading}
+            disabled={isLoading || directoryErrors.length > 0}
             type="button"
             onClick={() => onContinue(parsedRows, loadedUrl)}
           >

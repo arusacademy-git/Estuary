@@ -1,4 +1,4 @@
-import { isProjectSubCode } from "@/shared/constants/payment-options";
+import { isSubprojectSuffix } from "@/features/administration/subprojects";
 import { betaAccounts } from "@/lib/auth/beta-accounts";
 import {
   bankAccountNumberError,
@@ -21,6 +21,7 @@ export type BulkPaymentVoucherRow = {
    * This is not the official PV number.
    */
   rowId: string;
+  sourceRowKey?: string;
 
   pvDate: string;
   division: string;
@@ -52,7 +53,7 @@ export type BulkPaymentVoucherRow = {
 
 export type BulkPaymentVoucherField = keyof Omit<
   BulkPaymentVoucherRow,
-  "rowId" | "supportingDocumentNames"
+  "rowId" | "sourceRowKey" | "supportingDocumentNames"
 >;
 
 export type BulkValidationError = {
@@ -209,11 +210,13 @@ export function normalizeBulkPaymentVoucherRow(
   return {
     rowId: createRowId(),
 
-    pvDate: normalizeText(values.pvDate),
+    pvDate: normalizeBulkPvDate(normalizeText(values.pvDate)) || normalizeText(values.pvDate),
 
     division: normalizeText(values.division),
 
-    directorEmail: normalizeText(values.directorEmail).toLowerCase(),
+    projectSubCode: normalizeText(values.projectSubCode).toUpperCase() || undefined,
+
+    directorEmail: normalizeText(values.directorEmail).replace(/^.*<([^<>]+)>$/, "$1").trim().toLowerCase(),
 
     projectManagerEmail: normalizeText(
       values.projectManagerEmail,
@@ -286,14 +289,20 @@ function isValidEmail(value: string) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
 }
 
-function isValidDate(value: string) {
-  if (!value.trim()) {
-    return false;
-  }
+export function normalizeBulkPvDate(value: string) {
+  const text = value.trim();
+  const slashDate = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(text);
+  const iso = slashDate
+    ? `${slashDate[3]}-${slashDate[2].padStart(2, "0")}-${slashDate[1].padStart(2, "0")}`
+    : text;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return "";
+  const date = new Date(`${iso}T00:00:00Z`);
+  return Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== iso ? "" : iso;
+}
 
-  const date = new Date(`${value}T00:00:00`);
-
-  return !Number.isNaN(date.getTime());
+export function displayBulkPvDate(value: string) {
+  const iso = normalizeBulkPvDate(value);
+  return iso ? iso.split("-").reverse().join("/") : value;
 }
 
 function requiresBankInformation(paymentMethod: string) {
@@ -326,10 +335,10 @@ export function validateBulkPaymentVoucherRow(
 
   addRequiredError(errors, "pvDate", row.pvDate, "PV date is required.");
 
-  if (row.pvDate && !isValidDate(row.pvDate)) {
+  if (row.pvDate.trim() && !normalizeBulkPvDate(row.pvDate)) {
     errors.push({
       field: "pvDate",
-      message: "PV date must use a valid YYYY-MM-DD date.",
+      message: "Enter a valid PV date in DD/MM/YYYY format.",
     });
   }
 
@@ -337,11 +346,11 @@ export function validateBulkPaymentVoucherRow(
 
   if (
     row.projectSubCode !== undefined &&
-    !isProjectSubCode(row.projectSubCode.trim())
+    !isSubprojectSuffix(row.projectSubCode.trim())
   ) {
     errors.push({
       field: "projectSubCode",
-      message: "Choose a sub-project code (A1–A6).",
+      message: "Choose a valid subproject code.",
     });
   }
 
@@ -378,14 +387,7 @@ export function validateBulkPaymentVoucherRow(
     "Recipient name is required.",
   );
 
-  addRequiredError(
-    errors,
-    "recipientEmail",
-    row.recipientEmail,
-    "Recipient email is required.",
-  );
-
-  if (row.recipientEmail && !isValidEmail(row.recipientEmail)) {
+  if (row.recipientEmail.trim() && !isValidEmail(row.recipientEmail.trim())) {
     errors.push({
       field: "recipientEmail",
       message: "Recipient email is not valid.",
@@ -546,7 +548,7 @@ export function convertBulkRowToCreatePaymentVoucherInput(
     directorId: director.id,
 
 
-    pvDate: row.pvDate.trim(),
+    pvDate: normalizeBulkPvDate(row.pvDate),
     division: row.division.trim(),
     ...(row.projectSubCode
       ? { projectSubCode: row.projectSubCode.trim() }

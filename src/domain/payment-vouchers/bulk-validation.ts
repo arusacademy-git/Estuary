@@ -1,15 +1,15 @@
-import { isProjectSubCode } from "@/shared/constants/payment-options";
+import { isSubprojectSuffix } from "@/features/administration/subprojects";
 import { betaAccounts } from "@/lib/auth/beta-accounts";
 import type { BulkDirector } from "@/domain/payment-vouchers/bulk-upload";
 import {
     nonNegativeNumber,
     requiredText,
-    validDate,
     validEmail,
 } from "@/domain/validation/common-validation";
 import { validatePaymentVoucher } from "@/domain/payment-vouchers/validation";
 import {
     calculateBulkPaymentVoucherAmount,
+    normalizeBulkPvDate,
     type BulkPaymentVoucherField,
     type BulkPaymentVoucherRow,
     type BulkRowValidationResult,
@@ -81,16 +81,18 @@ export function validateBulkPaymentVoucherRow(
         ],
     });
 
-    addError(errors, "pvDate", validDate(row.pvDate, "PV date"));
+    addError(errors, "pvDate", row.pvDate.trim() && !normalizeBulkPvDate(row.pvDate)
+        ? "Enter a valid PV date in DD/MM/YYYY format."
+        : sharedErrors.pvDate);
     addError(errors, "recipientName", sharedErrors.recipientName);
     addError(errors, "recipientEmail", sharedErrors.recipientEmail);
     addError(errors, "recipientIc", sharedErrors.recipientIdentity);
     addError(errors, "division", sharedErrors.project);
     if (
         row.projectSubCode !== undefined &&
-        !isProjectSubCode(row.projectSubCode.trim())
+        !isSubprojectSuffix(row.projectSubCode.trim())
     ) {
-        addError(errors, "projectSubCode", "Choose a sub-project code (A1–A6).");
+        addError(errors, "projectSubCode", "Choose a valid subproject code.");
     }
     addError(
         errors,

@@ -1,6 +1,5 @@
-import { isProjectSubCode } from "@/shared/constants/payment-options";
 import { auth } from "@/auth";
-import { z } from "zod";
+import { createPaymentVoucherSchema } from "@/domain/payment-vouchers/submission-schema";
 
 import {
   createPaymentVoucherInDatabase,
@@ -10,66 +9,10 @@ import {
 import { dataResponse } from "@/lib/api/response";
 import { scheduleSlackRequestNotice } from "@/lib/slack/request-thread";
 import {
-  bankAccountNumberError,
-  identificationNumberError,
+  normalizeNumericIdentifier,
 } from "@/shared/payment-identity-validation";
 
 export const dynamic = "force-dynamic";
-
-const lineSchema = z.object({
-  accountCode: z.string().trim().min(1),
-  description: z.string().trim().min(1),
-  quantity: z.coerce.number().positive(),
-  unitAmount: z.coerce.number().nonnegative(),
-  taxAmount: z.coerce.number().nonnegative(),
-});
-
-const createPaymentVoucherSchema = z
-  .object({
-    directorId: z.string().trim().min(1),
-    projectManagerId: z.string().trim().min(1).optional(),
-    pvDate: z.string().trim().min(1),
-    division: z.string().trim().min(1),
-    projectSubCode: z
-      .string()
-      .trim()
-      .refine(isProjectSubCode, {
-        message: "Choose a project sub-code (A1–A6).",
-      })
-      .optional(),
-    recipientName: z.string().trim().min(1),
-    recipientEmail: z.string().trim().email(),
-    recipientReference: z.string().trim().optional(),
-    recipientIc: z.string().trim().optional(),
-    recipientIsMalaysian: z.boolean(),
-    paymentMethod: z.string().trim().min(1),
-    bankName: z.string().trim().optional(),
-    bankAccountNumber: z.string().trim().optional(),
-    purpose: z.string().trim().min(1),
-    lines: z.array(lineSchema).min(1),
-    submitForApproval: z.boolean().default(true),
-  })
-  .superRefine((value, context) => {
-    const identityError = identificationNumberError(value.recipientIc ?? "");
-    if (identityError)
-      context.addIssue({
-        code: "custom",
-        path: ["recipientIc"],
-        message: identityError,
-      });
-    if (value.paymentMethod === "Bank Transfer") {
-      const accountError = bankAccountNumberError(
-        value.bankName ?? "",
-        value.bankAccountNumber ?? "",
-      );
-      if (accountError)
-        context.addIssue({
-          code: "custom",
-          path: ["bankAccountNumber"],
-          message: accountError,
-        });
-    }
-  });
 
 function databaseError(error: unknown) {
   console.error("Payment Voucher database operation failed.", error);
@@ -118,16 +61,18 @@ export async function POST(request: Request) {
     );
   }
 
-  const { submitForApproval, ...input } = parsed.data;
+  const { submitForApproval, fromGoogleSheet, ...input } = parsed.data;
 
   try {
     const voucher = await createPaymentVoucherInDatabase(
       {
         ...input,
+        recipientIc: normalizeNumericIdentifier(input.recipientIc ?? ""),
         organizationId: session.user.organizationId,
         submitterId: session.user.userId,
       },
       submitForApproval,
+      fromGoogleSheet,
     );
     if (submitForApproval) scheduleSlackRequestNotice(voucher.id, "submitted");
     return dataResponse(voucher, { status: 201 });
