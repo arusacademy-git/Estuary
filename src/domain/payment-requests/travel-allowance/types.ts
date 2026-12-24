@@ -1,3 +1,4 @@
+import type { InvoiceSubprojectSnapshot } from "@/features/administration/subprojects";
 export type TravelMealType = "BREAKFAST" | "LUNCH" | "DINNER";
 
 export type TravelAllowanceStatus =
@@ -7,6 +8,7 @@ export type TravelAllowanceStatus =
   | "PAYMENT_PROCESSED"
   | "APPROVED_IN_BANK"
   | "TRANSACTION_PROOF_UPLOADED"
+  | "REJECTED"
   | "RETURNED_TO_STAFF"
   | "COMPLETED";
 
@@ -57,6 +59,7 @@ export type TravelAllowanceLine = {
   travelDate: string;
   projectName: string;
   projectSubCode?: string;
+  projectSubproject?: InvoiceSubprojectSnapshot;
   entryGroupId?: string;
   isOtherProject: boolean;
   reason: string;
@@ -120,7 +123,6 @@ export type TravelAllowanceRecord = CreateTravelAllowanceInput & {
 
 export const TRAVEL_ALLOWANCE_STAGES = [
   "submitted",
-  "manager",
   "director",
   "finance",
   "bank",
@@ -134,12 +136,9 @@ export function travelAllowanceStageTitle(
   stage: TravelAllowanceStage,
   record: TravelAllowanceRecord,
 ) {
+  void record;
   const titles: Record<TravelAllowanceStage, string> = {
     submitted: "Request submitted",
-    manager:
-      record.requesterRole === "manager"
-        ? "Manager recorded (for info)"
-        : "Manager review",
     director: "Director approval",
     finance: "Finance processing",
     bank: "Director bank approval",
@@ -152,17 +151,14 @@ export function travelAllowanceStageTitle(
 export function travelAllowanceProgress(record: TravelAllowanceRecord) {
   const activeByStatus: Record<TravelAllowanceStatus, number> = {
     PENDING_MANAGER_REVIEW: 2,
-    PENDING_DIRECTOR_APPROVAL: 3,
-    PENDING_FINANCE_VERIFICATION: 4,
-    PAYMENT_PROCESSED: 5,
-    APPROVED_IN_BANK: 6,
-    TRANSACTION_PROOF_UPLOADED: 6,
-    RETURNED_TO_STAFF: record.financeReturnedAt
-      ? 4
-      : record.directorReturnedAt
-        ? 3
-        : 2,
-    COMPLETED: 7,
+    PENDING_DIRECTOR_APPROVAL: 2,
+    PENDING_FINANCE_VERIFICATION: 3,
+    PAYMENT_PROCESSED: 4,
+    APPROVED_IN_BANK: 5,
+    TRANSACTION_PROOF_UPLOADED: 5,
+    REJECTED: record.financeReturnedAt ? 3 : 2,
+    RETURNED_TO_STAFF: record.financeReturnedAt ? 3 : 2,
+    COMPLETED: 6,
   };
   const active = activeByStatus[record.status];
   return {
@@ -170,7 +166,10 @@ export function travelAllowanceProgress(record: TravelAllowanceRecord) {
     total: TRAVEL_ALLOWANCE_STAGES.length,
     stages: TRAVEL_ALLOWANCE_STAGES,
     stateOf(step: number): "complete" | "active" | "pending" | "returned" {
-      if (record.status === "RETURNED_TO_STAFF" && step === active)
+      if (
+        ["REJECTED", "RETURNED_TO_STAFF"].includes(record.status) &&
+        step === active
+      )
         return "returned";
       if (step < active || (record.status === "COMPLETED" && step === active))
         return "complete";

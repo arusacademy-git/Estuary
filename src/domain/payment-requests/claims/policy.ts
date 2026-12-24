@@ -6,8 +6,8 @@ import type {
   CreateClaimInput,
 } from "./types";
 
-import { claimReceipts } from "./receipts";
-import { applyClaimAccountCode } from "./account-codes";
+import { claimReceipts } from "@/domain/payment-requests/claims/receipts";
+import { applyClaimAccountCode } from "@/domain/payment-requests/claims/account-codes";
 
 export const ENTITLEMENT_CLAIM_DIRECTOR_EMAIL = "felicia@arusacademy.org.my";
 
@@ -144,7 +144,8 @@ export function validateClaimInput(
         !line.division.trim() ||
         !line.from.trim() ||
         !line.to.trim() ||
-        Number(line.kilometers) <= 0
+        Number(line.kilometers) <= 0 ||
+        (!options.legacyApproval && claimReceipts(line).length === 0)
       );
     }
     const hasReceipt = claimReceipts(line).length > 0;
@@ -155,7 +156,7 @@ export function validateClaimInput(
   });
   if (incomplete)
     return input.claimType === "MILEAGE"
-      ? "Complete every trip, including its Project Name, route and positive distance."
+      ? "Complete every trip, including its Project Name, route, positive distance and map or distance proof."
       : "Complete every claim item, provide its receipt link or upload, and enter a positive amount.";
 
   const total = claimTotal(input.claimType, input.lines);

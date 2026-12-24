@@ -1,13 +1,21 @@
+import type { InvoiceSubprojectSnapshot } from "@/features/administration/subprojects";
 export type PettyCashLocation = "PENANG" | "KUALA_LUMPUR";
 
-export const PETTY_CASH_SUPPORTING_TYPES = ["application/pdf", "image/png", "image/jpeg"] as const;
+export const PETTY_CASH_SUPPORTING_TYPES = [
+  "application/pdf",
+  "image/png",
+  "image/jpeg",
+] as const;
 export const PETTY_CASH_SUPPORTING_MAX_BYTES = 2.5 * 1024 * 1024;
 export type PettyCashSupportingUpload = {
   fileName: string;
-  mimeType: typeof PETTY_CASH_SUPPORTING_TYPES[number];
+  mimeType: (typeof PETTY_CASH_SUPPORTING_TYPES)[number];
   dataUrl: string;
 };
-export type PettyCashSupportingDocument = Pick<PettyCashSupportingUpload, "fileName" | "mimeType"> & {
+export type PettyCashSupportingDocument = Pick<
+  PettyCashSupportingUpload,
+  "fileName" | "mimeType"
+> & {
   id: string;
 };
 
@@ -24,6 +32,7 @@ export type PettyCashStatus =
   | "PENDING_FINANCE_RECONCILIATION"
   | "RECONCILED"
   | "RETURNED_TO_STAFF"
+  | "REJECTED"
   | "PAID";
 
 export type PettyCashRequestLine = {
@@ -35,6 +44,7 @@ export type PettyCashRequestLine = {
   accountType: string;
   division: string;
   projectSubCode?: string;
+  projectSubproject?: InvoiceSubprojectSnapshot;
   amount: number;
 };
 
@@ -57,7 +67,17 @@ export type CreatePettyCashInput = {
   supportingDocument?: PettyCashSupportingUpload | null;
 };
 
-export type PettyCashRecord = Omit<CreatePettyCashInput, "supportingDocument"> & {
+export type PettyCashRecord = Omit<
+  CreatePettyCashInput,
+  "supportingDocument"
+> & {
+  workflow?: {
+    version: 1;
+    managerApprovalEnabled: boolean;
+    directorApprovalEnabled: true;
+    allManagersRequired: true;
+  };
+  managerApprovedByIds?: string[];
   supportingDocument?: PettyCashSupportingDocument;
   id: string;
   requestNumber: string;
@@ -142,6 +162,12 @@ export type PettyCashLedgerTransaction = {
   kind?: "OPENING" | "TOPUP" | "PAYMENT";
 };
 
+export type PettyCashAvailability = {
+  location: PettyCashLocation;
+  balance: number;
+  allocation: number;
+};
+
 export type PettyCashLedgerSummary = {
   location: PettyCashLocation;
   month: string;
@@ -170,9 +196,9 @@ export const PETTY_CASH_LOCATIONS: ReadonlyArray<{
   value: PettyCashLocation;
   label: string;
 }> = [
-    { value: "PENANG", label: "Penang" },
-    { value: "KUALA_LUMPUR", label: "Kuala Lumpur" },
-  ];
+  { value: "PENANG", label: "Penang" },
+  { value: "KUALA_LUMPUR", label: "Kuala Lumpur" },
+];
 
 export const DIVISION_TYPES = [
   "N-AOC-UNDP",

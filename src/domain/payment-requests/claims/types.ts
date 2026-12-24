@@ -25,6 +25,7 @@ export type ClaimLine = ClaimReceipt & {
   accountType: string;
   division: string;
   projectSubCode?: string;
+  developerManagerId?: "estuary-developer-manager";
   internetCommuteKind?: "INTERNET" | "COMMUTE";
   amount: number;
   from: string;
@@ -56,6 +57,7 @@ export type ClaimStatus =
   | "PENDING_FINANCE_VERIFICATION"
   | "PENDING_DIRECTOR_APPROVAL"
   | "RETURNED_TO_CLAIMANT"
+  | "REJECTED"
   | "PAYMENT_REJECTED"
   | "APPROVED_FOR_PAYMENT"
   | "PAYMENT_PROCESSED"
