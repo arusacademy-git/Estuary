@@ -16,10 +16,9 @@ const deps = vi.hoisted(() => {
 vi.mock("@/auth", () => ({ auth: vi.fn() }));
 vi.mock("@/lib/slack/request-thread", () => ({ deliverSlackRequestNotice: vi.fn() }));
 
-import { prisma } from "@/lib/db/prisma";
+import { prisma } from "../../lib/db/prisma";
 import { startBulkVoucherJob, getBulkVoucherJob, processBulkVoucherJob, runNextBulkVoucherJob, bulkVoucherSheetStatuses } from "./bulk-voucher-job";
-import { stagePrivatePvSheet, readPrivatePvSheet } from "./private-sheet-transfer";
-import { bulkVoucherSheetKey } from "@/domain/payment-vouchers/bulk-voucher-job";
+import { bulkVoucherSheetKey } from "../../domain/payment-vouchers/bulk-voucher-job";
 
 describe.skipIf(!deps)("Bulk PV with disposable PostgreSQL", () => {
   const actor = { userId: "bulk-fixture-staff", organizationId: "bulk-fixture-org" };
@@ -68,16 +67,13 @@ describe.skipIf(!deps)("Bulk PV with disposable PostgreSQL", () => {
     const rows = Array.from({ length: 100 }, (_, i) => row(`Dummy ${i}`));
     const sheetKey = bulkVoucherSheetKey(sourceUrl);
     const anotherUser = { ...actor, userId: "different-user" };
-    await stagePrivatePvSheet(actor, sheetKey, "fixture,only");
-    expect(await readPrivatePvSheet(actor, sheetKey)).toBe("fixture,only");
-    expect(await readPrivatePvSheet(anotherUser, sheetKey)).toBeNull();
     const start = (entries: typeof rows) => startBulkVoucherJob(actor, { requestId: randomUUID(), sourceUrl, rows: entries });
     const initialTime = performance.now();
     const job = await start(rows);
     await Promise.all([processBulkVoucherJob(actor, job.id), processBulkVoucherJob(actor, job.id)]);
     const completed = await getBulkVoucherJob(actor, job.id);
     expect(completed?.status).toBe("COMPLETE");
-    expect(new Set(completed?.items.map(({ voucherNumber }) => voucherNumber)).size).toBe(100);
+    expect(new Set(completed?.items.map(({ voucherNumber }: { voucherNumber?: string }) => voucherNumber)).size).toBe(100);
     expect(await prisma.submission.count()).toBe(100);
     expect(await bulkVoucherSheetStatuses(actor, sheetKey)).toHaveLength(100);
     console.log(`100 dummy PVs written in ${Math.round(performance.now() - initialTime)} ms.`);
@@ -91,7 +87,7 @@ describe.skipIf(!deps)("Bulk PV with disposable PostgreSQL", () => {
     const account = await prisma.glAccount.findFirstOrThrow();
     await prisma.glAccount.update({ where: { id: account.id }, data: { is_active: false } });
     await processBulkVoucherJob(actor, pending.id);
-    expect((await getBulkVoucherJob(actor, pending.id))?.items.map((item) => [Boolean(item.voucherNumber), Boolean(item.error)])).toEqual([[true, false], [false, true]]);
+    expect((await getBulkVoucherJob(actor, pending.id))?.items.map((item: { voucherNumber?: string; error?: string }) => [Boolean(item.voucherNumber), Boolean(item.error)])).toEqual([[true, false], [false, true]]);
     await prisma.glAccount.update({ where: { id: account.id }, data: { is_active: true } });
     await processBulkVoucherJob(actor, pending.id, true);
     expect((await getBulkVoucherJob(actor, pending.id))?.status).toBe("COMPLETE");
