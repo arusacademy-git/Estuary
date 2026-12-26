@@ -12,6 +12,10 @@ const item = z.object({
   paymentDate: z.string(),
   paymentReference: z.string().trim().min(1).max(200),
   notes: z.string().max(2000).optional(),
+  beneficiaryName: z.string().max(200).optional(),
+  bankName: z.string().max(100).optional(),
+  bankAccountNumber: z.string().max(50).optional(),
+  identificationNumber: z.string().max(100).optional(),
   expectedUpdatedAt: z.string().datetime(),
 });
 const schema = z.discriminatedUnion("action", [
@@ -28,6 +32,7 @@ const schema = z.discriminatedUnion("action", [
     bankCount: z.number().int().positive(),
     bankTotalCents: z.number().int().positive(),
     confirmed: z.literal(true),
+    rejectionReasons: z.record(z.string(), z.string().max(200)).optional(),
   }),
   z.object({ action: z.literal("cancel"), id: z.string().min(1) }),
 ]);
@@ -71,6 +76,7 @@ export async function POST(request: Request) {
               p.acceptedKeys,
               p.bankCount,
               p.bankTotalCents,
+              p.rejectionReasons,
             )
           : await cancelBankGroup(session.user, p.id);
     return Response.json({ data: data ?? null });

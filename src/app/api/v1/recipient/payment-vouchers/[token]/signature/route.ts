@@ -1,3 +1,4 @@
+import { scheduleSlackRequestNotice } from '@/lib/slack/request-thread';
 import { z } from 'zod';
 
 import {
@@ -57,6 +58,7 @@ export async function POST(request: Request, context: RouteContext) {
         },
       );
 
+    scheduleSlackRequestNotice(voucher.id, 'status');
     return dataResponse(voucher);
   } catch (error) {
     const message =
@@ -81,3 +83,5 @@ export async function POST(request: Request, context: RouteContext) {
     );
   }
 }
+
+

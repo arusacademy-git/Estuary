@@ -8,9 +8,7 @@ import {
 } from "@/data/payment-vouchers/prisma-payment-voucher-repository";
 import { dataResponse } from "@/lib/api/response";
 import { scheduleSlackRequestNotice } from "@/lib/slack/request-thread";
-import {
-  normalizeNumericIdentifier,
-} from "@/shared/payment-identity-validation";
+import { normalizePaymentVoucherIdentity } from "@/shared/payment-identity-validation";
 
 export const dynamic = "force-dynamic";
 
@@ -21,9 +19,7 @@ function databaseError(error: unknown) {
     {
       error: "PAYMENT_VOUCHER_DATABASE_ERROR",
       message:
-        error instanceof Error
-          ? error.message
-          : "The Payment Voucher database operation failed.",
+        error instanceof Error ? error.message : "The Payment Voucher database operation failed.",
     },
     { status: 500 },
   );
@@ -40,15 +36,10 @@ export async function GET() {
 export async function POST(request: Request) {
   const session = await auth();
   if (!session?.user) {
-    return Response.json(
-      { message: "Sign in to submit a Payment Voucher." },
-      { status: 401 },
-    );
+    return Response.json({ message: "Sign in to submit a Payment Voucher." }, { status: 401 });
   }
 
-  const parsed = createPaymentVoucherSchema.safeParse(
-    await request.json().catch(() => null),
-  );
+  const parsed = createPaymentVoucherSchema.safeParse(await request.json().catch(() => null));
 
   if (!parsed.success) {
     return Response.json(
@@ -61,18 +52,25 @@ export async function POST(request: Request) {
     );
   }
 
+  if (parsed.data.fromGoogleSheet)
+    return Response.json(
+      { message: "Use the bulk Google Sheet import for Sheet vouchers." },
+      { status: 400 },
+    );
   const { submitForApproval, fromGoogleSheet, ...input } = parsed.data;
 
   try {
     const voucher = await createPaymentVoucherInDatabase(
       {
         ...input,
-        recipientIc: normalizeNumericIdentifier(input.recipientIc ?? ""),
+        recipientIc: normalizePaymentVoucherIdentity(input.recipientIc ?? "", input.recipientIsMalaysian),
         organizationId: session.user.organizationId,
         submitterId: session.user.userId,
       },
       submitForApproval,
       fromGoogleSheet,
+      undefined,
+      session.user,
     );
     if (submitForApproval) scheduleSlackRequestNotice(voucher.id, "submitted");
     return dataResponse(voucher, { status: 201 });

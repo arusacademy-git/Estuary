@@ -2,7 +2,11 @@
 import { invoiceCanProcess } from "@/domain/payment-requests/invoice-payment/workflow";
 import Link from "next/link";
 import type { CSSProperties } from "react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import {
+  populateMaybankTemplate,
+  printBankChecklist,
+} from "@/features/payment-request/components/finance-pending-processing/finance-payment-method-dialog";
 import {
   fetchFinanceDashboard,
   fetchFinanceBankGroups,
@@ -100,7 +104,7 @@ const actionLabels: Record<string, string> = {
   GENERATE_PV: "Generate PV",
   UPLOAD_PROOF: "Upload proof",
   REVIEW_PROOF: "Review proof",
-  VERIFY_SIGNED_PV: "Verify signed PV",
+  VERIFY_SIGNED_PV: "Verify PV",
   VERIFY_REQUEST: "Verify",
   VIEW: "View",
 };
@@ -257,12 +261,45 @@ export function FinanceDashboard({ account }: { account: BetaAccount }) {
       records.filter((r) => financeOverviewGroup(r) === card.key).length,
     ]),
   ) as Record<FinanceOverviewGroup, number>;
+  const bulkKeys = useMemo(
+    () => financeBulkPaymentKeys(bankGroups),
+    [bankGroups],
+  );
+  const oneByOneCount = records.filter(
+    (record) =>
+      financeOverviewGroup(record) === "SENT" &&
+      !bulkKeys.has(`${managerTypeCodes[record.type]}:${record.id}`),
+  ).length;
+  const batchCount = bankGroups.filter(
+    (group) =>
+      group.method === "bulk" &&
+      group.status !== "CANCELLED" &&
+      (group.status === "RESERVED" ||
+        group.items.some(
+          (item) =>
+            financeOverviewGroup({
+              type: (
+                {
+                  PV: "PAYMENT_VOUCHER",
+                  INV: "INVOICE_PAYMENT",
+                  TA: "TRAVEL_ALLOWANCE",
+                  CA: "CASH_ADVANCE",
+                  PC: "PETTY_CASH",
+                  CL: "EXPENSE_CLAIM",
+                } as const
+              )[item.type],
+              status: item.status,
+            }) === "SENT",
+        )),
+  ).length;
   const filtered = useMemo(
     () =>
       records
         .filter(
           (r) =>
             (!filter || financeOverviewGroup(r) === filter) &&
+            (filter !== "SENT" ||
+              !bulkKeys.has(`${managerTypeCodes[r.type]}:${r.id}`)) &&
             (type === "ALL" || r.type === type) &&
             (action === "ALL" || financeOverviewAction(r) === action) &&
             `${r.reference} ${r.requesterName} ${r.purpose}`
@@ -281,7 +318,7 @@ export function FinanceDashboard({ account }: { account: BetaAccount }) {
               : b.updatedAt.localeCompare(a.updatedAt))
           );
         }),
-    [records, filter, type, action, search, account.id],
+    [records, filter, type, action, search, account.id, bulkKeys],
   );
   const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize)),
     currentPage = Math.min(page, pageCount),
@@ -368,7 +405,9 @@ export function FinanceDashboard({ account }: { account: BetaAccount }) {
     },
   ];
   const title = filter
-    ? cards.find((c) => c.key === filter)!.title
+    ? filter === "SENT"
+      ? "Payments waiting for Director approval"
+      : cards.find((c) => c.key === filter)!.title
     : "All payment requests";
   if (loading)
     return (
@@ -481,7 +520,11 @@ export function FinanceDashboard({ account }: { account: BetaAccount }) {
                 <p>
                   {filter === "PENDING"
                     ? "Oldest submitted first. Tick requests to review their Finance actions together."
-                    : "Select a stat to filter, or show all request statuses."}
+                    : filter === "SENT"
+                      ? recordView === "batch"
+                        ? "One row per Maybank upload. Resume a batch, confirm the bank outcome or review its Slack send."
+                        : "Payments you paid one at a time in Maybank2u Biz."
+                      : "Select a stat to filter, or show all request statuses."}
                 </p>
               </div>
               <button
@@ -507,7 +550,13 @@ export function FinanceDashboard({ account }: { account: BetaAccount }) {
                 aria-selected={recordView === "payment"}
                 onClick={() => setRecordView("payment")}
               >
-                By payment
+                {filter === "SENT" ? (
+                  <>
+                    One-by-one <small>{oneByOneCount}</small>
+                  </>
+                ) : (
+                  "By payment"
+                )}
               </button>
               <button
                 type="button"
@@ -515,7 +564,7 @@ export function FinanceDashboard({ account }: { account: BetaAccount }) {
                 aria-selected={recordView === "batch"}
                 onClick={() => setRecordView("batch")}
               >
-                By batch
+                By batch {filter === "SENT" && <small>{batchCount}</small>}
               </button>
             </div>
             {recordView === "batch" ? (
@@ -578,6 +627,12 @@ export function FinanceDashboard({ account }: { account: BetaAccount }) {
                     </select>
                   </label>
                 </div>
+                {(!filter || filter === "SENT") && bankGroups.filter(group => group.method === "individual" && ["RESERVED", "SEND_UNCERTAIN"].includes(group.status)).map(group => (
+                  <div className={styles.info} key={group.id}>
+                    <span>One-by-one preparation · {group.status === "RESERVED" ? "bank not confirmed" : "check Slack delivery before any retry"} · {group.items.map(item => item.reference).join(", ")}</span>
+                    {group.status === "RESERVED" && <button type="button" onClick={() => window.dispatchEvent(new CustomEvent("estuary:finance-resume-bank-group", { detail: group }))}>Resume one-by-one →</button>}
+                  </div>
+                ))}
                 {filter === "SENT" && (
                   <div className={styles.info}>
                     Awaiting assigned Director bank approval via Slack. Sending
@@ -862,7 +917,18 @@ export function FinanceDashboard({ account }: { account: BetaAccount }) {
   );
 }
 
-function FinanceBankGroups({
+export function financeBulkPaymentKeys(groups: FinanceBankGroup[]) {
+  return new Set(
+    groups
+      .filter(
+        (group) => group.method === "bulk" && group.status !== "CANCELLED",
+      )
+      .flatMap((group) =>
+        group.items.filter((item) => !item.released).map((item) => item.key),
+      ),
+  );
+}
+export function FinanceBankGroups({
   groups,
   error,
   filter,
@@ -871,138 +937,196 @@ function FinanceBankGroups({
   error: string;
   filter: FinanceOverviewGroup | null;
 }) {
-  const [page, setPage] = useState(1),
-    [size, setSize] = useState(10),
-    [query, setQuery] = useState("");
-  const requestTypes: Record<
-    FinanceBankGroup["items"][number]["type"],
-    ManagerDashboardRecord["type"]
-  > = {
+  const [query, setQuery] = useState(""),
+    [expanded, setExpanded] = useState<string[]>([]),
+    [downloadError, setDownloadError] = useState(""),
+    [busy, setBusy] = useState("");
+  const types = {
     PV: "PAYMENT_VOUCHER",
     INV: "INVOICE_PAYMENT",
     TA: "TRAVEL_ALLOWANCE",
     CA: "CASH_ADVANCE",
     PC: "PETTY_CASH",
     CL: "EXPENSE_CLAIM",
-  };
+  } as const;
   const visible = groups.filter(
-    (g) =>
+    (group) =>
+      group.method === "bulk" &&
+      group.status !== "CANCELLED" &&
       (!filter ||
-        (g.status !== "CANCELLED" &&
-          g.items.some(
-            (item) =>
-              financeOverviewGroup({
-                type: requestTypes[item.type],
-                status: item.status,
-              }) === filter,
-          ))) &&
-      `${g.id} ${g.items.map((i) => i.reference).join(" ")}`
+        (filter === "SENT" && group.status === "RESERVED") ||
+        group.items.some(
+          (item) =>
+            !item.released &&
+            financeOverviewGroup({
+              type: types[item.type],
+              status: item.status,
+            }) === filter,
+        )) &&
+      `${group.id} ${group.items.map((item) => `${item.reference} ${item.beneficiaryName || ""}`).join(" ")}`
         .toLowerCase()
         .includes(query.toLowerCase()),
   );
-  const pages = Math.max(1, Math.ceil(visible.length / size)),
-    current = Math.min(page, pages);
+  async function download(group: FinanceBankGroup) {
+    setBusy(group.id);
+    setDownloadError("");
+    try {
+      let response = await fetch(
+        "/assets/templates/maybank/Payment_Template.xlsx",
+        { cache: "no-store" },
+      );
+      if (response.status === 404)
+        response = await fetch("/templates/maybank/Payment_Template.xlsx", {
+          cache: "no-store",
+        });
+      if (!response.ok)
+        throw new Error("The Maybank template could not be loaded.");
+      const blob = await populateMaybankTemplate(
+          await response.arrayBuffer(),
+          group.items,
+        ),
+        url = URL.createObjectURL(blob),
+        link = document.createElement("a");
+      link.href = url;
+      link.download = "Maybank-prepared-payments.xlsx";
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch (error) {
+      setDownloadError(
+        error instanceof Error ? error.message : "Download failed.",
+      );
+    } finally {
+      setBusy("");
+    }
+  }
   return (
-    <>
-      <p>
-        Saved bank preparation groups. Exported membership stays fixed. Bank
-        approval and final completion are shown by each request’s current
-        status. Stat filters show groups containing a matching request.
-      </p>
-      {error && (
+    <div className={styles.bankBatchView}>
+      {(error || downloadError) && (
         <p role="alert" className={styles.rejected}>
-          {error}
+          {error || downloadError}
         </p>
       )}
-      <div className={styles.filters}>
-        <label>
-          Search group or reference
-          <input
-            value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              setPage(1);
-            }}
-          />
-        </label>
-      </div>
-      <div className={`${styles.tableScroll} ${styles.batchTable}`}>
+      <label className={styles.batchSearch}>
+        Search batch or reference
+        <input
+          placeholder="Search batch or reference"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+        />
+      </label>
+      <div className={styles.bankBatchTable}>
         <table>
           <thead>
             <tr>
-              <th>Bank group</th>
-              <th>Method / created</th>
+              <th aria-label="Expand batch" />
+              <th>Batch</th>
               <th>Payments</th>
-              <th>Amount</th>
+              <th>Total</th>
+              <th>Director</th>
+              <th>Sent</th>
               <th>Status</th>
               <th>Action</th>
             </tr>
           </thead>
           <tbody>
-            {visible
-              .slice((current - 1) * size, current * size)
-              .map((group) => {
-                const accepted = group.items.filter((i) => i.bankAccepted),
-                  total = group.items.reduce((n, i) => n + i.amount, 0);
-                const waiting = accepted.filter(
-                  (i) => !i.slackSent && i.status === "PAYMENT_PROCESSED",
-                );
-                const resumable =
-                  group.status === "RESERVED" ||
-                  (["PROCESSED", "PARTIALLY_PROCESSED"].includes(
-                    group.status,
-                  ) &&
-                    waiting.length > 0);
-                return (
-                  <tr key={group.id}>
+            {visible.map((group) => {
+              const accepted = group.items.filter((item) => item.bankAccepted),
+                waiting = accepted.filter(
+                  (item) =>
+                    !item.slackSent && item.status === "PAYMENT_PROCESSED",
+                ),
+                isOpen = expanded.includes(group.id);
+              const status =
+                group.status === "RESERVED"
+                  ? "Bank not confirmed"
+                  : group.status === "SEND_UNCERTAIN"
+                    ? "Check Slack delivery"
+                    : waiting.length
+                      ? "Ready to send"
+                      : group.status === "SENDING"
+                        ? "Sending to Slack"
+                        : accepted.some(
+                              (item) => item.status === "PAYMENT_PROCESSED",
+                            )
+                          ? "Waiting for Director"
+                          : "Bank stage finished";
+              const resumable =
+                group.status === "RESERVED" ||
+                (["PROCESSED", "PARTIALLY_PROCESSED"].includes(group.status) &&
+                  waiting.length > 0);
+              return (
+                <Fragment key={group.id}>
+                  <tr>
                     <td>
-                      <strong>{group.id}</strong>
-                      <small>
-                        {group.items.map((i) => i.reference).join(", ")}
-                      </small>
+                      <button
+                        type="button"
+                        aria-label={`Details for batch ${group.id}`}
+                        aria-expanded={isOpen}
+                        onClick={() =>
+                          setExpanded((current) =>
+                            isOpen
+                              ? current.filter((id) => id !== group.id)
+                              : [...current, group.id],
+                          )
+                        }
+                      >
+                        {isOpen ? "⌄" : "›"}
+                      </button>
                     </td>
                     <td>
-                      {group.method === "bulk" ? "Bulk workbook" : "One by one"}
+                      <strong title={group.id}>{group.id}</strong>
                       <small>{date(group.createdAt)}</small>
                     </td>
                     <td>
-                      {group.items.length} exported/prepared
-                      <small>
-                        {accepted.length} accepted ·{" "}
-                        {group.items.filter((i) => i.bankRejected).length} bank
-                        rejected
-                      </small>
-                    </td>
-                    <td>
-                      {money(total)}
-                      <small>
-                        Accepted{" "}
-                        {money(accepted.reduce((n, i) => n + i.amount, 0))}
-                      </small>
-                    </td>
-                    <td>
-                      <span className={styles.batchBadge}>
-                        {group.status.replaceAll("_", " ")}
-                      </span>
-                      <small>
-                        {group.items
-                          .map(
-                            (i) =>
-                              `${i.reference}: ${i.status.replaceAll("_", " ")}`,
-                          )
-                          .join(" · ")}
-                      </small>
-                      {group.status === "SEND_UNCERTAIN" && (
+                      {group.items.length}{" "}
+                      {group.items.length === 1 ? "payment" : "payments"}
+                      {group.items.some((i) => i.bankRejected) && (
                         <small>
-                          Check Slack delivery before any retry. Automatic
-                          resending is blocked.
+                          {group.items.filter((i) => i.bankRejected).length}{" "}
+                          bank rejected
                         </small>
                       )}
+                    </td>
+                    <td>
+                      {money(group.items.reduce((n, i) => n + i.amount, 0))}
+                      {accepted.length > 0 &&
+                        accepted.length !== group.items.length && (
+                          <small>
+                            Accepted{" "}
+                            {money(accepted.reduce((n, i) => n + i.amount, 0))}
+                          </small>
+                        )}
+                    </td>
+                    <td>
+                      {[
+                        ...new Set(
+                          group.items
+                            .map((item) => item.directorName)
+                            .filter(Boolean),
+                        ),
+                      ].join(", ") || "Review Director assignment"}
+                    </td>
+                    <td>
+                      {group.items.find((item) => item.slackSentAt)?.slackSentAt
+                        ? date(
+                            group.items.find((item) => item.slackSentAt)!
+                              .slackSentAt!,
+                          )
+                        : "—"}
+                    </td>
+                    <td>
+                      <span
+                        className={styles.batchBadge}
+                        data-status={group.status}
+                      >
+                        {status}
+                      </span>
                     </td>
                     <td>
                       {resumable ? (
                         <button
                           type="button"
+                          className={styles.batchPrimary}
                           onClick={() =>
                             window.dispatchEvent(
                               new CustomEvent(
@@ -1013,63 +1137,93 @@ function FinanceBankGroups({
                           }
                         >
                           {group.status === "RESERVED"
-                            ? "Resume"
-                            : "Review Slack"}
+                            ? "Confirm with bank →"
+                            : "Send to Director →"}
                         </button>
                       ) : (
-                        "—"
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setExpanded((current) =>
+                              isOpen
+                                ? current.filter((id) => id !== group.id)
+                                : [...current, group.id],
+                            )
+                          }
+                        >
+                          {isOpen ? "Hide payments" : "View payments"}
+                        </button>
                       )}
                     </td>
                   </tr>
-                );
-              })}
+                  {isOpen && (
+                    <tr className={styles.batchExpanded}>
+                      <td colSpan={8}>
+                        <div>
+                          <table aria-label={`Payments in batch ${group.id}`}>
+                            <tbody>
+                              {group.items.map((item) => (
+                                <tr key={item.key}>
+                                  <td>{item.reference}</td>
+                                  <td>
+                                    {item.beneficiaryName || item.requester}
+                                    <small>
+                                      {item.bankName || "Bank not recorded"} ·{" "}
+                                      {item.bankAccountNumber ||
+                                        "Account not recorded"}
+                                    </small>
+                                  </td>
+                                  <td>
+                                    {item.bankRejected
+                                      ? `Bank rejected${item.bankRejectionReason ? `: ${item.bankRejectionReason}` : ""}`
+                                      : item.status.replaceAll("_", " ")}
+                                  </td>
+                                  <td>{money(item.amount)}</td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                          <div className={styles.batchDownloads}>
+                            <button
+                              type="button"
+                              disabled={busy === group.id}
+                              onClick={() => void download(group)}
+                            >
+                              ↓ Maybank file
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                try {
+                                  printBankChecklist(group.items, group.id);
+                                } catch (error) {
+                                  setDownloadError((error as Error).message);
+                                }
+                              }}
+                            >
+                              ↓ Checklist / Print PDF
+                            </button>
+                          </div>
+                        </div>
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
+              );
+            })}
             {!visible.length && (
               <tr>
-                <td colSpan={6}>No bank groups match these filters.</td>
+                <td colSpan={8}>No bulk batches match these filters.</td>
               </tr>
             )}
           </tbody>
         </table>
       </div>
-      <footer className={styles.pagination}>
-        <span>
-          Showing {visible.length ? (current - 1) * size + 1 : 0}–
-          {Math.min(current * size, visible.length)} of {visible.length} groups
-        </span>
-        <label>
-          Rows per page{" "}
-          <select
-            value={size}
-            onChange={(e) => {
-              setSize(Number(e.target.value));
-              setPage(1);
-            }}
-          >
-            {[5, 10, 20].map((n) => (
-              <option key={n}>{n}</option>
-            ))}
-          </select>
-        </label>
-        <nav aria-label="Bank group pages">
-          <button
-            type="button"
-            disabled={current === 1}
-            onClick={() => setPage(current - 1)}
-          >
-            ‹
-          </button>
-          <span>
-            Page {current} of {pages}
-          </span>
-          <button
-            type="button"
-            disabled={current === pages}
-            onClick={() => setPage(current + 1)}
-          >
-            ›
-          </button>
-        </nav>
-      </footer>
-    </>
+      <p className={styles.batchFootnote}>
+        Payments paid one at a time are in One-by-one. Bank approval is recorded
+        by the assigned Director through Slack; sending does not approve a
+        payment.
+      </p>
+    </div>
   );
 }
