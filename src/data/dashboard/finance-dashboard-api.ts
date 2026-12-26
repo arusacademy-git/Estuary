@@ -180,6 +180,13 @@ export type FinanceBankGroup = {
       key: string;
       type: "PV" | "INV" | "TA" | "CA" | "PC" | "CL";
       expectedUpdatedAt: string;
+      beneficiaryName?: string;
+      bankName?: string;
+      bankAccountNumber?: string;
+      identificationNumber?: string;
+      bankRejectionReason?: string;
+      directorName?: string;
+      slackSentAt?: string;
       amount: number;
       reference: string;
       requester: string;

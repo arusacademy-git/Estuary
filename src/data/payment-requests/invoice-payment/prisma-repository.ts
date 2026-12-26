@@ -954,13 +954,30 @@ export async function decideInvoicePaymentInBankInDatabase(
   });
 }
 
+/** Check attachment representation and size before changing payment state. */
+function validateInvoiceTransactionProof(proof: PaymentRequestDocument) {
+  const invalid = () => new Error("Upload a valid PDF, PNG or JPEG transaction proof (maximum 10 MB).");
+  if (!proof || typeof proof.dataUrl !== "string" || !proof.id?.trim() || !proof.fileName?.trim()) throw invalid();
+  const match = /^data:(application\/pdf|image\/png|image\/jpeg);base64,([A-Za-z0-9+/]+={0,2})$/.exec(proof.dataUrl);
+  if (!match || match[1] !== proof.mimeType) throw invalid();
+  const encoded = match[2];
+  if (encoded.length > 4 * Math.ceil(10 * 1024 * 1024 / 3) || encoded.length % 4 !== 0) throw invalid();
+  const bytes = Buffer.from(encoded, "base64");
+  if (!bytes.length || bytes.length > 10 * 1024 * 1024 || bytes.length !== proof.size || bytes.toString("base64") !== encoded) throw invalid();
+  const valid = proof.mimeType === "application/pdf"
+    ? /\.pdf$/i.test(proof.fileName) && bytes.subarray(0, 5).toString("ascii") === "%PDF-" && bytes.subarray(-1024).includes(Buffer.from("%%EOF"))
+    : proof.mimeType === "image/png"
+      ? /\.png$/i.test(proof.fileName) && bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])) && bytes.subarray(-8, -4).toString("ascii") === "IEND"
+      : /\.jpe?g$/i.test(proof.fileName) && bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255 && bytes[bytes.length - 2] === 255 && bytes[bytes.length - 1] === 217;
+  if (!valid) throw invalid();
+}
+
 export async function uploadInvoicePaymentProofByFinanceInDatabase(
   id: string,
   financeId: string,
   transactionProof: PaymentRequestDocument,
 ) {
-  if (!transactionProof.dataUrl)
-    throw new Error("A payment transaction proof is required.");
+  validateInvoiceTransactionProof(transactionProof);
   return prisma.$transaction(
     async (tx) => {
       const current = await tx.submission.findFirst({
