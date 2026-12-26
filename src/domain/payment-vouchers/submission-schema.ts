@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { isSubprojectSuffix } from "@/features/administration/subprojects";
 import { isProjectSubCode } from "@/shared/constants/payment-options";
-import { bankAccountNumberError, identificationNumberError } from "@/shared/payment-identity-validation";
+import { bankAccountNumberError, paymentVoucherIdentityError } from "@/shared/payment-identity-validation";
 
 const lineSchema = z.object({
   accountCode: z.string().trim().min(1),
@@ -39,7 +39,7 @@ export const createPaymentVoucherSchema = z
       !(value.fromGoogleSheet ? isSubprojectSuffix : isProjectSubCode)(value.projectSubCode)) {
       context.addIssue({ code: "custom", path: ["projectSubCode"], message: "Choose a valid subproject code." });
     }
-    const identityError = identificationNumberError(value.recipientIc ?? "");
+    const identityError = paymentVoucherIdentityError(value.recipientIc ?? "", value.recipientIsMalaysian);
     if (identityError)
       context.addIssue({
         code: "custom",
