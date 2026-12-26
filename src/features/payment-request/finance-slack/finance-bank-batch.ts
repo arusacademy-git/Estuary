@@ -26,6 +26,10 @@ export type PreparedBankPayment = PaymentListKey & {
   paymentDate: string;
   paymentReference: string;
   notes?: string;
+  beneficiaryName?: string;
+  bankName?: string;
+  bankAccountNumber?: string;
+  identificationNumber?: string;
   expectedUpdatedAt: string;
 };
 const include = { items: { orderBy: { created_at: "asc" as const } } };
@@ -77,9 +81,46 @@ export async function listBankGroups(identity: EstuaryIdentity) {
       organization_id: identity.organizationId,
       id: { in: groups.flatMap((g) => g.items.map((i) => i.submission_id)) },
     },
-    select: { id: true, current_state_code: true },
+    select: {
+      id: true,
+      current_state_code: true,
+      approval_steps: {
+        where: { required_role: "DIRECTOR" },
+        orderBy: { step_number: "desc" },
+        take: 1,
+        select: { assigned_user_id: true },
+      },
+    },
   });
+  const directorIds = [
+    ...new Set(
+      records.flatMap((record) =>
+        record.approval_steps?.[0]?.assigned_user_id
+          ? [record.approval_steps[0].assigned_user_id]
+          : [],
+      ),
+    ),
+  ];
+  const directors = directorIds.length
+    ? await prisma.user.findMany({
+      where: {
+        id: { in: directorIds },
+        memberships: { some: { organization_id: identity.organizationId } },
+      },
+      select: { id: true, name: true },
+    })
+    : [];
+  const directorNames = new Map(
+    directors.map((person) => [person.id, person.name]),
+  );
   const states = new Map(records.map((r) => [r.id, r.current_state_code]));
+  const namesBySubmission = new Map(
+    records.map((record) => [
+      record.id,
+      directorNames.get(record.approval_steps?.[0]?.assigned_user_id || "") ||
+      "",
+    ]),
+  );
   return groups.map((g) => ({
     id: g.id,
     status: g.status,
@@ -88,6 +129,7 @@ export async function listBankGroups(identity: EstuaryIdentity) {
     items: g.items.map((i) => ({
       ...bankObject(i.snapshot_json),
       status: states.get(i.submission_id) ?? "UNAVAILABLE",
+      directorName: namesBySubmission.get(i.submission_id) || "",
     })),
   }));
 }
@@ -272,6 +314,7 @@ export async function confirmBankGroup(
   acceptedKeys: string[],
   bankCount: number,
   bankTotalCents: number,
+  rejectionReasons: Record<string, string> = {},
 ) {
   return prisma.$transaction(
     async (tx) => {
@@ -337,6 +380,8 @@ export async function confirmBankGroup(
                   ...item,
                   released: true,
                   bankRejected: true,
+                  bankRejectionReason:
+                    rejectionReasons[String(item.key)]?.slice(0, 200) || "",
                 } as Prisma.InputJsonValue,
               },
             });
@@ -527,6 +572,7 @@ export async function finishBankGroupSend(
               snapshot_json: {
                 ...item,
                 slackSent: true,
+                slackSentAt: new Date().toISOString(),
               } as Prisma.InputJsonValue,
             },
           });

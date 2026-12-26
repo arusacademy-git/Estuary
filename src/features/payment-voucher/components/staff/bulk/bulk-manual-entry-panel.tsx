@@ -2,6 +2,13 @@
 
 import { useEffect, useMemo, useState } from "react";
 
+import {
+  bulkManagerOptions,
+  bulkManagerValue,
+  validateBulkManagerRouting,
+  bulkSheetAccountOptions,
+  type BulkSheetOptions,
+} from "@/domain/payment-vouchers/bulk-google-sheet";
 import { readBetaSession } from "@/lib/auth/beta-accounts";
 import {
   useActiveDirectors,
@@ -18,9 +25,7 @@ import {
   BANK_NAME_SELECT_OPTIONS,
   PROJECT_SUB_CODE_OPTIONS,
   DEFAULT_PAYMENT_VOUCHER_ACCOUNT_CODE,
-  DIVISION_SELECT_OPTIONS,
   PAYMENT_METHOD_SELECT_OPTIONS,
-  PAYMENT_VOUCHER_ACCOUNT_OPTIONS,
 } from "@/shared/constants/payment-options";
 
 import {
@@ -28,10 +33,7 @@ import {
   createEmptyBulkPaymentVoucherRow,
 } from "@/domain/payment-vouchers/bulk-upload";
 import { validateBulkPaymentVoucherRows } from "@/domain/payment-vouchers/bulk-validation";
-import {
-  FieldError,
-  invalidFieldProps,
-} from "@/features/validation/field-error";
+import { FieldError, invalidFieldProps } from "@/features/validation/field-error";
 
 import type {
   BulkPaymentVoucherField,
@@ -48,10 +50,7 @@ type BulkManualEntryPanelProps = {
   onContinue: (rows: BulkPaymentVoucherRow[]) => void;
 };
 
-type RowUpdateFunction = (
-  field: BulkPaymentVoucherField,
-  value: string,
-) => void;
+type RowUpdateFunction = (field: BulkPaymentVoucherField, value: string) => void;
 
 type Option = {
   value: string;
@@ -88,13 +87,9 @@ type SelectFieldProps = {
   hint?: string;
 };
 
-const divisions: Option[] = DIVISION_SELECT_OPTIONS;
-
 const bankNames: Option[] = BANK_NAME_SELECT_OPTIONS;
 
 const paymentMethods: Option[] = PAYMENT_METHOD_SELECT_OPTIONS;
-
-const accountCodes: Option[] = PAYMENT_VOUCHER_ACCOUNT_OPTIONS;
 
 const legacyAccountCodes = new Set(["5100", "5200", "5300"]);
 
@@ -196,18 +191,23 @@ function SelectField({
 function VoucherEditor({
   row,
   directors,
+  directory,
   onUpdate,
   onSupportingDocumentsChange,
   fieldErrors = {},
 }: {
   row: BulkPaymentVoucherRow;
   directors: ActiveDirector[];
+  directory: BulkSheetOptions | null;
   onUpdate: RowUpdateFunction;
 
   onSupportingDocumentsChange: (fileNames: string[]) => void;
 
   fieldErrors?: Partial<Record<BulkPaymentVoucherField, string>>;
 }) {
+  const divisions =
+    directory?.projects.map((project) => ({ value: project.code, label: project.code })) ?? [];
+  const accountCodes = bulkSheetAccountOptions(directory);
   const amount = calculateBulkPaymentVoucherAmount({
     ...row,
     taxAmount: "0",
@@ -217,12 +217,10 @@ function VoucherEditor({
 
   const supportingDocumentNames = row.supportingDocumentNames ?? [];
 
-  const bankDetailsRequired =
-    row.paymentMethod.trim().toLowerCase() === "bank transfer";
+  const bankDetailsRequired = row.paymentMethod.trim().toLowerCase() === "bank transfer";
 
   const supportingDocumentInputId = `bulk-voucher-documents-${row.rowId}`;
-  const errorId = (field: BulkPaymentVoucherField) =>
-    `${row.rowId}-${field}-error`;
+  const errorId = (field: BulkPaymentVoucherField) => `${row.rowId}-${field}-error`;
 
   return (
     <div className={styles.voucherBody}>
@@ -251,7 +249,7 @@ function VoucherEditor({
             field="recipientIc"
             label="IC / identity number"
             onUpdate={onUpdate}
-            placeholder="e.g. 900101-14-5678"
+            placeholder={row.recipientIsMalaysian === "no" ? "Passport or identification number" : "e.g. 900101-14-5678"}
             required
             value={row.recipientIc}
           />
@@ -319,9 +317,7 @@ function VoucherEditor({
             options={[
               {
                 value: "",
-                label: row.division
-                  ? "Select sub-project code"
-                  : "Select a project first",
+                label: row.division ? "Select sub-project code" : "Select a project first",
               },
               ...PROJECT_SUB_CODE_OPTIONS.map((code) => ({
                 value: code,
@@ -358,6 +354,25 @@ function VoucherEditor({
             required
             value={row.directorEmail}
           />
+          {directory?.requester?.role !== "director" && (
+            <SelectField
+              field="projectManagerId"
+              label="Project Manager (notified only)"
+              value={bulkManagerValue(row, directory)}
+              onUpdate={onUpdate}
+              required
+              errorId={errorId("projectManagerId")}
+              errorMessage={fieldErrors.projectManagerId}
+              options={[
+                { value: "", label: "Choose another active Manager" },
+                ...bulkManagerOptions(row, directory).map((manager) => ({
+                  value: manager.id,
+                  label: manager.name,
+                })),
+              ]}
+              hint="No Manager approval is required. The Manager is notified after Director approval."
+            />
+          )}
         </div>
       </section>
       <section className={styles.manualSection}>
@@ -425,9 +440,7 @@ function VoucherEditor({
               placeholder="What is this payment for?"
               onChange={(event) => onUpdate("purpose", event.target.value)}
             />
-            <FieldError id={errorId("purpose")}>
-              {fieldErrors.purpose}
-            </FieldError>
+            <FieldError id={errorId("purpose")}>{fieldErrors.purpose}</FieldError>
           </label>
           <div className={`${styles.field} ${styles.fullWidth}`}>
             <span>
@@ -442,18 +455,13 @@ function VoucherEditor({
               multiple
               type="file"
               onChange={(event) => {
-                const fileNames = Array.from(event.target.files ?? []).map(
-                  (file) => file.name,
-                );
+                const fileNames = Array.from(event.target.files ?? []).map((file) => file.name);
 
                 onSupportingDocumentsChange(fileNames);
               }}
             />
 
-            <label
-              className={styles.compactUpload}
-              htmlFor={supportingDocumentInputId}
-            >
+            <label className={styles.compactUpload} htmlFor={supportingDocumentInputId}>
               <strong>Choose files</strong>
               <span>
                 {supportingDocumentNames.length > 0
@@ -478,8 +486,7 @@ function VoucherEditor({
           <span className={styles.manualSectionNumber}>4</span>
           <div>
             <h3>
-              Voucher lines{" "}
-              <small className={styles.manualItemCount}>1 item</small>
+              Voucher lines <small className={styles.manualItemCount}>1 item</small>
             </h3>
             <p>The amount and accounting code for each item</p>
           </div>
@@ -491,9 +498,7 @@ function VoucherEditor({
                 <th>
                   Account code <em className={styles.requiredMarker}>*</em>
                 </th>
-                <th>
-                  Description <em className={styles.requiredMarker}>*</em>
-                </th>
+
                 <th>
                   Qty <em className={styles.requiredMarker}>*</em>
                 </th>
@@ -508,15 +513,10 @@ function VoucherEditor({
                 <td>
                   <select
                     aria-label="Account"
-                    {...invalidFieldProps(
-                      errorId("accountCode"),
-                      fieldErrors.accountCode,
-                    )}
+                    {...invalidFieldProps(errorId("accountCode"), fieldErrors.accountCode)}
                     required
                     value={row.accountCode}
-                    onChange={(event) =>
-                      onUpdate("accountCode", event.target.value)
-                    }
+                    onChange={(event) => onUpdate("accountCode", event.target.value)}
                   >
                     <option value="">Select account</option>
                     {accountCodes.map((option) => (
@@ -525,67 +525,33 @@ function VoucherEditor({
                       </option>
                     ))}
                   </select>
-                  <FieldError id={errorId("accountCode")}>
-                    {fieldErrors.accountCode}
-                  </FieldError>
+                  <FieldError id={errorId("accountCode")}>{fieldErrors.accountCode}</FieldError>
                 </td>
-                <td>
-                  <input
-                    aria-label="Description"
-                    {...invalidFieldProps(
-                      errorId("lineDescription"),
-                      fieldErrors.lineDescription,
-                    )}
-                    placeholder="Payment description"
-                    required
-                    type="text"
-                    value={row.lineDescription}
-                    onChange={(event) =>
-                      onUpdate("lineDescription", event.target.value)
-                    }
-                  />
-                  <FieldError id={errorId("lineDescription")}>
-                    {fieldErrors.lineDescription}
-                  </FieldError>
-                </td>
+
                 <td>
                   <input
                     aria-label="Quantity"
-                    {...invalidFieldProps(
-                      errorId("quantity"),
-                      fieldErrors.quantity,
-                    )}
+                    {...invalidFieldProps(errorId("quantity"), fieldErrors.quantity)}
                     inputMode="decimal"
                     required
                     type="text"
                     value={row.quantity}
-                    onChange={(event) =>
-                      onUpdate("quantity", event.target.value)
-                    }
+                    onChange={(event) => onUpdate("quantity", event.target.value)}
                   />
-                  <FieldError id={errorId("quantity")}>
-                    {fieldErrors.quantity}
-                  </FieldError>
+                  <FieldError id={errorId("quantity")}>{fieldErrors.quantity}</FieldError>
                 </td>
                 <td>
                   <input
                     aria-label="Unit price"
-                    {...invalidFieldProps(
-                      errorId("unitAmount"),
-                      fieldErrors.unitAmount,
-                    )}
+                    {...invalidFieldProps(errorId("unitAmount"), fieldErrors.unitAmount)}
                     inputMode="decimal"
                     placeholder="0.00"
                     required
                     type="text"
                     value={row.unitAmount === "0" ? "" : row.unitAmount}
-                    onChange={(event) =>
-                      onUpdate("unitAmount", event.target.value)
-                    }
+                    onChange={(event) => onUpdate("unitAmount", event.target.value)}
                   />
-                  <FieldError id={errorId("unitAmount")}>
-                    {fieldErrors.unitAmount}
-                  </FieldError>
+                  <FieldError id={errorId("unitAmount")}>{fieldErrors.unitAmount}</FieldError>
                 </td>
                 <td>
                   <strong>{formatCurrency(amount)}</strong>
@@ -601,10 +567,7 @@ function VoucherEditor({
               <span>Amount in words</span>
               <small>Filled in automatically</small>
             </div>
-            <output
-              aria-label="Amount in words"
-              className={styles.amountInWordsOutput}
-            >
+            <output aria-label="Amount in words" className={styles.amountInWordsOutput}>
               {amountInWords}
             </output>
           </div>
@@ -624,17 +587,38 @@ function VoucherEditor({
   );
 }
 
-export function BulkManualEntryPanel({
-  rows,
-  onChange,
-  onContinue,
-}: BulkManualEntryPanelProps) {
+export function BulkManualEntryPanel({ rows, onChange, onContinue }: BulkManualEntryPanelProps) {
   const [account] = useState(() => readBetaSession());
-  const { directors, directorDirectoryError } = useActiveDirectors(account);
-  const [draftSaved, setDraftSaved] = useState(false);
-  const [expandedRowId, setExpandedRowId] = useState<string | null>(
-    rows[0]?.rowId ?? null,
+  const activeDirectors = useActiveDirectors(account);
+  const directors = useMemo(
+    () => activeDirectors.directors.filter((director) => director.id !== account?.id),
+    [activeDirectors.directors, account?.id],
   );
+  const directorDirectoryError = activeDirectors.directorDirectoryError;
+  const [directory, setDirectory] = useState<BulkSheetOptions | null>(null);
+  const [directoryError, setDirectoryError] = useState("");
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetch("/api/v1/payment-vouchers/bulk/google-sheet/options", {
+      cache: "no-store",
+      signal: controller.signal,
+    })
+      .then(async (response) => {
+        if (!response.ok)
+          throw new Error("Could not load payment routing choices. Reload this page.");
+        const data = (await response.json()) as BulkSheetOptions;
+        if (!controller.signal.aborted) setDirectory(data);
+      })
+      .catch((error) => {
+        if (!controller.signal.aborted)
+          setDirectoryError(
+            error instanceof Error ? error.message : "Could not load payment routing choices.",
+          );
+      });
+    return () => controller.abort();
+  }, []);
+  const [draftSaved, setDraftSaved] = useState(false);
+  const [expandedRowId, setExpandedRowId] = useState<string | null>(rows[0]?.rowId ?? null);
 
   const [validationAttempted, setValidationAttempted] = useState(false);
 
@@ -677,28 +661,31 @@ export function BulkManualEntryPanel({
   );
 
   const validations = useMemo(
-    () => validateBulkPaymentVoucherRows(normalizedRows, directors),
-    [normalizedRows, directors],
+    () =>
+      validateBulkPaymentVoucherRows(normalizedRows, directors).map((result, index) => {
+        const issues = directory
+          ? validateBulkManagerRouting(normalizedRows[index], directory)
+          : [];
+        return {
+          ...result,
+          errors: [...result.errors, ...issues],
+          isValid: result.isValid && issues.length === 0,
+        };
+      }),
+    [normalizedRows, directors, directory],
   );
 
   const validationByRowId = useMemo(
-    () =>
-      new Map(validations.map((validation) => [validation.rowId, validation])),
+    () => new Map(validations.map((validation) => [validation.rowId, validation])),
     [validations],
   );
 
-  const validCount = validations.filter(
-    (validation) => validation.isValid,
-  ).length;
+  const validCount = validations.filter((validation) => validation.isValid).length;
 
   const invalidCount = validations.length - validCount;
 
   const totalAmount = useMemo(
-    () =>
-      normalizedRows.reduce(
-        (total, row) => total + calculateBulkPaymentVoucherAmount(row),
-        0,
-      ),
+    () => normalizedRows.reduce((total, row) => total + calculateBulkPaymentVoucherAmount(row), 0),
     [normalizedRows],
   );
 
@@ -721,11 +708,7 @@ export function BulkManualEntryPanel({
     );
   }, [onChange, rows]);
 
-  function updateRow(
-    rowId: string,
-    field: BulkPaymentVoucherField,
-    value: string,
-  ) {
+  function updateRow(rowId: string, field: BulkPaymentVoucherField, value: string) {
     onChange(
       rows.map((row) => {
         if (row.rowId !== rowId) {
@@ -735,7 +718,9 @@ export function BulkManualEntryPanel({
         return {
           ...row,
           [field]: value,
-          ...(field === "division" ? { projectSubCode: "" } : {}),
+          ...(field === "division"
+            ? { projectSubCode: "", projectManagerId: undefined, projectManagerEmail: "" }
+            : {}),
         } as BulkPaymentVoucherRow;
       }),
     );
@@ -804,12 +789,10 @@ export function BulkManualEntryPanel({
     setFormMessage("");
 
     window.setTimeout(() => {
-      document
-        .getElementById(`bulk-voucher-${duplicatedRow.rowId}`)
-        ?.scrollIntoView({
-          behavior: "smooth",
-          block: "start",
-        });
+      document.getElementById(`bulk-voucher-${duplicatedRow.rowId}`)?.scrollIntoView({
+        behavior: "smooth",
+        block: "start",
+      });
     }, 0);
   }
 
@@ -872,21 +855,24 @@ export function BulkManualEntryPanel({
   function handleContinue() {
     setValidationAttempted(true);
     setFormMessage("");
+    if (!directory || directoryError) {
+      setFormMessage(directoryError || "Payment routing choices are still loading.");
+      return;
+    }
 
     const firstInvalid = validations.find((validation) => !validation.isValid);
 
     if (firstInvalid) {
       setFormMessage(
-        `${invalidCount} ${invalidCount === 1 ? "voucher needs" : "vouchers need"
+        `${invalidCount} ${
+          invalidCount === 1 ? "voucher needs" : "vouchers need"
         } attention. Correct the highlighted issues before continuing.`,
       );
 
       setExpandedRowId(firstInvalid.rowId);
 
       window.setTimeout(() => {
-        const voucher = document.getElementById(
-          `bulk-voucher-${firstInvalid.rowId}`,
-        );
+        const voucher = document.getElementById(`bulk-voucher-${firstInvalid.rowId}`);
         voucher?.scrollIntoView({
           behavior: "smooth",
           block: "start",
@@ -897,7 +883,13 @@ export function BulkManualEntryPanel({
       return;
     }
 
-    onContinue(normalizedRows);
+    onContinue(
+      normalizedRows.map((row) => ({
+        ...row,
+        projectManagerId: bulkManagerValue(row, directory) || undefined,
+        projectManagerEmail: "",
+      })),
+    );
   }
 
   if (draftSaved) {
@@ -911,9 +903,7 @@ export function BulkManualEntryPanel({
   }
 
   return (
-    <div
-      className={`${styles.bulkFlow} ${styles.manualPanelGrid} ${styles.manualPrototype}`}
-    >
+    <div className={`${styles.bulkFlow} ${styles.manualPanelGrid} ${styles.manualPrototype}`}>
       {directorDirectoryError && (
         <div className={styles.validationNotice} role="alert">
           {directorDirectoryError}
@@ -955,8 +945,8 @@ export function BulkManualEntryPanel({
         <div className={styles.nextStepNote}>
           <strong>What happens next</strong>
           <span>
-            Valid entries are checked together in the bulk preview before
-            submission to their assigned Directors.
+            Valid entries are checked together in the bulk preview before submission to their
+            assigned Directors.
           </span>
         </div>
 
@@ -993,19 +983,11 @@ export function BulkManualEntryPanel({
               {draft.isSavingDraft ? "Saving draft…" : "Save as draft"}
             </button>
 
-            <button
-              className={styles.secondaryButton}
-              onClick={addRow}
-              type="button"
-            >
+            <button className={styles.secondaryButton} onClick={addRow} type="button">
               Add another voucher
             </button>
 
-            <button
-              className={styles.primaryButton}
-              onClick={handleContinue}
-              type="button"
-            >
+            <button className={styles.primaryButton} onClick={handleContinue} type="button">
               Continue to preview
             </button>
           </div>
@@ -1027,11 +1009,8 @@ export function BulkManualEntryPanel({
           const inlineFieldErrors =
             validationAttempted && validation
               ? (Object.fromEntries(
-                validation.errors.map((error) => [
-                  error.field,
-                  error.message,
-                ]),
-              ) as Partial<Record<BulkPaymentVoucherField, string>>)
+                  validation.errors.map((error) => [error.field, error.message]),
+                ) as Partial<Record<BulkPaymentVoucherField, string>>)
               : {};
 
           return (
@@ -1063,10 +1042,7 @@ export function BulkManualEntryPanel({
                     <strong>{formatCurrency(amount)}</strong>
                   </div>
 
-                  <span
-                    className={styles.statusPill}
-                    data-tone={isValid ? "success" : "danger"}
-                  >
+                  <span className={styles.statusPill} data-tone={isValid ? "success" : "danger"}>
                     {isValid ? "Ready" : "Needs attention"}
                   </span>
                 </button>
@@ -1094,11 +1070,10 @@ export function BulkManualEntryPanel({
                 <div id={`bulk-voucher-content-${row.rowId}`}>
                   <VoucherEditor
                     directors={directors}
+                    directory={directory}
                     fieldErrors={inlineFieldErrors}
                     row={row}
-                    onUpdate={(field, value) =>
-                      updateRow(row.rowId, field, value)
-                    }
+                    onUpdate={(field, value) => updateRow(row.rowId, field, value)}
                     onSupportingDocumentsChange={(fileNames) =>
                       updateSupportingDocuments(row.rowId, fileNames)
                     }

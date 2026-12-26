@@ -3,6 +3,10 @@
   flex: 1 1 auto;
   grid-template-columns: minmax(0, 1.6fr) minmax(290px, 0.82fr);
   min-height: 0;
+  min-width: 0;
+  width: calc(100% - 36px);
+  max-width: calc(100% - 36px);
+  box-sizing: border-box;
   overflow: auto;
   margin: 14px 18px;
   border: 1px solid #d8e3ef;
@@ -10,9 +14,26 @@
   background: #fff;
 }
 
+.workspace *,
+.workspace *::before,
+.workspace *::after {
+  box-sizing: border-box;
+}
+
+.workspace>*,
+.actions>* {
+  min-width: 0;
+  max-width: 100%;
+}
+
 .details,
 .actions {
+  min-width: 0;
   padding: 28px;
+}
+
+.actions {
+  overflow-wrap: anywhere;
 }
 
 .details {
@@ -112,6 +133,8 @@
 .actions textarea {
   box-sizing: border-box;
   width: 100%;
+  min-width: 0;
+  max-width: 100%;
   border: 1px solid #cbd8e8;
   border-radius: 8px;
   padding: 10px;
@@ -336,7 +359,16 @@
 }
 
 .paymentConfirmation span {
-  white-space: nowrap;
+  min-width: 0;
+  flex: 1;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.primaryActions>button {
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
 }
 
 .waitingCard,
@@ -479,7 +511,7 @@
 
 .signedPvPreviewModal {
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
   width: min(980px, 96vw);
   height: min(820px, 92vh);
   overflow: hidden;
@@ -637,4 +669,16 @@
   .breakdown>div> :nth-child(3) {
     display: none;
   }
+}
+
+.signedPvPreviewActions {
+  display: flex;
+  justify-content: flex-end;
+  padding: 16px 24px;
+  border-top: 1px solid #dbe5f2;
+}
+
+.signedPvPreviewActions button {
+  width: auto;
+  max-width: 100%;
 }

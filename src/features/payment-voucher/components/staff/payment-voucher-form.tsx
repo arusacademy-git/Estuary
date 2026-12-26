@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { FormEvent } from "react";
 
@@ -19,18 +19,22 @@ import {
 import { useAdminAccountingOptions } from "@/features/administration/use-admin-accounting-options";
 import { parsePaymentAmountInput } from "@/shared/utils/payment-amount";
 import { PaymentAmountInput } from "@/shared/payment-amount-input";
-import { formatIdentificationNumber, normalizeNumericIdentifier } from "@/shared/payment-identity-validation";
+import {
+  formatIdentificationNumber,
+  normalizeNumericIdentifier,
+  normalizePaymentVoucherIdentity,
+} from "@/shared/payment-identity-validation";
 import { hasValidationErrors } from "@/domain/validation/common-validation";
 import {
   type PaymentVoucherValidationErrors,
   validatePaymentVoucher,
 } from "@/domain/payment-vouchers/validation";
-import {
-  FieldError,
-  invalidFieldProps,
-} from "@/features/validation/field-error";
+import { FieldError, invalidFieldProps } from "@/features/validation/field-error";
 import { useManualFormDraft } from "@/features/payment-request/components/shared/use-manual-form-draft";
-import { useProjectManagerDirectory } from "@/features/payment-request/components/shared/use-project-manager-directory";
+import {
+  projectManagersFor,
+  useProjectManagerDirectory,
+} from "@/features/payment-request/components/shared/use-project-manager-directory";
 import { useActiveDirectors } from "@/features/payment-request/components/shared/use-active-directors";
 import { ManualDraftConfirmation } from "../../../payment-request/components/shared/manual-draft-confirmation";
 import { ManualDraftStatus } from "../../../payment-request/components/shared/manual-draft-status";
@@ -47,10 +51,7 @@ type PaymentVoucherFormProps = {
   initialVoucher?: PaymentVoucherRecord;
   onChangeCreationMethod?: () => void;
 
-  onContinue: (
-    voucher: CreatePaymentVoucherInput,
-    supportingDocumentNames: string[],
-  ) => void;
+  onContinue: (voucher: CreatePaymentVoucherInput, supportingDocumentNames: string[]) => void;
 };
 
 type VoucherLine = {
@@ -75,6 +76,7 @@ const draftFieldNames = [
   "division",
   "projectSubCode",
   "assignedDirector",
+  "projectManagerId",
   "paymentMethod",
   "bankName",
   "bankAccountNumber",
@@ -91,9 +93,7 @@ function createVoucherLine(id: string): VoucherLine {
   };
 }
 
-function createInitialVoucherLines(
-  initialVoucher?: PaymentVoucherRecord,
-): VoucherLine[] {
+function createInitialVoucherLines(initialVoucher?: PaymentVoucherRecord): VoucherLine[] {
   if (!initialVoucher || initialVoucher.lines.length === 0) {
     return [createVoucherLine("line-1")];
   }
@@ -120,8 +120,7 @@ function findOptionValue(
 
   const matchingEntry = Object.entries(labels).find(([key, label]) => {
     return (
-      key.toLowerCase() === normalizedStoredValue ||
-      label.toLowerCase() === normalizedStoredValue
+      key.toLowerCase() === normalizedStoredValue || label.toLowerCase() === normalizedStoredValue
     );
   });
 
@@ -135,27 +134,63 @@ export function PaymentVoucherForm({
 }: PaymentVoucherFormProps) {
   const paymentVoucherAccountOptions = useAdminAccountingOptions();
   const [account] = useState(() => readBetaSession());
-  const divisionOptions = useProjectManagerDirectory().map((project) => project.code);
+  const [isMalaysian, setIsMalaysian] = useState(initialVoucher?.recipientIsMalaysian ?? true);
+  const projects = useProjectManagerDirectory();
+  const divisionOptions = projects.map((project) => project.code);
+  const [routing, setRouting] = useState<{
+    managers?: { id: string; name: string }[];
+    developerManager?: { id: string; name: string };
+  } | null>(null);
+  const [routingError, setRoutingError] = useState("");
+  const [selectedManager, setSelectedManager] = useState(initialVoucher?.projectManagerId ?? "");
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetch("/api/v1/payment-vouchers/bulk/google-sheet/options", {
+      cache: "no-store",
+      signal: controller.signal,
+    })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("Could not load Manager choices. Try again.");
+        const data = await response.json();
+        if (!controller.signal.aborted) setRouting(data);
+      })
+      .catch((error) => {
+        if (!controller.signal.aborted)
+          setRoutingError(
+            error instanceof Error ? error.message : "Could not load Manager choices.",
+          );
+      });
+    return () => controller.abort();
+  }, []);
   const { directors, directorDirectoryError } = useActiveDirectors(account);
   const [division, setDivision] = useState(initialVoucher?.division ?? "");
-  const [projectSubCode, setProjectSubCode] = useState(
-    initialVoucher?.projectSubCode ?? "",
-  );
+  const [projectSubCode, setProjectSubCode] = useState(initialVoucher?.projectSubCode ?? "");
+  const assignedManager = projectManagersFor(projects, [division])[0];
+  const needsAnotherManager = !assignedManager || assignedManager.id === account?.id;
+  const managerOptions = needsAnotherManager
+    ? (routing?.managers ?? [])
+    : [
+        assignedManager,
+        ...(account?.developer &&
+        routing?.developerManager &&
+        routing.developerManager.id !== assignedManager.id
+          ? [routing.developerManager]
+          : []),
+      ];
+  const managerValue = managerOptions.some((manager) => manager.id === selectedManager)
+    ? selectedManager
+    : needsAnotherManager
+      ? ""
+      : (assignedManager?.id ?? "");
   const formRef = useRef<HTMLFormElement>(null);
   const isAmendment = initialVoucher?.status === "REJECTED";
 
-  const initialLines = useMemo(
-    () => createInitialVoucherLines(initialVoucher),
-    [initialVoucher],
-  );
+  const initialLines = useMemo(() => createInitialVoucherLines(initialVoucher), [initialVoucher]);
 
-  const [voucherLines, setVoucherLines] = useState<VoucherLine[]>(
-    () => initialLines,
-  );
+  const [voucherLines, setVoucherLines] = useState<VoucherLine[]>(() => initialLines);
 
   const [formError, setFormError] = useState("");
-  const [fieldErrors, setFieldErrors] =
-    useState<PaymentVoucherValidationErrors>({});
+  const [fieldErrors, setFieldErrors] = useState<PaymentVoucherValidationErrors>({});
   const [draftSaved, setDraftSaved] = useState(false);
 
   const draft = useManualFormDraft<PaymentVoucherDraftSnapshot>({
@@ -179,6 +214,7 @@ export function PaymentVoucherForm({
     restoreSnapshot: (snapshot) => {
       setDivision(snapshot.fields?.division ?? "");
       setProjectSubCode(snapshot.fields?.projectSubCode ?? "");
+      setSelectedManager(snapshot.fields?.projectManagerId ?? "");
       if (snapshot.voucherLines?.length) {
         setVoucherLines(snapshot.voucherLines.map((line) => ({ ...line })));
       }
@@ -200,7 +236,7 @@ export function PaymentVoucherForm({
   const selectedDivision = findOptionValue(
     divisionLabels,
     initialVoucher?.division,
-    "",
+    initialVoucher?.division ?? "",
   );
 
   const selectedPaymentMethod = findOptionValue(
@@ -227,16 +263,14 @@ export function PaymentVoucherForm({
   const assignedDirectorName = useMemo(() => {
     if (!initialVoucher) return "";
     return (
-      directors.find((director) => director.id === initialVoucher.directorId)
-        ?.name ?? initialVoucher.directorId
+      directors.find((director) => director.id === initialVoucher.directorId)?.name ??
+      initialVoucher.directorId
     );
   }, [initialVoucher, directors]);
 
   function updateVoucherLine(lineId: string, changes: Partial<VoucherLine>) {
     setVoucherLines((currentLines) =>
-      currentLines.map((line) =>
-        line.id === lineId ? { ...line, ...changes } : line,
-      ),
+      currentLines.map((line) => (line.id === lineId ? { ...line, ...changes } : line)),
     );
   }
 
@@ -266,22 +300,19 @@ export function PaymentVoucherForm({
 
     const account = readBetaSession();
 
-    if (!account || !["staff", "manager", "finance"].includes(account.role)) {
-      setFormError(
-        "Only Staff, Manager and Finance accounts can create or amend a Payment Voucher.",
-      );
+    if (initialVoucher?.status === "REJECTED") {
+      setFormError("Rejected Payment Vouchers are closed. Submit a new Payment Voucher.");
+      return;
+    }
+
+    if (!account || !["staff", "manager", "director", "finance"].includes(account.role)) {
+      setFormError("Staff, Manager, Director and Finance accounts can request a Payment Voucher.");
 
       return;
     }
 
-    if (
-      isAmendment &&
-      initialVoucher &&
-      account.id !== initialVoucher.submitterId
-    ) {
-      setFormError(
-        "Only the person who originally submitted this Payment Voucher can amend it.",
-      );
+    if (isAmendment && initialVoucher && account.id !== initialVoucher.submitterId) {
+      setFormError("Only the person who originally submitted this Payment Voucher can amend it.");
 
       return;
     }
@@ -293,59 +324,53 @@ export function PaymentVoucherForm({
     const paymentMethodValue = String(formData.get("paymentMethod") ?? "");
 
     const directorId = String(formData.get("assignedDirector") ?? "");
-    if (
-      !isAmendment &&
-      directorId &&
-      !directors.some((director) => director.id === directorId)
-    ) {
+    if (!isAmendment && directorId && !directors.some((director) => director.id === directorId)) {
       setFieldErrors({
         assignedDirector: "Choose an active Director from Administration.",
       });
       return;
     }
 
-    const recipientIdentity = String(
-      formData.get("recipientIdentity") ?? "",
-    ).trim();
+    const recipientIdentity = String(formData.get("recipientIdentity") ?? "").trim();
     const bankName = String(formData.get("bankName") ?? "").trim();
-    const bankAccountNumber = String(
-      formData.get("bankAccountNumber") ?? "",
-    ).trim();
+    const bankAccountNumber = String(formData.get("bankAccountNumber") ?? "").trim();
     const nextFieldErrors = validatePaymentVoucher({
       pvDate: String(formData.get("pvDate") ?? ""),
       recipientName: String(formData.get("recipientName") ?? ""),
       recipientEmail: String(formData.get("recipientEmail") ?? ""),
       recipientIdentity,
+      recipientIsMalaysian: isMalaysian,
       project: divisionValue,
       projectSubCode: String(formData.get("projectSubCode") ?? "").trim(),
       assignedDirector: directorId,
-      paymentMethod:
-        paymentMethodLabels[paymentMethodValue] ?? paymentMethodValue,
+      paymentMethod: paymentMethodLabels[paymentMethodValue] ?? paymentMethodValue,
       bankName,
       bankAccountNumber,
       purpose: String(formData.get("purpose") ?? ""),
-      lines: voucherLines,
+      lines: voucherLines.map((line) => ({ ...line, description: String(formData.get("purpose") ?? "").trim() })),
     });
     if (hasValidationErrors(nextFieldErrors)) {
       setFieldErrors(nextFieldErrors);
       requestAnimationFrame(() => {
-        formRef.current
-          ?.querySelector<HTMLElement>('[aria-invalid="true"]')
-          ?.focus();
+        formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
       });
       return;
     }
 
     const selectedFiles = formData
       .getAll("supportingDocuments")
-      .filter(
-        (value): value is File => value instanceof File && value.size > 0,
-      );
+      .filter((value): value is File => value instanceof File && value.size > 0);
 
+    const managerId = String(formData.get("projectManagerId") ?? "").trim();
+    if (account.role !== "director" && !managerId) {
+      setFormError("Choose another active Manager to receive the notification.");
+      return;
+    }
     const voucher: CreatePaymentVoucherInput = {
       organizationId: initialVoucher?.organizationId ?? "beta-arus-org",
 
       submitterId: account.id,
+      ...(account.role !== "director" ? { projectManagerId: managerId } : {}),
 
       /*
        * Rejected vouchers must return to
@@ -364,24 +389,22 @@ export function PaymentVoucherForm({
         .trim()
         .toLowerCase(),
 
-      recipientIc: normalizeNumericIdentifier(recipientIdentity) || undefined,
+      recipientIc: normalizePaymentVoucherIdentity(recipientIdentity, isMalaysian) || undefined,
 
       recipientIsMalaysian: formData.get("isMalaysian") === "yes",
 
-      paymentMethod:
-        paymentMethodLabels[paymentMethodValue] ?? paymentMethodValue,
+      paymentMethod: paymentMethodLabels[paymentMethodValue] ?? paymentMethodValue,
 
       bankName: bankName || undefined,
 
-      bankAccountNumber:
-        normalizeNumericIdentifier(bankAccountNumber) || undefined,
+      bankAccountNumber: normalizeNumericIdentifier(bankAccountNumber) || undefined,
 
       purpose: String(formData.get("purpose") ?? "").trim(),
 
       lines: voucherLines.map((line) => ({
         accountCode: line.account.trim(),
 
-        description: line.description.trim(),
+        description: String(formData.get("purpose") ?? "").trim(),
 
         quantity: line.quantity,
         unitAmount: line.unitPrice,
@@ -415,9 +438,7 @@ export function PaymentVoucherForm({
             <b>PV</b> Payment Voucher · Single
           </p>
 
-          <h1>
-            {isAmendment ? "Amend Payment Voucher" : "Create Payment Voucher"}
-          </h1>
+          <h1>{isAmendment ? "Amend Payment Voucher" : "Create Payment Voucher"}</h1>
 
           <p className={styles.copy}>
             {isAmendment
@@ -427,9 +448,7 @@ export function PaymentVoucherForm({
         </div>
 
         <div className={styles.singlePvHeaderActions}>
-          <span className={styles.status}>
-            {isAmendment ? "Amendment required" : "Draft"}
-          </span>
+          <span className={styles.status}>{isAmendment ? "Amendment required" : "Draft"}</span>
           {!isAmendment && onChangeCreationMethod && (
             <button
               className={styles.singlePvChangeMethod}
@@ -456,20 +475,13 @@ export function PaymentVoucherForm({
       >
         <ProjectBudgetWarning
           accountId={account?.id}
-          allocations={[
-            { projectReference: division, amount: totals.grandTotal },
-          ]}
+          allocations={[{ projectReference: division, amount: totals.grandTotal }]}
         />
         {isAmendment && initialVoucher && (
           <aside className={styles.amendmentAside}>
             <section className={styles.amendmentRequestCard} role="status">
               <span>Director requested amendments</span>
-              <strong>
-                “
-                {initialVoucher.rejectionRemarks ||
-                  "Please amend this voucher."}
-                ”
-              </strong>
+              <strong>“{initialVoucher.rejectionRemarks || "Please amend this voucher."}”</strong>
               <small>From {assignedDirectorName} · Director</small>
             </section>
             <section className={styles.amendmentTotalCard}>
@@ -506,10 +518,7 @@ export function PaymentVoucherForm({
                 </span>
 
                 <input
-                  {...invalidFieldProps(
-                    "recipient-name-error",
-                    fieldErrors.recipientName,
-                  )}
+                  {...invalidFieldProps("recipient-name-error", fieldErrors.recipientName)}
                   defaultValue={initialVoucher?.recipientName ?? ""}
                   placeholder="Full name as in IC"
                   name="recipientName"
@@ -517,31 +526,27 @@ export function PaymentVoucherForm({
                   required
                   type="text"
                 />
-                <FieldError id="recipient-name-error">
-                  {fieldErrors.recipientName}
-                </FieldError>
+                <FieldError id="recipient-name-error">{fieldErrors.recipientName}</FieldError>
               </label>
               <label className={styles.field}>
                 <span>
-                  IC / identity number{" "}
-                  <em className={styles.requiredMarker}>*</em>
+                  IC / identity number <em className={styles.requiredMarker}>*</em>
                 </span>
 
                 <input
-                  {...invalidFieldProps(
-                    "recipient-identity-error",
-                    fieldErrors.recipientIdentity,
-                  )}
-                  defaultValue={formatIdentificationNumber(initialVoucher?.recipientIc ?? "")}
-                  placeholder="e.g. 900101-07-1234"
+                  {...invalidFieldProps("recipient-identity-error", fieldErrors.recipientIdentity)}
+                  defaultValue={initialVoucher?.recipientIsMalaysian === false ? initialVoucher.recipientIc ?? "" : formatIdentificationNumber(initialVoucher?.recipientIc ?? "")}
+                  placeholder={isMalaysian ? "e.g. 900101-07-1234" : "Passport or identification number"}
                   name="recipientIdentity"
-                  inputMode="numeric"
-                  maxLength={14}
+                  inputMode={isMalaysian ? "numeric" : "text"}
+                  maxLength={isMalaysian ? 14 : undefined}
                   required
                   type="text"
                   onInput={() => clearFieldError("recipientIdentity")}
                   onBlur={(event) => {
-                    event.currentTarget.value = formatIdentificationNumber(event.currentTarget.value);
+                    if (isMalaysian) event.currentTarget.value = formatIdentificationNumber(
+                      event.currentTarget.value,
+                    );
                   }}
                 />
                 <FieldError id="recipient-identity-error">
@@ -552,19 +557,14 @@ export function PaymentVoucherForm({
                 <span>Recipient email (optional)</span>
 
                 <input
-                  {...invalidFieldProps(
-                    "recipient-email-error",
-                    fieldErrors.recipientEmail,
-                  )}
+                  {...invalidFieldProps("recipient-email-error", fieldErrors.recipientEmail)}
                   defaultValue={initialVoucher?.recipientEmail ?? ""}
                   placeholder="name@email.com"
                   name="recipientEmail"
                   onInput={() => clearFieldError("recipientEmail")}
                   type="email"
                 />
-                <FieldError id="recipient-email-error">
-                  {fieldErrors.recipientEmail}
-                </FieldError>
+                <FieldError id="recipient-email-error">{fieldErrors.recipientEmail}</FieldError>
               </label>
               <label className={styles.field}>
                 <span>
@@ -572,13 +572,8 @@ export function PaymentVoucherForm({
                 </span>
 
                 <select
-                  defaultValue={
-                    initialVoucher
-                      ? initialVoucher.recipientIsMalaysian
-                        ? "yes"
-                        : "no"
-                      : "yes"
-                  }
+                  value={isMalaysian ? "yes" : "no"}
+                  onChange={(event) => { setIsMalaysian(event.target.value === "yes"); clearFieldError("recipientIdentity"); }}
                   name="isMalaysian"
                 >
                   <option value="yes">Yes</option>
@@ -624,19 +619,14 @@ export function PaymentVoucherForm({
                     </option>
                   ))}
                 </select>
-                <FieldError id="project-error">
-                  {fieldErrors.project}
-                </FieldError>
+                <FieldError id="project-error">{fieldErrors.project}</FieldError>
               </label>
               <label className={styles.field}>
                 <span>
                   Sub-project code <em className={styles.requiredMarker}>*</em>
                 </span>
                 <select
-                  {...invalidFieldProps(
-                    "project-sub-code-error",
-                    fieldErrors.projectSubCode,
-                  )}
+                  {...invalidFieldProps("project-sub-code-error", fieldErrors.projectSubCode)}
                   name="projectSubCode"
                   value={projectSubCode}
                   disabled={!division}
@@ -647,9 +637,7 @@ export function PaymentVoucherForm({
                   required
                 >
                   <option value="">
-                    {division
-                      ? "Select sub-project code"
-                      : "Select a project first"}
+                    {division ? "Select sub-project code" : "Select a project first"}
                   </option>
                   {initialVoucher?.projectSubCode &&
                     !PROJECT_SUB_CODE_OPTIONS.some(
@@ -670,9 +658,7 @@ export function PaymentVoucherForm({
                     ? "6 temporary sub-projects available"
                     : "Pick a project to see its sub-projects"}
                 </small>
-                <FieldError id="project-sub-code-error">
-                  {fieldErrors.projectSubCode}
-                </FieldError>
+                <FieldError id="project-sub-code-error">{fieldErrors.projectSubCode}</FieldError>
               </label>
               <label className={styles.field}>
                 <span>
@@ -695,18 +681,11 @@ export function PaymentVoucherForm({
                 </span>
 
                 {isAmendment && initialVoucher && (
-                  <input
-                    name="assignedDirector"
-                    type="hidden"
-                    value={initialVoucher.directorId}
-                  />
+                  <input name="assignedDirector" type="hidden" value={initialVoucher.directorId} />
                 )}
 
                 <select
-                  {...invalidFieldProps(
-                    "assigned-director-error",
-                    fieldErrors.assignedDirector,
-                  )}
+                  {...invalidFieldProps("assigned-director-error", fieldErrors.assignedDirector)}
                   defaultValue={initialVoucher?.directorId ?? ""}
                   disabled={isAmendment}
                   name={isAmendment ? undefined : "assignedDirector"}
@@ -718,33 +697,54 @@ export function PaymentVoucherForm({
                   </option>
 
                   {initialVoucher &&
-                    !directors.some(
-                      (director) => director.id === initialVoucher.directorId,
-                    ) && (
-                      <option value={initialVoucher.directorId}>
-                        {initialVoucher.directorId}
-                      </option>
+                    !directors.some((director) => director.id === initialVoucher.directorId) && (
+                      <option value={initialVoucher.directorId}>{initialVoucher.directorId}</option>
                     )}
 
-                  {directors.map((director) => (
-                    <option key={director.id} value={director.id}>
-                      {director.name} — {director.position}
-                    </option>
-                  ))}
+                  {directors
+                    .filter((director) => director.id !== account?.id)
+                    .map((director) => (
+                      <option key={director.id} value={director.id}>
+                        {director.name} — {director.position}
+                      </option>
+                    ))}
                 </select>
-                <FieldError id="assigned-director-error">
-                  {fieldErrors.assignedDirector}
-                </FieldError>
-                {directorDirectoryError && (
-                  <small role="alert">{directorDirectoryError}</small>
-                )}
+                <FieldError id="assigned-director-error">{fieldErrors.assignedDirector}</FieldError>
+                {directorDirectoryError && <small role="alert">{directorDirectoryError}</small>}
 
                 {isAmendment && (
-                  <small>
-                    The amended voucher will return to the same Director.
-                  </small>
+                  <small>The amended voucher will return to the same Director.</small>
                 )}
               </label>
+              {account?.role !== "director" && (
+                <label className={styles.field}>
+                  <span>
+                    Project Manager (notified only) <em className={styles.requiredMarker}>*</em>
+                  </span>
+                  <select
+                    name="projectManagerId"
+                    value={managerValue}
+                    required
+                    onChange={(event) => setSelectedManager(event.target.value)}
+                    disabled={!routing || Boolean(routingError)}
+                  >
+                    <option value="">
+                      {needsAnotherManager ? "Choose another active Manager" : "Choose Manager"}
+                    </option>
+                    {managerOptions
+                      .filter((manager) => manager.id !== account?.id)
+                      .map((manager) => (
+                        <option key={manager.id} value={manager.id}>
+                          {manager.name}
+                        </option>
+                      ))}
+                  </select>
+                  <small>
+                    {routingError ||
+                      "The Manager receives a notification only. No Manager approval is required."}
+                  </small>
+                </label>
+              )}
             </div>
           </section>
 
@@ -783,10 +783,7 @@ export function PaymentVoucherForm({
                 </span>
 
                 <select
-                  {...invalidFieldProps(
-                    "bank-name-error",
-                    fieldErrors.bankName,
-                  )}
+                  {...invalidFieldProps("bank-name-error", fieldErrors.bankName)}
                   defaultValue={initialVoucher?.bankName ?? ""}
                   name="bankName"
                   onChange={() => {
@@ -802,21 +799,15 @@ export function PaymentVoucherForm({
                     </option>
                   ))}
                 </select>
-                <FieldError id="bank-name-error">
-                  {fieldErrors.bankName}
-                </FieldError>
+                <FieldError id="bank-name-error">{fieldErrors.bankName}</FieldError>
               </label>
               <label className={styles.field}>
                 <span>
-                  Bank account number{" "}
-                  <em className={styles.requiredMarker}>*</em>
+                  Bank account number <em className={styles.requiredMarker}>*</em>
                 </span>
 
                 <input
-                  {...invalidFieldProps(
-                    "bank-account-number-error",
-                    fieldErrors.bankAccountNumber,
-                  )}
+                  {...invalidFieldProps("bank-account-number-error", fieldErrors.bankAccountNumber)}
                   defaultValue={initialVoucher?.bankAccountNumber ?? ""}
                   placeholder="Account number"
                   name="bankAccountNumber"
@@ -824,8 +815,7 @@ export function PaymentVoucherForm({
                   maxLength={19}
                   type="text"
                   onInput={(event) => {
-                    event.currentTarget.value =
-                      event.currentTarget.value.replace(/\D/g, "");
+                    event.currentTarget.value = event.currentTarget.value.replace(/\D/g, "");
                     if (fieldErrors.bankAccountNumber) {
                       setFieldErrors((current) => ({
                         ...current,
@@ -845,8 +835,7 @@ export function PaymentVoucherForm({
             <div className={styles.form}>
               <label className={`${styles.field} ${styles.wide}`}>
                 <span>
-                  Purpose of payment{" "}
-                  <em className={styles.requiredMarker}>*</em>
+                  Purpose of payment <em className={styles.requiredMarker}>*</em>
                 </span>
 
                 <textarea
@@ -858,9 +847,7 @@ export function PaymentVoucherForm({
                   required
                   rows={4}
                 />
-                <FieldError id="purpose-error">
-                  {fieldErrors.purpose}
-                </FieldError>
+                <FieldError id="purpose-error">{fieldErrors.purpose}</FieldError>
               </label>
               <label className={`${styles.field} ${styles.wide}`}>
                 <span className={styles.uploadLabel}>
@@ -878,9 +865,7 @@ export function PaymentVoucherForm({
                 />
                 <span className={styles.fileUploadControl}>
                   <strong>Choose files</strong>
-                  <small>
-                    PDF, PNG or JPG · selected names appear on review
-                  </small>
+                  <small>PDF, PNG or JPG · selected names appear on review</small>
                 </span>
               </label>
             </div>
@@ -894,8 +879,7 @@ export function PaymentVoucherForm({
                   <h2>Voucher lines</h2>
 
                   <span className={styles.lineCountBadge}>
-                    {voucherLines.length}{" "}
-                    {voucherLines.length === 1 ? "item" : "items"}
+                    {voucherLines.length} {voucherLines.length === 1 ? "item" : "items"}
                   </span>
                 </div>
 
@@ -906,9 +890,6 @@ export function PaymentVoucherForm({
             <div className={styles.lineLabels}>
               <span>
                 Account code <em className={styles.requiredMarker}>*</em>
-              </span>
-              <span>
-                Description <em className={styles.requiredMarker}>*</em>
               </span>
               <span>
                 Qty <em className={styles.requiredMarker}>*</em>
@@ -962,32 +943,7 @@ export function PaymentVoucherForm({
                       </FieldError>
                     </label>
 
-                    <label className={styles.mobileFieldLabel}>
-                      <span>
-                        Description <em className={styles.requiredMarker}>*</em>
-                      </span>
 
-                      <input
-                        aria-label="Description"
-                        {...invalidFieldProps(
-                          `${line.id}-description-error`,
-                          fieldErrors.lines?.[line.id]?.description,
-                        )}
-                        placeholder="Payment description"
-                        required
-                        type="text"
-                        value={line.description}
-                        onChange={(event) => {
-                          updateVoucherLine(line.id, {
-                            description: event.target.value,
-                          });
-                          clearLineError(line.id, "description");
-                        }}
-                      />
-                      <FieldError id={`${line.id}-description-error`}>
-                        {fieldErrors.lines?.[line.id]?.description}
-                      </FieldError>
-                    </label>
 
                     <label className={styles.mobileFieldLabel}>
                       <span>
@@ -1007,9 +963,7 @@ export function PaymentVoucherForm({
                         value={line.quantity}
                         onChange={(event) => {
                           updateVoucherLine(line.id, {
-                            quantity: parsePaymentAmountInput(
-                              event.target.value,
-                            ),
+                            quantity: parsePaymentAmountInput(event.target.value),
                           });
                           clearLineError(line.id, "quantity");
                         }}
@@ -1089,10 +1043,7 @@ export function PaymentVoucherForm({
                   <small>Filled in automatically</small>
                 </div>
 
-                <output
-                  aria-label="Amount in words"
-                  className={styles.amountInWordsOutput}
-                >
+                <output aria-label="Amount in words" className={styles.amountInWordsOutput}>
                   {amountInWords}
                 </output>
               </div>
@@ -1132,23 +1083,18 @@ export function PaymentVoucherForm({
               <PvCheck label="Director and bank details" />
               <PvCheck
                 complete={voucherLines.every(
-                  (line) =>
-                    Boolean(line.account.trim()) &&
-                    Boolean(line.description.trim()),
+                  (line) => Boolean(line.account.trim()),
                 )}
                 label="Purpose of payment"
               />
-              <PvCheck
-                complete={totals.grandTotal > 0}
-                label="At least one amount"
-              />
+              <PvCheck complete={totals.grandTotal > 0} label="At least one amount" />
               <PvCheck label="Documents" optional />
             </div>
             <div className={styles.pvNextNote}>
               <strong>What happens next</strong>
               <p>
-                The voucher goes to the assigned Director for approval, then to
-                Finance for processing before recipient signing.
+                The voucher goes to the assigned Director for approval, then to Finance for
+                processing before recipient signing.
               </p>
             </div>
             <footer className={styles.formActions}>

@@ -5,11 +5,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { useSearchParams } from "next/navigation";
 
-import {
-  betaAccounts,
-  readBetaSession,
-  type BetaAccount,
-} from "@/lib/auth/beta-accounts";
+import { betaAccounts, readBetaSession, type BetaAccount } from "@/lib/auth/beta-accounts";
 
 import { amountToMalayWords } from "@/lib/currency/amount-words";
 
@@ -97,16 +93,12 @@ function getAccountName(accountId?: string) {
   return account?.name ?? accountId;
 }
 
-function getNextAction(
-  voucher: PaymentVoucherRecord,
-  directorName: string,
-): NextAction {
+function getNextAction(voucher: PaymentVoucherRecord, directorName: string): NextAction {
   switch (voucher.status) {
     case "DRAFT":
       return {
         title: "Complete the Payment Voucher",
-        description:
-          "Review the information and submit it to the assigned Director.",
+        description: "Review the information and submit it to the assigned Director.",
       };
 
     case "PENDING_DIRECTOR_APPROVAL":
@@ -118,9 +110,9 @@ function getNextAction(
 
     case "REJECTED":
       return {
-        title: "Amendment required",
+        title: "Rejected and closed",
         description:
-          "Review the Director’s remarks, amend the Payment Voucher and resubmit it.",
+          "Review the rejection reason. Submit a new Payment Voucher if payment is still needed.",
       };
 
     case "APPROVED_FOR_PAYMENT":
@@ -206,29 +198,25 @@ function getNextAction(
     case "AWAITING_SIGNED_PV_UPLOAD":
       return {
         title: "Recipient signature required",
-        description:
-          "This older record is waiting for a recipient-signed Payment Voucher.",
+        description: "This older record is waiting for a recipient-signed Payment Voucher.",
       };
 
     case "AWAITING_STAFF_VERIFICATION":
       return {
         title: "Staff verification required",
-        description:
-          "This record is using the previous Staff verification workflow.",
+        description: "This record is using the previous Staff verification workflow.",
       };
 
     case "AWAITING_SIGNATURE":
       return {
         title: "Waiting for recipient signature",
-        description:
-          "This record is using the previous recipient-signature workflow.",
+        description: "This record is using the previous recipient-signature workflow.",
       };
 
     default:
       return {
         title: "Check current progress",
-        description:
-          "Review the Payment Progress tracker for the current workflow stage.",
+        description: "Review the Payment Progress tracker for the current workflow stage.",
       };
   }
 }
@@ -266,14 +254,12 @@ export function PaymentVoucherDetail({
 
   const [account, setAccount] = useState<BetaAccount | null>(null);
 
-  const {
-    signature: activeDirectorSignature,
-    isLoading: isDirectorSignatureLoading,
-  } = useUserSignature(account?.role === "director" ? account.id : undefined);
+  const { signature: activeDirectorSignature, isLoading: isDirectorSignatureLoading } =
+    useUserSignature(account?.role === "director" ? account.id : undefined);
 
-  const [downloadingDocument, setDownloadingDocument] = useState<
-    "generated" | "signed" | null
-  >(null);
+  const [downloadingDocument, setDownloadingDocument] = useState<"generated" | "signed" | null>(
+    null,
+  );
 
   const [isSubmittingDraft, setIsSubmittingDraft] = useState(false);
 
@@ -295,11 +281,7 @@ export function PaymentVoucherDetail({
 
   if (isLoading) {
     return (
-      <section
-        className={detailStateStyles.recordState}
-        data-loading="true"
-        aria-busy="true"
-      >
+      <section className={detailStateStyles.recordState} data-loading="true" aria-busy="true">
         {onClose && (
           <button
             type="button"
@@ -310,15 +292,8 @@ export function PaymentVoucherDetail({
             ×
           </button>
         )}
-        <div
-          className={detailStateStyles.recordStateContent}
-          role="status"
-          aria-live="polite"
-        >
-          <span
-            className={detailStateStyles.recordSpinner}
-            aria-hidden="true"
-          />
+        <div className={detailStateStyles.recordStateContent} role="status" aria-live="polite">
+          <span className={detailStateStyles.recordSpinner} aria-hidden="true" />
           <h1>Loading Payment Voucher</h1>
           <p>Reading the payment record…</p>
         </div>
@@ -343,10 +318,7 @@ export function PaymentVoucherDetail({
 
         <p>This Payment Voucher could not be found.</p>
 
-        <Link
-          className={styles.pvDetailSecondaryButton}
-          href="/beta/payment-vouchers"
-        >
+        <Link className={styles.pvDetailSecondaryButton} href="/beta/payment-vouchers">
           Back to payment records
         </Link>
       </section>
@@ -382,24 +354,18 @@ export function PaymentVoucherDetail({
 
   const amountInWords = amountToMalayWords(voucher.amount);
 
-  const totalTaxAmount = voucher.lines.reduce(
-    (total, line) => total + line.taxAmount,
-    0,
-  );
+  const totalTaxAmount = voucher.lines.reduce((total, line) => total + line.taxAmount, 0);
 
   const subtotalAmount = voucher.amount - totalTaxAmount;
 
-  const canSubmitDraft =
-    account?.id === voucher.submitterId && voucher.status === "DRAFT";
+  const canSubmitDraft = account?.id === voucher.submitterId && voucher.status === "DRAFT";
 
-  const canAmend =
-    account?.id === voucher.submitterId &&
-    voucher.status === "REJECTED" &&
-    !wasSubmitted;
+  const canAmend = false;
 
   const canCurrentDirectorApprove =
     account?.role === "director" &&
     account.id === voucher.directorId &&
+    account.id !== voucher.submitterId &&
     voucher.status === "PENDING_DIRECTOR_APPROVAL";
 
   const viewingOwnSubmission = account?.id === voucher.submitterId;
@@ -417,17 +383,13 @@ export function PaymentVoucherDetail({
     setDraftSubmissionSuccess("");
 
     if (!account) {
-      setDraftSubmissionError(
-        "Sign in before submitting this Payment Voucher.",
-      );
+      setDraftSubmissionError("Sign in before submitting this Payment Voucher.");
 
       return;
     }
 
     if (voucher.submitterId !== account.id) {
-      setDraftSubmissionError(
-        "Only the person who created this Payment Voucher can submit it.",
-      );
+      setDraftSubmissionError("Only the person who created this Payment Voucher can submit it.");
 
       return;
     }
@@ -449,10 +411,7 @@ export function PaymentVoucherDetail({
     setIsSubmittingDraft(true);
 
     try {
-      const submittedVoucher = await submitDraftPaymentVoucher(
-        voucher.id,
-        account.id,
-      );
+      const submittedVoucher = await submitDraftPaymentVoucher(voucher.id, account.id);
 
       createNotificationSafely({
         recipientId: submittedVoucher.directorId,
@@ -474,16 +433,12 @@ export function PaymentVoucherDetail({
         href: `/beta/payment-vouchers/${submittedVoucher.id}`,
       });
 
-      setDraftSubmissionSuccess(
-        `Payment Voucher submitted to ${directorName}.`,
-      );
+      setDraftSubmissionSuccess(`Payment Voucher submitted to ${directorName}.`);
 
       refresh();
     } catch (error) {
       setDraftSubmissionError(
-        error instanceof Error
-          ? error.message
-          : "Unable to submit the Payment Voucher.",
+        error instanceof Error ? error.message : "Unable to submit the Payment Voucher.",
       );
     } finally {
       setIsSubmittingDraft(false);
@@ -558,10 +513,7 @@ export function PaymentVoucherDetail({
     refresh();
   }
 
-  async function handleDirectorReject(
-    selectedVoucher: PaymentVoucherRecord,
-    remarks: string,
-  ) {
+  async function handleDirectorReject(selectedVoucher: PaymentVoucherRecord, remarks: string) {
     if (!account || account.role !== "director") {
       throw new Error("Only a Director can reject this Payment Voucher.");
     }
@@ -570,11 +522,7 @@ export function PaymentVoucherDetail({
       throw new Error("This Payment Voucher is assigned to another Director.");
     }
 
-    const rejectedVoucher = await rejectPaymentVoucher(
-      selectedVoucher.id,
-      account.id,
-      remarks,
-    );
+    const rejectedVoucher = await rejectPaymentVoucher(selectedVoucher.id, account.id, remarks);
 
     createNotificationSafely({
       recipientId: rejectedVoucher.submitterId,
@@ -583,7 +531,7 @@ export function PaymentVoucherDetail({
       entityType: "PAYMENT_VOUCHER",
       entityId: rejectedVoucher.id,
       referenceNumber: rejectedVoucher.voucherNumber,
-      title: "Payment Voucher requires amendment",
+      title: "Payment Voucher rejected and closed",
       message: `${rejectedVoucher.voucherNumber} was rejected by ${account.name}. Remarks: ${remarks.trim()}`,
       href: `/beta/payment-vouchers/${rejectedVoucher.id}`,
     });
@@ -670,9 +618,7 @@ export function PaymentVoucherDetail({
         );
         if (!response.ok) {
           const body = await response.json().catch(() => null);
-          throw new Error(
-            body?.message ?? "Payment proof could not be loaded.",
-          );
+          throw new Error(body?.message ?? "Payment proof could not be loaded.");
         }
         const blob = await response.blob();
         document = { url: URL.createObjectURL(blob), mime: blob.type };
@@ -682,17 +628,11 @@ export function PaymentVoucherDetail({
         const link = window.document.createElement("a");
         link.href = document.url;
         link.download =
-          voucher.paymentProofFileName ||
-          voucher.receiptFileName ||
-          "payment-proof.pdf";
+          voucher.paymentProofFileName || voucher.receiptFileName || "payment-proof.pdf";
         link.click();
       } else setProofOpen(true);
     } catch (error) {
-      setProofError(
-        error instanceof Error
-          ? error.message
-          : "Payment proof could not be loaded.",
-      );
+      setProofError(error instanceof Error ? error.message : "Payment proof could not be loaded.");
     } finally {
       setProofBusy(false);
     }
@@ -725,8 +665,7 @@ export function PaymentVoucherDetail({
             <PaymentVoucherStatusBadge status={displayedVoucher.status} />
           </div>
           <p>
-            Payment Voucher · {voucher.purpose || "Request details"} · Request
-            details and progress
+            Payment Voucher · {voucher.purpose || "Request details"} · Request details and progress
           </p>
         </div>
         {onClose && (
@@ -912,8 +851,7 @@ export function PaymentVoucherDetail({
               <div className={styles.pvSectionHeading}>
                 <h2>Recipient Details</h2>
 
-                {(voucher.recipientSignedAt ||
-                  voucher.status === "COMPLETED") && (
+                {(voucher.recipientSignedAt || voucher.status === "COMPLETED") && (
                   <span className={styles.pvVerifiedBadge}>Verified Payee</span>
                 )}
               </div>
@@ -986,8 +924,7 @@ export function PaymentVoucherDetail({
 
                   <tbody>
                     {voucher.lines.map((line, index) => {
-                      const lineTotal =
-                        line.quantity * line.unitAmount + line.taxAmount;
+                      const lineTotal = line.quantity * line.unitAmount + line.taxAmount;
 
                       return (
                         <tr key={`${line.accountCode}-${index}`}>
@@ -1054,11 +991,8 @@ export function PaymentVoucherDetail({
                 <div className={styles.pvSectionHeading}>
                   <h2>Finance and document record</h2>
 
-                  {(voucher.financeVerifiedAt ||
-                    voucher.status === "COMPLETED") && (
-                    <span className={styles.pvAuditBadge}>
-                      Signed &amp; Verified
-                    </span>
+                  {(voucher.financeVerifiedAt || voucher.status === "COMPLETED") && (
+                    <span className={styles.pvAuditBadge}>Signed &amp; Verified</span>
                   )}
                 </div>
 
@@ -1081,9 +1015,7 @@ export function PaymentVoucherDetail({
                   <div>
                     <dt>Payment proof</dt>
                     <dd>
-                      {voucher.paymentProofFileName ||
-                        voucher.receiptFileName ||
-                        "Not uploaded"}
+                      {voucher.paymentProofFileName || voucher.receiptFileName || "Not uploaded"}
                     </dd>
                   </div>
 
@@ -1145,8 +1077,7 @@ export function PaymentVoucherDetail({
 
                     <dd>
                       {voucher.signedPvFileName &&
-                      (voucher.recipientSignatureDataUrl ||
-                        voucher.signedPvDataUrl) ? (
+                      (voucher.recipientSignatureDataUrl || voucher.signedPvDataUrl) ? (
                         <button
                           className={styles.pvFileLink}
                           disabled={downloadingDocument !== null}
@@ -1166,10 +1097,7 @@ export function PaymentVoucherDetail({
                   <div>
                     <dt>Requester confirmed</dt>
                     <dd>
-                      {formatDate(
-                        voucher.staffConfirmedSignedPvAt ??
-                          voucher.staffVerifiedAt,
-                      )}
+                      {formatDate(voucher.staffConfirmedSignedPvAt ?? voucher.staffVerifiedAt)}
                     </dd>
                   </div>
 
@@ -1194,16 +1122,11 @@ export function PaymentVoucherDetail({
                         aria-hidden="true"
                       />
                       <div>
-                        <strong>
-                          {voucher.paymentProofFileName ||
-                            voucher.receiptFileName}
-                        </strong>
+                        <strong>{voucher.paymentProofFileName || voucher.receiptFileName}</strong>
                         <p>
-                          {formatCurrency(voucher.amount)} ·{" "}
-                          {voucher.recipientName}
+                          {formatCurrency(voucher.amount)} · {voucher.recipientName}
                           {voucher.paymentProofUploadedAt
-                            ? " · uploaded " +
-                              formatDate(voucher.paymentProofUploadedAt)
+                            ? " · uploaded " + formatDate(voucher.paymentProofUploadedAt)
                             : ""}
                         </p>
                       </div>
@@ -1230,10 +1153,7 @@ export function PaymentVoucherDetail({
                       >
                         <header>
                           <strong>Payment transaction proof</strong>
-                          <button
-                            type="button"
-                            onClick={() => setProofOpen(false)}
-                          >
+                          <button type="button" onClick={() => setProofOpen(false)}>
                             Close preview
                           </button>
                         </header>
@@ -1247,10 +1167,7 @@ export function PaymentVoucherDetail({
                             style={{ width: "100%", height: "auto" }}
                           />
                         ) : (
-                          <iframe
-                            src={proofPreview.url}
-                            title="Payment transaction proof"
-                          />
+                          <iframe src={proofPreview.url} title="Payment transaction proof" />
                         )}
                       </section>
                     )}
@@ -1262,26 +1179,25 @@ export function PaymentVoucherDetail({
         </main>
 
         <aside className={styles.pvTrackerColumn}>
-          {account?.role === "finance" && voucher.status !== "COMPLETED" && (
-            <PaymentRecordActionCard
-              account={account}
-              directorApproverId={voucher.directorId}
-              managerApproverId={voucher.projectManagerId}
-              paymentType="PV"
-              reference={voucher.voucherNumber}
-              requestId={voucher.id}
-              status={voucher.status}
-            />
-          )}
+          {account?.role === "finance" &&
+            account.id !== voucher.submitterId &&
+            voucher.status !== "COMPLETED" && (
+              <PaymentRecordActionCard
+                account={account}
+                directorApproverId={voucher.directorId}
+                managerApproverId={voucher.projectManagerId}
+                paymentType="PV"
+                reference={voucher.voucherNumber}
+                requestId={voucher.id}
+                status={voucher.status}
+              />
+            )}
 
           {canSubmitDraft && (
             <section className={styles.pvSubmitterActionCard}>
               <p className={styles.pvDetailEyebrow}>Submitter action</p>
               <h2>Submit Payment Voucher</h2>
-              <p>
-                Send this completed voucher to the assigned Director for
-                approval.
-              </p>
+              <p>Send this completed voucher to the assigned Director for approval.</p>
 
               {draftSubmissionError && (
                 <div className={styles.pvActionError} role="alert">
@@ -1318,9 +1234,7 @@ export function PaymentVoucherDetail({
                 <div className={styles.directorSignatureRequired}>
                   <strong>Director signature required</strong>
 
-                  <p>
-                    Upload your signature before approving this Payment Voucher.
-                  </p>
+                  <p>Upload your signature before approving this Payment Voucher.</p>
 
                   <Link href="/beta/settings/signature">Set up signature</Link>
                 </div>
@@ -1419,10 +1333,7 @@ export function PaymentVoucherSubmissionConfirmation({
   }
   return (
     <main className={confirmationStyles.confirmationPage}>
-      <nav
-        className={confirmationStyles.confirmationBreadcrumb}
-        aria-label="Breadcrumb"
-      >
+      <nav className={confirmationStyles.confirmationBreadcrumb} aria-label="Breadcrumb">
         <span>Payment Requests</span>
         <i aria-hidden="true">›</i>
         <span>Payment Voucher</span>
@@ -1431,10 +1342,7 @@ export function PaymentVoucherSubmissionConfirmation({
       </nav>
       <section className={confirmationStyles.confirmationReceipt}>
         <header className={confirmationStyles.confirmationHeader}>
-          <span
-            className={confirmationStyles.confirmationSuccess}
-            aria-hidden="true"
-          >
+          <span className={confirmationStyles.confirmationSuccess} aria-hidden="true">
             ✓
           </span>
           <h1>Payment Voucher request submitted</h1>
@@ -1456,8 +1364,8 @@ export function PaymentVoucherSubmissionConfirmation({
             </span>
           </div>
           <p>
-            Your request was sent to {directorName} for approval and signature.
-            The Manager is kept informed; no Manager approval is required.
+            Your request was sent to {directorName} for approval and signature. The Manager is kept
+            informed; no Manager approval is required.
           </p>
         </header>
         <section className={confirmationStyles.confirmationSection}>
@@ -1469,8 +1377,7 @@ export function PaymentVoucherSubmissionConfirmation({
                 {formatCurrency(voucher.amount)}
               </dd>
               <small>
-                {voucher.lines.length} line{" "}
-                {voucher.lines.length === 1 ? "item" : "items"}
+                {voucher.lines.length} line {voucher.lines.length === 1 ? "item" : "items"}
               </small>
             </div>
             <div>
@@ -1481,9 +1388,7 @@ export function PaymentVoucherSubmissionConfirmation({
             <div>
               <dt>Project / division</dt>
               <dd>{voucher.division}</dd>
-              <small>
-                Project sub-code: {voucher.projectSubCode || "Not provided"}
-              </small>
+              <small>Project sub-code: {voucher.projectSubCode || "Not provided"}</small>
               <small>PV date: {formatDate(voucher.pvDate)}</small>
             </div>
             <div>
@@ -1516,24 +1421,17 @@ export function PaymentVoucherSubmissionConfirmation({
           </ol>
         </section>
         <footer className={confirmationStyles.confirmationActions}>
-          <Link
-            className={confirmationStyles.secondary}
-            href="/beta/payment-vouchers/new"
-          >
+          <Link className={confirmationStyles.secondary} href="/beta/payment-vouchers/new">
             Create another Payment Voucher
           </Link>
-          <Link
-            className={confirmationStyles.primary}
-            href="/beta/payment-records?scope=mine"
-          >
+          <Link className={confirmationStyles.primary} href="/beta/payment-records?scope=mine">
             View in My Requests
           </Link>
         </footer>
       </section>
       <p className={confirmationStyles.confirmationNote}>
-        Payment transaction proof is due within 24 elapsed hours from
-        submission. Recipient signing and Finance archive verification follow
-        the payment stages.
+        Payment transaction proof is due within 24 elapsed hours from submission. Recipient signing
+        and Finance archive verification follow the payment stages.
       </p>
     </main>
   );

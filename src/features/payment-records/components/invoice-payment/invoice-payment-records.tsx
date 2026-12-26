@@ -93,9 +93,9 @@ export function InvoicePaymentRecords() {
     if (!account) return;
     let cancelled = false;
     fetchInvoicePayments({
-      role: account.role,
+      role: personalOnly ? "staff" : account.role,
       userId: account.id,
-      includeAll: true,
+      includeAll: !personalOnly,
     })
       .then((values) => {
         if (!cancelled) setRecords(values);
@@ -106,7 +106,7 @@ export function InvoicePaymentRecords() {
     return () => {
       cancelled = true;
     };
-  }, [account]);
+  }, [account, personalOnly]);
   const visible = useMemo(
     () =>
       account

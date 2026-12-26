@@ -80,28 +80,18 @@ export function PaymentVoucherReview({
       (total, line) => total + line.quantity * line.unitAmount,
       0,
     );
-    const tax = voucher.lines.reduce(
-      (total, line) => total + line.taxAmount,
-      0,
-    );
+    const tax = voucher.lines.reduce((total, line) => total + line.taxAmount, 0);
     return { subtotal, tax, grandTotal: subtotal + tax };
   }, [voucher.lines]);
 
-  const amountInWords = useMemo(
-    () => amountToMalayWords(totals.grandTotal),
-    [totals.grandTotal],
-  );
+  const amountInWords = useMemo(() => amountToMalayWords(totals.grandTotal), [totals.grandTotal]);
 
   return (
     <section className={styles.reviewPage}>
       <header className={styles.pageHeader}>
         <div>
           <p className={styles.stepLabel}>Step 2 of 2</p>
-          <h1>
-            {isAmendment
-              ? "Review Payment Voucher Amendment"
-              : "Review Payment Voucher"}
-          </h1>
+          <h1>{isAmendment ? "Review Payment Voucher Amendment" : "Review Payment Voucher"}</h1>
           <p className={styles.pageDescription}>
             {isAmendment
               ? "Check the corrected information before resubmitting this Payment Voucher to the assigned Director."
@@ -165,13 +155,13 @@ export function PaymentVoucherReview({
                 </div>
                 <div>
                   <dt>Recipient email</dt>
-                  <dd>{voucher.recipientEmail}</dd>
+                  <dd>
+                    {voucher.recipientEmail || "Not provided — share the secure signing link"}
+                  </dd>
                 </div>
                 <div>
                   <dt>IC / identity number</dt>
-                  <dd className={styles.monospace}>
-                    {displayValue(voucher.recipientIc)}
-                  </dd>
+                  <dd className={styles.monospace}>{displayValue(voucher.recipientIc)}</dd>
                 </div>
                 <div>
                   <dt>Malaysian</dt>
@@ -193,9 +183,7 @@ export function PaymentVoucherReview({
                 </div>
                 <div>
                   <dt>Bank account number</dt>
-                  <dd className={styles.monospace}>
-                    {displayValue(voucher.bankAccountNumber)}
-                  </dd>
+                  <dd className={styles.monospace}>{displayValue(voucher.bankAccountNumber)}</dd>
                 </div>
                 <div>
                   <dt>Purpose of payment</dt>
@@ -208,8 +196,7 @@ export function PaymentVoucherReview({
               <div className={styles.sectionHeadingRow}>
                 <h2>Payment Breakdown</h2>
                 <span className={styles.lineCount}>
-                  {voucher.lines.length}{" "}
-                  {voucher.lines.length === 1 ? "line" : "lines"}
+                  {voucher.lines.length} {voucher.lines.length === 1 ? "line" : "lines"}
                 </span>
               </div>
 
@@ -224,8 +211,7 @@ export function PaymentVoucherReview({
                 </div>
                 <div className={styles.breakdownBody}>
                   {voucher.lines.map((line, index) => {
-                    const lineTotal =
-                      line.quantity * line.unitAmount + line.taxAmount;
+                    const lineTotal = line.quantity * line.unitAmount + line.taxAmount;
                     const cells = [
                       ["Account", line.accountCode],
                       ["Description", line.description],
@@ -306,11 +292,7 @@ export function PaymentVoucherReview({
                     </span>
                   </div>
                 )}
-                <button
-                  className={styles.attachButton}
-                  onClick={onBack}
-                  type="button"
-                >
+                <button className={styles.attachButton} onClick={onBack} type="button">
                   Attach files
                 </button>
               </div>
@@ -333,10 +315,7 @@ export function PaymentVoucherReview({
             {isAmendment && (
               <div className={styles.amendmentNote}>
                 <strong>Amendment review</strong>
-                <span>
-                  The existing PV number will remain unchanged after
-                  resubmission.
-                </span>
+                <span>The existing PV number will remain unchanged after resubmission.</span>
               </div>
             )}
 
@@ -367,8 +346,7 @@ export function PaymentVoucherReview({
                 </button>
               </div>
               <span>
-                Step 2 of 2:{" "}
-                {isAmendment ? "Director Resubmission" : "Director Submission"}
+                Step 2 of 2: {isAmendment ? "Director Resubmission" : "Director Submission"}
               </span>
             </footer>
           </aside>
