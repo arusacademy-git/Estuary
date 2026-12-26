@@ -6270,3 +6270,15 @@
     border-bottom: 1px solid #e5ecf5;
   }
 }
+
+/* Purpose of Payment supplies the saved description; four visible line columns. */
+.singlePvPage .singlePvForm .lineLabels,
+.singlePvPage .singlePvForm .voucherLine {
+  grid-template-columns: minmax(160px, 1fr) 80px 120px 120px;
+}
+
+@media (max-width: 760px) {
+  .singlePvPage .singlePvForm .voucherLine {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

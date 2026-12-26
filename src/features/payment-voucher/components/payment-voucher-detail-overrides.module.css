@@ -598,3 +598,38 @@
   font-size: 11px;
   line-height: 1.4;
 }
+
+/* Keep embedded PV content inset even when shared detail layout rules load later. */
+.recordDetails.embedded {
+  display: block !important;
+}
+
+.recordDetails.embedded>.header {
+  margin: 0 0 24px !important;
+}
+
+.recordDetails.embedded> :global([class*="pvNextAction"]),
+.recordDetails.embedded> :global([class*="pvDetailLayout"]) {
+  width: calc(100% - 56px) !important;
+  margin: 0 28px 24px !important;
+}
+
+.recordDetails.embedded> :global([class*="pvDetailLayout"]) {
+  gap: 24px !important;
+}
+
+@media (max-width: 650px) {
+  .recordDetails.embedded>.header {
+    margin-bottom: 16px !important;
+  }
+
+  .recordDetails.embedded> :global([class*="pvNextAction"]),
+  .recordDetails.embedded> :global([class*="pvDetailLayout"]) {
+    width: calc(100% - 32px) !important;
+    margin: 0 16px 16px !important;
+  }
+
+  .recordDetails.embedded> :global([class*="pvDetailLayout"]) {
+    gap: 16px !important;
+  }
+}

@@ -588,6 +588,7 @@ export function FinancePendingProcessing({
     items: FinanceBankReviewItem[];
     keys: string[];
     fixed: boolean;
+    batchId?: string;
   } | null>(null);
   useEffect(() => {
     const resume = (event: Event) => {
@@ -606,6 +607,7 @@ export function FinancePendingProcessing({
           items,
           keys: items.map((i) => i.key),
           fixed: group.method === "bulk",
+          batchId: group.id,
         });
         setSlackModalOpen(true);
       }
@@ -968,6 +970,7 @@ export function FinancePendingProcessing({
         detailString(row, "accountHolderName"),
       bankName: detailString(row, "bankName"),
       bankAccountNumber: detailString(row, "bankAccountNumber"),
+      identificationNumber: detailString(row, "recipientIc"),
     };
   }
   const flowRows = processFlowKeys.map((key) =>
@@ -1034,18 +1037,26 @@ export function FinancePendingProcessing({
   async function reserveGroup(
     method: "individual" | "bulk",
     requestKey: string,
+    chosenItems?: FinanceBankReviewItem[],
   ) {
     if (!bankSteps) throw new Error("Choose payments first.");
-    return saveFinanceBankGroup({
+    const selectedItems = chosenItems ?? bankSteps;
+    const result = await saveFinanceBankGroup({
       action: "reserve",
       method,
       requestKey,
-      items: bankSteps.map((item) => ({
+      items: selectedItems.map((item) => ({
         key: item.key,
         type: item.type,
         ...preparedPayments[item.key],
+        beneficiaryName: item.beneficiaryName,
+        bankName: item.bankName,
+        bankAccountNumber: item.bankAccountNumber,
+        identificationNumber: item.identificationNumber,
       })),
     });
+    setBankSteps(selectedItems);
+    return result;
   }
   async function continueToSlack(
     method: "individual" | "bulk",
@@ -1053,6 +1064,7 @@ export function FinancePendingProcessing({
     keys: string[],
     bankCount: number,
     bankTotalCents: number,
+    rejectionReasons?: Record<string, string>,
   ) {
     if (!bankSteps) return;
     await saveFinanceBankGroup({
@@ -1062,6 +1074,7 @@ export function FinancePendingProcessing({
       bankCount,
       bankTotalCents,
       confirmed: true,
+      rejectionReasons,
     });
     const accepted = bankSteps.filter((item) => keys.includes(item.key));
     const waiting = waitingForDirectorRows.map(bankItem);
@@ -1073,7 +1086,7 @@ export function FinancePendingProcessing({
               [...accepted, ...waiting].map((item) => [item.key, item]),
             ).values(),
           ];
-    setSlackGroup({ items, keys, fixed: method === "bulk" });
+    setSlackGroup({ items, keys, fixed: method === "bulk", batchId: id });
     setBankSteps(null);
     setResumeGroup(null);
     setSlackModalOpen(true);
@@ -1728,6 +1741,7 @@ export function FinancePendingProcessing({
           initialIncludedKeys={slackGroup?.keys}
           fixedSelection={slackGroup?.fixed}
           startInReview={slackGroup?.fixed}
+          batchId={slackGroup?.batchId}
           onClose={() => {
             setSlackModalOpen(false);
             setSlackGroup(null);
@@ -1735,6 +1749,7 @@ export function FinancePendingProcessing({
           onSent={() => {
             setSlackSent(true);
             setSlackModalOpen(false);
+            window.dispatchEvent(new Event("estuary:finance-queue-changed"));
           }}
         />
       )}
@@ -1859,7 +1874,8 @@ export function FinancePendingProcessing({
                     ? (details) => preparePayment(openRow, details)
                     : undefined
                 }
-                key={`${openRow.voucher.id}-${openRow.voucher.updatedAt}`}
+                key={openRow.voucher.id}
+                onClose={closeReview}
                 onUpdated={() => {
                   void refreshVouchers();
                   window.dispatchEvent(

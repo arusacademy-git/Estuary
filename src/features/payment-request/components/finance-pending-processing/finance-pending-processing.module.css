@@ -380,9 +380,6 @@
 }
 
 .masterTable td:last-child .rowAction {
-    display: inline-flex;      
-    align-items: center;      
-    justify-content: center;   
     min-width: 76px;
     min-height: 34px;
     padding: 0 12px;
@@ -1716,4 +1713,610 @@
     .slackEditableDialog .editorAssignment {
         min-width: 145px;
     }
+}
+
+/* Finance bank chooser and four-step bulk preparation. */
+.bankWizard.bankWizard {
+    box-sizing: border-box;
+    width: min(920px, calc(100vw - 40px));
+    max-width: none;
+    max-height: calc(100dvh - 48px);
+    padding: 28px 30px 24px;
+    border: 1px solid #dce5f2;
+    border-radius: 20px;
+    color: #183659;
+    background: #fff;
+    box-shadow: 0 22px 80px #112c4540;
+    overflow-y: auto;
+    overflow-x: hidden;
+    font-family: inherit;
+}
+
+.bankWizard::backdrop {
+    background: rgb(15 34 59 / 48%);
+}
+
+.bankWizard *,
+.bankWizard *::before,
+.bankWizard *::after {
+    box-sizing: border-box;
+    min-width: 0;
+}
+
+.bankWizard>header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 18px;
+    margin-bottom: 20px;
+}
+
+.bankWizard>header>div {
+    flex: 1;
+}
+
+.bankWizard>header span {
+    display: block;
+    color: #405cff;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 1.2px;
+    text-transform: uppercase;
+    overflow-wrap: anywhere;
+}
+
+.bankWizard h2 {
+    margin: 8px 0;
+    font-size: 24px;
+    line-height: 1.3;
+    color: #13365e;
+}
+
+.bankWizard header p,
+.bankMuted {
+    margin: 6px 0 14px;
+    color: #7488a5;
+    font-size: 13px;
+    line-height: 1.6;
+}
+
+.bankWizard button {
+    font-weight: 600;
+    line-height: 1.3;
+    font-family: inherit;
+    font-size: 14px;
+    color: #1f3d63;
+    border: 1px solid #ccdaec;
+    background: white;
+    border-radius: 8px;
+    padding: 10px 14px;
+    min-height: 40px;
+    cursor: pointer;
+}
+
+.bankWizard>header>button {
+    flex: none;
+    width: 36px;
+    height: 36px;
+    min-height: 36px;
+    padding: 0;
+}
+
+.bankWizard button:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+}
+
+.bankWizard button:focus-visible,
+.bankWizard input:focus-visible,
+.bankWizard select:focus-visible {
+    outline: 3px solid #b9d1ff;
+    outline-offset: 2px;
+}
+
+.bankSummary {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    font-size: 14px;
+    margin-bottom: 18px;
+}
+
+.bankSummary button,
+.bankWizard .bankTextButton {
+    min-height: 28px;
+    padding: 4px 0;
+    border: 0;
+    background: transparent;
+    color: #3262f2;
+    font-weight: 400;
+    font-size: 12px;
+}
+
+.bankMethodCards {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    border: 0;
+    margin: 0 0 18px;
+    padding: 0;
+}
+
+.bankMethodCards label {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 20px;
+    border: 1px solid #dce5f2;
+    border-radius: 12px;
+    cursor: pointer;
+}
+
+.bankMethodCards label[data-selected="true"] {
+    border: 2px solid #203e66;
+    padding: 19px;
+    background: #f6f9fd;
+}
+
+.bankMethodCards input {
+    margin: 3px 0 0;
+    accent-color: #203e66;
+}
+
+.bankMethodCards strong {
+    display: block;
+    font-size: 15px;
+}
+
+.bankMethodCards small {
+    display: block;
+    color: #7186a5;
+    font-size: 13px;
+    line-height: 1.6;
+    margin: 8px 0 12px;
+}
+
+.bankMethodCards em {
+    display: inline-block;
+    font-size: 11px;
+    font-style: normal;
+    background: #edf2f8;
+    border-radius: 20px;
+    padding: 4px 9px;
+}
+
+.bankMethodCards label:last-child em {
+    background: #e3f5ed;
+    color: #007b62;
+}
+
+.srOnly {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    border: 0;
+}
+
+.bankHint {
+    padding: 15px 17px;
+    border: 1px solid #dce5f2;
+    background: #f5f8fc;
+    border-radius: 12px;
+    font-size: 13px;
+    line-height: 1.6;
+    margin: 16px 0;
+}
+
+.bankHint>strong {
+    display: block;
+    font-weight: 600;
+}
+
+.bankHint>small {
+    display: block;
+    color: #7488a5;
+}
+
+.bankHint>button {
+    margin-top: 10px;
+}
+
+.bankHow {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 14px;
+    margin-top: 10px;
+    font-size: 12px;
+    color: #6d82a1;
+}
+
+.bankHow span {
+    display: flex;
+    align-items: flex-start;
+    gap: 7px;
+}
+
+.bankHow b {
+    flex: none;
+    display: inline-grid;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    border-radius: 5px;
+    background: #e8efff;
+    color: #3861ee;
+}
+
+.bankProgress {
+    list-style: none;
+    display: flex;
+    margin: 18px 0 22px;
+    padding: 16px 0 0;
+    border-top: 1px solid #e7edf5;
+    gap: 8px;
+}
+
+.bankProgress li {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex: 1;
+    color: #91a0b5;
+    font-size: 12px;
+    line-height: 1.4;
+}
+
+.bankProgress li:not(:last-child)::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: #dce6f6;
+    min-width: 10px;
+    margin-left: 4px;
+}
+
+.bankProgress b {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    width: 23px;
+    height: 23px;
+    border-radius: 50%;
+    background: #eef2f8;
+    font-size: 11px;
+}
+
+.bankProgress li[data-active="true"] {
+    color: #203e66;
+    font-weight: 600;
+}
+
+.bankProgress li[data-active="true"] b {
+    color: #fff;
+    background: #203e66;
+}
+
+.bankProgress li[data-complete="true"] {
+    color: #173659;
+}
+
+.bankProgress li[data-complete="true"] b {
+    color: #fff;
+    background: #0ca65b;
+}
+
+.bankProgress li[data-complete="true"]::after {
+    background: #0ca65b;
+}
+
+.bankTable {
+    margin: 14px 0;
+    border: 1px solid #dce5f2;
+    border-radius: 12px;
+    overflow: hidden;
+}
+
+.bankTable table {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.bankTable th {
+    background: #f2f5fa;
+    text-align: left;
+    padding: 12px;
+    color: #6d82a1;
+    font-weight: 500;
+    font-size: 10px;
+    letter-spacing: 0.6px;
+    text-transform: uppercase;
+}
+
+.bankTable td {
+    padding: 12px;
+    border-top: 1px solid #e7edf6;
+    overflow-wrap: anywhere;
+    vertical-align: middle;
+}
+
+.bankTable th:last-child,
+.bankTable td:last-child {
+    text-align: right;
+}
+
+.bankTable small {
+    display: block;
+    margin-top: 4px;
+    font-size: 11px;
+    color: #7d8fa8;
+}
+
+.bankTable tfoot th {
+    font-size: 12px;
+}
+
+.bankTable input:not([type="checkbox"]),
+.bankTable select {
+    width: 100%;
+    font: inherit;
+    font-size: 12px;
+    min-height: 36px;
+    border: 1px solid #ccdaec;
+    border-radius: 7px;
+    background: #fff;
+    color: #203e66;
+    padding: 7px;
+}
+
+.bankTable label {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+}
+
+.bankWizard input[type="checkbox"],
+.bankWizard input[type="radio"] {
+    accent-color: #203e66;
+    width: 16px;
+    height: 16px;
+    flex: none;
+}
+
+.bankTable tr[data-missing="true"] {
+    background: #fffbf1;
+}
+
+.bankTable tr[data-rejected="true"] {
+    background: #fff8f8;
+    color: #a04b51;
+}
+
+.bankToolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
+}
+
+.bankToolbar>small {
+    color: #7387a4;
+    font-size: 12px;
+}
+
+.bankToolbar .flowTypeTabs {
+    margin: 0;
+    flex-wrap: wrap;
+}
+
+.bankWarning {
+    color: #a66a00;
+    font-size: 12px;
+}
+
+.bankDownloads {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    margin: 16px 0 10px;
+}
+
+.bankWizard button.bankPrimary {
+    background: #203e66;
+    border-color: #203e66;
+    color: #fff;
+}
+
+.bankNotice {
+    padding: 14px 16px;
+    margin-top: 16px;
+    background: #f5efff;
+    color: #6942b5;
+    border: 1px solid #e3d7ff;
+    border-radius: 9px;
+    font-size: 13px;
+    line-height: 1.6;
+}
+
+.bankSectionTitle {
+    margin: 22px 0 8px;
+    font-size: 15px;
+    font-weight: 600;
+}
+
+.bankMatchGrid {
+    display: grid;
+    grid-template-columns: 1.1fr 0.8fr 1.1fr 0.8fr;
+    gap: 12px;
+    align-items: end;
+}
+
+.bankMatchGrid label {
+    display: grid;
+    gap: 8px;
+    font-size: 12px;
+    color: #768aa7;
+}
+
+.bankMatchGrid input,
+.bankMatchGrid output {
+    display: block;
+    width: 100%;
+    min-height: 42px;
+    padding: 10px;
+    border: 1px solid #ccdaec;
+    border-radius: 8px;
+    font: inherit;
+    font-size: 14px;
+    color: #173659;
+}
+
+.bankMatchGrid output {
+    background: #f3f6fb;
+    border-color: #f3f6fb;
+}
+
+.bankMatchGrid>span {
+    display: grid;
+    place-items: center;
+    min-height: 42px;
+    background: #fff6df;
+    border: 1px solid #f8e0a2;
+    border-radius: 8px;
+    font-size: 13px;
+    color: #a36900;
+}
+
+.bankMatchGrid>span[data-match="true"] {
+    color: #008665;
+    background: #e5f6ee;
+    border-color: #bce8d4;
+}
+
+.bankConfirmCheck {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 12px;
+    margin: 16px 0;
+    border: 1px solid #dce5f2;
+    border-radius: 9px;
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.bankWizard>footer.bankFooter {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-top: 24px;
+    padding-top: 20px;
+    border-top: 1px solid #e7edf5;
+}
+
+.bankFooter>span {
+    flex: 1;
+    text-align: right;
+    font-size: 12px;
+    color: #7086a4;
+}
+
+.bankWizard .bankFooter .bankCancel {
+    border: 0;
+    color: #c13535;
+    background: transparent;
+    text-decoration: underline;
+}
+
+@media (max-width: 680px) {
+    .bankWizard.bankWizard {
+        width: calc(100vw - 20px);
+        max-height: calc(100dvh - 20px);
+        padding: 20px 16px;
+        border-radius: 15px;
+    }
+
+    .bankWizard h2 {
+        font-size: 21px;
+    }
+
+    .bankMethodCards {
+        grid-template-columns: 1fr;
+    }
+
+    .bankHow {
+        grid-template-columns: 1fr 1fr;
+    }
+
+    .bankProgress {
+        flex-wrap: wrap;
+        gap: 12px;
+    }
+
+    .bankProgress li {
+        flex-basis: 42%;
+    }
+
+    .bankMatchGrid {
+        grid-template-columns: 1fr 1fr;
+    }
+
+    .bankTable th,
+    .bankTable td {
+        padding: 8px 6px;
+        font-size: 11px;
+    }
+
+    .bankTable input:not([type="checkbox"]),
+    .bankTable select {
+        font-size: 11px;
+        padding: 5px;
+    }
+
+    .bankWizard>footer.bankFooter>span {
+        flex-basis: 100%;
+        order: -1;
+    }
+
+    .bankFooter>button.bankPrimary {
+        flex: 1;
+    }
+}
+
+.bankWizard>header {
+    padding: 0;
+}
+
+.bankWizard>footer.bankFooter {
+    padding: 20px 0 0;
+}
+
+.bankWizard>footer.bankFooter button {
+    font-size: 14px;
+    min-height: 42px;
+}
+
+/* White wizard controls use the same navy hover as batch actions. */
+.bankWizard button:not(.bankPrimary):not(.bankTextButton):not(.bankCancel):not(:disabled):hover {
+    background: #203e66;
+    border-color: #203e66;
+    color: #fff;
+}
+
+/* Keep the native modal centred even when the app resets dialog margins. */
+.bankWizard.bankWizard {
+    position: fixed;
+    inset: 0;
+    margin: auto;
+    height: fit-content;
 }

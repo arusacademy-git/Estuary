@@ -3611,23 +3611,19 @@
 }
 
 .manualPrototype .manualLinesTable th:nth-child(1) {
-  width: 31%;
+  width: 46%;
 }
 
 .manualPrototype .manualLinesTable th:nth-child(2) {
-  width: 37%;
+  width: 12%;
 }
 
 .manualPrototype .manualLinesTable th:nth-child(3) {
-  width: 8%;
+  width: 22%;
 }
 
 .manualPrototype .manualLinesTable th:nth-child(4) {
-  width: 12%;
-}
-
-.manualPrototype .manualLinesTable th:nth-child(5) {
-  width: 12%;
+  width: 20%;
 }
 
 .manualPrototype .manualLinesTable :is(input, select) {
@@ -3890,5 +3886,680 @@
   .manualPrototype .manualLinesSummary .amountInWordsBox {
     border-right: 0;
     border-bottom: 1px solid #dce5f1;
+  }
+}
+
+/* Simple Google Sheet link import and row setup. */
+.googleLinkPanel {
+  --bulk-navy: #0f2f57;
+  --bulk-muted: #536b8c;
+  --bulk-border: #d7dee8;
+}
+
+.googleLinkPanel .pageHeading h1 {
+  font-size: 24px;
+  line-height: 1.35;
+}
+
+.googleLinkPanel p,
+.googleLinkPanel input,
+.googleLinkPanel select,
+.googleLinkPanel button,
+.googleLinkPanel a {
+  font-size: 14px;
+}
+
+.googleSteps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 28px;
+  padding: 0;
+  margin: 0 0 22px;
+  list-style: none;
+  color: #0f2f57;
+  font-size: 14px;
+}
+
+.googleTemplateCard {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 24px;
+  margin: 0 0 24px;
+  background: #f7faff;
+  border: 1px solid #d7dee8;
+  border-radius: 16px;
+}
+
+.googleTemplateCard h2 {
+  margin: 0 0 8px;
+  font-size: 18px;
+  color: #0f2f57;
+}
+
+.googleTemplateCard p {
+  margin: 0;
+  color: #536b8c;
+  line-height: 1.6;
+}
+
+.googleTemplateCard a {
+  white-space: nowrap;
+  padding: 11px 18px;
+  border: 1px solid #bccfe9;
+  border-radius: 10px;
+  background: #fff;
+  color: #0f2f57;
+  text-decoration: none;
+}
+
+.googleRequester {
+  display: grid;
+  gap: 8px;
+  max-width: 560px;
+  margin-bottom: 22px;
+}
+
+.googleRequester>span,
+.googlePaymentGrid label>span {
+  font-size: 12px;
+  color: #536b8c;
+  font-weight: 500;
+}
+
+.googleRequester input,
+.googlePaymentGrid input,
+.googlePaymentGrid select {
+  box-sizing: border-box;
+  min-width: 0;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 14px;
+  border: 1px solid #c7d8ee;
+  border-radius: 10px;
+  color: #0f2f57;
+  background: #fff;
+}
+
+.googleRequester input[readonly],
+.googlePaymentGrid input[readonly] {
+  background: #f7f9fc;
+}
+
+.googleRequester small,
+.googlePaymentGrid small {
+  font-size: 12px;
+  color: #536b8c;
+  line-height: 1.5;
+}
+
+.googlePaymentList {
+  display: grid;
+  gap: 20px;
+}
+
+.googlePaymentCard {
+  padding: 24px;
+  border: 1px solid #d7dee8;
+  border-radius: 14px;
+  background: #fff;
+  min-width: 0;
+}
+
+.googlePaymentHeading {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 20px;
+  margin-bottom: 20px;
+}
+
+.googlePaymentHeading h3 {
+  margin: 0 0 8px;
+  font-size: 16px;
+  color: #0f2f57;
+}
+
+.googlePaymentHeading p {
+  margin: 0;
+  line-height: 1.5;
+  color: #536b8c;
+  overflow-wrap: anywhere;
+}
+
+.googlePaymentHeading>strong {
+  white-space: nowrap;
+  font-size: 16px;
+}
+
+.googlePaymentGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px 24px;
+}
+
+.googlePaymentGrid label {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  align-content: start;
+}
+
+.googleRowErrors {
+  margin: 16px 0 0;
+  padding-left: 18px;
+  color: #b42318;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.googleLinkPanel .primary {
+  min-height: 42px;
+  padding: 10px 18px;
+  font-size: 14px;
+  border-radius: 10px;
+}
+
+.googleLinkPanel .googleSheetForm {
+  align-items: start;
+  gap: 16px;
+}
+
+.googleLinkPanel .googleSheetForm .primary {
+  align-self: center;
+}
+
+@media(max-width:760px) {
+  .googleTemplateCard {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 18px;
+  }
+
+  .googleTemplateCard a {
+    text-align: center;
+    white-space: normal;
+  }
+
+  .googlePaymentGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .googlePaymentCard {
+    padding: 18px;
+  }
+
+  .googlePaymentHeading {
+    flex-direction: column;
+    gap: 10px;
+  }
+}
+
+.googleLinkPanel .sectionHeading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px 24px;
+  margin-bottom: 20px;
+}
+
+.googleLinkPanel .sectionHeading>div {
+  flex: 1 1 360px;
+  min-width: 0;
+}
+
+.googleLinkPanel .sectionHeading h2 {
+  margin: 0 0 10px;
+  font-size: 18px;
+  line-height: 1.4;
+}
+
+.googleLinkPanel .sectionHeading p {
+  margin: 0;
+  line-height: 1.6;
+}
+
+.googleLinkPanel .sectionHeading>span {
+  flex: 0 1 auto;
+  text-align: left;
+}
+
+@media(max-width:760px) {
+  .googleLinkPanel .sectionHeading {
+    flex-direction: column;
+  }
+
+  .googleLinkPanel .sectionHeading>div {
+    flex: none;
+    width: 100%;
+  }
+}
+
+/* Compact Google import prototype: one shared header, import card and requester rail. */
+.multiplePvPage .bulkHeader {
+  padding: 24px;
+  margin-bottom: 20px;
+}
+
+.multiplePvPage .multipleHeaderRow h1 {
+  font-size: 26px;
+  line-height: 1.3;
+}
+
+.multiplePvPage .multipleHeaderCopy {
+  margin: 8px 0 16px;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.multiplePvPage .methodTab {
+  min-height: 36px;
+  padding: 9px 16px;
+  font-size: 13px;
+}
+
+.googleHeaderProgress {
+  display: flex;
+  list-style: none;
+  padding: 20px 0 0;
+  margin: 20px 0 0;
+  border-top: 1px solid #e5ebf4;
+  gap: 18px;
+}
+
+.googleHeaderProgress li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+  color: #8291a8;
+}
+
+.googleHeaderProgress li:not(:last-child)::after {
+  content: "";
+  height: 1px;
+  background: #dce6f3;
+  flex: 1;
+  margin-left: 8px;
+  min-width: 16px;
+}
+
+.googleHeaderProgress li>b {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #eef2f8;
+  font-size: 12px;
+}
+
+.googleHeaderProgress li>div {
+  display: grid;
+  gap: 4px;
+}
+
+.googleHeaderProgress strong {
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.googleHeaderProgress span {
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.googleHeaderProgress li[data-state="active"] {
+  color: #203f68;
+}
+
+.googleHeaderProgress li[data-state="active"]>b {
+  background: #203f68;
+  color: white;
+}
+
+.googleHeaderProgress li[data-state="done"]>b {
+  background: #e4f5eb;
+  color: #159653;
+}
+
+.multiplePvPage .googleLinkPanel {
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+}
+
+.googleImportLayout {
+  display: grid;
+  grid-template-columns: minmax(0, 2.75fr) minmax(240px, 1fr);
+  align-items: start;
+  gap: 24px;
+  margin-bottom: 22px;
+}
+
+.googleImportCard,
+.googleImportAside {
+  min-width: 0;
+  border: 1px solid #dce5f1;
+  border-radius: 16px;
+  background: #fff;
+}
+
+.googleImportCard {
+  padding: 24px 28px;
+}
+
+.googleImportStep {
+  display: flex;
+  gap: 16px;
+}
+
+.googleImportStep+.googleImportStep {
+  border-top: 1px solid #e8edf5;
+  margin-top: 26px;
+  padding-top: 26px;
+}
+
+.googleStepTile {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: #edf3ff;
+  color: #346cff;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.googleStepBody {
+  flex: 1;
+  min-width: 0;
+}
+
+.googleStepBody h2 {
+  margin: 0 0 8px;
+  color: #203f68;
+  font-size: 17px;
+  line-height: 1.4;
+  font-weight: 600;
+}
+
+.googleStepBody p {
+  margin: 0;
+  color: #7084a3;
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+.googleStepHeading {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 24px;
+}
+
+.googleStepHeading>div {
+  min-width: 0;
+  flex: 1;
+}
+
+.googleTemplateButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex: none;
+  padding: 10px 14px;
+  border: 1px solid #d6e1ef;
+  border-radius: 9px;
+  color: #203f68;
+  text-decoration: none;
+  font-size: 12px !important;
+  font-weight: 600;
+  background: #fff;
+  white-space: nowrap;
+}
+
+.googleTemplateButton svg {
+  color: #19a55b;
+}
+
+.googleCompactLinkRow {
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.googleCompactLink {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+  padding: 0 13px;
+  border: 1px solid #cbd9ed;
+  border-radius: 9px;
+  background: #fff;
+}
+
+.googleCompactLink:focus-within {
+  outline: 2px solid #aec7ff;
+  outline-offset: 2px;
+}
+
+.googleLinkGlyph {
+  flex: none;
+  color: #8c9bb0;
+  font-size: 16px;
+}
+
+.googleCompactLink input {
+  box-sizing: border-box;
+  min-width: 0;
+  width: 100%;
+  min-height: 44px;
+  border: 0;
+  outline: 0;
+  padding: 11px 0;
+  color: #203f68;
+  background: transparent;
+  font-size: 13px;
+}
+
+.googleCompactLink input::placeholder {
+  color: #99a9be;
+}
+
+.googleCompactLinkRow .primary {
+  min-height: 44px;
+  white-space: nowrap;
+  font-size: 13px;
+}
+
+.googleSharingHint {
+  display: block;
+  margin-top: 10px;
+  color: #7084a3;
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.googleImportAside {
+  padding: 22px;
+}
+
+.googleImportAside section+section {
+  margin-top: 20px;
+  padding-top: 20px;
+  border-top: 1px solid #e8edf5;
+}
+
+.googleImportAside h2 {
+  margin: 0 0 14px;
+  color: #71839f;
+  font-size: 10px;
+  line-height: 1.5;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: .12em;
+}
+
+.googleRequesterIdentity {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.googleRequesterAvatar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: #e9f0ff;
+  color: #4774e8;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.googleRequesterIdentity>div {
+  min-width: 0;
+  flex: 1;
+}
+
+.googleRequesterIdentity strong {
+  display: block;
+  color: #203f68;
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.googleRequesterIdentity label {
+  display: block;
+}
+
+.googleRequesterIdentity input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  margin: 0;
+  color: #71839f;
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.googleImportAside p {
+  color: #71839f;
+  font-size: 11px;
+  line-height: 1.65;
+  margin: 12px 0 0;
+}
+
+.googleSheetChecklist {
+  display: grid;
+  gap: 10px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  color: #405978;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.googleSheetChecklist li {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+}
+
+.googleSheetChecklist li>span {
+  color: #1aab60;
+  font-weight: 600;
+}
+
+.googleScreenReaderOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media(max-width:1000px) {
+  .googleImportLayout {
+    grid-template-columns: minmax(0, 1fr) 250px;
+    gap: 18px;
+  }
+
+  .googleStepHeading {
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .googleImportCard {
+    padding: 22px;
+  }
+}
+
+@media(max-width:760px) {
+  .multiplePvPage .bulkHeader {
+    padding: 20px;
+  }
+
+  .multiplePvPage .multipleHeaderRow h1 {
+    font-size: 23px;
+  }
+
+  .googleImportLayout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+
+  .googleHeaderProgress {
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .googleHeaderProgress li:not(:last-child)::after {
+    display: none;
+  }
+
+  .googleCompactLinkRow {
+    flex-direction: column;
+  }
+
+  .googleImportCard {
+    padding: 20px 16px;
+  }
+
+  .googleImportStep {
+    gap: 10px;
+  }
+
+  .googleTemplateButton {
+    white-space: normal;
+  }
+
+  .googleImportAside {
+    padding: 20px;
   }
 }

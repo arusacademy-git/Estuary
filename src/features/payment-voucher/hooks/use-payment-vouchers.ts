@@ -3,6 +3,7 @@
 import {
   useCallback,
   useEffect,
+  useRef,
   useState,
 } from 'react';
 
@@ -17,6 +18,9 @@ const PAYMENT_VOUCHER_CACHE_TTL_MS = 60_000;
 let cachedRecords: PaymentVoucherRecord[] | null = null;
 let cachedAt = 0;
 let pendingRequest: Promise<PaymentVoucherRecord[]> | null = null;
+let latestRequest = 0;
+const CHANGED_EVENT = "estuary:payment-vouchers-changed";
+const CHANGED_STORAGE_KEY = "estuary:payment-vouchers-updated";
 
 function readFreshCache() {
   if (
@@ -40,10 +44,13 @@ async function loadPaymentVouchers(force = false) {
     return pendingRequest;
   }
 
+  const version = ++latestRequest;
   const request = fetchPaymentVouchers()
     .then((records) => {
-      cachedRecords = records;
-      cachedAt = Date.now();
+      if (version === latestRequest) {
+        cachedRecords = records;
+        cachedAt = Date.now();
+      }
       return records;
     })
     .finally(() => {
@@ -63,22 +70,22 @@ export function usePaymentVouchers() {
   );
   const [isLoading, setIsLoading] = useState(!initialRecords);
   const [error, setError] = useState('');
+  const mounted = useRef(false);
+  const loadSequence = useRef(0);
 
-  const load = useCallback(async (force = false) => {
-    setIsLoading(true);
+  const load = useCallback(async (force = false, background = false) => {
+    const sequence = ++loadSequence.current;
+    if (!background) setIsLoading(true);
     setError('');
-
     try {
-      setRecords(await loadPaymentVouchers(force));
+      const next = await loadPaymentVouchers(force);
+      if (mounted.current && sequence === loadSequence.current) setRecords(next);
     } catch (loadError) {
-      setRecords([]);
-      setError(
-        loadError instanceof Error
-          ? loadError.message
-          : 'Payment Vouchers could not be loaded.',
-      );
+      if (mounted.current && sequence === loadSequence.current)
+        setError(loadError instanceof Error ? loadError.message : 'Payment Vouchers could not be loaded.');
+      // Keep the last saved list during temporary background failures.
     } finally {
-      setIsLoading(false);
+      if (mounted.current && sequence === loadSequence.current) setIsLoading(false);
     }
   }, []);
 
@@ -91,7 +98,31 @@ export function usePaymentVouchers() {
   }, [refresh]);
 
   useEffect(() => {
-    void load(false);
+    mounted.current = true;
+    // A newly opened My Requests must verify server state, even with a fresh local cache.
+    void load(true, true);
+    const reload = () => {
+      if (document.visibilityState === 'visible') void load(true, true);
+    };
+    const storedUpdate = (event: StorageEvent) => {
+      if (event.key === CHANGED_STORAGE_KEY) reload();
+    };
+    window.addEventListener(CHANGED_EVENT, reload);
+    window.addEventListener('estuary:finance-queue-changed', reload);
+    window.addEventListener('focus', reload);
+    window.addEventListener('storage', storedUpdate);
+    document.addEventListener('visibilitychange', reload);
+    // Covers Finance finishing on a different computer; never polls a hidden tab.
+    const timer = window.setInterval(reload, 30_000);
+    return () => {
+      mounted.current = false;
+      window.clearInterval(timer);
+      window.removeEventListener(CHANGED_EVENT, reload);
+      window.removeEventListener('estuary:finance-queue-changed', reload);
+      window.removeEventListener('focus', reload);
+      window.removeEventListener('storage', storedUpdate);
+      document.removeEventListener('visibilitychange', reload);
+    };
   }, [load]);
 
   return {

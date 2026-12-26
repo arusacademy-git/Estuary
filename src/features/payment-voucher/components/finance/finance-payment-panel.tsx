@@ -19,7 +19,7 @@ import {
   notifyStaffPvInactive,
   notifyStaffSignedPvReturned,
 } from "@/features/payment-voucher/notifications/payment-voucher-notifications";
-import { previewPaymentVoucherPdf } from "@/features/payment-voucher/pdf/download-payment-voucher-pdf";
+import { previewPaymentVoucherPdf, downloadPaymentVoucherPdf } from "@/features/payment-voucher/pdf/download-payment-voucher-pdf";
 import { PaymentVoucherReviewDetails } from "@/features/payment-voucher/components/shared/payment-voucher-review-modal";
 import type { BetaAccount } from "@/lib/auth/beta-accounts";
 
@@ -35,27 +35,32 @@ type FinanceProcessingPanelProps = {
   finance: BetaAccount;
   voucher: PaymentVoucherRecord;
   onUpdated: () => void | Promise<void>;
+  onClose?: () => void;
   onProcessingStarted?: (voucherId: string) => void;
 };
 
 const today = () =>
-  new Date(Date.now() - new Date().getTimezoneOffset() * 60_000)
-    .toISOString()
-    .slice(0, 10);
+  new Date(Date.now() - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
 
 export function FinanceProcessingPanel({
   finance,
-  voucher,
+  voucher: initialVoucher,
   onUpdated,
+  onClose,
   onProcessingStarted,
   onPreparePayment,
 }: FinanceProcessingPanelProps) {
-  const [paymentDate, setPaymentDate] = useState(
-    voucher.paymentDate || today(),
-  );
-  const [financeRemarks, setFinanceRemarks] = useState(
-    voucher.paymentRemarks || "",
-  );
+  const [savedVoucher, setSavedVoucher] = useState<PaymentVoucherRecord | null>(null);
+  const voucher = savedVoucher?.id === initialVoucher.id &&
+    (Date.parse(savedVoucher.updatedAt) || 0) >= (Date.parse(initialVoucher.updatedAt) || 0)
+    ? savedVoucher : initialVoucher;
+  function refreshInBackground() {
+    void Promise.resolve().then(onUpdated).catch(() => {
+      console.error("The saved PV could not be refreshed in the Finance list.");
+    });
+  }
+  const [paymentDate, setPaymentDate] = useState(voucher.paymentDate || today());
+  const [financeRemarks, setFinanceRemarks] = useState(voucher.paymentRemarks || "");
   const [paymentProcessed, setPaymentProcessed] = useState(false);
   const [processing, setProcessing] = useState(false);
   const [message, setMessage] = useState("");
@@ -63,16 +68,14 @@ export function FinanceProcessingPanel({
   const [showInactiveForm, setShowInactiveForm] = useState(false);
   const [inactiveRemarks, setInactiveRemarks] = useState("");
   const [transactionProof, setTransactionProof] = useState<File | null>(null);
-  const [archiveConfirmed, setArchiveConfirmed] = useState(false);
   const [showReturnForm, setShowReturnForm] = useState(false);
   const [returnRemarks, setReturnRemarks] = useState("");
-  const [signedPvPreviewed, setSignedPvPreviewed] = useState(false);
+  const [signedPvReviewed, setSignedPvReviewed] = useState(false);
   const [showSignedPvPreview, setShowSignedPvPreview] = useState(false);
 
-  const isPaymentProcessingStage = [
-    "APPROVED_FOR_PAYMENT",
-    "FINANCE_PROCESSING",
-  ].includes(voucher.status);
+  const isPaymentProcessingStage = ["APPROVED_FOR_PAYMENT", "FINANCE_PROCESSING"].includes(
+    voucher.status,
+  );
   const isWaitingForBankApproval = voucher.status === "PAYMENT_PROCESSED";
   const isGenerationStage = voucher.status === "APPROVED_IN_BANK";
   const isWaitingForSignature = [
@@ -82,16 +85,7 @@ export function FinanceProcessingPanel({
   ].includes(voucher.status);
   const isFinalVerification = voucher.status === "PENDING_FINANCE_VERIFICATION";
 
-  const canMarkInactive = [
-    "APPROVED_FOR_PAYMENT",
-    "FINANCE_PROCESSING",
-    "PAYMENT_PROCESSED",
-    "APPROVED_IN_BANK",
-    "AWAITING_RECIPIENT_SIGNATURE",
-    "AWAITING_STAFF_CONFIRMATION",
-    "PENDING_FINANCE_VERIFICATION",
-    "AWAITING_SIGNED_PV_UPLOAD",
-  ].includes(voucher.status);
+  const canMarkInactive = ["APPROVED_FOR_PAYMENT", "FINANCE_PROCESSING"].includes(voucher.status);
 
   async function markPaymentProcessed() {
     if (!paymentDate || !paymentProcessed) return;
@@ -122,23 +116,18 @@ export function FinanceProcessingPanel({
         paymentDate,
         paymentReference: voucher.voucherNumber,
         paymentRemarks: financeRemarks.trim() || undefined,
-        paymentProofFileName:
-          voucher.paymentProofFileName || voucher.receiptFileName || undefined,
+        paymentProofFileName: voucher.paymentProofFileName || voucher.receiptFileName || undefined,
       });
 
-      const processedVoucher = await markPaymentVoucherPaymentProcessed(
-        voucher.id,
-        finance.id,
-      );
-      await onUpdated();
+      const processedVoucher = await markPaymentVoucherPaymentProcessed(voucher.id, finance.id);
+      setSavedVoucher(processedVoucher);
+      refreshInBackground();
       setMessage(
         `${processedVoucher.voucherNumber} was marked as payment processed and is waiting for Director bank approval.`,
       );
     } catch (caught) {
       setError(
-        caught instanceof Error
-          ? caught.message
-          : "The payment could not be marked as processed.",
+        caught instanceof Error ? caught.message : "The payment could not be marked as processed.",
       );
     } finally {
       setProcessing(false);
@@ -150,16 +139,13 @@ export function FinanceProcessingPanel({
     setProcessing(true);
     setError("");
     try {
-      await uploadPaymentVoucherProof(voucher.id, finance.id, transactionProof);
+      const updated = await uploadPaymentVoucherProof(voucher.id, finance.id, transactionProof);
+      setSavedVoucher(updated);
       setTransactionProof(null);
-      await onUpdated();
-      setMessage(
-        "Transaction proof uploaded. Payment timing is complete; generate the PV next.",
-      );
+      refreshInBackground();
+      setMessage("Transaction proof uploaded. Payment timing is complete; generate the PV next.");
     } catch (caught) {
-      setError(
-        caught instanceof Error ? caught.message : "Proof upload failed.",
-      );
+      setError(caught instanceof Error ? caught.message : "Proof upload failed.");
     } finally {
       setProcessing(false);
     }
@@ -171,20 +157,17 @@ export function FinanceProcessingPanel({
     setError("");
 
     try {
-      const generatedVoucher = await recordPaymentVoucherPdfGenerated(
-        voucher.id,
-        finance.id,
-      );
+      const generatedVoucher = await recordPaymentVoucherPdfGenerated(voucher.id, finance.id);
+      setSavedVoucher(generatedVoucher);
       notifyStaffPdfReady(generatedVoucher, finance);
-      await onUpdated();
+      onClose?.();
+      refreshInBackground();
       setMessage(
         "PV generated. The requester can now send it to the external recipient for signing.",
       );
     } catch (caught) {
       setError(
-        caught instanceof Error
-          ? caught.message
-          : "The Payment Voucher could not be generated.",
+        caught instanceof Error ? caught.message : "The Payment Voucher could not be generated.",
       );
     } finally {
       setProcessing(false);
@@ -210,8 +193,9 @@ export function FinanceProcessingPanel({
         cleanedRemarks,
       );
 
+      setSavedVoucher(updatedVoucher);
       notifyStaffPvInactive(updatedVoucher, finance);
-      await onUpdated();
+      refreshInBackground();
       setInactiveRemarks("");
       setShowInactiveForm(false);
       setMessage(
@@ -253,40 +237,26 @@ export function FinanceProcessingPanel({
   }
 
   async function archivePaymentVoucher() {
-    if (
-      (!transactionProof && !voucher.paymentProofUploadedAt) ||
-      !archiveConfirmed
-    )
-      return;
+    if (!signedPvReviewed) return;
 
     setProcessing(true);
     setMessage("");
     setError("");
 
     try {
-      if (transactionProof)
-        await uploadPaymentVoucherProof(
-          voucher.id,
-          finance.id,
-          transactionProof,
-        );
-      await savePaymentVoucherFinanceInformation(voucher.id, {
-        financeId: finance.id,
-        paymentDate: voucher.paymentDate || paymentDate,
-        paymentReference: voucher.voucherNumber,
-        paymentRemarks: financeRemarks.trim() || voucher.paymentRemarks,
-        paymentProofFileName:
-          transactionProof?.name ?? voucher.paymentProofFileName,
-      });
-
-      const completedVoucher = await completePaymentVoucher(
-        voucher.id,
-        finance.id,
-      );
+      const completedVoucher = await completePaymentVoucher(voucher.id, finance.id);
+      setSavedVoucher(completedVoucher);
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new Event("estuary:payment-vouchers-changed"));
+        try {
+          window.localStorage.setItem("estuary:payment-vouchers-updated", String(Date.now()));
+        } catch { /* Cross-tab refresh is optional when browser storage is unavailable. */ }
+      }
       notifyStaffPvCompleted(completedVoucher, finance);
-      await onUpdated();
+      onClose?.();
+      refreshInBackground();
       setMessage(
-        "The signed PV and transaction proof were verified. The record is completed, archived and locked in Payment Records.",
+        "The signed PV was verified. The record is completed, archived and locked in Payment Records.",
       );
     } catch (caught) {
       setError(
@@ -316,8 +286,10 @@ export function FinanceProcessingPanel({
         finance.id,
         remarks,
       );
+      setSavedVoucher(returnedVoucher);
+      setSignedPvReviewed(false);
       notifyStaffSignedPvReturned(returnedVoucher, finance);
-      await onUpdated();
+      refreshInBackground();
       setShowReturnForm(false);
       setReturnRemarks("");
       setMessage("The signed PV was returned to the requester for correction.");
@@ -334,7 +306,7 @@ export function FinanceProcessingPanel({
 
   async function previewSignedPaymentVoucher() {
     if (voucher.signedPvDataUrl) {
-      setSignedPvPreviewed(true);
+      setSignedPvReviewed(true);
       setShowSignedPvPreview(true);
       setMessage("Signed PV opened for Finance verification.");
       setError("");
@@ -347,7 +319,7 @@ export function FinanceProcessingPanel({
 
     try {
       await previewPaymentVoucherPdf(voucher);
-      setSignedPvPreviewed(true);
+      setSignedPvReviewed(true);
       setMessage("Signed PV opened for Finance verification.");
     } catch (caught) {
       setError(
@@ -360,18 +332,29 @@ export function FinanceProcessingPanel({
     }
   }
 
-  function downloadSignedPaymentVoucher() {
-    if (!voucher.signedPvDataUrl) {
-      void previewSignedPaymentVoucher();
-      return;
+  async function downloadSignedPaymentVoucher() {
+    setProcessing(true);
+    setError("");
+    try {
+      if (voucher.signedPvDataUrl) {
+        const link = document.createElement("a");
+        link.href = voucher.signedPvDataUrl;
+        link.download = voucher.signedPvFileName || `${voucher.voucherNumber}-signed.pdf`;
+        link.click();
+      } else {
+        if (!voucher.recipientSignatureDataUrl) throw new Error("The signed PV is not available. Refresh the request and try again.");
+        await downloadPaymentVoucherPdf(voucher);
+      }
+      setSignedPvReviewed(true);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "The signed PV could not be downloaded.");
+    } finally {
+      setProcessing(false);
     }
-
-    const link = document.createElement("a");
-    link.href = voucher.signedPvDataUrl;
-    link.download =
-      voucher.signedPvFileName || `${voucher.voucherNumber}-signed.pdf`;
-    link.click();
   }
+
+  if (finance.id === voucher.submitterId)
+    return <p>Another Finance user must process and verify your Payment Voucher.</p>;
 
   return (
     <div className={styles.workspace}>
@@ -473,31 +456,28 @@ export function FinanceProcessingPanel({
             <span>Finance payment is processed</span>
             <strong>Waiting for Director approval in the bank</strong>
             <p>
-              The PV can only be generated after the Director confirms Approved
-              in bank from the Finance payment list.
+              The PV can only be generated after the Director confirms Approved in bank from the
+              Finance payment list.
             </p>
           </section>
         )}
 
         {isGenerationStage && (
           <>
+            {!voucher.paymentProofUploadedAt && <>
             <label className={styles.transactionProofUpload}>
               <span>
-                Payment transaction proof · required within 24 elapsed hours of
-                submission
+                Payment transaction proof · required within 24 elapsed hours of submission
               </span>
               <input
                 accept=".pdf,.png,.jpg,.jpeg"
                 type="file"
-                onChange={(event) =>
-                  selectTransactionProof(event.target.files?.[0])
-                }
+                onChange={(event) => selectTransactionProof(event.target.files?.[0])}
               />
               <small>
                 {voucher.paymentProofUploadedAt
                   ? `Uploaded: ${voucher.paymentProofFileName}`
-                  : (transactionProof?.name ??
-                    "PDF, JPG or PNG · maximum 10 MB")}
+                  : (transactionProof?.name ?? "PDF, JPG or PNG · maximum 10 MB")}
               </small>
             </label>
             <button
@@ -508,6 +488,7 @@ export function FinanceProcessingPanel({
             >
               Upload transaction proof
             </button>
+            </>}
             <dl className={styles.verificationSummary}>
               <div>
                 <dt>Payment date</dt>
@@ -518,14 +499,14 @@ export function FinanceProcessingPanel({
                 <dd>{voucher.paymentReference || voucher.voucherNumber}</dd>
               </div>
             </dl>
-            <button
+            {voucher.paymentProofUploadedAt && <button
               className={styles.generateButton}
-              disabled={processing || !voucher.paymentProofUploadedAt}
+              disabled={processing}
               onClick={generatePaymentVoucher}
               type="button"
             >
               {processing ? "Generating…" : "Generate PV"}
-            </button>
+            </button>}
           </>
         )}
 
@@ -538,9 +519,8 @@ export function FinanceProcessingPanel({
                 : "External recipient must sign the PV"}
             </strong>
             <p>
-              Finance payment information is locked for this stage. The record
-              returns to Finance only after the signed PV is confirmed by the
-              original requester.
+              Finance payment information is locked for this stage. The record returns to Finance
+              only after the signed PV is confirmed by the original requester.
             </p>
           </section>
         )}
@@ -551,6 +531,7 @@ export function FinanceProcessingPanel({
               <div>
                 <dt>Signed PV</dt>
                 <dd>
+                  <strong>{voucher.signedPvFileName || `${voucher.voucherNumber}-signed.pdf`}</strong>
                   <span className={styles.signedPvActions}>
                     <button
                       className={styles.signedPvLink}
@@ -558,8 +539,7 @@ export function FinanceProcessingPanel({
                       onClick={downloadSignedPaymentVoucher}
                       type="button"
                     >
-                      {voucher.signedPvFileName ||
-                        `${voucher.voucherNumber}-signed.pdf`}
+                      Download signed PV
                     </button>
                     <button
                       className={styles.previewSignedPvButton}
@@ -578,64 +558,20 @@ export function FinanceProcessingPanel({
               </div>
             </dl>
 
-            <label className={styles.transactionProofUpload}>
-              <span>
-                Payment transaction proof <b>*</b>
-              </span>
-              <input
-                accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
-                onChange={(event) =>
-                  selectTransactionProof(event.target.files?.[0])
-                }
-                type="file"
-              />
-              <small>
-                {transactionProof?.name || "PDF, JPG or PNG · maximum 10 MB"}
-              </small>
-            </label>
-
-            <label>
-              <span>Finance remarks</span>
-              <textarea
-                onChange={(event) => setFinanceRemarks(event.target.value)}
-                placeholder="Optional archive remarks"
-                rows={3}
-                value={financeRemarks}
-              />
-            </label>
-
-            <label className={styles.archiveConfirmation}>
-              <input
-                checked={archiveConfirmed}
-                disabled={!signedPvPreviewed}
-                onChange={(event) => setArchiveConfirmed(event.target.checked)}
-                type="checkbox"
-              />
-              <span>
-                I verified the signed PV and transaction proof. Complete,
-                archive and lock this record.
-              </span>
-            </label>
-
-            {!signedPvPreviewed && (
+            {!signedPvReviewed && (
               <small className={styles.previewRequirement}>
-                Open and review the signed PV before confirming archival.
+                Preview or download the signed PV to enable archival.
               </small>
             )}
 
-            <button
+            {signedPvReviewed && <button
               className={styles.completeButton}
-              disabled={
-                processing ||
-                !signedPvPreviewed ||
-                (!transactionProof && !voucher.paymentProofUploadedAt) ||
-                !archiveConfirmed
-              }
+              disabled={processing}
               onClick={archivePaymentVoucher}
               type="button"
             >
               {processing ? "Archiving…" : "Archive and complete PV"}
-            </button>
+            </button>}
 
             <button
               className={styles.returnButton}
@@ -673,36 +609,34 @@ export function FinanceProcessingPanel({
           </>
         )}
 
-        {canMarkInactive &&
-          voucher.status !== "INACTIVE" &&
-          showInactiveForm && (
-            <section className={styles.inactiveAction}>
-              <div className={styles.inactiveForm}>
-                <label>
-                  <span>Finance rejection remarks</span>
-                  <textarea
-                    maxLength={500}
-                    onChange={(event) => setInactiveRemarks(event.target.value)}
-                    placeholder="Explain why Finance cannot proceed with this Payment Voucher"
-                    rows={4}
-                    value={inactiveRemarks}
-                  />
-                </label>
-                <p>
-                  This locks the original PV. The requester must create a new
-                  Payment Voucher if another payment attempt is required.
-                </p>
-                <button
-                  className={styles.inactiveButton}
-                  disabled={processing || !inactiveRemarks.trim()}
-                  onClick={rejectAndLockPaymentVoucher}
-                  type="button"
-                >
-                  Reject and lock PV
-                </button>
-              </div>
-            </section>
-          )}
+        {canMarkInactive && voucher.status !== "INACTIVE" && showInactiveForm && (
+          <section className={styles.inactiveAction}>
+            <div className={styles.inactiveForm}>
+              <label>
+                <span>Finance rejection remarks</span>
+                <textarea
+                  maxLength={500}
+                  onChange={(event) => setInactiveRemarks(event.target.value)}
+                  placeholder="Explain why Finance cannot proceed with this Payment Voucher"
+                  rows={4}
+                  value={inactiveRemarks}
+                />
+              </label>
+              <p>
+                This locks the original PV. The requester must create a new Payment Voucher if
+                another payment attempt is required.
+              </p>
+              <button
+                className={styles.inactiveButton}
+                disabled={processing || !inactiveRemarks.trim()}
+                onClick={rejectAndLockPaymentVoucher}
+                type="button"
+              >
+                Reject and lock PV
+              </button>
+            </div>
+          </section>
+        )}
 
         {isPaymentProcessingStage && (
           <small className={styles.helpText}>
@@ -727,7 +661,7 @@ export function FinanceProcessingPanel({
           </strong>
           <p>
             {isFinalVerification
-              ? "Open and verify the signed PV, upload the transaction proof, then archive and lock the completed record in Payment Records."
+              ? "Open and verify the signed PV, then archive and lock the completed record in Payment Records. The earlier transaction proof is retained."
               : isWaitingForSignature
                 ? "The requester sends the PV to the recipient. After the recipient signs it, the requester confirms the signed PV and sends it back to Finance."
                 : isWaitingForBankApproval
@@ -757,8 +691,7 @@ export function FinanceProcessingPanel({
               <div>
                 <span>Signed Payment Voucher</span>
                 <h3 id="signed-pv-preview-title">
-                  {voucher.signedPvFileName ||
-                    `${voucher.voucherNumber}-signed.pdf`}
+                  {voucher.signedPvFileName || `${voucher.voucherNumber}-signed.pdf`}
                 </h3>
               </div>
               <button
@@ -773,6 +706,16 @@ export function FinanceProcessingPanel({
               src={voucher.signedPvDataUrl}
               title={`Signed Payment Voucher ${voucher.voucherNumber}`}
             />
+            <footer className={styles.signedPvPreviewActions}>
+              <button
+                className={styles.completeButton}
+                disabled={processing}
+                onClick={archivePaymentVoucher}
+                type="button"
+              >
+                {processing ? "Archiving…" : "Archive and complete PV"}
+              </button>
+            </footer>
           </section>
         </div>
       )}
