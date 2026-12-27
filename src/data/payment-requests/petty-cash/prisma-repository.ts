@@ -38,6 +38,7 @@ import type {
   PettyCashLocation,
   PettyCashReconciliation,
   PettyCashReconciliationInput,
+  PettyCashReconciliationReceipt,
   PettyCashRecord,
   PettyCashRole,
   PettyCashSupportingDocument,
@@ -1287,6 +1288,161 @@ export async function decidePettyCashInBankInDatabase(
   });
 }
 
+/** Validate uploaded evidence independently of caller-declared metadata. */
+function pettyCashEvidenceBytes(value: unknown, label: string) {
+  const invalid = () =>
+    new Error(`${label}: upload a valid PDF, PNG or JPEG (maximum 2.5 MB).`);
+  if (typeof value !== "string") throw invalid();
+  const match =
+    /^data:(application\/pdf|image\/png|image\/jpeg);base64,([A-Za-z0-9+/]+={0,2})$/.exec(
+      value,
+    );
+  if (!match) throw invalid();
+  const encoded = match[2],
+    maxBytes = 2.5 * 1024 * 1024;
+  if (encoded.length > 4 * Math.ceil(maxBytes / 3) || encoded.length % 4 !== 0)
+    throw invalid();
+  const bytes = Buffer.from(encoded, "base64");
+  if (
+    !bytes.length ||
+    bytes.length > maxBytes ||
+    bytes.toString("base64") !== encoded
+  )
+    throw invalid();
+  const valid =
+    match[1] === "application/pdf"
+      ? bytes.subarray(0, 5).toString("ascii") === "%PDF-" &&
+        bytes.subarray(-1024).includes(Buffer.from("%%EOF"))
+      : match[1] === "image/png"
+        ? bytes
+            .subarray(0, 8)
+            .equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])) &&
+          bytes.subarray(-8, -4).toString("ascii") === "IEND"
+        : bytes[0] === 255 &&
+          bytes[1] === 216 &&
+          bytes[2] === 255 &&
+          bytes[bytes.length - 2] === 255 &&
+          bytes[bytes.length - 1] === 217;
+  if (!valid) throw invalid();
+  return { mimeType: match[1], size: bytes.length };
+}
+function assertPettyCashPaymentProof(
+  value: unknown,
+  allowStoredHttpsLink = false,
+) {
+  if (
+    allowStoredHttpsLink &&
+    typeof value === "string" &&
+    value.trim().startsWith("https://")
+  ) {
+    try {
+      const url = new URL(value.trim());
+      if (url.protocol === "https:" && !url.username && !url.password) return;
+    } catch {
+      /* Reject malformed legacy links below. */
+    }
+    throw new Error("The stored payment proof link is invalid.");
+  }
+  pettyCashEvidenceBytes(value, "Payment transaction proof");
+}
+function assertPettyCashReceipt(
+  value: PettyCashReconciliationReceipt | undefined,
+  label: string,
+) {
+  if (
+    !value ||
+    typeof value.id !== "string" ||
+    !value.id.trim() ||
+    typeof value.fileName !== "string" ||
+    !value.fileName.trim()
+  )
+    throw new Error(`${label}: attach a valid receipt file.`);
+  const actual = pettyCashEvidenceBytes(value.dataUrl, label);
+  const extension =
+    actual.mimeType === "application/pdf"
+      ? /\.pdf$/i
+      : actual.mimeType === "image/png"
+        ? /\.png$/i
+        : /\.jpe?g$/i;
+  if (
+    actual.mimeType !== value.mimeType ||
+    actual.size !== value.size ||
+    !extension.test(value.fileName)
+  )
+    throw new Error(
+      `${label}: the file type, size or filename does not match its contents.`,
+    );
+}
+function assertPettyCashDate(value: unknown, label: string) {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value))
+    throw new Error(`${label}: enter a valid date.`);
+  const date = new Date(`${value}T12:00:00Z`);
+  if (
+    !Number.isFinite(date.getTime()) ||
+    date.toISOString().slice(0, 10) !== value
+  )
+    throw new Error(`${label}: enter a valid date.`);
+}
+/** Reused at submit and before final ledger writes, including for older records. */
+function assertPettyCashReconciliation(
+  record: StoredPettyCash,
+  input: PettyCashReconciliationInput,
+) {
+  if (!input || input.requesterId !== record.submitted_by_id)
+    throw new Error("Only the requester can submit this reconciliation.");
+  const actualSpent = input.actualSpent,
+    returnedBalance = input.returnedBalance,
+    releasedAmount = Number(record.total_amount);
+  if (
+    typeof actualSpent !== "number" ||
+    !Number.isFinite(actualSpent) ||
+    actualSpent < 0 ||
+    !Number.isFinite(releasedAmount) ||
+    releasedAmount <= 0
+  )
+    throw new Error("Enter a valid actual spending amount.");
+  if (
+    typeof returnedBalance !== "number" ||
+    !Number.isFinite(returnedBalance) ||
+    returnedBalance < 0
+  )
+    throw new Error("Enter a valid returned balance.");
+  if (actualSpent > releasedAmount)
+    throw new Error(
+      "Actual spending cannot exceed the amount released by Finance. Submit any excess through the appropriate Claim process.",
+    );
+  if (
+    !Array.isArray(input.receipts) ||
+    !input.receipts.length ||
+    input.receipts.length > 5
+  )
+    throw new Error("Upload between 1 and 5 purchase receipts.");
+  input.receipts.forEach((receipt, index) =>
+    assertPettyCashReceipt(receipt, `Purchase receipt ${index + 1}`),
+  );
+  const calculatedBalance = Number((releasedAmount - actualSpent).toFixed(2));
+  if (Math.abs(returnedBalance - calculatedBalance) > 0.009)
+    throw new Error(
+      `The returned balance must equal RM${calculatedBalance.toFixed(2)}.`,
+    );
+  if (calculatedBalance > 0) {
+    assertPettyCashDate(input.balanceReturnDate, "Balance return date");
+    if (!input.balanceReturnReference?.trim())
+      throw new Error("Record the bank reference for the unused balance.");
+    assertPettyCashReceipt(input.balanceReturnProof, "Balance return proof");
+  } else {
+    if ((input.noBalanceRemark?.trim().length ?? 0) < 3)
+      throw new Error(
+        "Confirm that no balance remains and provide a short declaration.",
+      );
+    if (input.balanceReturnProof)
+      assertPettyCashReceipt(input.balanceReturnProof, "Balance return proof");
+    if (input.balanceReturnDate)
+      assertPettyCashDate(input.balanceReturnDate, "Balance return date");
+  }
+  return { actualSpent, returnedBalance, calculatedBalance };
+}
+
 export async function verifyPettyCashByFinanceInDatabase(
   id: string,
   input: PettyCashFinanceInput,
@@ -1294,6 +1450,7 @@ export async function verifyPettyCashByFinanceInDatabase(
   if (!input.paymentDate || !input.paymentReference.trim()) {
     throw new Error("Complete the payment date and reference.");
   }
+  assertPettyCashDate(input.paymentDate, "Payment date");
   return bankTransaction(async (tx) => {
     await assertBankReservation(tx, id);
     const record = await getStored(tx, id);
@@ -1324,6 +1481,8 @@ export async function verifyPettyCashByFinanceInDatabase(
         "Upload the Finance payment transaction proof before continuing.",
       );
     }
+    if (uploadingProof)
+      assertPettyCashPaymentProof(input.paymentProofLink?.trim());
     const nextState = uploadingProof
       ? "TRANSACTION_PROOF_UPLOADED"
       : "PAYMENT_PROCESSED";
@@ -1435,6 +1594,8 @@ export async function markPettyCashPaidInDatabase(
     ) {
       throw new Error("The verified payment information is incomplete.");
     }
+    assertPettyCashDate(verification.paymentDate, "Stored payment date");
+    assertPettyCashPaymentProof(verification.paymentProofLink, true);
 
     await tx.$queryRaw(Prisma.sql`
       SELECT id FROM petty_cash_floats
@@ -1526,22 +1687,6 @@ export async function submitPettyCashReconciliationInDatabase(
   id: string,
   input: PettyCashReconciliationInput,
 ) {
-  const actualSpent = Number(input.actualSpent);
-  const returnedBalance = Number(input.returnedBalance);
-  if (!Number.isFinite(actualSpent) || actualSpent < 0)
-    throw new Error("Enter a valid actual spending amount.");
-  if (!input.receipts.length)
-    throw new Error("Upload at least one purchase receipt.");
-  if (
-    input.receipts.some(
-      (receipt) =>
-        !/^data:(application\/pdf|image\/png|image\/jpeg);base64,/.test(
-          receipt.dataUrl,
-        ),
-    )
-  )
-    throw new Error("Every purchase receipt must be a PDF, JPG or PNG file.");
-
   return prisma.$transaction(async (tx) => {
     const record = await getStored(tx, id);
     if (record.submitted_by_id !== input.requesterId)
@@ -1550,32 +1695,8 @@ export async function submitPettyCashReconciliationInDatabase(
       throw new Error(
         "This Petty Cash request is not waiting for reconciliation.",
       );
-    const releasedAmount = Number(record.total_amount);
-    if (actualSpent > releasedAmount)
-      throw new Error(
-        "Actual spending cannot exceed the amount released by Finance. Submit any excess through the appropriate Claim process.",
-      );
-    const calculatedBalance = Number((releasedAmount - actualSpent).toFixed(2));
-    if (Math.abs(returnedBalance - calculatedBalance) > 0.009)
-      throw new Error(
-        `The returned balance must equal RM${calculatedBalance.toFixed(2)}.`,
-      );
-    if (
-      calculatedBalance > 0 &&
-      (!input.balanceReturnDate ||
-        !input.balanceReturnReference?.trim() ||
-        !input.balanceReturnProof)
-    )
-      throw new Error(
-        "Record the return date, reference and transaction proof for the unused balance.",
-      );
-    if (
-      calculatedBalance === 0 &&
-      (input.noBalanceRemark?.trim().length ?? 0) < 3
-    )
-      throw new Error(
-        "Confirm that no balance remains and provide a short declaration.",
-      );
+    const { actualSpent, returnedBalance, calculatedBalance } =
+      assertPettyCashReconciliation(record, input);
     const reconciliation = {
       ...input,
       actualSpent,
@@ -1635,7 +1756,20 @@ export async function verifyPettyCashReconciliationInDatabase(
     const reconciliation = readReconciliation(record);
     if (!reconciliation)
       throw new Error("The Staff reconciliation information is missing.");
-    if (reconciliation.calculatedBalance > 0) {
+    const verification = readVerification(record);
+    if (!verification?.paymentReference?.trim())
+      throw new Error("The original payment reference is missing.");
+    assertPettyCashDate(verification.paymentDate, "Stored payment date");
+    assertPettyCashPaymentProof(verification.paymentProofLink, true);
+    const checked = assertPettyCashReconciliation(record, reconciliation);
+    if (
+      typeof reconciliation.calculatedBalance !== "number" ||
+      reconciliation.calculatedBalance !== checked.calculatedBalance
+    )
+      throw new Error(
+        "The saved returned balance does not match actual spending. Return the reconciliation for correction.",
+      );
+    if (checked.calculatedBalance > 0) {
       await tx.$queryRaw(
         Prisma.sql`SELECT id FROM petty_cash_floats WHERE id = ${record.petty_cash_detail.petty_cash_float_id} FOR UPDATE`,
       );
@@ -1651,9 +1785,7 @@ export async function verifyPettyCashReconciliationInDatabase(
           data: {
             float_id: record.petty_cash_detail.petty_cash_float_id,
             entry_type: PettyCashEntryType.TOPUP,
-            amount: new Prisma.Decimal(
-              reconciliation.calculatedBalance.toFixed(2),
-            ),
+            amount: new Prisma.Decimal(checked.calculatedBalance.toFixed(2)),
             description: `Unused balance returned for ${record.submission_number}`,
             recorded_by_id: financeId,
             receipt_url: reconciliation.balanceReturnProof?.dataUrl,
@@ -1668,7 +1800,7 @@ export async function verifyPettyCashReconciliationInDatabase(
           data: {
             current_balance: {
               increment: new Prisma.Decimal(
-                reconciliation.calculatedBalance.toFixed(2),
+                checked.calculatedBalance.toFixed(2),
               ),
             },
           },
