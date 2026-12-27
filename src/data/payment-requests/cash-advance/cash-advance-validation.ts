@@ -60,18 +60,32 @@ export const createCashAdvanceSchema = z.object({
   staffSignatureKey: z.string().trim().min(1),
 });
 
-const expenseSchema = z.object({
-  id: z.string().min(1),
-  expenseDate: z.string().min(1),
-  supplier: z.string().trim().min(1),
-  description: z.string().trim().min(1),
-  accountType: z.enum(CASH_ADVANCE_ACCOUNT_TYPES),
-  division: z.string().trim().optional(),
-  projectSubCode: z.string().trim().optional(),
-  amount: z.coerce.number().positive(),
-  receiptLink: z.string().trim().optional(),
-  receipt: documentSchema.optional(),
+// Submission evidence only: the separate draft endpoint remains permissive.
+const reconciliationDocumentSchema = documentSchema.extend({
+  mimeType: z.enum(["application/pdf", "image/png", "image/jpeg"]),
+  size: z
+    .number()
+    .int()
+    .positive()
+    .max(2.5 * 1024 * 1024),
 });
+const expenseSchema = z
+  .object({
+    id: z.string().min(1),
+    expenseDate: z.string().min(1),
+    supplier: z.string().trim().min(1),
+    description: z.string().trim().min(1),
+    accountType: z.enum(CASH_ADVANCE_ACCOUNT_TYPES),
+    division: z.string().trim().optional(),
+    projectSubCode: z.string().trim().optional(),
+    amount: z.coerce.number().positive(),
+    receiptLink: z.string().trim().optional(),
+    receipt: reconciliationDocumentSchema.optional(),
+  })
+  .refine(
+    (expense) => Boolean(expense.receipt || expense.receiptLink?.trim()),
+    "Each expense needs a receipt or receipt link.",
+  );
 
 export const reconciliationSchema = z.object({
   requesterId: z.string().min(1),
@@ -81,18 +95,18 @@ export const reconciliationSchema = z.object({
     .array(
       z.object({
         id: z.string().min(1),
-        participantName: z.string(),
-        activity: z.string(),
-        allowanceDate: z.string(),
-        amount: z.coerce.number(),
+        participantName: z.string().trim().min(1),
+        activity: z.string().trim().min(1),
+        allowanceDate: z.string().min(1),
+        amount: z.coerce.number().positive(),
       }),
     )
     .max(1000),
-  participantProof: documentSchema.optional(),
+  participantProof: reconciliationDocumentSchema.optional(),
   participantProofLink: z.string().url().optional(),
   balanceReturnDate: z.string().optional(),
   balanceReturnReference: z.string().trim().optional(),
-  balanceReturnProof: documentSchema.optional(),
+  balanceReturnProof: reconciliationDocumentSchema.optional(),
   remarks: z.string().trim().optional(),
 });
 

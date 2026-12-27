@@ -24,24 +24,45 @@ const documentSchema = z.object({
   dataUrl: z.string().min(1),
 });
 
-const lineSchema = z.object({
-  id: z.string().min(1),
-  employeeId: z.string().min(1),
-  employeeName: z.string().trim().min(1),
-  travelDate: z.string().min(1),
-  projectName: z.string().trim().min(1),
-  projectSubCode: z
-    .string()
-    .trim()
-    .toUpperCase()
-    .refine(isSubprojectSuffix, "Choose a valid sub-project code."),
-  isOtherProject: z.boolean(),
-  entryGroupId: z.string().trim().min(1).optional(),
-  reason: z.string().trim(),
-  meals: z.array(z.enum(["BREAKFAST", "LUNCH", "DINNER"])),
-  specialAllowance: z.number().nonnegative(),
-  specialAllowanceReason: z.string().trim().optional(),
-});
+const lineSchema = z
+  .object({
+    id: z.string().min(1),
+    employeeId: z.string().min(1),
+    employeeName: z.string().trim().min(1),
+    travelDate: z.string().min(1),
+    projectName: z.string().trim().min(1),
+    projectSubCode: z
+      .string()
+      .trim()
+      .toUpperCase()
+      .refine(isSubprojectSuffix, "Choose a valid sub-project code."),
+    isOtherProject: z.boolean(),
+    entryGroupId: z.string().trim().min(1).optional(),
+    reason: z.string().trim().min(1),
+    meals: z
+      .array(z.enum(["BREAKFAST", "LUNCH", "DINNER"]))
+      .max(3)
+      .refine(
+        (meals) => new Set(meals).size === meals.length,
+        "Choose each meal at most once.",
+      ),
+    specialAllowance: z.number().nonnegative(),
+    specialAllowanceReason: z.string().trim().optional(),
+  })
+  .superRefine((line, context) => {
+    if (!line.meals.length && line.specialAllowance <= 0)
+      context.addIssue({
+        code: "custom",
+        path: ["meals"],
+        message: "Select a meal or enter a special allowance.",
+      });
+    if (line.specialAllowance > 0 && !line.specialAllowanceReason)
+      context.addIssue({
+        code: "custom",
+        path: ["specialAllowanceReason"],
+        message: "Enter the special allowance reason.",
+      });
+  });
 
 const createSchema = z.object({
   organizationId: z.string().min(1),

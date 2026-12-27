@@ -28,6 +28,7 @@ import {
   cashAdvanceOutcome,
   validateCashAdvanceRequest,
 } from "@/domain/payment-requests/cash-advance/policy";
+import { CASH_ADVANCE_ACCOUNT_TYPES } from "@/domain/payment-requests/cash-advance/types";
 import type {
   CashAdvanceReconciliation,
   CashAdvanceReconciliationInput,
@@ -190,17 +191,17 @@ function mapCashAdvance(record: StoredCashAdvance): CashAdvanceRecord {
     requestType: "CASH_ADVANCE",
     workflow: cashAdvanceWorkflow(snapshot),
     status: (record.current_state_code === "RETURNED_TO_STAFF" &&
-      !(isRecord(returnedMetadata) && returnedMetadata.stage === "RECONCILIATION")
+    !(isRecord(returnedMetadata) && returnedMetadata.stage === "RECONCILIATION")
       ? "REJECTED"
       : record.current_state_code === "PENDING_MANAGER_APPROVAL" &&
-        !cashAdvanceWorkflow(snapshot).managerApprovalEnabled
+          !cashAdvanceWorkflow(snapshot).managerApprovalEnabled
         ? "PENDING_DIRECTOR_APPROVAL"
         : record.current_state_code) as CashAdvanceRecord["status"],
     totalAmount: Number(record.total_amount),
     staffSignedAt: record.created_at.toISOString(),
     managerAcknowledgementSignatureKey:
       isRecord(acknowledgementMetadata) &&
-        typeof acknowledgementMetadata.signatureKey === "string"
+      typeof acknowledgementMetadata.signatureKey === "string"
         ? acknowledgementMetadata.signatureKey
         : undefined,
     managerAcknowledgedAt: acknowledgement?.created_at.toISOString(),
@@ -231,8 +232,8 @@ function mapCashAdvance(record: StoredCashAdvance): CashAdvanceRecord {
           : undefined,
     reconciliationDueDate: reconciliationDueAt
       ? new Date(new Date(reconciliationDueAt).getTime() + 8 * 60 * 60 * 1000)
-        .toISOString()
-        .slice(0, 10)
+          .toISOString()
+          .slice(0, 10)
       : undefined,
     reconciliation: readReconciliation(record),
     returnRemarks: returned?.reason_text ?? undefined,
@@ -740,13 +741,13 @@ export async function createCashAdvanceInDatabase(
             create: [
               ...(workflow.managerApprovalEnabled
                 ? [
-                  {
-                    step_number: 1,
-                    required_role: "MANAGER" as const,
-                    assigned_user_id: managerApproverId,
-                    status_code: "ACTIVE",
-                  },
-                ]
+                    {
+                      step_number: 1,
+                      required_role: "MANAGER" as const,
+                      assigned_user_id: managerApproverId,
+                      status_code: "ACTIVE",
+                    },
+                  ]
                 : []),
               {
                 step_number: workflow.managerApprovalEnabled ? 2 : 1,
@@ -1183,6 +1184,202 @@ export async function decideCashAdvanceInBankInDatabase(
   });
 }
 
+/** Validate bytes and declared metadata before persisting an evidence attachment. */
+function assertCashAdvanceDocument(
+  document: CashAdvanceDocument | undefined,
+  label: string,
+) {
+  const invalid = () =>
+    new Error(`${label}: upload a valid PDF, PNG or JPEG (maximum 2.5 MB).`);
+  const maxBytes = 2.5 * 1024 * 1024;
+  if (
+    !document ||
+    typeof document.id !== "string" ||
+    !document.id.trim() ||
+    typeof document.fileName !== "string" ||
+    !document.fileName.trim() ||
+    typeof document.dataUrl !== "string"
+  )
+    throw invalid();
+  const match =
+    /^data:(application\/pdf|image\/png|image\/jpeg);base64,([A-Za-z0-9+/]+={0,2})$/.exec(
+      document.dataUrl,
+    );
+  if (!match || match[1] !== document.mimeType) throw invalid();
+  const encoded = match[2];
+  if (encoded.length > 4 * Math.ceil(maxBytes / 3) || encoded.length % 4 !== 0)
+    throw invalid();
+  const bytes = Buffer.from(encoded, "base64");
+  if (
+    !bytes.length ||
+    bytes.length > maxBytes ||
+    bytes.length !== document.size ||
+    bytes.toString("base64") !== encoded
+  )
+    throw invalid();
+  const valid =
+    document.mimeType === "application/pdf"
+      ? /\.pdf$/i.test(document.fileName) &&
+        bytes.subarray(0, 5).toString("ascii") === "%PDF-" &&
+        bytes.subarray(-1024).includes(Buffer.from("%%EOF"))
+      : document.mimeType === "image/png"
+        ? /\.png$/i.test(document.fileName) &&
+          bytes
+            .subarray(0, 8)
+            .equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])) &&
+          bytes.subarray(-8, -4).toString("ascii") === "IEND"
+        : /\.jpe?g$/i.test(document.fileName) &&
+          bytes[0] === 255 &&
+          bytes[1] === 216 &&
+          bytes[2] === 255 &&
+          bytes[bytes.length - 2] === 255 &&
+          bytes[bytes.length - 1] === 217;
+  if (!valid) throw invalid();
+}
+function assertCashAdvanceDate(value: unknown, label: string) {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value))
+    throw new Error(`${label}: enter a valid date.`);
+  const date = new Date(`${value}T12:00:00Z`);
+  if (
+    !Number.isFinite(date.getTime()) ||
+    date.toISOString().slice(0, 10) !== value
+  )
+    throw new Error(`${label}: enter a valid date.`);
+}
+function assertCashAdvanceEvidenceLink(
+  value: string,
+  label: string,
+  googleSheet = false,
+) {
+  try {
+    const url = new URL(value.trim());
+    if (
+      url.protocol !== "https:" ||
+      url.username ||
+      url.password ||
+      (googleSheet &&
+        (url.hostname !== "docs.google.com" ||
+          !/^\/spreadsheets\/(?:u\/\d+\/)?d\/[^/]+(?:\/|$)/.test(url.pathname)))
+    )
+      throw new Error();
+  } catch {
+    throw new Error(
+      googleSheet
+        ? `${label}: use a valid HTTPS Google Sheets link.`
+        : `${label}: use a valid HTTPS receipt link.`,
+    );
+  }
+}
+/** Applied to final submissions and stored evidence at Finance completion, never to incomplete drafts. */
+function assertCashAdvanceReconciliation(
+  record: StoredCashAdvance,
+  input: CashAdvanceReconciliationInput,
+) {
+  if (!input || input.requesterId !== record.submitted_by_id)
+    throw new Error(
+      "Only the original requester can reconcile this Cash Advance.",
+    );
+  if (
+    !Array.isArray(input.expenses) ||
+    !input.expenses.length ||
+    input.expenses.length > 500
+  )
+    throw new Error("Add between 1 and 500 actual expenses.");
+  for (const [index, expense] of input.expenses.entries()) {
+    const label = `Expense ${index + 1}`;
+    if (
+      !expense ||
+      !expense.id?.trim() ||
+      !expense.supplier?.trim() ||
+      !expense.description?.trim() ||
+      !CASH_ADVANCE_ACCOUNT_TYPES.includes(
+        expense.accountType as (typeof CASH_ADVANCE_ACCOUNT_TYPES)[number],
+      ) ||
+      typeof expense.amount !== "number" ||
+      !Number.isFinite(expense.amount) ||
+      expense.amount <= 0
+    )
+      throw new Error(
+        "Complete every Cash Spent Summary row with a valid account and positive amount.",
+      );
+    assertCashAdvanceDate(expense.expenseDate, `${label} date`);
+    if (!expense.receipt && !expense.receiptLink?.trim())
+      throw new Error(
+        `${label}: upload its receipt or provide its receipt link.`,
+      );
+    if (expense.receipt)
+      assertCashAdvanceDocument(expense.receipt, `${label} receipt`);
+    if (expense.receiptLink?.trim())
+      assertCashAdvanceEvidenceLink(expense.receiptLink, `${label} receipt`);
+  }
+  if (
+    typeof input.includesParticipantAllowance !== "boolean" ||
+    !Array.isArray(input.participants) ||
+    input.participants.length > 1000
+  )
+    throw new Error("Check the Participant Allowance details.");
+  if (
+    input.includesParticipantAllowance &&
+    !input.participantProof &&
+    !input.participantProofLink?.trim()
+  )
+    throw new Error(
+      "Provide the Participant Allowance Google Sheet link or valid signed appendix.",
+    );
+  if (input.participantProof)
+    assertCashAdvanceDocument(
+      input.participantProof,
+      "Participant Allowance proof",
+    );
+  if (input.participantProofLink?.trim())
+    assertCashAdvanceEvidenceLink(
+      input.participantProofLink,
+      "Participant Allowance",
+      true,
+    );
+  for (const participant of input.participants) {
+    if (
+      !participant ||
+      !participant.id?.trim() ||
+      !participant.participantName?.trim() ||
+      !participant.activity?.trim() ||
+      typeof participant.amount !== "number" ||
+      !Number.isFinite(participant.amount) ||
+      participant.amount <= 0
+    )
+      throw new Error(
+        "Complete each supplied participant's name, activity and positive allowance amount.",
+      );
+    assertCashAdvanceDate(
+      participant.allowanceDate,
+      "Participant allowance date",
+    );
+  }
+  const totalSpent = cashAdvanceExpenseTotal(input.expenses);
+  if (!Number.isFinite(totalSpent))
+    throw new Error("The reconciliation total is invalid.");
+  const advanceAmount = Number(record.total_amount);
+  if (!Number.isFinite(advanceAmount) || advanceAmount <= 0)
+    throw new Error("The original Cash Advance amount is invalid.");
+  const balance = cashAdvanceBalance(advanceAmount, totalSpent),
+    outcome = cashAdvanceOutcome(balance);
+  if (outcome === "UNDERSPEND") {
+    assertCashAdvanceDate(input.balanceReturnDate, "Balance return date");
+    if (!input.balanceReturnReference?.trim())
+      throw new Error("Provide the balance return bank reference.");
+    assertCashAdvanceDocument(input.balanceReturnProof, "Balance return proof");
+  } else {
+    if (input.balanceReturnProof)
+      assertCashAdvanceDocument(
+        input.balanceReturnProof,
+        "Balance return proof",
+      );
+    if (input.balanceReturnDate)
+      assertCashAdvanceDate(input.balanceReturnDate, "Balance return date");
+  }
+  return { totalSpent, balance, outcome };
+}
+
 export async function payCashAdvanceByFinanceInDatabase(
   id: string,
   financeId: string,
@@ -1217,6 +1414,10 @@ export async function payCashAdvanceByFinanceInDatabase(
       );
       if (record.current_state_code === "TRANSACTION_PROOF_UPLOADED") {
         const mapped = mapCashAdvance(record);
+        assertCashAdvanceDocument(
+          mapped.financeTransactionProof,
+          "Stored payment transaction proof",
+        );
         if (!mapped.reconciliationDueAt)
           throw new Error(
             "A confirmed payment timestamp is required before reconciliation release.",
@@ -1255,6 +1456,10 @@ export async function payCashAdvanceByFinanceInDatabase(
           throw new Error(
             "Upload the payment transaction proof before continuing.",
           );
+        assertCashAdvanceDocument(
+          transactionProof,
+          "Payment transaction proof",
+        );
         await tx.submissionTransition.create({
           data: {
             submission_id: record.id,
@@ -1337,7 +1542,10 @@ export async function submitCashAdvanceReconciliationInDatabase(
     async (tx) => {
       const record = await getStored(tx, id);
       const mapped = mapCashAdvance(record);
-      input = { ...input, expenses: cashAdvanceReconciliationExpenses(mapped, input.expenses) };
+      input = {
+        ...input,
+        expenses: cashAdvanceReconciliationExpenses(mapped, input.expenses),
+      };
       const returnedReconciliation =
         record.current_state_code === "RETURNED_TO_STAFF" &&
         mapped.returnedStage === "RECONCILIATION";
@@ -1356,42 +1564,10 @@ export async function submitCashAdvanceReconciliationInDatabase(
         record.organization_id,
         input.requesterId,
       );
-      if (!input.expenses.length)
-        throw new Error("Add at least one actual expense.");
-      if (
-        input.expenses.some(
-          (expense) =>
-            !expense.expenseDate ||
-            !expense.supplier?.trim() ||
-            !expense.description.trim() ||
-            !expense.accountType?.trim() ||
-            expense.amount <= 0,
-        )
-      ) {
-        throw new Error("Complete every Cash Spent Summary row.");
-      }
-      if (
-        input.includesParticipantAllowance &&
-        !input.participantProof &&
-        !input.participantProofLink?.trim()
-      )
-        throw new Error("Provide the Participant Allowance Google Sheet link.");
-      const totalSpent = cashAdvanceExpenseTotal(input.expenses);
-      const balance = cashAdvanceBalance(
-        Number(record.total_amount),
-        totalSpent,
+      const { totalSpent, balance, outcome } = assertCashAdvanceReconciliation(
+        record,
+        input,
       );
-      const outcome = cashAdvanceOutcome(balance);
-      if (
-        outcome === "UNDERSPEND" &&
-        (!input.balanceReturnDate ||
-          !input.balanceReturnReference?.trim() ||
-          !input.balanceReturnProof)
-      ) {
-        throw new Error(
-          "Upload the balance-return proof and provide its transfer details.",
-        );
-      }
       await tx.cashAdvanceDetail.update({
         where: { submission_id: record.id },
         data: { reconciliation_outcome: outcome as ReconOutcome },
@@ -1447,7 +1623,10 @@ export async function saveCashAdvanceReconciliationDraftInDatabase(
     async (tx) => {
       const record = await getStored(tx, id);
       const mapped = mapCashAdvance(record);
-      input = { ...input, expenses: cashAdvanceReconciliationExpenses(mapped, input.expenses) };
+      input = {
+        ...input,
+        expenses: cashAdvanceReconciliationExpenses(mapped, input.expenses),
+      };
       const returnedReconciliation =
         record.current_state_code === "RETURNED_TO_STAFF" &&
         mapped.returnedStage === "RECONCILIATION";
@@ -1576,6 +1755,29 @@ export async function completeCashAdvanceInDatabase(
         financeId,
         "FINANCE_ADMIN",
       );
+      const mapped = mapCashAdvance(record);
+      assertCashAdvanceDocument(
+        mapped.financeTransactionProof,
+        "Stored payment transaction proof",
+      );
+      const submission = latestTransition(record, "SUBMIT_RECONCILIATION");
+      const metadata = submission?.metadata_json;
+      if (!isRecord(metadata) || !isRecord(metadata.reconciliation))
+        throw new Error(
+          "The submitted reconciliation evidence is missing. Return it to the requester for correction.",
+        );
+      const checked = assertCashAdvanceReconciliation(
+        record,
+        metadata.reconciliation as unknown as CashAdvanceReconciliationInput,
+      );
+      if (
+        metadata.totalSpent !== checked.totalSpent ||
+        metadata.balance !== checked.balance ||
+        metadata.outcome !== checked.outcome
+      )
+        throw new Error(
+          "The saved reconciliation totals do not match its expenses. Return it to the requester for correction.",
+        );
       const now = new Date();
       await tx.cashAdvanceDetail.update({
         where: { submission_id: record.id },
