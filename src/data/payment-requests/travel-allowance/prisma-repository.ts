@@ -15,6 +15,7 @@ import type {
   CreateTravelAllowanceInput,
   PaymentRequestDocument,
   TravelAllowanceRecord,
+  TravelAllowanceLine,
 } from "@/domain/payment-requests/travel-allowance/types";
 
 const travelAllowanceInclude = {
@@ -248,12 +249,11 @@ function canViewTravelAllowance(
   if (record.organization_id !== viewer.organizationId) return false;
   if (viewer.role === "finance" || record.submitted_by_id === viewer.userId)
     return true;
-  if (viewer.role === "director")
-    return record.travel_detail?.director_user_id === viewer.userId;
-
   const snapshot = readSnapshot(record);
   if (snapshot.lines.some((line) => line.employeeId === viewer.userId))
     return true;
+  if (viewer.role === "director")
+    return record.travel_detail?.director_user_id === viewer.userId;
   if (viewer.role !== "manager") return false;
   if (
     record.current_state_code === "PENDING_MANAGER_REVIEW" &&
@@ -405,9 +405,112 @@ export async function getTravelAllowanceFromDatabase(
     : null;
 }
 
+/** Keep persisted line amounts subject to the same required rules as the form. */
+function assertTravelAllowanceLines(lines: TravelAllowanceLine[]) {
+  if (!Array.isArray(lines) || !lines.length || lines.length > 100)
+    throw new Error("Add between 1 and 100 Travel Allowance entries.");
+  for (const [index, line] of lines.entries()) {
+    const label = `Travel entry ${index + 1}`;
+    if (
+      !line ||
+      !line.id?.trim() ||
+      !line.employeeId?.trim() ||
+      !line.employeeName?.trim() ||
+      !line.projectName?.trim()
+    )
+      throw new Error(`${label}: choose an employee and project.`);
+    if (
+      typeof line.travelDate !== "string" ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(line.travelDate)
+    )
+      throw new Error(`${label}: enter a valid travel date.`);
+    const date = new Date(`${line.travelDate}T12:00:00Z`);
+    if (
+      !Number.isFinite(date.getTime()) ||
+      date.toISOString().slice(0, 10) !== line.travelDate
+    )
+      throw new Error(`${label}: enter a valid travel date.`);
+    if (!line.reason?.trim())
+      throw new Error(`${label}: enter the reason for the allowance.`);
+    if (
+      !Array.isArray(line.meals) ||
+      line.meals.some(
+        (meal) => !["BREAKFAST", "LUNCH", "DINNER"].includes(meal),
+      ) ||
+      new Set(line.meals).size !== line.meals.length
+    )
+      throw new Error(`${label}: choose each meal at most once.`);
+    if (
+      typeof line.specialAllowance !== "number" ||
+      !Number.isFinite(line.specialAllowance) ||
+      line.specialAllowance < 0
+    )
+      throw new Error(
+        `${label}: enter a valid non-negative special allowance.`,
+      );
+    if (!line.meals.length && line.specialAllowance <= 0)
+      throw new Error(`${label}: select a meal or enter a special allowance.`);
+    if (line.specialAllowance > 0 && !line.specialAllowanceReason?.trim())
+      throw new Error(`${label}: enter the special allowance reason.`);
+  }
+}
+
+/** Validate the actual attachment representation, not caller-declared metadata alone. */
+function assertTravelTransactionProof(proof: PaymentRequestDocument) {
+  const maxBytes = 2.5 * 1024 * 1024;
+  const invalid = () =>
+    new Error(
+      "Upload a valid PDF, PNG or JPEG transaction proof (maximum 2.5 MB).",
+    );
+  if (
+    !proof ||
+    typeof proof.dataUrl !== "string" ||
+    typeof proof.id !== "string" ||
+    !proof.id.trim() ||
+    typeof proof.fileName !== "string" ||
+    !proof.fileName.trim()
+  )
+    throw invalid();
+  const match =
+    /^data:(application\/pdf|image\/png|image\/jpeg);base64,([A-Za-z0-9+/]+={0,2})$/.exec(
+      proof.dataUrl,
+    );
+  if (!match || match[1] !== proof.mimeType) throw invalid();
+  const encoded = match[2];
+  if (encoded.length > 4 * Math.ceil(maxBytes / 3) || encoded.length % 4 !== 0)
+    throw invalid();
+  const bytes = Buffer.from(encoded, "base64");
+  if (
+    !bytes.length ||
+    bytes.length > maxBytes ||
+    bytes.length !== proof.size ||
+    bytes.toString("base64") !== encoded
+  )
+    throw invalid();
+  const valid =
+    proof.mimeType === "application/pdf"
+      ? /\.pdf$/i.test(proof.fileName) &&
+        bytes.subarray(0, 5).toString("ascii") === "%PDF-" &&
+        bytes.subarray(-1024).includes(Buffer.from("%%EOF"))
+      : proof.mimeType === "image/png"
+        ? /\.png$/i.test(proof.fileName) &&
+          bytes
+            .subarray(0, 8)
+            .equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])) &&
+          bytes.subarray(-8, -4).toString("ascii") === "IEND"
+        : /\.jpe?g$/i.test(proof.fileName) &&
+          bytes[0] === 255 &&
+          bytes[1] === 216 &&
+          bytes[2] === 255 &&
+          bytes[bytes.length - 2] === 255 &&
+          bytes[bytes.length - 1] === 217;
+  if (!valid) throw invalid();
+}
+
 export async function createTravelAllowanceInDatabase(
   rawInput: CreateTravelAllowanceInput,
 ) {
+  assertTravelAllowanceLines(rawInput.lines);
   const totalAmount = rawInput.lines.reduce(
     (sum, line) =>
       sum +
@@ -845,6 +948,22 @@ export async function completeTravelAllowanceByFinanceInDatabase(
     }
 
     if (current.current_state_code === "TRANSACTION_PROOF_UPLOADED") {
+      const stored = await transaction.submission.findUniqueOrThrow({
+        where: { id: current.id },
+        include: travelAllowanceInclude,
+      });
+      const metadata = [...stored.transitions]
+        .reverse()
+        .find(
+          (transition) => transition.action_code === "UPLOAD_TRANSACTION_PROOF",
+        )?.metadata_json;
+      if (!isRecord(metadata) || !isRecord(metadata.transactionProof))
+        throw new Error(
+          "The stored transaction proof is missing. Finance must restore valid payment evidence before completion.",
+        );
+      assertTravelTransactionProof(
+        metadata.transactionProof as unknown as PaymentRequestDocument,
+      );
       await transaction.submissionTransition.create({
         data: {
           submission_id: current.id,
@@ -886,6 +1005,7 @@ export async function completeTravelAllowanceByFinanceInDatabase(
         throw new Error(
           "Upload the payment transaction proof before continuing.",
         );
+      assertTravelTransactionProof(transactionProof);
       await transaction.submissionTransition.create({
         data: {
           submission_id: current.id,
