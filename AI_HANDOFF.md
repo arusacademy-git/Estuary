@@ -28,6 +28,58 @@ Current workflow decisions:
 - Invoice, Cash Advance and Petty Cash sub-codes use active Admin Prisma rows per selected project; shared A1–A6 is fallback only for a project with zero directory rows. Inactive-only rows and failed lookups do not enable fallback. Save trusted snapshot identity/name/code plus the existing parent project ID. Travel Allowance now uses this same resolver for each travel line/group; later updates supersede earlier notes that it had shared choices only.
 
 
+## Petty Cash — all three payment/reconciliation evidence fixes prepared
+
+- Latest: generated/PETTY_CASH_AUDIT_FIXES_COPY_FILES.md. ONE existing production replacement: data/payment-requests/petty-cash/prisma-repository.ts. No forms/UI/routes/schema/migration/dependency/env changes; baseline first section preserved.
+- New payment proof requires validated PDF/PNG/JPEG data URL/actual size/markers (2.5 MB). Stored release/final proof rechecked; valid already-stored HTTPS URLs retain syntax-only legacy compatibility without fetching. No arbitrary text/new URL upload. Invalid payment evidence cannot cause new release/debit.
+- Receipt ID/name/MIME/extension/base64/actual size/markers validated; existing 1–5 receipts and 2.5 MB each retained. Return date/reference/file validated; shared reconciliation helper applied at submission and final Finance verification against canonical stored data.
+- Final verification recomputes/compares balance before any refund TOPUP/increment or close; uses checked balance. Original payment evidence rechecked. Existing selected-office float lock and one-time debit/refund retained. Exact spend has no refund; all-Manager routing, role/self-action, rejection and 24h correction deadline unchanged.
+- Historical invalid recon can use existing return/correction; historical original payment evidence may need authorized repair. No automatic record rewrite. Evidence checks are representation checks, not full document scanning/bank confirmation. Zero-spend/full-return policy remains unchanged.
+- petty-cash-workflow-audit.cjs NOW asserts fixes, not defect reproduction. Existing workflow uses valid PNG fixtures. All 15 ledger checks, workflow regression, unchanged Chrome UI and mocked reconciliation Slack pass; petty-cash-audit-fixes-checks.cjs gives zero focused TS/lint errors. No live DB/bank/Slack/full build/concurrency integration test.
+
+## Petty Cash workflow + reconciliation/ledger audit — original findings (superseded by prepared fixes)
+
+- Original report: generated/PETTY_CASH_WORKFLOW_AUDIT.md. The preceding one-file fix package supersedes the pending status in this historical diagnosis.
+- HIGH: finance-verify accepts arbitrary nonempty paymentProofLink; authenticated proof API + mark-paid release debits office balance even with non-file/non-URL text. Validate new/stored proof before proof state/release debit.
+- HIGH: receipt validation only checks allowed data URL prefix; malformed base64/false byte size passes actual reconciliation API and final Finance closure. Need real attachment representation and saved-evidence validation before completion.
+- HIGH: balance-return proof metadata accepted without data validation; actual Finance reconciliation credits a TOPUP/refund using not-a-file as receipt_url, then closes. Recalculate/check saved reconciliation/evidence before refund entry/close; keep one-time guards/float locking. Existing one-time debit/refund protection itself passed.
+- Separate business decision: actualSpent 0/full unused return is blocked without a purchase receipt in current schema/form. Confirm handling before changing zero-spend policy.
+- Existing petty-cash-workflow.test.cjs, 15 petty-cash-ledger.test.cjs checks, actual mocked Chrome workflow-browser and reconciliation-slack tests pass baseline scope. NEW petty-cash-workflow-audit.cjs reproduces the three gaps via actual endpoints under mocked auth/Prisma/Slack, with per-office ledger assertions. Successful exit means findings confirmed, not fixed. No live bank/DB/Slack/full build/concurrency integration test.
+
+## Cash Advance — all three payment/reconciliation evidence fixes prepared
+
+- Latest manual package: generated/CASH_ADVANCE_AUDIT_FIXES_COPY_FILES.md. TWO existing server replacements only: Prisma Cash Advance repository and cash-advance-validation.ts. Existing forms/layout/workflow remain. No new production file/schema/migration/dependency/env.
+- Payment attachment representation verified (canonical PDF/PNG/JPEG base64, actual/declaration size/MIME, extension/header/trailer, existing 2.5 MB max) before recording proof. Compatibility release needs valid stored proof. Final verification checks stored original payment proof too; no repeat upload for valid evidence.
+- Final expense submit needs valid uploaded receipt or HTTPS URL; receipt/date/account/positive finite amounts and required row text validated. Participant Sheet URL remains supported with no forced manual rows; valid legacy files retained. Any supplied participant rows checked. Underspend needs valid date/reference/return proof. No double-counting participant appendix against expense totals.
+- Finance completion verifies latest submitted reconciliation (not a draft), recomputes amount/balance/outcome and checks persisted metadata before close. Historical bad reconciliation can be returned for correction. Historical invalid original payment evidence needs authorized repair; no auto rewrite/new stage.
+- Drafts remain incomplete/permissive; requester/role/organization guards, saved Manager ON/OFF, signatures, final initial rejection, project/sub-code binding, original correction deadline and existing Slack scheduling retained. Zero-spend/full-unused return policy unchanged and deferred separately.
+- cash-advance-workflow-audit.cjs NOW asserts fixes rather than reproducing defects. Existing workflow/subproject fixtures use valid PNG/receipt evidence and realistic Decimal rollback. New two-file read-only checker: cash-advance-audit-fixes-checks.cjs. Mocked source/API, existing Chrome editor and Slack tests pass within documented scope; no full build/live DB/bank/Slack action.
+
+## Cash Advance workflow + reconciliation audit — original findings (superseded by prepared fixes)
+
+- Original audit report: generated/CASH_ADVANCE_WORKFLOW_AUDIT.md. The preceding two-file fix package supersedes the pending status in the original diagnosis below.
+- HIGH: Finance payment-proof endpoint accepts arbitrary non-file data; truthy dataUrl advances to TRANSACTION_PROOF_UPLOADED and next release reaches reconciliation. Needs representation/actual size/type validation and stored-evidence check on compatibility release.
+- HIGH: expense receipt and receiptLink are both optional server-side; a receipt-free reconciliation submits and can be finally closed by Finance. Form requires evidence, repository does not; final completion checks actor/state only. Keep drafts incomplete but validate submitted/persisted reconciliation evidence before final closure.
+- HIGH: underspend balance-return proof is only presence checked, so fake zero-byte file/invalid date can support claimed refund and completion. Participant proof and supplied participant rows also accept invalid evidence/negative/empty details. Preserve Google Sheet appendix mode and valid legacy files when fixing.
+- Separate business decision: entirely unused advance/full balance return is blocked by mandatory positive expense rows in schema/repository/form. Confirm desired zero-spend handling before policy/UI change; not counted as a confirmed policy breach.
+- Existing cash-advance-workflow.test.cjs, reconciliation-slack.test.cjs and workflow-browser.cjs pass baseline mocked cases. NEW cash-advance-workflow-audit.cjs reproduces all three gaps and zero-spend limitation using actual generated endpoints under mocked auth/Prisma/Slack; zero exit means findings confirmed, not fixed. No live bank/DB/Slack/full build.
+
+## Travel Allowance — all three audit fixes prepared
+
+- Latest: generated/TRAVEL_ALLOWANCE_AUDIT_FIXES_COPY_FILES.md, TWO existing source replacements: Travel Allowance Prisma repository and creation API route. Existing form/UI/workflow unchanged; no production additions/migration/env/dependency. Copy full files manually.
+- Repository proof gate verifies PDF/PNG/JPEG representation, canonical base64, actual/declaration MIME/size agreement, existing 2.5 MB bound and file extension/header/trailer markers before completion writes. Historical TRANSACTION_PROOF_UPLOADED needs valid stored upload evidence, not a caller substitute. This is not malware scanning/full document parsing. No automatic historic evidence repair.
+- Unique meal and required line/special-allowance reason checks at API and repository, before totals/persistence; existing rates/form preserved. Invalid dates/non-finite/negative allowance rejected. No project/sub-code routing or stored original snapshot changes.
+- Beneficiary organization-scoped read check precedes Director role routing. Assigned-Director/self-action approval guards remain; unrelated users/cross-org reads still denied.
+- travel-allowance-workflow-audit.cjs is NOW a regression asserting fixes, replacing its former reproduction-only meaning. Existing baseline and Chrome UI regression retained; valid PNG fixture replaces old fake proof. Focused two-file read-only type/lint runner: travel-allowance-audit-fixes-checks.cjs. No live DB/bank/Slack/full build; manual copied-app verification remains.
+
+## Travel Allowance workflow audit — original findings (superseded by prepared fixes)
+
+- Original audit report: generated/TRAVEL_ALLOWANCE_WORKFLOW_AUDIT.md. The following records the original diagnosis; the preceding fix package supersedes its pending-fix status.
+- HIGH: finance-complete API accepts arbitrary nonempty dataUrl/MIME/name/claimed size; repository tests only truthy dataUrl. Actual mocked API accepted non-file not-an-attachment and completed/closed/scheduled payment notice. Needs server proof validation before state change; inspect legacy TRANSACTION_PROOF_UPLOADED evidence too.
+- HIGH: creation API accepts duplicate meal enums and repository sums duplicates; LUNCH twice on one employee/date line stores RM40. Same API accepts empty line reason despite form requirement. Needs server/repository line-rule validation, retaining current rates/form.
+- MEDIUM: canViewTravelAllowance returns for Director role before checking employee beneficiary; same beneficiary sees request under staff scope but not Director scope unless approving Director. Keep org/assigned-action checks; restore role-independent beneficiary read visibility.
+- Existing travel-allowance-workflow.test.cjs and travel-allowance-workflow-browser.cjs pass their baseline cases. NEW travel-allowance-workflow-audit.cjs reproduces the three gaps against actual generated API/repository with mocked auth/Prisma/Slack; its successful exit means findings confirmed, not fixes. No live DB/Slack/bank action/full build.
+
 ## Finance bank modal viewport centering
 
 - User screenshot shows bulk wizard flush to top-left, consistent with a global dialog margin reset. Existing bankWizard CSS now explicitly sets fixed position, inset 0, margin auto and fit-content height; existing bounded max-height/internal scroll and responsive gutters retained.
