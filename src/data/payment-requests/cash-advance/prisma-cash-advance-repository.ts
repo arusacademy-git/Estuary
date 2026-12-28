@@ -774,7 +774,9 @@ export async function createCashAdvanceInDatabase(
           input.requesterId,
           "information",
           "Cash Advance submitted — for information",
-          "No Manager approval is required. Optional acknowledgement does not block processing.",
+          managerApproverId === input.requesterId
+            ? "Your request was sent to the Director. You received this notice as the assigned Project Manager."
+            : "No Manager approval is required. Optional acknowledgement does not block processing.",
         );
       return mapCashAdvance(record);
     },

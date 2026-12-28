@@ -61,7 +61,7 @@ describe('payment Project Manager routing', () => {
     await expect(paymentProgrammeManagerIds(tx(), 'arus-org', ['OWN', 'UNASSIGNED', 'MANAGED', 'MANAGED'], {
       requesterId: 'requester',
       approvalRequired: false,
-    })).resolves.toEqual(['manager-a']);
+    })).resolves.toEqual(['requester', 'manager-a']);
   });
 
   it.each([

@@ -530,7 +530,7 @@ export async function resolveSinglePaymentVoucherManager(
   });
   if (input.projectManagerId && input.projectManagerId !== assigned)
     throw new Error("The Project Manager assignment changed. Reload the form and submit again.");
-  return assigned === input.submitterId ? undefined : assigned;
+  return assigned;
 }
 
 export async function createPaymentVoucherInDatabase(
@@ -639,9 +639,7 @@ export async function createPaymentVoucherInDatabase(
       division: input.division,
       ...(input.projectSubCode ? { projectSubCode: input.projectSubCode } : {}),
       directorId: input.directorId,
-      projectManagerId: actor?.primaryRole
-        ? singleManagerId
-        : projectManagerId === input.submitterId ? undefined : projectManagerId,
+      projectManagerId: actor?.primaryRole ? singleManagerId : projectManagerId,
       pvDate: input.pvDate,
       recipientReference,
       recipientIsMalaysian: input.recipientIsMalaysian,

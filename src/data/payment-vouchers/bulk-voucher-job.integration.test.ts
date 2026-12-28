@@ -138,7 +138,7 @@ describe.skipIf(!deps)("Bulk PV with disposable PostgreSQL", () => {
         actor,
       );
       expect(single).toMatchObject({ status: "PENDING_DIRECTOR_APPROVAL", directorId });
-      expect(single.projectManagerId).toBeUndefined();
+      expect(single.projectManagerId).toBe(division === "PILOT-A" ? actor.userId : undefined);
     }
 
     await prisma.projectManagerAssignment.updateMany({ data: { is_active: false } });
