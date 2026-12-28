@@ -1,12 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { auth, findMany, findMemberships, transaction, assignManager } =
+const { auth, findMany, findMemberships, transaction, assignManager, endAssignments } =
   vi.hoisted(() => ({
     auth: vi.fn(),
     findMany: vi.fn(),
     findMemberships: vi.fn(),
     transaction: vi.fn(),
     assignManager: vi.fn(),
+    endAssignments: vi.fn(),
   }));
 vi.mock('@/lib/db/prisma', () => ({
   prisma: {
@@ -30,7 +31,7 @@ describe('programme Settings API', () => {
       run({
         project: { createMany: vi.fn(), updateMany: vi.fn(), update: vi.fn() },
         projectManagerAssignment: {
-          updateMany: vi.fn(),
+          updateMany: endAssignments,
           upsert: assignManager,
         },
         auditEvent: { createMany: vi.fn() },
@@ -171,5 +172,44 @@ describe('programme Settings API', () => {
         create: { project_id: 'one', membership_id: 'new-member' },
       })
     );
+  });
+
+  it('clears only the selected project when its saved Manager is no longer eligible', async () => {
+    auth.mockResolvedValue({
+      user: { userId: 'admin', isAdministrator: true, organizationId: 'beta-arus-org' },
+    });
+    const project = {
+      id: 'project-to-clear',
+      code: 'PROJECT-A',
+      name: 'Project A',
+      is_active: true,
+      is_archived: false,
+      manager_assignments: [{
+        membership: { user_id: 'old-manager', user: { name: 'Old Manager' } },
+      }],
+    };
+    const other = { ...project, id: 'other-project', code: 'PROJECT-B', name: 'Project B' };
+    findMany.mockResolvedValueOnce([project, other]).mockResolvedValueOnce([
+      { ...project, manager_assignments: [] },
+      other,
+    ]);
+
+    const response = await PUT(new Request('http://localhost/api/v1/administration/programmes', {
+      method: 'PUT',
+      body: JSON.stringify({
+        programmes: [
+          { id: project.id, code: project.code, name: project.name, managerId: '', active: true },
+          { id: other.id, code: other.code, name: other.name, managerId: 'old-manager', active: true },
+        ],
+      }),
+    }));
+
+    expect(response.status).toBe(200);
+    expect(endAssignments).toHaveBeenCalledExactlyOnceWith({
+      where: { project_id: { in: [project.id] }, is_active: true },
+      data: { is_active: false, effective_until: expect.any(Date) },
+    });
+    expect(findMemberships).not.toHaveBeenCalled();
+    expect(assignManager).not.toHaveBeenCalled();
   });
 });

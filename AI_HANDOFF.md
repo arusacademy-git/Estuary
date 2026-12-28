@@ -1,5 +1,10 @@
 # AI_HANDOFF.md
 
+## Saved Project Manager visibility in Administration (GitHub issue #405)
+
+- Projects & managers uses the saved assignment to display and filter by the current manager, even when that person is outside the eligible employee list.
+- Project editing keeps the saved manager visible and allows an explicit switch to Unassigned. New assignments still use the existing eligibility checks. Payment routing continues to use the saved assignment until Admin clears or changes it.
+
 ## Project Handoff Baseline
 
 - **Project:** Estuary — staff payment requests, approval routing, Finance processing, reconciliation and audit records.
