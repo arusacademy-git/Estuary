@@ -28,6 +28,23 @@ Current workflow decisions:
 - Invoice, Cash Advance and Petty Cash sub-codes use active Admin Prisma rows per selected project; shared A1–A6 is fallback only for a project with zero directory rows. Inactive-only rows and failed lookups do not enable fallback. Save trusted snapshot identity/name/code plus the existing parent project ID. Travel Allowance now uses this same resolver for each travel line/group; later updates supersede earlier notes that it had shared choices only.
 
 
+## Maybank bulk — all three audit fixes prepared
+
+- Manual package generated/FINANCE_MAYBANK_AUDIT_FIXES_COPY_FILES.md: SEVEN existing production replacements (bank-batch, slack-batch, payment-list, Slack POST, dashboard API types, Finance dashboard and existing pending-processing host). Copy together. No new production file/migration/dependency/env; original XLSX master/population code/forms/payment workflows unchanged.
+- Per-Director bank-item JSON checkpoints PENDING/SENDING/SENT/UNCERTAIN distinguish known delivery, definite rejection, unknown response and unattempted work. Successful partitions skipped; known-pending partitions safely resume even beside uncertainty or completed groups. Exported pending membership remains server-fixed. Old unknown/in-flight deliveries stay blocked, no blind replay/auto-repair.
+- By batch enables Send remaining lists for eligible pending partitions while preserving uncertain warnings. Existing host excludes sent/released/uncertain rows on resume. One-by-one recovery uses the same safe guards.
+- Original-requester eligibility checked before reserve/export and again at confirmation for all eleven mixed types/subtypes. Historical unpaid groups flagged for another Finance actor; self operation-key retry/resume/re-download blocked, another Finance can handle the same group.
+- Server resolves active assigned Director's org Slack mapping, existing unique legacy-map fallback and test Director override; actual channel text/blocks mention them. Dev workspace rejects production Director IDs; missing mapping blocks before post. Existing token/channel/signing-secret selection unchanged. Banners/sound depend on preferences.
+- finance-maybank-workflow-audit.cjs NOW asserts fixes. Existing bank groups, actual payment chooser/batch Chrome UI, unchanged workbook fidelity and dev Slack regressions apply; finance-maybank-audit-fixes-checks.cjs provides seven-file read-only TS/lint. See guide for limits, historical uncertain/manual checks and full verification commands. No live bank/DB/Slack/full build/concurrency integration. Baseline stays first.
+
+## Maybank bulk workflow audit — original findings (superseded by prepared fixes)
+
+- Report generated/FINANCE_MAYBANK_WORKFLOW_AUDIT.md; new generated/tests/finance-maybank-workflow-audit.cjs reproduces actual handler/Slack POST/payload gaps under mocked DB/processors/delivery. Passing audit assertions mean defects reproduced, not fixed. No application source changes.
+- High: multi-Director partial send marks entire fixed bank group SEND_UNCERTAIN and blocks even known-unattempted later partitions; first successful list is protected but there is no safe app resume for known-unsent work.
+- Medium: reserve/export accepts original Finance requester's own requests before downstream different-Finance confirmation guards. Check eligibility before bank work, retaining final guards. Medium: actual bank-list channel payload has no assigned Director mention; partitioning controls authorization but does not request a targeted Slack ping.
+- Passed existing mocked bank groups, actual four-step Chrome overlay and real read-only master XLSX fidelity tests. New audit covers eleven mixed types/subtypes, partial rejection reason/release and later successful confirmation. Exact totals/stale/overlap/idempotency/atomic rollback baseline retained.
+- Historical next step, now prepared above: fix in existing files while preserving Maybank master/dropdowns/manual blanks, fixed membership, rejected-row retry, no duplicate send, genuinely uncertain delivery protection, production/dev Slack separation and all original payment workflows. No live operations/full build/concurrency integration. Baseline first section retained.
+
 ## Payment Voucher — four audit fixes prepared for all creation/signing paths
 
 - Manual package: generated/PV_AUDIT_FIXES_COPY_FILES.md. THREE existing production replacements: PV prisma-payment-voucher-repository.ts, submission-schema.ts and bulk-voucher-job.ts. No new production files/UI/forms/migration/dependency/env. Original role routing, optional-email signing links and Finance proof→Generate→close→preview OR download→archive UX retained.
