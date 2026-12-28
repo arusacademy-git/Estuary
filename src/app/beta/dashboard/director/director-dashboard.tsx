@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { ApprovalResultBanner, type ApprovalResult } from "@/features/payment-request/components/shared/approval-result-banner";
 import { isProjectManagerAccount } from "@/features/administration/admin-settings";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -248,7 +249,7 @@ function ReviewOverlay({
   onPrevious: () => void;
   onNext: () => void;
   readOnly?: boolean;
-  onDecided: (message: string) => void;
+  onDecided: (message: ApprovalResult) => void;
 }) {
   const root = useRef<HTMLDivElement>(null);
   const [loaded, setLoaded] = useState<ReviewData | null>(null),
@@ -436,9 +437,13 @@ function ReviewOverlay({
           }
           break;
       }
-      onDecided(
-        record.reference + (approve ? " approved." : " returned/rejected."),
-      );
+      onDecided({
+        tone: approve ? "success" : "error",
+        title: record.reference + (approve ? " approved." : " rejected."),
+        detail: `RM ${record.amount.toFixed(2)}. ` + (approve
+          ? "The decision was saved. The request continues to its next workflow stage."
+          : "The request is closed. The requester must submit a new form if payment is still needed."),
+      });
     } catch (error) {
       setError(
         error instanceof Error ? error.message : "Decision could not be saved.",
@@ -524,7 +529,7 @@ export function DirectorDashboard({ account }: { account: BetaAccount }) {
     [org, setOrg] = useState<DirectorDashboardRecord[]>([]),
     [loadedAccount, setLoadedAccount] = useState(""),
     [warning, setWarning] = useState("");
-  const [decisionMessage, setDecisionMessage] = useState("");
+  const [decisionMessage, setDecisionMessage] = useState<ApprovalResult | null>(null);
   const [reviewReadOnly, setReviewReadOnly] = useState(false);
   const [now, setNow] = useState(() => new Date()),
     [paymentMenuOpen, setPaymentMenuOpen] = useState(false),
@@ -594,8 +599,8 @@ export function DirectorDashboard({ account }: { account: BetaAccount }) {
     ).length,
   };
   const lastUsedType = [...mine].sort((a, b) =>
-      b.updatedAt.localeCompare(a.updatedAt),
-    )[0]?.type,
+    b.updatedAt.localeCompare(a.updatedAt),
+  )[0]?.type,
     recentOption = createOptions.find((option) => option.type === lastUsedType);
   const closeReview = () => {
     setReviewQueue([]);
@@ -606,11 +611,6 @@ export function DirectorDashboard({ account }: { account: BetaAccount }) {
     return <div className={styles.loading}>Loading Director workspace…</div>;
   return (
     <main className={shared.dashboard}>
-      {decisionMessage && (
-        <p role="status" className={directorStyles.decisionMessage}>
-          {decisionMessage}
-        </p>
-      )}
       {insights ? (
         <>
           <section className={shared.hero}>
@@ -754,7 +754,7 @@ export function DirectorDashboard({ account }: { account: BetaAccount }) {
                                 organization.filter(
                                   (record) =>
                                     directorAttention(record, now)[
-                                      key as keyof typeof directorAttentionLabels
+                                    key as keyof typeof directorAttentionLabels
                                     ],
                                 ).length
                               }
@@ -835,6 +835,12 @@ export function DirectorDashboard({ account }: { account: BetaAccount }) {
                     Show all statuses
                   </button>
                 )}
+                {decisionMessage && (
+                  <div className={directorStyles.actionFeedback}>
+                    <ApprovalResultBanner result={decisionMessage} variant="inline"
+                      onDismiss={() => setDecisionMessage(null)} />
+                  </div>
+                )}
                 <DirectorOverviewTable
                   account={account}
                   now={now}
@@ -844,7 +850,7 @@ export function DirectorDashboard({ account }: { account: BetaAccount }) {
                     !filter ||
                     (filter === "PENDING"
                       ? directorCanReview(record, account.id) ||
-                        directorAwaitingBankDecision(record, account.id)
+                      directorAwaitingBankDecision(record, account.id)
                       : directorRecordGroup(record) === filter)
                   }
                   canReview={(record) => directorCanReview(record, account.id)}
@@ -854,11 +860,13 @@ export function DirectorDashboard({ account }: { account: BetaAccount }) {
                     setReviewIndex(0);
                   }}
                   onReview={(record) => {
+                    setDecisionMessage(null);
                     setReviewReadOnly(false);
                     setReviewQueue([record]);
                     setReviewIndex(0);
                   }}
                   onReviewSelected={(items) => {
+                    setDecisionMessage(null);
                     setReviewReadOnly(false);
                     const current = items
                       .map((item) =>

@@ -1,6 +1,5 @@
 "use client";
 
-import { claimReceiptLinks } from "@/domain/payment-requests/claims/receipts";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
@@ -107,10 +106,10 @@ function displayDate(value: string) {
   return Number.isNaN(parsed.getTime())
     ? value
     : parsed.toLocaleDateString("en-MY", {
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
-    });
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+      });
 }
 
 function monthLabel(value: string) {
@@ -424,7 +423,25 @@ export function DirectorPendingApprovals() {
                   description: line.details,
                   amount: line.amount,
                 })),
-                documents: r.lines.flatMap((line) => claimReceiptLinks(line, account.id)),
+                documents: r.lines.flatMap((line, index) => {
+                  if (line.receiptDocumentId)
+                    return [
+                      {
+                        name:
+                          line.receiptFileName || `Claim receipt ${index + 1}`,
+                        href: `/api/v1/payment-requests/claims/documents/${encodeURIComponent(line.receiptDocumentId)}?userId=${encodeURIComponent(account.id)}`,
+                      },
+                    ];
+                  if (line.receiptLink?.trim())
+                    return [
+                      {
+                        name:
+                          line.receiptFileName || `Claim receipt ${index + 1}`,
+                        href: line.receiptLink!,
+                      },
+                    ];
+                  return [];
+                }),
               }),
             ),
         ]);
@@ -449,35 +466,35 @@ export function DirectorPendingApprovals() {
       !account
         ? []
         : vouchers
-          .filter(
-            (v) =>
-              v.directorId === account.id &&
-              v.status === "PENDING_DIRECTOR_APPROVAL",
-          )
-          .map((v) => ({
-            key: `PV:${v.id}`,
-            id: v.id,
-            type: "PV",
-            reference: v.voucherNumber,
-            requester: v.recipientName,
-            programme: v.division,
-            amount: v.amount,
-            submittedAt: v.createdAt,
-            status: v.status,
-            details: [
-              { label: "PV date", value: displayDate(v.pvDate) },
-              { label: "Purpose", value: v.purpose },
-              { label: "Recipient email", value: v.recipientEmail },
-              { label: "Payment method", value: v.paymentMethod },
-            ],
-            lines: v.lines.map((line) => ({
-              label: line.accountCode,
-              description: line.description,
-              amount: line.quantity * line.unitAmount + line.taxAmount,
+            .filter(
+              (v) =>
+                v.directorId === account.id &&
+                v.status === "PENDING_DIRECTOR_APPROVAL",
+            )
+            .map((v) => ({
+              key: `PV:${v.id}`,
+              id: v.id,
+              type: "PV",
+              reference: v.voucherNumber,
+              requester: v.recipientName,
+              programme: v.division,
+              amount: v.amount,
+              submittedAt: v.createdAt,
+              status: v.status,
+              details: [
+                { label: "PV date", value: displayDate(v.pvDate) },
+                { label: "Purpose", value: v.purpose },
+                { label: "Recipient email", value: v.recipientEmail },
+                { label: "Payment method", value: v.paymentMethod },
+              ],
+              lines: v.lines.map((line) => ({
+                label: line.accountCode,
+                description: line.description,
+                amount: line.quantity * line.unitAmount + line.taxAmount,
+              })),
+              documents: [],
+              voucher: v,
             })),
-            documents: [],
-            voucher: v,
-          })),
     [account, vouchers],
   );
   const allRows = useMemo(
@@ -717,6 +734,7 @@ export function DirectorPendingApprovals() {
     )
       return;
     setSaving(true);
+    setActionResult(null);
     setError("");
     const succeeded: string[] = [];
     let approvedCount = 0;
@@ -776,25 +794,25 @@ export function DirectorPendingApprovals() {
     setActionResult({
       tone:
         failedCount === 0
-          ? "success"
+          ? approvedCount === 0 && rejectedCount > 0 ? "error" : "success"
           : succeeded.length > 0
             ? "warning"
             : "error",
       title:
         failedCount === 0
           ? [
-            approvedCount > 0 ? `${approvedCount} approved` : "",
-            rejectedCount > 0 ? `${rejectedCount} returned/rejected` : "",
-          ]
-            .filter(Boolean)
-            .join("; ")
+              approvedCount > 0 ? `${approvedCount} approved` : "",
+              rejectedCount > 0 ? `${rejectedCount} rejected` : "",
+            ]
+              .filter(Boolean)
+              .join("; ")
           : [
-            approvedCount > 0 ? `${approvedCount} approved` : "",
-            rejectedCount > 0 ? `${rejectedCount} returned/rejected` : "",
-            `${failedCount} failed`,
-          ]
-            .filter(Boolean)
-            .join("; "),
+              approvedCount > 0 ? `${approvedCount} approved` : "",
+              rejectedCount > 0 ? `${rejectedCount} rejected` : "",
+              `${failedCount} failed`,
+            ]
+              .filter(Boolean)
+              .join("; "),
       detail:
         failedCount === 0
           ? "All selected decisions were recorded successfully."
@@ -807,8 +825,9 @@ export function DirectorPendingApprovals() {
   }
   async function actOnActive(action: "approve" | "reject") {
     if (!account || !activeReview) return;
+    setActionResult(null);
     if (action === "reject" && !rejectReason.trim()) {
-      setError("Enter rejection remarks so the requester knows what to amend.");
+      setError("Enter rejection remarks so the requester knows why a new request is needed.");
       return;
     }
     if (
@@ -822,6 +841,7 @@ export function DirectorPendingApprovals() {
       return;
     }
     setSaving(true);
+    setActionResult(null);
     setError("");
     try {
       if (action === "approve") {
@@ -872,12 +892,12 @@ export function DirectorPendingApprovals() {
       setShowReject(false);
       setRejectReason("");
       setActionResult({
-        tone: "success",
-        title: `${activeReview.reference} ${action === "approve" ? "approved" : "returned/rejected"} successfully`,
-        detail:
+        tone: action === "approve" ? "success" : "error",
+        title: `${activeReview.reference} ${action === "approve" ? "approved" : "rejected"} successfully`,
+        detail: `RM ${activeReview.amount.toFixed(2)}. ` + (
           action === "approve"
             ? "The request was forwarded to its next workflow stage."
-            : "The requester can now review your remarks.",
+            : "The request is closed. The requester must submit a new form if payment is still needed."),
       });
     } catch (caught) {
       setError(
@@ -1084,12 +1104,15 @@ export function DirectorPendingApprovals() {
             </div>
           )}
         </div>
-        {error && <div className={styles.error}>{error}</div>}
-        {actionResult && (
-          <ApprovalResultBanner
-            result={actionResult}
-            onDismiss={() => setActionResult(null)}
-          />
+        {(actionResult || error) && (
+          <div className={styles.actionFeedback}>
+            <ApprovalResultBanner variant="inline"
+              result={actionResult ? { ...actionResult,
+                detail: [actionResult.detail, error].filter(Boolean).join(" ")
+              } : { tone: "error", title: "Action could not be completed.", detail: error }}
+              onDismiss={() => { setActionResult(null); setError(""); }}
+            />
+          </div>
         )}
         <div className={styles.tableWrap}>
           <table>
@@ -1373,7 +1396,7 @@ export function DirectorPendingApprovals() {
             if (standalone)
               setStandalone(
                 visible[Math.min(visible.length - 1, standaloneIndex + 1)] ??
-                null,
+                  null,
               );
             else
               setReviewIndex((value) =>
@@ -1437,7 +1460,7 @@ export function DirectorPendingApprovals() {
             if (standalone)
               setStandalone(
                 visible[Math.min(visible.length - 1, standaloneIndex + 1)] ??
-                null,
+                  null,
               );
             else
               setReviewIndex((value) =>
@@ -1491,21 +1514,21 @@ export function DirectorPendingApprovals() {
           onNext={() =>
             standalone
               ? setStandalone(
-                visible[Math.min(visible.length - 1, standaloneIndex + 1)] ??
-                null,
-              )
+                  visible[Math.min(visible.length - 1, standaloneIndex + 1)] ??
+                    null,
+                )
               : setReviewIndex((value) =>
-                value === null
-                  ? null
-                  : Math.min(selected.length - 1, value + 1),
-              )
+                  value === null
+                    ? null
+                    : Math.min(selected.length - 1, value + 1),
+                )
           }
           onPrevious={() =>
             standalone
               ? setStandalone(visible[Math.max(0, standaloneIndex - 1)] ?? null)
               : setReviewIndex((value) =>
-                value === null ? null : Math.max(0, value - 1),
-              )
+                  value === null ? null : Math.max(0, value - 1),
+                )
           }
           position={`${standalone ? standaloneIndex + 1 : (reviewIndex ?? 0) + 1} of ${standalone ? visible.length : selected.length}`}
           previousDisabled={
@@ -1544,7 +1567,7 @@ export function DirectorPendingApprovals() {
             if (standalone)
               setStandalone(
                 visible[Math.min(visible.length - 1, standaloneIndex + 1)] ??
-                null,
+                  null,
               );
             else
               setReviewIndex((value) =>
@@ -1607,7 +1630,7 @@ export function DirectorPendingApprovals() {
             if (standalone)
               setStandalone(
                 visible[Math.min(visible.length - 1, standaloneIndex + 1)] ??
-                null,
+                  null,
               );
             else
               setReviewIndex((value) =>
@@ -1889,7 +1912,7 @@ export function DirectorPendingApprovals() {
                     if (standalone)
                       setStandalone(
                         visible[
-                        Math.min(visible.length - 1, standaloneIndex + 1)
+                          Math.min(visible.length - 1, standaloneIndex + 1)
                         ] ?? null,
                       );
                     else
