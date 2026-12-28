@@ -1,3 +1,4 @@
+import { validateClaimDates } from "@/domain/payment-requests/claims/policy";
 import { auth } from "@/auth";
 import { z } from "zod";
 import { CLAIM_RECEIPT_SLOTS, claimReceiptFileKey } from "@/domain/payment-requests/claims/receipts";
@@ -154,8 +155,13 @@ export async function POST(request: Request) {
       { status: 400 },
     );
   }
+  if (mode === "submit") {
+    const message = validateClaimDates(parsed.data);
+    if (message) return Response.json({ error: "INVALID_CLAIM", message }, { status: 400 });
+  }
   try {
-    const input: CreateClaimInput = { ...parsed.data,
+    const input: CreateClaimInput = {
+      ...parsed.data,
       organizationId: user.organizationId, requesterId: user.userId,
       requesterName: user.name, requesterPosition: user.position || parsed.data.requesterPosition,
       requesterRole: user.primaryRole,
