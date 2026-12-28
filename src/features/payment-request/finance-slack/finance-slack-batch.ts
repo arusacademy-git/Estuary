@@ -56,6 +56,48 @@ export async function partitionFinanceSlackItems(
   return [...groups.values()];
 }
 
+/** Resolve only the partition's trusted assigned Director, never a browser-supplied mention. */
+export async function financeSlackDirectorRecipient(items: FinancePaymentListItem[]) {
+  const records = await prisma.submission.findMany({
+    where: { id: { in: items.map((item) => item.key.slice(item.type.length + 1)) } },
+    select: {
+      id: true, organization_id: true, approval_steps: {
+        where: { required_role: "DIRECTOR" }, orderBy: { step_number: "desc" }, take: 1,
+        select: { assigned_user_id: true },
+      }
+    },
+  });
+  const directorId = records[0]?.approval_steps[0]?.assigned_user_id;
+  const organizationId = records[0]?.organization_id;
+  if (!directorId || records.length !== items.length || records.some((r) =>
+    r.organization_id !== organizationId || r.approval_steps[0]?.assigned_user_id !== directorId))
+    throw new Error("Send a separate payment list for each assigned Director.");
+  const member = await prisma.userOrgMembership.findFirst({
+    where: {
+      user_id: directorId, organization_id: organizationId, is_active: true,
+      membership_status: "ACTIVE", roles: { some: { role: "DIRECTOR" } }
+    },
+    select: { slack_user_id: true },
+  });
+  if (!member) throw new Error("The assigned Director is not active in this organization.");
+  let slackUserId = member.slack_user_id || "";
+  if (directorId === "estuary-developer-director" && process.env.ESTUARY_DEV_SLACK_USER_ID?.trim())
+    slackUserId = process.env.ESTUARY_DEV_SLACK_USER_ID.trim();
+  else if (process.env.ESTUARY_BANK_SLACK_DEV === "true")
+    throw new Error("Use Developer Test Director with the development workspace Slack member ID for bank testing.");
+  else if (!slackUserId) {
+    try {
+      const map: unknown = JSON.parse(process.env.SLACK_DIRECTOR_USER_MAP ?? "{}");
+      const matches = map && typeof map === "object" && !Array.isArray(map)
+        ? Object.entries(map).filter(([, userId]) => userId === directorId).map(([slackId]) => slackId) : [];
+      if (matches.length === 1) slackUserId = matches[0];
+    } catch { /* Missing/ambiguous mappings fail closed below. */ }
+  }
+  if (!/^[UW][A-Z0-9]+$/.test(slackUserId))
+    throw new Error("Link the assigned Director's Slack member ID in Administration before sending this payment list.");
+  return { directorId, slackUserId };
+}
+
 export async function createFinanceSlackBatch(
   items: FinancePaymentListItem[],
   financeId: string,
@@ -257,9 +299,9 @@ export async function decideFinanceSlackBatch(
   const id = batchId.startsWith("PL-") ? batchId.slice(3) : "";
   const batch = id
     ? await prisma.exportBatch.findUnique({
-        where: { id },
-        include: { items: true },
-      })
+      where: { id },
+      include: { items: true },
+    })
     : null;
   if (
     !batch ||

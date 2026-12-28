@@ -16,6 +16,7 @@ export type FinancePaymentList = {
   batchId: string;
   generatedAt: string;
   preparedBy: string;
+  directorSlackUserId?: string;
   items: FinancePaymentListItem[];
 };
 
@@ -180,6 +181,10 @@ type SlackResult = {
   itemCount: number;
 };
 
+export class FinanceSlackDeliveryError extends Error {
+  constructor(message: string, readonly uncertain: boolean) { super(message); }
+}
+
 export function buildFinancePaymentListMessage(list: FinancePaymentList) {
   if (!list.items.length || list.items.length > 500)
     throw new Error("Choose between 1 and 500 payments.");
@@ -219,14 +224,19 @@ export function buildFinancePaymentListMessage(list: FinancePaymentList) {
   const fallback = chunks
     .map((chunk) => chunk.replace(/^\*([A-Z]+)\*/, "$1"))
     .join("\n\n");
-  if (chunks.length > 48 || title.length + fallback.length > 39000)
+  if (chunks.length > (list.directorSlackUserId ? 47 : 48) ||
+      title.length + fallback.length + (list.directorSlackUserId ? list.directorSlackUserId.length + 100 : 0) > 39000)
     throw new Error(
       "This payment list is too long for one Slack message. Send a smaller group.",
     );
+  if (list.directorSlackUserId && !/^[UW][A-Z0-9]+$/.test(list.directorSlackUserId))
+    throw new Error("The assigned Director has an invalid Slack member ID.");
+  const mention = list.directorSlackUserId ? `<@${list.directorSlackUserId}> please review the payments waiting for your bank approval.` : "";
   const actionValue = JSON.stringify({ batchId: list.batchId });
   return {
-    text: `${title}\n${fallback}`,
+    text: `${mention ? mention + "\n" : ""}${title}\n${fallback}`,
     blocks: [
+      ...(mention ? [{ type: "section", text: { type: "mrkdwn", text: mention, verbatim: false } }] : []),
       {
         type: "section",
         text: { type: "plain_text", text: title, emoji: false },
@@ -264,17 +274,20 @@ const slackCall = async <T>(
   body: URLSearchParams,
   timeoutMs = 10000,
 ) => {
-  const response = await fetch(`https://slack.com/api/${method}`, {
-    body,
-    headers: {
-      Authorization: `Bearer ${token}`,
-      "Content-Type": "application/x-www-form-urlencoded",
-    },
-    method: "POST",
-    signal: AbortSignal.timeout(timeoutMs),
-  });
-  const result = (await response.json()) as T & { error?: string; ok: boolean };
-  if (!result.ok) throw new Error(result.error || `Slack ${method} failed.`);
+  let response: Response;
+  let result: T & { error?: string; ok: boolean };
+  try {
+    response = await fetch(`https://slack.com/api/${method}`, {
+      body, headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/x-www-form-urlencoded" },
+      method: "POST", signal: AbortSignal.timeout(timeoutMs),
+    });
+    result = await response.json() as T & { error?: string; ok: boolean };
+  } catch {
+    throw new FinanceSlackDeliveryError(`Slack ${method} delivery could not be confirmed. Check Slack before retrying.`, true);
+  }
+  if (!result || typeof result.ok !== "boolean")
+    throw new FinanceSlackDeliveryError(`Slack ${method} returned an unconfirmed delivery result. Check Slack before retrying.`, true);
+  if (!result.ok) throw new FinanceSlackDeliveryError(result.error || `Slack ${method} failed.`, false);
   return result;
 };
 
@@ -307,7 +320,9 @@ export async function sendFinancePaymentListToSlack(
   list: FinancePaymentList,
 ): Promise<SlackResult> {
   const mode = process.env.ESTUARY_SLACK_MODE === "mock" ? "mock" : "live";
-  const message = buildFinancePaymentListMessage(list);
+  let message: ReturnType<typeof buildFinancePaymentListMessage>;
+  try { message = buildFinancePaymentListMessage(list); }
+  catch (error) { throw new FinanceSlackDeliveryError(error instanceof Error ? error.message : "Invalid Slack payment list.", false); }
   const result: SlackResult = {
     batchId: list.batchId,
     itemCount: list.items.length,
@@ -316,9 +331,7 @@ export async function sendFinancePaymentListToSlack(
   if (mode === "mock") return result;
   const { token, channel } = financeBankSlackConfiguration();
   if (!token || !channel)
-    throw new Error(
-      "Slack live mode requires a bot token and approval channel ID.",
-    );
+    throw new FinanceSlackDeliveryError("Slack live mode requires a bot token and approval channel ID.", false);
   await slackCall(
     "chat.postMessage",
     token,

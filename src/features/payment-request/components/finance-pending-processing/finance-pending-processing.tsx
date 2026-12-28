@@ -594,13 +594,19 @@ export function FinancePendingProcessing({
     const resume = (event: Event) => {
       const group = (event as CustomEvent<FinanceBankGroup>).detail;
       if (!group) return;
+      if (group.requiresAnotherFinance) {
+        setError("Another Finance user must resume this preparation because it includes your own request.");
+        return;
+      }
       if (group.status === "RESERVED") {
         setResumeGroup(group);
         setBankSteps(group.items);
       } else {
         const items = group.items.filter(
           (i) =>
-            i.bankAccepted && !i.slackSent && i.status === "PAYMENT_PROCESSED",
+            i.bankAccepted && !i.released && !i.slackSent && i.status === "PAYMENT_PROCESSED" &&
+            i.slackDeliveryState !== "UNCERTAIN" && i.slackDeliveryState !== "SENDING" &&
+            (group.status !== "SEND_UNCERTAIN" || i.slackDeliveryState === "PENDING"),
         );
         if (!items.length) return;
         setSlackGroup({
