@@ -34,6 +34,22 @@ Current workflow decisions:
 - Invoice, Cash Advance and Petty Cash sub-codes use active Admin Prisma rows per selected project; shared A1–A6 is fallback only for a project with zero directory rows. Inactive-only rows and failed lookups do not enable fallback. Save trusted snapshot identity/name/code plus the existing parent project ID. Travel Allowance now uses this same resolver for each travel line/group; later updates supersede earlier notes that it had shared choices only.
 
 
+## Manager action banners — inside team and approval table cards
+
+- Manual package generated/MANAGER_ACTION_BANNERS_COPY_FILES.md: SIX existing copies, four updated Manager files (team overview/CSS, pending approvals/CSS) plus the two unchanged Staff shared-banner dependencies. No new production file/API/workflow/migration/dependency/env; baseline retained first.
+- Overview results/failures now sit in its team card above the table; queue results/errors use one inline card banner with matching inset/14 px table gap. Green approval/seen, red rejection/failure, amber partial bulk. Single decisions retain reference/amount; rejection copy matches closed/new form. Dismiss and next-action result reset prevent stale green feedback on a failed new action.
+- Mark all as seen displays the actual count while retaining existing local seen state only. No new acknowledgement persistence or notifications. Original actor checks, reason/signature guards, saved Admin routing, APIs, selection/row updates and informational policies remain unchanged.
+- manager-action-banners-browser.cjs covers actual overview/queue/shared CSS with mocked APIs/review body across desktop/mobile; manager-action-banners-checks.cjs runs read-only focused TS/lint. Existing Manager overview regression and actual Invoice Manager ON/OFF/detail browser regression cover preserved behavior. Old overview fixture matcher corrected and heavy Invoice body explicitly mocked. No live actions/full build.
+- Director/Finance/Admin action-card placement remains next; Manager's own requests keep prior Staff requester integration.
+
+## Staff / requester action banners — inside My Requests table card
+
+- Manual package generated/STAFF_ACTION_BANNERS_COPY_FILES.md: TWELVE existing production replacements. Existing shared approval-result-banner.tsx/CSS, My Requests/CSS and eight existing confirmation/link files. No new production file/API/form-input/workflow/migration/dependency/env changes. Baseline first section retained.
+- Shared banner supports opt-in inline card placement, success/warning/error/info tones, next-step action and dismissal; current Manager/Director default standalone callers retain their spacing/logic. Other role workspaces are follow-on.
+- Requester My Requests places feedback after filters and directly above table within its card, consistent inset/14 px gap. Messages use loaded owned record reference/amount/status/reason, with escaped content and safe mobile wrap. Query context contains only identity/type; foreign/missing IDs do not fabricate a result. Actual status overrides stale submission context.
+- Existing confirmation links bring single PV/Invoice/CA/PC/Claims/TA and successful bulk PV IDs into this context; saved-draft links target current My Requests. No form redirect/lifecycle replacement. Draft deletion callback yields an in-card result. View request reveals the existing correct record overlay (including repeat clicks), View drafts applies the draft filter. No invented notification delivery or Undo/withdraw actions.
+- Staff action browser regression passes desktop/mobile card bounds, all message variants/context, ownership, dismiss/reopen and standalone compatibility. staff-action-banners-checks.cjs gives zero focused TS/lint errors. Updated pv-my-requests-completion-browser.cjs now targets generated My Requests and retains existing Completed refresh/cache regression. Actual UI with mocked APIs/detail child; no live operations/full build. Shared requester page can benefit other roles' own requests, but their approval/Finance/Admin result placement remains next.
+
 ## Maybank bulk — all three audit fixes prepared
 
 - Manual package generated/FINANCE_MAYBANK_AUDIT_FIXES_COPY_FILES.md: SEVEN existing production replacements (bank-batch, slack-batch, payment-list, Slack POST, dashboard API types, Finance dashboard and existing pending-processing host). Copy together. No new production file/migration/dependency/env; original XLSX master/population code/forms/payment workflows unchanged.
