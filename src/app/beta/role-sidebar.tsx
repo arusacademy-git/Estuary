@@ -111,16 +111,6 @@ export const roleNavigation: Record<BetaRole, NavigationGroup[]> = {
       ],
     },
     {
-      label: "Approvals",
-      items: [
-        {
-          label: "Pending Approvals",
-          href: "/beta/project-manager/pending-approvals",
-          actionType: "ALL_PENDING",
-        },
-      ],
-    },
-    {
       items: [pettyCash],
     },
     {
@@ -141,16 +131,6 @@ export const roleNavigation: Record<BetaRole, NavigationGroup[]> = {
       label: "Create payments",
       items: [paymentRequest(true)],
     },
-    {
-      label: "Approvals",
-      items: [
-        {
-          label: "Pending Approvals",
-          href: "/beta/director/pending-approvals",
-          actionType: "ALL_PENDING",
-        },
-      ],
-    },
     { label: "Petty cash", items: [pettyCash] },
     {
       label: "Records",
@@ -166,16 +146,6 @@ export const roleNavigation: Record<BetaRole, NavigationGroup[]> = {
   ],
   finance: [
     { items: [{ label: "Overview", href: "/beta/dashboard" }] },
-    {
-      label: "Payment processing",
-      items: [
-        {
-          label: "Pending Processing",
-          href: "/beta/finance/pending-processing",
-          actionType: "ALL_PENDING",
-        },
-      ],
-    },
     {
       label: "SQL system",
       items: [
@@ -217,16 +187,6 @@ export function navigationForRole(
           paymentRequest(true, "/beta/payment-requests/travel-allowance/new"),
         ],
       },
-      {
-        label: "Project management",
-        items: [
-          {
-            label: "Pending Approvals",
-            href: "/beta/project-manager/pending-approvals",
-            actionType: "ALL_PENDING",
-          },
-        ],
-      },
     ];
   });
 }
@@ -240,16 +200,9 @@ function collectHrefs(items: NavigationItem[]): string[] {
 
 export default function RoleSidebar({ account }: { account: BetaAccount }) {
   const pathname = usePathname();
-  const appPathname = pathname.startsWith('/beta/')
-    ? pathname.slice('/beta'.length)
-    : pathname === '/beta'
-      ? '/'
-      : pathname;
   const searchParameters = useSearchParams();
   const currentQuery = searchParameters.toString();
-  const currentUrl = currentQuery
-    ? `${appPathname}?${currentQuery}`
-    : appPathname;
+  const currentUrl = currentQuery ? `${pathname}?${currentQuery}` : pathname;
   const projectManager = isProjectManagerProfile(account);
   const [financeWorkspace, setFinanceWorkspace] = useState<"finance" | "staff">(
     () =>
@@ -261,7 +214,9 @@ export default function RoleSidebar({ account }: { account: BetaAccount }) {
   const financeStaffWorkspace =
     account.role === "finance" && financeWorkspace === "staff";
   const adminWorkspace =
-    account.isAdministrator && appPathname.startsWith("/administration");
+    account.role === "director" &&
+    account.isAdministrator &&
+    pathname.startsWith("/beta/administration");
   const baseGroups = navigationForRole(
     financeStaffWorkspace ? "staff" : account.role,
     projectManager,
@@ -282,26 +237,18 @@ export default function RoleSidebar({ account }: { account: BetaAccount }) {
           ...baseGroups,
           {
             label: "System",
-            items: [
-              {
-                label: "Administration",
-                href: "/beta/administration/overview",
-              },
-            ],
+            items: [{ label: "Settings", href: "/beta/settings" }],
           },
         ]
       : baseGroups;
   const hrefs = groups.flatMap((group) => collectHrefs(group.items));
   const activeHref = hrefs
-    .filter((href) => {
-      const cleanHref = href.startsWith('/beta/')
-        ? href.slice('/beta'.length)
-        : href;
-      return href.includes("?")
-        ? currentUrl === cleanHref
+    .filter((href) =>
+      href.includes("?")
+        ? currentUrl === href
         : currentQuery.length === 0 &&
-          (appPathname === cleanHref || appPathname.startsWith(`${cleanHref}/`));
-    })
+          (pathname === href || pathname.startsWith(`${href}/`)),
+    )
     .sort((left, right) => right.length - left.length)[0];
 
   const initiallyExpanded = Object.fromEntries(
@@ -326,11 +273,11 @@ export default function RoleSidebar({ account }: { account: BetaAccount }) {
     let active = true;
     const isCombinedQueue =
       (projectManager &&
-        appPathname.startsWith("/project-manager/pending-approvals")) ||
+        pathname.startsWith("/beta/project-manager/pending-approvals")) ||
       (account.role === "director" &&
-        appPathname.startsWith("/director/pending-approvals")) ||
+        pathname.startsWith("/beta/director/pending-approvals")) ||
       (account.role === "finance" &&
-        appPathname.startsWith("/finance/pending-processing"));
+        pathname.startsWith("/beta/finance/pending-processing"));
     const refreshCounts = () => {
       fetchSidebarActionCounts(account)
         .then((counts) => {
@@ -379,7 +326,7 @@ export default function RoleSidebar({ account }: { account: BetaAccount }) {
       );
       window.removeEventListener(PENDING_QUEUE_COUNT_EVENT, syncPendingCount);
     };
-  }, [account, appPathname, currentUrl, projectManager]);
+  }, [account, currentUrl, pathname, projectManager]);
 
   function itemActionCount(item: NavigationItem): number {
     if (item.actionType) return actionCounts[item.actionType];
@@ -475,37 +422,17 @@ export default function RoleSidebar({ account }: { account: BetaAccount }) {
             ? "Staff · Project Manager"
             : roleLabels[account.role]}
         </p>
-        {account.isAdministrator && (
+        {account.role === "director" && account.isAdministrator && (
           <div className={styles.workspaceSwitcher}>
             <button
               aria-expanded={workspaceMenuOpen}
               onClick={() => setWorkspaceMenuOpen((open) => !open)}
               type="button"
             >
-              <span>
-                {adminWorkspace
-                  ? "ADM"
-                  : financeStaffWorkspace
-                    ? "STF"
-                    : account.role === "director"
-                      ? "DIR"
-                      : account.role === "finance"
-                        ? "FIN"
-                        : "STF"}
-              </span>
+              <span>{adminWorkspace ? "ADM" : "DIR"}</span>
               <div>
                 <small>Workspace</small>
-                <strong>
-                  {adminWorkspace
-                    ? "Admin"
-                    : financeStaffWorkspace
-                      ? "Staff"
-                      : account.role === "director"
-                        ? "Director"
-                        : account.role === "finance"
-                          ? "Finance"
-                          : "Staff"}
-                </strong>
+                <strong>{adminWorkspace ? "Admin" : "Director"}</strong>
               </div>
               <i aria-hidden="true">⇅</i>
             </button>
@@ -513,55 +440,16 @@ export default function RoleSidebar({ account }: { account: BetaAccount }) {
               <div className={styles.workspaceMenu}>
                 <p>Switch workspace</p>
                 <Link
-                  href={
-                    account.role === "finance"
-                      ? "/beta/dashboard?workspace=finance"
-                      : "/beta/dashboard"
-                  }
-                  onClick={() => {
-                    if (account.role === "finance") {
-                      window.localStorage.setItem("estuary:finance-workspace", "finance");
-                      setFinanceWorkspace("finance");
-                    }
-                    setWorkspaceMenuOpen(false);
-                  }}
+                  href="/beta/dashboard"
+                  onClick={() => setWorkspaceMenuOpen(false)}
                 >
-                  <b>
-                    {account.role === "director"
-                      ? "DIR"
-                      : account.role === "finance"
-                        ? "FIN"
-                        : "STF"}
-                  </b>
+                  <b>DIR</b>
                   <span>
-                    <strong>
-                      {account.role === "director"
-                        ? "Director workspace"
-                        : account.role === "finance"
-                          ? "Finance workspace"
-                          : "Staff workspace"}
-                    </strong>
+                    <strong>Director workspace</strong>
                     <small>Approvals, team records and your own requests</small>
                   </span>
-                  {!adminWorkspace && !financeStaffWorkspace && <i>✓</i>}
+                  {!adminWorkspace && <i>✓</i>}
                 </Link>
-                {account.role === "finance" && (
-                  <Link
-                    href="/beta/dashboard?workspace=staff"
-                    onClick={() => {
-                      window.localStorage.setItem("estuary:finance-workspace", "staff");
-                      setFinanceWorkspace("staff");
-                      setWorkspaceMenuOpen(false);
-                    }}
-                  >
-                    <b>STF</b>
-                    <span>
-                      <strong>Staff workspace</strong>
-                      <small>Submit and track your own payment requests</small>
-                    </span>
-                    {financeStaffWorkspace && !adminWorkspace && <i>✓</i>}
-                  </Link>
-                )}
                 <Link
                   href="/beta/administration/overview"
                   onClick={() => setWorkspaceMenuOpen(false)}
@@ -582,7 +470,7 @@ export default function RoleSidebar({ account }: { account: BetaAccount }) {
             )}
           </div>
         )}
-        {account.role === "finance" && !account.isAdministrator && (
+        {account.role === "finance" && (
           <div className={styles.workspaceSwitcher}>
             <button
               aria-expanded={workspaceMenuOpen}

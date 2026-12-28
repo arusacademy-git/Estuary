@@ -772,3 +772,8 @@ tr[data-selected="true"]>.selectionCell~td {
   font-size: 11px;
   line-height: 1.5;
 }
+
+.actionFeedback {
+  margin: 14px 0;
+  min-width: 0;
+}
