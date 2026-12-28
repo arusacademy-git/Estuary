@@ -1,4 +1,5 @@
 "use client";
+import { publishFinanceSaved, publishFinanceFeedback } from "@/features/payment-request/components/shared/approval-result-banner";
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -80,7 +81,11 @@ export function TravelAllowanceFinanceReview({
     initialRecord?.financeRemarks ?? "",
   );
   const [returnReason, setReturnReason] = useState("");
-  const [error, setError] = useState("");
+  const [error, setErrorState] = useState("");
+  function setError(value: string) {
+    setErrorState(value);
+    publishFinanceFeedback(null);
+  }
   const [success, setSuccess] = useState("");
   const [isSaving, setIsSaving] = useState(false);
 
@@ -175,6 +180,7 @@ export function TravelAllowanceFinanceReview({
       if (updated.status === "COMPLETED")
         notifyTravelAllowanceCompleted(updated, account);
       setRecord(updated);
+      publishFinanceSaved(updated);
       window.dispatchEvent(new Event("estuary:finance-queue-changed"));
       window.dispatchEvent(new Event("estuary:action-counts-changed"));
       setSuccess(
@@ -207,6 +213,7 @@ export function TravelAllowanceFinanceReview({
       );
       notifyTravelAllowanceReturned(updated, account, "Finance");
       setRecord(updated);
+      publishFinanceSaved(updated);
       window.dispatchEvent(new Event("estuary:finance-queue-changed"));
       window.dispatchEvent(new Event("estuary:action-counts-changed"));
       setSuccess(
@@ -282,7 +289,7 @@ export function TravelAllowanceFinanceReview({
           {error}
         </div>
       )}
-      {success && (
+      {!embedded && success && (
         <div className={styles.success} role="status">
           {success}
         </div>

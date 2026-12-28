@@ -1,4 +1,5 @@
 "use client";
+import { publishFinanceSaved, publishFinanceFeedback } from "@/features/payment-request/components/shared/approval-result-banner";
 import { useEffect, useState } from "react";
 import {
   completeCashAdvance,
@@ -72,7 +73,11 @@ export function CashAdvanceFinanceReview({
   const [paymentProcessed, setPaymentProcessed] = useState(false);
   const [transactionProof, setTransactionProof] = useState<File | null>(null);
   const [reason, setReason] = useState("");
-  const [error, setError] = useState("");
+  const [error, setErrorState] = useState("");
+  function setError(value: string) {
+    setErrorState(value);
+    publishFinanceFeedback(null);
+  }
   const [saving, setSaving] = useState(false);
   useEffect(() => {
     if (initialRecord) {
@@ -177,6 +182,7 @@ export function CashAdvanceFinanceReview({
             : "Finance",
         );
       setRecord(updated);
+      publishFinanceSaved(updated, kind === "return-reconciliation");
       window.dispatchEvent(new Event("estuary:finance-queue-changed"));
       window.dispatchEvent(new Event("estuary:action-counts-changed"));
     } catch (caught) {

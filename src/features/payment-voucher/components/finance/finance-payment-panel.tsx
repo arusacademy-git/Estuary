@@ -1,4 +1,5 @@
 "use client";
+import { publishFinanceSaved, publishFinanceFeedback } from "@/features/payment-request/components/shared/approval-result-banner";
 
 import { useState } from "react";
 
@@ -64,7 +65,11 @@ export function FinanceProcessingPanel({
   const [paymentProcessed, setPaymentProcessed] = useState(false);
   const [processing, setProcessing] = useState(false);
   const [message, setMessage] = useState("");
-  const [error, setError] = useState("");
+  const [error, setErrorState] = useState("");
+  function setError(value: string) {
+    setErrorState(value);
+    publishFinanceFeedback(null);
+  }
   const [showInactiveForm, setShowInactiveForm] = useState(false);
   const [inactiveRemarks, setInactiveRemarks] = useState("");
   const [transactionProof, setTransactionProof] = useState<File | null>(null);
@@ -121,6 +126,7 @@ export function FinanceProcessingPanel({
 
       const processedVoucher = await markPaymentVoucherPaymentProcessed(voucher.id, finance.id);
       setSavedVoucher(processedVoucher);
+      publishFinanceSaved(processedVoucher);
       refreshInBackground();
       setMessage(
         `${processedVoucher.voucherNumber} was marked as payment processed and is waiting for Director bank approval.`,
@@ -141,6 +147,7 @@ export function FinanceProcessingPanel({
     try {
       const updated = await uploadPaymentVoucherProof(voucher.id, finance.id, transactionProof);
       setSavedVoucher(updated);
+      publishFinanceSaved(updated);
       setTransactionProof(null);
       refreshInBackground();
       setMessage("Transaction proof uploaded. Payment timing is complete; generate the PV next.");
@@ -159,6 +166,7 @@ export function FinanceProcessingPanel({
     try {
       const generatedVoucher = await recordPaymentVoucherPdfGenerated(voucher.id, finance.id);
       setSavedVoucher(generatedVoucher);
+      publishFinanceSaved(generatedVoucher);
       notifyStaffPdfReady(generatedVoucher, finance);
       onClose?.();
       refreshInBackground();
@@ -194,6 +202,7 @@ export function FinanceProcessingPanel({
       );
 
       setSavedVoucher(updatedVoucher);
+      publishFinanceSaved(updatedVoucher);
       notifyStaffPvInactive(updatedVoucher, finance);
       refreshInBackground();
       setInactiveRemarks("");
@@ -246,6 +255,7 @@ export function FinanceProcessingPanel({
     try {
       const completedVoucher = await completePaymentVoucher(voucher.id, finance.id);
       setSavedVoucher(completedVoucher);
+      publishFinanceFeedback({ tone: "success", title: `${completedVoucher.voucherNumber} — completed.`, detail: "The signed PV was verified, archived and locked." });
       if (typeof window !== "undefined") {
         window.dispatchEvent(new Event("estuary:payment-vouchers-changed"));
         try {
@@ -287,6 +297,7 @@ export function FinanceProcessingPanel({
         remarks,
       );
       setSavedVoucher(returnedVoucher);
+      publishFinanceFeedback({ tone: "warning", title: `${returnedVoucher.voucherNumber} — signed PV returned.`, detail: "The requester must arrange the corrected recipient signature. Finance verification remains pending." });
       setSignedPvReviewed(false);
       notifyStaffSignedPvReturned(returnedVoucher, finance);
       refreshInBackground();
@@ -375,7 +386,7 @@ export function FinanceProcessingPanel({
                     : "Mark payment as processed"}
         </h3>
 
-        {message && <div className={styles.success}>{message}</div>}
+        {!onClose && message && <div className={styles.success}>{message}</div>}
         {error && <div className={styles.error}>{error}</div>}
         {voucher.paymentProofUploadedAt && (
           <a

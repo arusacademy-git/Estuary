@@ -1,4 +1,5 @@
 "use client";
+import { ApprovalResultBanner, useFinanceActionFeedback, publishFinanceFeedback } from "@/features/payment-request/components/shared/approval-result-banner";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -575,6 +576,7 @@ export function FinancePendingProcessing({
       active = false;
     };
   }, [account?.id, account?.role, refreshVersion]);
+  const feedback = useFinanceActionFeedback();
   const [slackSent, setSlackSent] = useState(false);
   const [processFlowKeys, setProcessFlowKeys] = useState<string[]>([]);
   const [preparedPayments, setPreparedPayments] = useState<
@@ -1082,6 +1084,10 @@ export function FinancePendingProcessing({
       confirmed: true,
       rejectionReasons,
     });
+    const rejectedCount = bankSteps.length - keys.length;
+    publishFinanceFeedback({ tone: rejectedCount ? "warning" : "success",
+      title: `${keys.length} payments processed.`,
+      detail: `Batch ${id}. Awaiting the Director list on Slack.` + (rejectedCount ? ` ${rejectedCount} bank-rejected payments returned to Pending with their details kept.` : "") });
     const accepted = bankSteps.filter((item) => keys.includes(item.key));
     const waiting = waitingForDirectorRows.map(bankItem);
     const items =
@@ -1282,18 +1288,6 @@ export function FinancePendingProcessing({
             </div>
           </section>
           <section className={`${styles.queue} ${financeStyles.masterQueue}`}>
-            {slackSent && (
-              <div className={financeStyles.slackSuccess} role="status">
-                <i aria-hidden="true">✓</i>
-                <span>
-                  <strong>
-                    Payment list sent to Maryam and Farid on Slack
-                  </strong>{" "}
-                  · they approve in Maybank2u Biz, then confirm Approved in
-                  bank.
-                </span>
-              </div>
-            )}
             <header className={financeStyles.queueCardHeader}>
               <div>
                 <p>Finance queue</p>
@@ -1383,7 +1377,13 @@ export function FinancePendingProcessing({
                   : `Send list to Slack (${waitingForDirectorRows.length})`}
               </button>
             </div>
-            {error && <div className={styles.error}>{error}</div>}
+            {(feedback.result || error) && (
+              <div className={styles.actionFeedback}>
+                <ApprovalResultBanner variant="inline" result={error
+                  ? { tone: "error", title: "Finance action unavailable.", detail: error }
+                  : feedback.result!} onDismiss={() => { feedback.dismiss(); setError(""); }} />
+              </div>
+            )}
             <div className={`${styles.tableWrap} ${financeStyles.masterTable}`}>
               <table>
                 <thead>
@@ -1754,6 +1754,7 @@ export function FinancePendingProcessing({
           }}
           onSent={() => {
             setSlackSent(true);
+            publishFinanceFeedback({ tone: "success", title: "Payment list sent on Slack.", detail: "The selected Director list was sent. Bank approval remains a separate step." });
             setSlackModalOpen(false);
             window.dispatchEvent(new Event("estuary:finance-queue-changed"));
           }}

@@ -1,4 +1,5 @@
 "use client";
+import { publishFinanceSaved, publishFinanceFeedback } from "@/features/payment-request/components/shared/approval-result-banner";
 
 import Link from "next/link";
 import { useEffect, useState, type ChangeEvent } from "react";
@@ -95,7 +96,11 @@ export function PettyCashFinanceReview({
   const [paymentProofName, setPaymentProofName] = useState("");
   const [notes, setNotes] = useState("");
   const [remarks, setRemarks] = useState("");
-  const [error, setError] = useState("");
+  const [error, setErrorState] = useState("");
+  function setError(value: string) {
+    setErrorState(value);
+    publishFinanceFeedback(null);
+  }
   const [success, setSuccess] = useState("");
   const [saving, setSaving] = useState(false);
 
@@ -173,6 +178,7 @@ export function PettyCashFinanceReview({
       });
       notifyPettyCashFinanceVerified(updated, account);
       setRecord(updated);
+      publishFinanceSaved(updated);
       window.dispatchEvent(new Event("estuary:finance-queue-changed"));
       window.dispatchEvent(new Event("estuary:action-counts-changed"));
       setSuccess(
@@ -200,6 +206,7 @@ export function PettyCashFinanceReview({
       const updated = await reviewPettyCashByFinancePeer(record.id, account.id);
       notifyPettyCashFinancePeerReviewed(updated, account);
       setRecord(updated);
+      publishFinanceSaved(updated);
       window.dispatchEvent(new Event("estuary:finance-queue-changed"));
       window.dispatchEvent(new Event("estuary:action-counts-changed"));
       setSuccess(
@@ -258,6 +265,7 @@ export function PettyCashFinanceReview({
       const updated = await markPettyCashPaid(record.id, account.id);
       notifyPettyCashPaid(updated, account);
       setRecord(updated);
+      publishFinanceSaved(updated);
       setSuccess(
         "Funds released. The Money Out transaction was created and the request is now waiting for Staff reconciliation.",
       );
@@ -289,6 +297,7 @@ export function PettyCashFinanceReview({
       );
       notifyPettyCashReturned(updated, account, "Finance");
       setRecord(updated);
+      publishFinanceSaved(updated);
       setSuccess(
         "The Petty Cash request was returned to Staff for correction.",
       );
@@ -330,6 +339,7 @@ export function PettyCashFinanceReview({
               remarks.trim(),
             );
       setRecord(updated);
+      publishFinanceSaved(updated, kind === "return");
       setSuccess(
         kind === "verify"
           ? "Reconciliation verified. The Petty Cash request is complete."
@@ -398,7 +408,7 @@ export function PettyCashFinanceReview({
           {error}
         </div>
       )}
-      {success && (
+      {!embedded && success && (
         <div className={styles.managerSuccess} role="status">
           {success}
         </div>

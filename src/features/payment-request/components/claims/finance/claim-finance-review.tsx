@@ -1,4 +1,5 @@
 "use client";
+import { publishFinanceSaved, publishFinanceFeedback } from "@/features/payment-request/components/shared/approval-result-banner";
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -51,7 +52,11 @@ export function ClaimFinanceReview({
   const [paymentProof, setPaymentProof] = useState<File | null>(null);
   const [notes, setNotes] = useState("");
   const [remarks, setRemarks] = useState("");
-  const [error, setError] = useState("");
+  const [error, setErrorState] = useState("");
+  function setError(value: string) {
+    setErrorState(value);
+    publishFinanceFeedback(null);
+  }
   const [success, setSuccess] = useState("");
   const [saving, setSaving] = useState(false);
   useEffect(() => {
@@ -113,6 +118,7 @@ export function ClaimFinanceReview({
       });
       notifyClaimPaid(updated, account);
       setRecord(updated);
+      publishFinanceSaved(updated);
       window.dispatchEvent(new Event("estuary:finance-queue-changed"));
       window.dispatchEvent(new Event("estuary:action-counts-changed"));
       setSuccess(
@@ -139,6 +145,7 @@ export function ClaimFinanceReview({
         paymentProof,
       );
       setRecord(updated);
+      publishFinanceSaved(updated);
       window.dispatchEvent(new Event("estuary:finance-queue-changed"));
       window.dispatchEvent(new Event("estuary:action-counts-changed"));
       setSuccess(
@@ -162,6 +169,7 @@ export function ClaimFinanceReview({
     try {
       const updated = await completeClaimByFinance(record.id, account.id);
       setRecord(updated);
+      publishFinanceSaved(updated);
       setSuccess("Claim completed successfully and stored in Payment Records.");
       window.dispatchEvent(new Event("estuary:finance-queue-changed"));
       window.dispatchEvent(new Event("estuary:action-counts-changed"));
@@ -189,6 +197,7 @@ export function ClaimFinanceReview({
       );
       notifyClaimReturned(updated, account, "Finance");
       setRecord(updated);
+      publishFinanceSaved(updated);
       window.dispatchEvent(new Event("estuary:finance-queue-changed"));
       window.dispatchEvent(new Event("estuary:action-counts-changed"));
     } catch (caught) {
@@ -242,7 +251,7 @@ export function ClaimFinanceReview({
           {error}
         </div>
       )}
-      {success && (
+      {!embedded && success && (
         <div className={styles.success} role="status">
           {success}
         </div>
