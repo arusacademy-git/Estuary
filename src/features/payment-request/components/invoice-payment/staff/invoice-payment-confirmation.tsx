@@ -1,4 +1,5 @@
 "use client";
+import { requestFeedbackHref } from "@/features/payment-request/components/shared/approval-result-banner";
 import { invoiceWorkflow } from "@/domain/payment-requests/invoice-payment/workflow";
 
 import Link from "next/link";
@@ -219,7 +220,7 @@ export function InvoicePaymentConfirmation({
             </button>
             <Link
               className={styles.primaryButton}
-              href="/beta/payment-records?scope=mine"
+              href={requestFeedbackHref("INVOICE_PAYMENT", request.id, "submitted")}
             >
               View in My Requests
             </Link>

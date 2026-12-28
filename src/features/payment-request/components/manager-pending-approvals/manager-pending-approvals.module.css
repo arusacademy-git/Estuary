@@ -820,3 +820,15 @@
   font-weight: 800;
   line-height: 1;
 }
+
+/* Same in-card banner inset as this queue's header and filters. */
+.actionFeedback {
+  margin: 0 24px 14px;
+  min-width: 0;
+}
+
+@media (max-width: 650px) {
+  .actionFeedback {
+    margin-inline: 16px;
+  }
+}
