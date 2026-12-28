@@ -28,6 +28,14 @@ Current workflow decisions:
 - Invoice, Cash Advance and Petty Cash sub-codes use active Admin Prisma rows per selected project; shared A1–A6 is fallback only for a project with zero directory rows. Inactive-only rows and failed lookups do not enable fallback. Save trusted snapshot identity/name/code plus the existing parent project ID. Travel Allowance now uses this same resolver for each travel line/group; later updates supersede earlier notes that it had shared choices only.
 
 
+## Finance action banners — inside records and queue table cards
+
+- Manual package generated/FINANCE_ACTION_BANNERS_COPY_FILES.md: TWELVE existing copies (10 changed + 2 unchanged shared stylesheet dependencies). Existing Finance dashboard/CSS, queue host, six payment Finance panels and shared banner. No new production source/API/migration/env/dependency; baseline retained first.
+- Overview result appears inside records card for both views; standalone queue uses same inline banner/inset. Child saved mutations publish reference/status through an in-memory presentation event only. No fetched record fabricates a success. Embedded duplicate success text omitted; standalone result text and local validation/errors preserved. New attempts/errors clear stale success.
+- Red final rejection/new request; amber reconciliation correction/original deadline; green saved completion/proof/PV generation and explicit PV verified/archive/locked. CA/PC reconciliation handlers retain exact APIs/reasons/deadlines. Bank confirm displays accepted/bank-rejected counts; successful Slack callback uses actual sent outcome without hardcoded Director names or claiming approval. Existing bank workflow/template unchanged.
+- Verified finance-action-banners-checks.cjs (zero focused TS/lint), finance-action-banners-browser.cjs (actual Overview/shared CSS with mocked saved outcomes and desktop/mobile bounds), finance-reconciliation-feedback-browser.cjs (actual CA Finance controls + mocked API calls/guards) and pv-final-verification-browser.cjs (preserved proof/generate/preview/archive; expectation now captures published result). Separate dependencies/Chrome; no full build/live actions.
+- Older finance-processing-overlay-host.cjs and finance-fast-review-browser.cjs timed out at fixture-specific load/heading expectations and are not passes; follow-up fixture review remains. Admin action-card integration remains next.
+
 ## Sidebar cleanup — use Overview for pending work
 
 - One existing production copy: generated/src/app/beta/role-sidebar.tsx → src/app/beta/role-sidebar.tsx. Removed Director Pending Approvals and Finance Pending Processing navigation groups, including their unused group headings. Manager pending navigation was already absent in this prepared source.
