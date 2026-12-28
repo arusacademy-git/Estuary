@@ -630,7 +630,7 @@ export function FinanceDashboard({ account }: { account: BetaAccount }) {
                 {(!filter || filter === "SENT") && bankGroups.filter(group => group.method === "individual" && ["RESERVED", "SEND_UNCERTAIN"].includes(group.status)).map(group => (
                   <div className={styles.info} key={group.id}>
                     <span>One-by-one preparation · {group.status === "RESERVED" ? "bank not confirmed" : "check Slack delivery before any retry"} · {group.items.map(item => item.reference).join(", ")}</span>
-                    {group.status === "RESERVED" && <button type="button" onClick={() => window.dispatchEvent(new CustomEvent("estuary:finance-resume-bank-group", { detail: group }))}>Resume one-by-one →</button>}
+                    {(!group.requiresAnotherFinance && (group.status === "RESERVED" || group.items.some((item) => !item.released && !item.slackSent && item.slackDeliveryState === "PENDING" && item.status === "PAYMENT_PROCESSED"))) && <button type="button" onClick={() => window.dispatchEvent(new CustomEvent("estuary:finance-resume-bank-group", { detail: group }))}>Resume one-by-one →</button>}
                   </div>
                 ))}
                 {filter === "SENT" && (
@@ -971,6 +971,7 @@ export function FinanceBankGroups({
     setBusy(group.id);
     setDownloadError("");
     try {
+      if (group.requiresAnotherFinance) throw new Error("Another Finance user must prepare/export this group because it includes your own request.");
       let response = await fetch(
         "/assets/templates/maybank/Payment_Template.xlsx",
         { cache: "no-store" },
@@ -1033,14 +1034,16 @@ export function FinanceBankGroups({
               const accepted = group.items.filter((item) => item.bankAccepted),
                 waiting = accepted.filter(
                   (item) =>
-                    !item.slackSent && item.status === "PAYMENT_PROCESSED",
+                    !item.released && !item.slackSent && item.status === "PAYMENT_PROCESSED" &&
+                    item.slackDeliveryState !== "UNCERTAIN" && item.slackDeliveryState !== "SENDING" &&
+                    (group.status !== "SEND_UNCERTAIN" || item.slackDeliveryState === "PENDING"),
                 ),
                 isOpen = expanded.includes(group.id);
               const status =
                 group.status === "RESERVED"
-                  ? "Bank not confirmed"
+                  ? group.requiresAnotherFinance ? "Another Finance required" : "Bank not confirmed"
                   : group.status === "SEND_UNCERTAIN"
-                    ? "Check Slack delivery"
+                    ? waiting.length ? "Some lists need checking · remaining ready" : "Check Slack delivery"
                     : waiting.length
                       ? "Ready to send"
                       : group.status === "SENDING"
@@ -1051,8 +1054,8 @@ export function FinanceBankGroups({
                           ? "Waiting for Director"
                           : "Bank stage finished";
               const resumable =
-                group.status === "RESERVED" ||
-                (["PROCESSED", "PARTIALLY_PROCESSED"].includes(group.status) &&
+                (group.status === "RESERVED" && !group.requiresAnotherFinance) ||
+                (["PROCESSED", "PARTIALLY_PROCESSED", "SEND_UNCERTAIN"].includes(group.status) &&
                   waiting.length > 0);
               return (
                 <Fragment key={group.id}>
@@ -1138,7 +1141,8 @@ export function FinanceBankGroups({
                         >
                           {group.status === "RESERVED"
                             ? "Confirm with bank →"
-                            : "Send to Director →"}
+                            : group.items.some((item) => item.slackSent || item.slackDeliveryState === "UNCERTAIN")
+                              ? "Send remaining lists →" : "Send to Director →"}
                         </button>
                       ) : (
                         <button
