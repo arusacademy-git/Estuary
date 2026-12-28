@@ -24,6 +24,7 @@ import {
   isClaimManager,
   normalizeClaimInput,
   validateClaimInput,
+  validateClaimDates,
 } from "@/domain/payment-requests/claims/policy";
 import type {
   ClaimPolicyContext,
@@ -98,6 +99,38 @@ const include = {
 } satisfies Prisma.SubmissionInclude;
 
 type StoredClaim = Prisma.SubmissionGetPayload<{ include: typeof include }>;
+
+/** Check the representation before accepting a claimed document type. */
+function assertClaimFile(upload: ClaimReceiptUpload | Omit<ClaimReceiptUpload, "lineId">) {
+  const bytes = Buffer.from(upload.bytes);
+  const mime = upload.mimeType;
+  const extension = upload.fileName.toLowerCase().split(".").pop();
+  const valid = mime === "application/pdf"
+    ? extension === "pdf" && bytes.subarray(0, 5).toString("ascii") === "%PDF-" && /%%EOF\s*$/.test(bytes.subarray(-1024).toString("ascii"))
+    : mime === "image/png"
+      ? extension === "png" && bytes.length >= 33 && bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])) && bytes.subarray(12, 16).toString("ascii") === "IHDR" && bytes.subarray(-8, -4).toString("ascii") === "IEND"
+      : mime === "image/jpeg" && ["jpg", "jpeg"].includes(extension ?? "") && bytes.length >= 4 && bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255 && bytes.at(-2) === 255 && bytes.at(-1) === 217;
+  if (!valid || !bytes.length || bytes.length > RECEIPT_MAX_SIZE)
+    throw new Error("Upload a valid PDF, JPG or PNG file no larger than 10 MB; file content and filename must match its type.");
+}
+
+async function assertStoredClaimPaymentProof(tx: Prisma.TransactionClient, record: StoredClaim) {
+  const document = await tx.document.findFirst({
+    where: {
+      organization_id: record.organization_id,
+      document_type: "PAYMENT_PROOF",
+      evidence: { some: { submission_id: record.id, evidence_type_code: "PAYMENT_PROOF" } },
+    },
+    orderBy: { created_at: "desc" },
+  });
+  if (!document || document.storage_bucket !== "local-private")
+    throw new Error("Stored payment transaction proof is required before completing this Claim.");
+  const bytes = await readFile(resolvePrivateFile(document.storage_key));
+  assertClaimFile({ fileName: document.original_file_name, mimeType: document.mime_type as ClaimReceiptUpload["mimeType"], bytes });
+  if (Number(document.file_size_bytes) !== bytes.length ||
+    (document.sha256_hash && document.sha256_hash !== createHash("sha256").update(bytes).digest("hex")))
+    throw new Error("Stored payment transaction proof does not match its saved evidence.");
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -666,17 +699,13 @@ export async function createClaimInDatabase(
   receiptUploads: ClaimReceiptUpload[],
   mode: "draft" | "submit" = "submit",
 ) {
+  if (mode === "submit") {
+    const dateError = validateClaimDates(rawInput);
+    if (dateError) throw new Error(dateError);
+  }
   const draftInput = normalizeClaimInput(rawInput);
   for (const upload of receiptUploads) {
-    if (
-      !(upload.mimeType in receiptExtensions) ||
-      !upload.bytes.length ||
-      upload.bytes.length > RECEIPT_MAX_SIZE
-    ) {
-      throw new Error(
-        "Each receipt must be a PDF, JPG or PNG file no larger than 10 MB.",
-      );
-    }
+    assertClaimFile(upload);
   }
 
   const prepared = receiptUploads.map((upload) => {
@@ -853,17 +882,13 @@ export async function updateClaimDraftInDatabase(
   receiptUploads: ClaimReceiptUpload[],
   mode: "draft" | "submit",
 ) {
+  if (mode === "submit") {
+    const dateError = validateClaimDates(rawInput);
+    if (dateError) throw new Error(dateError);
+  }
   const draftInput = normalizeClaimInput(rawInput);
   for (const upload of receiptUploads) {
-    if (
-      !(upload.mimeType in receiptExtensions) ||
-      !upload.bytes.length ||
-      upload.bytes.length > RECEIPT_MAX_SIZE
-    ) {
-      throw new Error(
-        "Each receipt must be a PDF, JPG or PNG file no larger than 10 MB.",
-      );
-    }
+    assertClaimFile(upload);
   }
   const prepared = receiptUploads.map((upload) => {
     const storageKey = `claims/${safeSegment(draftInput.organizationId)}/${safeSegment(draftInput.requesterId)}/${randomUUID()}.${receiptExtensions[upload.mimeType]}`;
@@ -1485,15 +1510,7 @@ export async function uploadClaimPaymentProofInDatabase(
   financeId: string,
   upload: Omit<ClaimReceiptUpload, "lineId">,
 ) {
-  if (
-    !(upload.mimeType in receiptExtensions) ||
-    !upload.bytes.length ||
-    upload.bytes.length > RECEIPT_MAX_SIZE
-  ) {
-    throw new Error(
-      "Transaction proof must be a PDF, JPG or PNG file no larger than 10 MB.",
-    );
-  }
+  assertClaimFile(upload);
   const extension = receiptExtensions[upload.mimeType];
   const storageKey = `claims/payment-proofs/${safeSegment(financeId)}/${randomUUID()}.${extension}`;
   const filePath = resolvePrivateFile(storageKey);
@@ -1587,6 +1604,7 @@ export async function completeClaimByFinanceInDatabase(
       financeId,
       OrgRole.FINANCE_ADMIN,
     );
+    await assertStoredClaimPaymentProof(tx, record);
     return mapClaim(
       await tx.submission.update({
         where: { id: record.id },
