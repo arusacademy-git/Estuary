@@ -104,9 +104,6 @@ export function validateClaimRequest(input: {
   const errors: ClaimValidationErrors = {
     claimDate: validDate(input.claimDate, "Claim date"),
     contact: requiredText(input.contact, "Contact details"),
-    managerId: claimUsesProject(input.claimType) && input.managerId !== undefined
-      ? (input.managerId ? undefined : "Select a project with a Manager assigned in Administration.")
-      : undefined,
     directorId:
       requiredText(
         input.directorId ?? "",

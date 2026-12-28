@@ -1,10 +1,10 @@
 # AI_HANDOFF.md
 
-## Single PV Project Manager (GitHub issue #398)
+## Project Manager assignment on payments (GitHub issue #398)
 
-- The single Payment Voucher form shows only the selected project's current Administration Manager assignment in a read-only field. The field is blank until a project is selected and stays blank for an unassigned project.
-- On submission, the server resolves the assignment again. Unassigned projects still go to the Director for approval without a Manager notification. Existing drafts use the current assignment, and requesters who manage the project receive no self-notification.
-- Focused tests cover the field display and server routing, including rejection of an unrelated Manager.
+- Single and bulk Payment Vouchers, Invoice Payment, Cash Advance, Petty Cash, Travel Allowance and project-based Claims only show active Manager assignments for their selected projects. Unassigned projects show an empty Manager field. Saved alternate choices and developer overrides no longer determine routing.
+- Notification-only flows can proceed without a Manager and skip self-notifications. Invoice Payment, Cash Advance and Petty Cash preserve the Administration approval setting. With Manager approval enabled, each selected project requires an active assigned Manager who is not the requester.
+- The server resolves assignments at submission. Multi-project notifications are deduplicated by recipient. Travel Allowance Manager notifications are created server-side, and existing approval records keep their saved workflow.
 
 ## PV recipient signing URL (GitHub issue #393)
 

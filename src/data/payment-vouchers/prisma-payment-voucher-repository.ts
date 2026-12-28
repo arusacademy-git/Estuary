@@ -512,45 +512,6 @@ export async function getPaymentVoucherFromDatabase(id: string) {
   return submission ? mapStoredPaymentVoucher(submission) : null;
 }
 
-export async function validatePaymentVoucherManagerOverride(
-  transaction: Prisma.TransactionClient,
-  input: { organizationId: string; submitterId: string; projectManagerId?: string },
-  actor?: { userId: string; organizationId: string; developer?: unknown; primaryRole?: string },
-) {
-  if (!input.projectManagerId) return undefined;
-  if (
-    input.projectManagerId !== "estuary-developer-manager" ||
-    !actor?.developer ||
-    actor.userId !== input.submitterId ||
-    actor.organizationId !== input.organizationId ||
-    input.submitterId === input.projectManagerId
-  )
-    throw new Error(
-      "The Developer Test Manager selection is available only to authenticated developer test requesters.",
-    );
-  const now = new Date();
-  const manager = await transaction.projectManagerAssignment.findFirst({
-    where: {
-      is_active: true,
-      effective_from: { lte: now },
-      OR: [{ effective_until: null }, { effective_until: { gt: now } }],
-      project: { organization_id: input.organizationId, is_active: true, is_archived: false },
-      membership: {
-        organization_id: input.organizationId,
-        user_id: input.projectManagerId,
-        is_active: true,
-        membership_status: "ACTIVE",
-      },
-    },
-    select: { id: true },
-  });
-  if (!manager)
-    throw new Error(
-      "Developer Test Manager must be an active project Manager in this organization.",
-    );
-  return input.projectManagerId;
-}
-
 export async function resolveSinglePaymentVoucherManager(
   tx: Prisma.TransactionClient,
   input: {
@@ -661,10 +622,6 @@ export async function createPaymentVoucherInDatabase(
       accountCodes.some((code) => !accountChoices.options.some((option) => option.value === code))
     )
       throw new Error("Choose an available account code and reload the Google Sheet.");
-    const developerManagerId =
-      fromGoogleSheet && !actor?.primaryRole
-        ? await validatePaymentVoucherManagerOverride(transaction, input, actor)
-        : undefined;
     const voucherNumber = await nextVoucherNumber(transaction, input.organizationId, now);
     const recipientReference = voucherNumber;
 
@@ -684,7 +641,7 @@ export async function createPaymentVoucherInDatabase(
       directorId: input.directorId,
       projectManagerId: actor?.primaryRole
         ? singleManagerId
-        : (developerManagerId ?? projectManagerId),
+        : projectManagerId === input.submitterId ? undefined : projectManagerId,
       pvDate: input.pvDate,
       recipientReference,
       recipientIsMalaysian: input.recipientIsMalaysian,

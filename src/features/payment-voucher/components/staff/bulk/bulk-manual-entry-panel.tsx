@@ -355,23 +355,15 @@ function VoucherEditor({
             value={row.directorEmail}
           />
           {directory?.requester?.role !== "director" && (
-            <SelectField
-              field="projectManagerId"
-              label="Project Manager (notified only)"
-              value={bulkManagerValue(row, directory)}
-              onUpdate={onUpdate}
-              required
-              errorId={errorId("projectManagerId")}
-              errorMessage={fieldErrors.projectManagerId}
-              options={[
-                { value: "", label: "Choose another active Manager" },
-                ...bulkManagerOptions(row, directory).map((manager) => ({
-                  value: manager.id,
-                  label: manager.name,
-                })),
-              ]}
-              hint="No Manager approval is required. The Manager is notified after Director approval."
-            />
+            <label className={styles.field}>
+              Project Manager (notified only)
+              <input
+                readOnly
+                value={bulkManagerOptions(row, directory)[0]?.name ?? ""}
+                placeholder={row.division ? "No Project Manager assigned" : "Select a project first"}
+              />
+              <FieldError id={errorId("projectManagerId")}>{fieldErrors.projectManagerId}</FieldError>
+            </label>
           )}
         </div>
       </section>

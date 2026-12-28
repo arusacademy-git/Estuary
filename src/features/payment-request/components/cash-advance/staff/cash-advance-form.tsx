@@ -38,7 +38,6 @@ import {
   type CashAdvanceRequestLine,
 } from "@/domain/payment-requests/cash-advance/types";
 import {
-  availableBetaAccounts,
   readBetaSession,
 } from "@/lib/auth/beta-accounts";
 import { useUserSignature } from "@/features/signatures/hooks/use-user-signature";
@@ -129,7 +128,6 @@ export function CashAdvanceForm({
   const [isOtherProject, setIsOtherProject] = useState(
     initialRecord?.isOtherProject ?? false,
   );
-  const [alternateManagerId, setAlternateManagerId] = useState("");
   const [directorId, setDirectorId] = useState(
     initialRecord?.directorApproverId ?? "",
   );
@@ -170,7 +168,6 @@ export function CashAdvanceForm({
       otherProject,
       isOtherProject,
       directorId,
-      alternateManagerId,
       purpose,
       remarks,
       lines,
@@ -187,7 +184,6 @@ export function CashAdvanceForm({
       otherProject?: string;
       isOtherProject?: boolean;
       directorId?: string;
-      alternateManagerId?: string;
       purpose?: string;
       remarks?: string;
       lines?: CashAdvanceRequestLine[];
@@ -203,7 +199,6 @@ export function CashAdvanceForm({
       setOtherProject(value.otherProject ?? "");
       setIsOtherProject(value.isOtherProject ?? false);
       setDirectorId(value.directorId ?? "");
-      setAlternateManagerId(value.alternateManagerId ?? "");
       setPurpose(value.purpose ?? "");
       setRemarks(value.remarks ?? "");
       setLines(value.lines?.length ? value.lines : [makeLine()]);
@@ -216,39 +211,7 @@ export function CashAdvanceForm({
   const [manager] = projectManagersFor(projects, [
     isOtherProject ? otherProject : projectName,
   ]);
-  const needsAlternateManager = Boolean(manager && manager.id === account?.id);
-  const developerManager = account?.developer
-    ? availableBetaAccounts(account).find(
-        (item) =>
-          item.id === "estuary-developer-manager" && item.id !== account.id,
-      )
-    : undefined;
-  const managerChoices = [
-    ...new Map(
-      [
-        ...projects
-          .filter((project) => project.managerId)
-          .map((project) => ({
-            id: project.managerId!,
-            name: project.managerName || "Project Manager",
-          })),
-        ...(developerManager ? [developerManager] : []),
-      ]
-        .filter((item) => item.id !== account?.id)
-        .map((item) => [item.id, item]),
-    ).values(),
-  ];
-  const developerSelected = Boolean(
-    developerManager && alternateManagerId === developerManager.id,
-  );
-  const managerId =
-    needsAlternateManager || developerSelected
-      ? alternateManagerId
-      : (manager?.id ?? "");
-  const managerName =
-    needsAlternateManager || developerSelected
-      ? (managerChoices.find((item) => item.id === managerId)?.name ?? "")
-      : (manager?.name ?? "");
+  const managerId = manager?.id ?? "";
   const { directors, directorDirectoryError } = useActiveDirectors(account);
   const projectKey = (isOtherProject ? otherProject : projectName)
     .trim()
@@ -523,7 +486,7 @@ export function CashAdvanceForm({
         }
         error={error}
         lines={lines}
-        managerName={managerName}
+        managerName={manager?.name ?? ""}
         onBack={() => setStage("FORM")}
         onConfirmedChange={setConfirmed}
         onSubmit={submit}
@@ -636,7 +599,6 @@ export function CashAdvanceForm({
                     value={isOtherProject ? "__OTHER__" : projectName}
                     onChange={(e) => {
                       setProjectSubCode("");
-                      setAlternateManagerId("");
                       clearFieldError("projectSubCode");
                       setIsOtherProject(e.target.value === "__OTHER__");
                       clearFieldError("projectName");
@@ -670,8 +632,6 @@ export function CashAdvanceForm({
                       value={otherProject}
                       onChange={(e) => {
                         setProjectSubCode("");
-                        setAlternateManagerId("");
-                        setAlternateManagerId("");
                         setOtherProject(e.target.value);
                         clearFieldError("otherProject");
                       }}
@@ -752,40 +712,14 @@ export function CashAdvanceForm({
                 </div>
                 <div className={styles.field}>
                   <label>
-                    Project Manager <em className={styles.requiredMark}>*</em>
+                    Project Manager
                   </label>
-                  {needsAlternateManager || developerManager ? (
-                    <select
-                      aria-label="Project manager"
-                      disabled={!manager}
-                      value={managerId}
-                      onChange={(event) =>
-                        setAlternateManagerId(event.target.value)
-                      }
-                    >
-                      <option value="">Choose another Manager</option>
-                      {[
-                        ...new Map(
-                          [
-                            ...(manager && manager.id !== account?.id
-                              ? [manager]
-                              : []),
-                            ...(needsAlternateManager
-                              ? managerChoices
-                              : developerManager
-                                ? [developerManager]
-                                : []),
-                          ].map((item) => [item.id, item]),
-                        ).values(),
-                      ].map((item) => (
-                        <option key={item.id} value={item.id}>
-                          {item.name}
-                        </option>
-                      ))}
-                    </select>
-                  ) : (
-                    <input readOnly value={managerName} />
-                  )}
+                  <input
+                    aria-label="Project Manager"
+                    readOnly
+                    value={manager?.name ?? ""}
+                    placeholder={projectKey ? "No Project Manager assigned" : "Select a project first"}
+                  />
                   <small>
                     The Admin setting at submission determines whether Manager
                     approval is required before Director review.
@@ -1030,7 +964,6 @@ export function CashAdvanceForm({
                 complete={Boolean(
                   (isOtherProject ? otherProject : projectName) &&
                   projectSubCode &&
-                  managerId &&
                   directorId,
                 )}
                 label="Project and approvers"

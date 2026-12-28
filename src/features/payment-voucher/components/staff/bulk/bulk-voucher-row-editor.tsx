@@ -5,7 +5,6 @@ import { validateBulkPaymentVoucherRows } from "@/domain/payment-vouchers/bulk-v
 import {
   validateBulkSheetOptions,
   bulkManagerOptions,
-  bulkManagerValue,
   type BulkSheetOptions,
 } from "@/domain/payment-vouchers/bulk-google-sheet";
 import styles from "./bulk-sheet-workspace.module.css";
@@ -59,23 +58,11 @@ export function BulkVoucherRowEditor({
         {directory.requester?.role !== "director" && (
           <label>
             Project Manager (notified)
-            <select
-              value={bulkManagerValue(draft, directory)}
-              onChange={(e) =>
-                setDraft((current) => ({
-                  ...current,
-                  projectManagerId: e.target.value,
-                  projectManagerEmail: "",
-                }))
-              }
-            >
-              <option value="">Choose another active Manager</option>
-              {bulkManagerOptions(draft, directory).map((manager) => (
-                <option key={manager.id} value={manager.id}>
-                  {manager.name}
-                </option>
-              ))}
-            </select>
+            <input
+              readOnly
+              value={bulkManagerOptions(draft, directory)[0]?.name ?? ""}
+              placeholder={draft.division ? "No Project Manager assigned" : "Select a project first"}
+            />
           </label>
         )}
         <label>

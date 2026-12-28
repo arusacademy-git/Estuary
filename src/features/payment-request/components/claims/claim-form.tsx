@@ -214,10 +214,8 @@ export function ClaimForm({
   }, [account, claimDate]);
 
   const projects = useProjectManagerDirectory();
-  const managerNameFor = (projectCode: string, developerManagerId?: string) =>
-    developerManagerId === "estuary-developer-manager" && account?.developer
-      ? "Developer Test Manager"
-      : projectManagersFor(projects, [projectCode])[0]?.name ?? "No Manager assigned";
+  const managerNameFor = (projectCode: string) =>
+    projectManagersFor(projects, [projectCode])[0]?.name ?? "";
   const fixedDirector = directors.find((director) => director.email.toLowerCase() === ENTITLEMENT_CLAIM_DIRECTOR_EMAIL);
   const developerDirectorTesting = Boolean(account?.developer);
   const selectedDirectorId = usesProject ? directorId
@@ -1039,7 +1037,6 @@ export function ClaimForm({
       </form>
       {entryModal && (
         <ClaimEntryModal
-          developerTesting={Boolean(account?.developer && account.id !== "estuary-developer-manager")}
           claimType={claimType}
           projectCodes={projects.map((project) => project.code)}
           managerNameFor={managerNameFor}
@@ -1119,7 +1116,7 @@ function ClaimEntriesTable({
 }: {
   claimType: ClaimType;
   lines: ClaimLine[];
-  managerNameFor: (projectCode: string, developerManagerId?: string) => string;
+  managerNameFor: (projectCode: string) => string;
   onDuplicate: (line: ClaimLine) => void;
   onEdit: (line: ClaimLine) => void;
   onRemove: (id: string) => void;
@@ -1156,7 +1153,7 @@ function ClaimEntriesTable({
                 <td>
                   <strong>{line.division || "—"}</strong>
                   <span>{line.projectSubCode || "—"}</span>
-                  <span>Manager to notify: {managerNameFor(line.division, line.developerManagerId)}</span>
+                  <span>Manager to notify: {managerNameFor(line.division) || "No Project Manager assigned"}</span>
                 </td>
               )}
               <td>
@@ -1198,7 +1195,6 @@ function ClaimEntriesTable({
 }
 
 function ClaimEntryModal({
-  developerTesting,
   claimType,
   projectCodes,
   managerNameFor,
@@ -1210,10 +1206,9 @@ function ClaimEntryModal({
   onReceipt,
   onSave,
 }: {
-  developerTesting: boolean;
   claimType: ClaimType;
   projectCodes: string[];
-  managerNameFor: (projectCode: string, developerManagerId?: string) => string;
+  managerNameFor: (projectCode: string) => string;
   errors: ClaimLineValidationErrors;
   line: ClaimLine;
   mode: "ADD" | "EDIT";
@@ -1349,14 +1344,8 @@ function ClaimEntryModal({
               </label>
               <label className={styles.modalProjectManagerField}>
                 <span>Project Manager (notified)</span>
-                {developerTesting ? (
-                  <select aria-label="Project Manager (notified)" disabled={!line.division}
-                    value={line.developerManagerId ?? ""}
-                    onChange={(event) => onChange({ developerManagerId: event.target.value === "estuary-developer-manager" ? "estuary-developer-manager" : undefined })}>
-                    <option value="">{line.division ? managerNameFor(line.division) : "Choose a project first"} (assigned)</option>
-                    <option value="estuary-developer-manager">Developer Test Manager</option>
-                  </select>
-                ) : <input readOnly value={line.division ? managerNameFor(line.division) : "Choose a project first"} />}
+                <input readOnly value={managerNameFor(line.division)}
+                  placeholder={line.division ? "No Project Manager assigned" : "Select a project first"} />
               </label>
             </>
           )}

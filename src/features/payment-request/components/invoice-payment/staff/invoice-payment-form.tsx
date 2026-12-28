@@ -21,7 +21,6 @@ import {
   invalidFieldProps,
 } from "@/features/validation/field-error";
 import {
-  availableBetaAccounts,
   readBetaSession,
 } from "@/lib/auth/beta-accounts";
 import { amountToMalayWords } from "@/lib/currency/amount-words";
@@ -99,7 +98,6 @@ export function InvoicePaymentForm({
   const directors = allDirectors.filter(
     (director) => director.id !== account?.id,
   );
-  const [alternateManagerId, setAlternateManagerId] = useState("");
   const [requestDate, setRequestDate] = useState(
     initialRecord?.requestDate ?? localDate(),
   );
@@ -184,7 +182,6 @@ export function InvoicePaymentForm({
       paymentPortion,
       paymentPortionOther,
       directorApproverId,
-      alternateManagerId,
       remarks,
       invoiceTotal,
       otherRequestedAmount,
@@ -201,7 +198,6 @@ export function InvoicePaymentForm({
       transferType?: InvoiceTransferType | "";
       paymentPortion?: InvoicePaymentPortion | "";
       paymentPortionOther?: string;
-      alternateManagerId?: string;
       directorApproverId?: string;
       remarks?: string;
       invoiceTotal?: string;
@@ -219,7 +215,6 @@ export function InvoicePaymentForm({
       setPaymentPortion(value.paymentPortion ?? "");
       setPaymentPortionOther(value.paymentPortionOther ?? "");
       setDirectorApproverId(value.directorApproverId ?? "");
-      setAlternateManagerId(value.alternateManagerId ?? "");
       setRemarks(value.remarks ?? "");
       setInvoiceTotal(value.invoiceTotal ?? "");
       setOtherRequestedAmount(value.otherRequestedAmount ?? "");
@@ -231,52 +226,7 @@ export function InvoicePaymentForm({
     projectSelection === "OTHER" ? otherProjectName.trim() : projectSelection;
   const projects = useProjectManagerDirectory();
   const [manager] = projectManagersFor(projects, [projectName]);
-  const alternateManagers = [
-    ...new Map(
-      projects
-        .filter(
-          (project) => project.managerId && project.managerId !== account?.id,
-        )
-        .map((project) => [
-          project.managerId,
-          {
-            id: project.managerId!,
-            name: project.managerName || "Project Manager",
-          },
-        ]),
-    ).values(),
-  ];
-  const needsAlternateManager = Boolean(manager && manager.id === account?.id);
-  const developerManager = account?.developer
-    ? availableBetaAccounts(account).find(
-        (item) =>
-          item.id === "estuary-developer-manager" && item.id !== account.id,
-      )
-    : undefined;
-  const developerManagerSelected = Boolean(
-    developerManager && alternateManagerId === developerManager.id,
-  );
-  const managerApproverId = developerManagerSelected
-    ? developerManager!.id
-    : needsAlternateManager
-      ? alternateManagerId
-      : (manager?.id ?? "");
-  const managerName = developerManagerSelected
-    ? developerManager!.name
-    : needsAlternateManager
-      ? (alternateManagers.find((item) => item.id === alternateManagerId)
-          ?.name ?? "")
-      : (manager?.name ?? "");
-  const managerChoices = needsAlternateManager
-    ? alternateManagers
-    : manager
-      ? [manager]
-      : [];
-  const developerManagerExtra =
-    developerManager &&
-    !managerChoices.some((item) => item.id === developerManager.id)
-      ? [developerManager]
-      : [];
+  const managerApproverId = manager?.id ?? "";
 
   const projectKey = projectName.trim().toUpperCase();
   const subprojectReady =
@@ -453,13 +403,6 @@ export function InvoicePaymentForm({
       errors.directorApproverId =
         "Choose an active Director from Administration.";
     }
-    if (
-      needsAlternateManager &&
-      !developerManagerSelected &&
-      !alternateManagers.some((item) => item.id === alternateManagerId)
-    )
-      errors.managerApproverId =
-        "Choose another active Manager to receive the notification.";
     if (projectKey && !subprojectReady)
       errors.projectSubCode =
         subprojectError ?? "Wait for the project sub-codes to load.";
@@ -677,7 +620,6 @@ export function InvoicePaymentForm({
                   value={projectSelection}
                   onChange={(event) => {
                     setProjectSelection(event.target.value);
-                    setAlternateManagerId("");
                     setProjectSubCode("");
                     clearFieldError("projectSubCode");
                     clearFieldError("projectName");
@@ -708,7 +650,6 @@ export function InvoicePaymentForm({
                     value={otherProjectName}
                     onChange={(event) => {
                       setOtherProjectName(event.target.value);
-                      setAlternateManagerId("");
                       setProjectSubCode("");
                       clearFieldError("otherProjectName");
                       clearFieldError("managerApproverId");
@@ -1076,54 +1017,13 @@ export function InvoicePaymentForm({
               <Field
                 error={fieldErrors.managerApproverId}
                 errorId="invoice-manager-error"
-                label="Project manager"
-                required
+                label="Project Manager"
               >
-                {needsAlternateManager || developerManager ? (
-                  <select
-                    value={managerApproverId}
-                    disabled={!manager}
-                    {...invalidFieldProps(
-                      "invoice-manager-error",
-                      fieldErrors.managerApproverId,
-                    )}
-                    onChange={(event) => {
-                      setAlternateManagerId(event.target.value);
-                      clearFieldError("managerApproverId");
-                    }}
-                  >
-                    {!manager ? (
-                      <option value="">Select a project first</option>
-                    ) : needsAlternateManager ? (
-                      <option value="">Choose another active Manager</option>
-                    ) : null}
-                    {[...managerChoices, ...developerManagerExtra].map(
-                      (item) => (
-                        <option key={item.id} value={item.id}>
-                          {item.name}
-                        </option>
-                      ),
-                    )}
-                  </select>
-                ) : (
-                  <input
-                    readOnly
-                    value={managerName}
-                    placeholder="Assigned in Administration by project"
-                  />
-                )}
-                {developerManager && (
-                  <small>
-                    Developer testing: you can select Developer Test Manager for
-                    this request only.
-                  </small>
-                )}
-                {needsAlternateManager && (
-                  <small>
-                    Choose another Manager for approval or
-                    notification.
-                  </small>
-                )}
+                <input
+                  readOnly
+                  value={manager?.name ?? ""}
+                  placeholder={projectName ? "No Project Manager assigned" : "Select a project first"}
+                />
               </Field>
               <Field
                 error={fieldErrors.directorApproverId}

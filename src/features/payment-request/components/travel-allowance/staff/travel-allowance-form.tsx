@@ -747,11 +747,21 @@ function ManagerTravelAllowanceForm({
                   )}
                   readOnly
                   value={account?.name ?? ""}
-                  placeholder="Assigned in Administration by project"
+                  placeholder="Signed-in requester"
                 />
                 <FieldError id="travel-manager-error">
                   {fieldErrors.managerApproverId}
                 </FieldError>
+              </label>
+              <label>
+                <span>Assigned Project Managers</span>
+                <input
+                  readOnly
+                  value={managers.map((manager) => manager.name).join(", ")}
+                  placeholder={lines.some((line) => line.projectName)
+                    ? "No Project Manager assigned"
+                    : "Select a project first"}
+                />
               </label>
               <label>
                 <span>

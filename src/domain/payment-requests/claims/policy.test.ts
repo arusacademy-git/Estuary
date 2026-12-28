@@ -74,14 +74,19 @@ describe('Claim account codes', () => {
 
 describe('Claim project routing', () => {
   it.each<ClaimType>(['EXPENSE', 'MILEAGE'])(
-    'requires a project and Manager for %s',
+    'requires a project and permits an unassigned Manager for %s',
     (claimType) => {
       const input = { ...techClaim(50), claimType };
       expect(normalizeClaimInput(input)).toEqual(input);
+      const division = input.lines[0].division;
+      if (claimType === 'MILEAGE') {
+        Object.assign(input.lines[0], { from: 'Office', to: 'Project site', kilometers: 10 });
+      }
       input.lines[0].division = '';
       expect(validateClaimInput(input, { medicalUsedThisYear: 0 })).toContain('Choose a Project Name');
       input.managerApproverId = undefined;
-      expect(validateClaimInput(input, { medicalUsedThisYear: 0 })).toContain('Choose the Manager');
+      input.lines[0].division = division;
+      expect(validateClaimInput(input, { medicalUsedThisYear: 0 })).toBe('');
     },
   );
 

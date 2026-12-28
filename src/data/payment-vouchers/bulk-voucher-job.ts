@@ -42,7 +42,6 @@ type JobItem = BulkVoucherResult["items"][number] & {
 };
 type JobPayload = {
   requesterRole?: string;
-  developerManagerAuthorized?: boolean;
   actorId: string;
   sheetKey?: string;
   draftId?: string;
@@ -277,12 +276,6 @@ export async function startBulkVoucherJob(
         sheetKey,
         draftId: input.draftId,
         items,
-        developerManagerAuthorized: Boolean(
-          actor.developer &&
-          input.rows.some(
-            ({ voucher }) => voucher.projectManagerId === "estuary-developer-manager",
-          ),
-        ),
       }),
     },
   });
@@ -374,14 +367,18 @@ export async function processBulkVoucherJob(actor: BulkVoucherActor, id: string,
         if (!voucher && item.voucher) {
           try {
             const saved = await createPaymentVoucherInDatabase(
-              { ...item.voucher, organizationId: actor.organizationId, submitterId: actor.userId },
+              {
+                ...item.voucher,
+                organizationId: actor.organizationId,
+                submitterId: actor.userId,
+                projectManagerId: undefined,
+              },
               true,
               Boolean(payload.sheetKey),
               item.submissionId,
               {
                 ...actor,
                 primaryRole: payload.requesterRole,
-                developer: payload.developerManagerAuthorized,
               },
             );
             voucher = { id: saved.id, voucherNumber: saved.voucherNumber };

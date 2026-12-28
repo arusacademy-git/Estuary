@@ -14,7 +14,7 @@ import {
   StateGroup,
 } from "@prisma/client";
 
-import { programmeManagerIds } from "@/data/payment-requests/shared/programme-managers";
+import { paymentProgrammeManagerIds } from "@/data/payment-requests/shared/programme-managers";
 import { prisma } from "@/lib/db/prisma";
 import type { EstuarySessionUser } from "@/lib/auth/types";
 import {
@@ -391,7 +391,7 @@ async function prepareRouting(
     ...new Set(
       input.managerApproverIds?.length
         ? input.managerApproverIds
-        : [input.managerApproverId],
+        : [input.managerApproverId].filter(Boolean),
     ),
   ];
   for (const id of managers) {
@@ -520,7 +520,6 @@ async function getStored(tx: Prisma.TransactionClient, id: string) {
 async function pettyCashProjectRouting(
   tx: Prisma.TransactionClient,
   input: CreatePettyCashInput,
-  actor?: Pick<EstuarySessionUser, "userId" | "organizationId" | "developer">,
 ) {
   const codes = [
     ...new Set(input.lines.map((line) => line.division.trim().toUpperCase())),
@@ -540,49 +539,21 @@ async function pettyCashProjectRouting(
       projectSubproject: resolved,
     };
   });
-  let managerIds = await programmeManagerIds(
-    tx,
-    input.organizationId,
-    lines.map((line) => line.division),
-  );
-  const devId = "estuary-developer-manager",
-    developerOverride =
-      input.managerApproverId === devId &&
-      Boolean(
-        actor?.developer &&
-        actor.userId === input.requesterId &&
-        actor.organizationId === input.organizationId,
-      );
-  if (developerOverride) managerIds = [devId];
-  else if (managerIds.includes(input.requesterId)) {
-    if (
-      !input.managerApproverId ||
-      input.managerApproverId === input.requesterId
-    )
-      throw Error(
-        "Choose another active Manager to review the projects you manage.",
-      );
-    await requirePettyCashManager(
-      tx,
-      input.organizationId,
-      input.managerApproverId,
-    );
-    managerIds = managerIds.map((id) =>
-      id === input.requesterId ? input.managerApproverId : id,
-    );
-  }
-  managerIds = [...new Set(managerIds)];
-  if (!managerIds.length)
-    throw Error("Assign an active Manager to every selected project.");
   const settings = await readPaymentWorkflowSettings(
     tx,
     input.organizationId,
     "share",
   );
+  const managerIds = await paymentProgrammeManagerIds(
+    tx,
+    input.organizationId,
+    lines.map((line) => line.division),
+    { requesterId: input.requesterId, approvalRequired: settings.managerApproval.PETTY_CASH },
+  );
   return {
     ...input,
     lines,
-    managerApproverId: managerIds[0],
+    managerApproverId: managerIds[0] ?? "",
     managerApproverIds: managerIds,
     financeReviewerId: undefined,
     financeReviewerRole: undefined,
@@ -604,7 +575,6 @@ async function getLockedPettyCash(tx: Prisma.TransactionClient, id: string) {
 
 export async function createPettyCashInDatabase(
   rawInput: CreatePettyCashInput,
-  actor?: Pick<EstuarySessionUser, "userId" | "organizationId" | "developer">,
 ) {
   return withPettyCashSupportingUpload(
     rawInput.supportingDocument,
@@ -612,7 +582,7 @@ export async function createPettyCashInDatabase(
     rawInput.requesterId,
     (document) =>
       prisma.$transaction(async (tx) => {
-        const input = await pettyCashProjectRouting(tx, rawInput, actor);
+        const input = await pettyCashProjectRouting(tx, rawInput);
         const validation = validatePettyCashInput(input);
         if (validation) throw new Error(validation);
         const total = pettyCashTotal(input.lines);
