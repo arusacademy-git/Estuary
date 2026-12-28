@@ -28,6 +28,37 @@ Current workflow decisions:
 - Invoice, Cash Advance and Petty Cash sub-codes use active Admin Prisma rows per selected project; shared A1–A6 is fallback only for a project with zero directory rows. Inactive-only rows and failed lookups do not enable fallback. Save trusted snapshot identity/name/code plus the existing parent project ID. Travel Allowance now uses this same resolver for each travel line/group; later updates supersede earlier notes that it had shared choices only.
 
 
+## Payment Voucher — four audit fixes prepared for all creation/signing paths
+
+- Manual package: generated/PV_AUDIT_FIXES_COPY_FILES.md. THREE existing production replacements: PV prisma-payment-voucher-repository.ts, submission-schema.ts and bulk-voucher-job.ts. No new production files/UI/forms/migration/dependency/env. Original role routing, optional-email signing links and Finance proof→Generate→close→preview OR download→archive UX retained.
+- New payment uploads validate actual PDF/PNG/JPEG markers/name/MIME/10 MB limit. Generation and final archive read original scoped private evidence and validate actual bytes, saved size and hash when present. Missing/corrupt file blocks advancement; no second proof upload required.
+- All three signing paths strictly decode canonical base64 and validate actual image/PDF representation and decoded 2 MB/2.5 MB limits. Bad payloads do not consume tokens/advance. Requester confirmation/final archive require current signing evidence; old pre-correction payloads cannot satisfy a new signing cycle. Valid legacy scoped private SIGNED_DOCUMENT evidence/no-hash metadata retains compatibility. No automatic historical repair.
+- Shared schema plus bulk preflight and final repository/draft-submit gates reject impossible PV dates. Normal bulk formats unchanged; leap day accepted, incomplete draft policy unchanged.
+- pv-workflow-audit.cjs NOW asserts fixes for 36 creation-source × requester-role × signing-method cases, stored-file failure/size/hash/current-cycle/legacy/date scenarios. Single lifecycle fixtures updated to proper file representations. Existing single/multiple lifecycle, multiple Chrome UI, smooth final Finance UI, Sheet filtering and both Slack suites pass. New pv-audit-fixes-checks.cjs: zero focused TS/lint errors. Earlier type check found nullable MIME; explicit guard fixed it before final pass.
+- No real DB/files/recipient/Google/bank/Slack actions, full build or concurrency integration. File markers are representation checks, not complete parsing/scanning/authenticity. Historical invalid proof needs authorized repair; signature failures can use existing correction flow. Baseline remains first.
+
+## Payment Voucher workflow audit — original findings (superseded by prepared fixes)
+
+- Report generated/PV_WORKFLOW_AUDIT.md. Actual new generated/tests/pv-workflow-audit.cjs reproduces defects across all three creation sources × all four requester roles, including actual queued bulk worker and both external signing routes. Passing audit assertions mean defects reproduced, not fixed. No application source changes.
+- Four confirmed findings: arbitrary bytes labelled payment proof accepted and PV generation allowed; non-image/non-PDF external/requester signing payloads accepted; final archive trusts timestamps/reference without checking current signed payload or readable valid payment evidence; impossible February 30 accepted by single API and both bulk jobs APIs/workers despite normal bulk UI/parser date guards.
+- Existing single/multiple workflow, multiple Chrome UI, smooth final Finance UI, Sheet pending-row, same-thread PV Slack and external endpoint scheduling checks pass under mocks. Existing role/self-action protections, optional-email copy link, final initial rejection and signature correction remain. Scope includes external sign → requester confirm → Finance archive; no live operations/full build/concurrency integration.
+- Historical next step, now completed by package above: fix the four boundaries in existing files without changing forms, role routing, optional email/link or Finance preview/download/archive UX. Retain current evidence size limits and prior packages. Then provide full manual copy list. Baseline remains first.
+
+## Claims — all three audit fixes prepared across every claim type
+
+- Latest manual package: generated/CLAIMS_AUDIT_FIXES_COPY_FILES.md. THREE existing production replacements: Claims prisma-repository.ts, domain Claims policy.ts and Claims creation route.ts. No new production file/UI/forms/migration/dependency/env changes; Afiq forms/sub-codes and workflow preserved.
+- Uploads validate actual PDF/PNG/JPEG markers, matching filename/MIME and existing 10 MB size before accepting receipts/proof, including draft update uploads. Existing two-document slots/Drive links remain; remote content is not fetched. Representation checks are not full parsing/scanning.
+- Historical completion requires org/claim-linked private PAYMENT_PROOF document, readable valid bytes and matching saved size/hash when present; missing/malformed evidence blocks closure. Valid old no-hash documents remain compatible. No historical repair/rewrite.
+- New/draft submission checks real claim and per-item calendar dates before policy calculations; API returns 400. Valid leap-day accepted, impossible February 30 rejected. Incomplete draft saves remain allowed.
+- claims-workflow-audit.cjs NOW asserts fixes for Expense, Mileage, Internet, Commute, Medical, PD and both Tech allowances. Existing workflow uses valid PNG proof fixture; role/rejection/notification behavior retained. Focused workflow, browser and Slack regressions pass. See copy guide for read-only type/lint verification. No live services or full build.
+
+## Claims workflow audit — original findings (superseded by prepared fixes)
+
+- Report: generated/CLAIMS_WORKFLOW_AUDIT.md. Checked Expense, Mileage, Internet and Commute separately, Medical, PD and Tech; all four requester role routes, reviewer restrictions, final rejection and shared policy code. No application source/forms/workflow changed.
+- Three confirmed gaps: arbitrary bytes labelled PNG accepted as required receipts and payment proof across every choice; historical TRANSACTION_PROOF_UPLOADED endpoint completes without persisted proof; authenticated creation accepts impossible February 30 claim/expense dates.
+- New generated/tests/claims-workflow-audit.cjs reproduces the defects with actual source and mocked auth/DB/files. Its passing exit means reproduction, not fixes. Existing workflow, actual Chrome form/Finance controls and Slack regressions pass. Initial browser sandbox dependency access failed; permitted retry passed.
+- Historical next-step note (completed by package above): fix server evidence and calendar-date boundaries using existing files; retain 10 MB/two-document rules, Afiq forms/sub-codes, role routing, informational Manager policy, final rejection, entitlement rules, isolated Slack configuration and incomplete drafts. Then provide manual replacement list. No live DB/Slack/bank/full build performed.
+
 ## Petty Cash — all three payment/reconciliation evidence fixes prepared
 
 - Latest: generated/PETTY_CASH_AUDIT_FIXES_COPY_FILES.md. ONE existing production replacement: data/payment-requests/petty-cash/prisma-repository.ts. No forms/UI/routes/schema/migration/dependency/env changes; baseline first section preserved.
