@@ -84,6 +84,7 @@ export async function listBankGroups(identity: EstuaryIdentity) {
     select: {
       id: true,
       current_state_code: true,
+      submitted_by_id: true,
       approval_steps: {
         where: { required_role: "DIRECTOR" },
         orderBy: { step_number: "desc" },
@@ -126,6 +127,8 @@ export async function listBankGroups(identity: EstuaryIdentity) {
     status: g.status,
     method: bankObject(g.filter_json).method,
     createdAt: g.created_at.toISOString(),
+    requiresAnotherFinance: g.status === "RESERVED" && g.items.some((item) =>
+      records.some((record) => record.id === item.submission_id && record.submitted_by_id === identity.userId)),
     items: g.items.map((i) => ({
       ...bankObject(i.snapshot_json),
       status: states.get(i.submission_id) ?? "UNAVAILABLE",
@@ -156,7 +159,18 @@ export async function reserveBankGroup(
         },
         include,
       });
-      if (prior) return { id: prior.id, status: prior.status };
+      if (prior) {
+        if (prior.status === "RESERVED") {
+          const previous = await tx.submission.findMany({
+            where: {
+              organization_id: identity.organizationId, id: { in: prior.items.map((item) => item.submission_id) },
+            }
+          });
+          if (previous.some((record) => record.submitted_by_id === identity.userId))
+            throw new Error("Another Finance user must prepare and process your own payment request.");
+        }
+        return { id: prior.id, status: prior.status };
+      }
       const records = await tx.submission.findMany({
         where: { id: { in: ids }, organization_id: identity.organizationId },
         include: { submitted_by: { select: { name: true } } },
@@ -209,6 +223,8 @@ export async function reserveBankGroup(
           throw new Error(
             "A payment is no longer ready for Finance processing. Refresh and review it again.",
           );
+        if (r.submitted_by_id === identity.userId)
+          throw new Error(`${r.submission_number ?? r.id}: another Finance user must prepare and process your own payment request.`);
         if (r.updated_at.toISOString() !== item.expectedUpdatedAt)
           throw new Error(
             `${r.submission_number ?? r.id} changed. Refresh and verify it again.`,
@@ -390,6 +406,8 @@ export async function confirmBankGroup(
           const r = await tx.submission.findUniqueOrThrow({
             where: { id: entry.submission_id },
           });
+          if (r.submitted_by_id === identity.userId)
+            throw new Error(`${String(item.reference)}: another Finance user must process your own payment request.`);
           if (
             !bankReadyStates[String(item.type)]?.includes(
               r.current_state_code,
@@ -489,106 +507,127 @@ export async function confirmBankGroup(
   );
 }
 
-// Invoked by the existing authenticated sender: the UI cannot remove a row from an exported group.
+// Claim the fixed pending membership. A retry may omit delivered/uncertain rows,
+// but it may never omit a known-pending row from an exported bulk group.
 export async function claimBankGroupsForSlack(
   identity: EstuaryIdentity,
   items: PaymentListKey[],
+  pendingKeys?: Set<string>,
 ) {
-  return prisma.$transaction(async (tx) => {
+  const claimed = await prisma.$transaction(async (tx) => {
     await requireFinance(tx, identity);
-    const ids = items.map(idOf),
-      keys = new Set(items.map((i) => i.key));
+    const ids = items.map(idOf), keys = new Set(items.map((i) => i.key));
+    if (keys.size !== items.length) throw new Error("Choose different payments.");
     await lockPayments(tx, ids);
     const members = await tx.exportBatchItem.findMany({
       where: {
-        submission_id: { in: ids },
-        export_batch: {
-          organization_id: identity.organizationId,
-          export_type: BANK_GROUP_TYPE,
+        submission_id: { in: ids }, export_batch: {
+          organization_id: identity.organizationId, export_type: BANK_GROUP_TYPE,
           status: { not: "CANCELLED" },
-        },
+        }
       },
       include: { export_batch: { include } },
     });
-    if (
-      members.some(
-        (i) =>
-          !bankObject(i.snapshot_json).released &&
-          bankObject(i.snapshot_json).slackSent &&
-          keys.has(String(bankObject(i.snapshot_json).key)),
-      )
-    )
-      throw new Error("A selected bank payment was already sent to Slack.");
-    const groups = [
-      ...new Map(
-        members
-          .filter((i) => !bankObject(i.snapshot_json).released)
-          .map((i) => [i.export_batch_id, i.export_batch]),
-      ).values(),
-    ];
+    const groups = [...new Map(members.filter((i) => !bankObject(i.snapshot_json).released)
+      .map((i) => [i.export_batch_id, i.export_batch])).values()];
+    const managed = new Set(members.filter((i) => !bankObject(i.snapshot_json).released)
+      .map((i) => String(bankObject(i.snapshot_json).key)));
+    const pending = new Set(items.filter((i) => !managed.has(i.key)).map((i) => i.key));
+    const groupIds: string[] = [];
     for (const g of groups) {
-      if (!["PROCESSED", "PARTIALLY_PROCESSED"].includes(g.status))
-        throw new Error(
-          "A bank group is not ready or was already sent. Check By batch before sending again.",
-        );
-      const accepted = g.items.filter(
-        (i) => bankObject(i.snapshot_json).bankAccepted,
-      );
-      if (
-        bankObject(g.filter_json).method === "bulk" &&
-        accepted.some((i) => !keys.has(String(bankObject(i.snapshot_json).key)))
-      )
-        throw new Error(
-          "An exported bulk group must be sent together. Resume it from By batch.",
-        );
-      const changed = await tx.exportBatch.updateMany({
-        where: { id: g.id, status: g.status },
-        data: { status: "SENDING" },
+      const accepted = g.items.filter((i) => {
+        const item = bankObject(i.snapshot_json);
+        return item.bankAccepted && !item.released;
       });
-      if (changed.count !== 1)
-        throw new Error("This group is already being sent.");
+      if (g.status === "SENT" && accepted.length && accepted.every((i) => bankObject(i.snapshot_json).slackSent)) continue;
+      if (!["PROCESSED", "PARTIALLY_PROCESSED", "SEND_UNCERTAIN"].includes(g.status))
+        throw new Error("A bank group is not ready or was already sent. Check By batch before sending again.");
+      const eligible = accepted.filter((i) => {
+        const item = bankObject(i.snapshot_json);
+        return !item.slackSent && item.slackDeliveryState !== "UNCERTAIN" && item.slackDeliveryState !== "SENDING" &&
+          (g.status !== "SEND_UNCERTAIN" || item.slackDeliveryState === "PENDING");
+      });
+      if (!eligible.length) continue;
+      if (bankObject(g.filter_json).method === "bulk" && eligible.some((i) => !keys.has(String(bankObject(i.snapshot_json).key))))
+        throw new Error("An exported bulk group's pending payments must be sent together. Resume it from By batch.");
+      const selected = eligible.filter((i) => keys.has(String(bankObject(i.snapshot_json).key)));
+      if (!selected.length) throw new Error("Selected payments were already sent or have uncertain Slack delivery.");
+      const changed = await tx.exportBatch.updateMany({ where: { id: g.id, status: g.status }, data: { status: "SENDING" } });
+      if (changed.count !== 1) throw new Error("This group is already being sent.");
+      for (const entry of selected) {
+        const item = bankObject(entry.snapshot_json);
+        await tx.exportBatchItem.update({
+          where: { id: entry.id }, data: {
+            snapshot_json: { ...item, slackDeliveryState: "PENDING" } as Prisma.InputJsonValue,
+          }
+        });
+        pending.add(String(item.key));
+      }
+      groupIds.push(g.id);
     }
-    return groups.map((g) => g.id);
+    if (!pending.size) throw new Error("Selected payments were already sent or have uncertain Slack delivery. Check By batch.");
+    return { ids: groupIds, pending: [...pending] };
+  });
+  for (const key of claimed.pending) pendingKeys?.add(key);
+  return claimed.ids;
+}
+
+// Checkpoint each Director partition before/after the external side effect. A
+// crash with SENDING evidence stays uncertain; it is never replayed blindly.
+export async function recordBankGroupSlackDelivery(
+  ids: string[], keys: string[], state: "SENDING" | "SENT" | "PENDING" | "UNCERTAIN",
+) {
+  const selected = new Set(keys);
+  for (const id of ids) await prisma.$transaction(async (tx) => {
+    const group = await tx.exportBatch.findUniqueOrThrow({ where: { id }, include });
+    await lockPayments(tx, group.items.map((i) => i.submission_id));
+    const fresh = await tx.exportBatch.findUniqueOrThrow({ where: { id } });
+    if (fresh.status !== "SENDING") throw new Error("This Slack send is no longer active.");
+    for (const entry of group.items) {
+      const item = bankObject(entry.snapshot_json);
+      if (!selected.has(String(item.key)) || !item.bankAccepted || item.released || item.slackSent) continue;
+      if (state === "SENDING" ? item.slackDeliveryState !== "PENDING" : item.slackDeliveryState !== "SENDING")
+        throw new Error("The payment's Slack delivery state changed. Check By batch.");
+      await tx.exportBatchItem.update({
+        where: { id: entry.id }, data: {
+          snapshot_json: {
+            ...item, slackDeliveryState: state,
+            ...(state === "SENT" ? { slackSent: true, slackSentAt: new Date().toISOString() } : {}),
+          } as Prisma.InputJsonValue,
+        }
+      });
+    }
   });
 }
+
 export async function finishBankGroupSend(
-  ids: string[],
-  deliveredKeys: string[],
-  uncertain: boolean,
+  ids: string[], deliveredKeys: string[], uncertain: boolean, tracked = false,
 ) {
   const keys = new Set(deliveredKeys);
-  for (const id of ids)
-    await prisma.$transaction(async (tx) => {
-      const group = await tx.exportBatch.findUniqueOrThrow({
-        where: { id },
-        include,
-      });
-      for (const i of group.items) {
-        const item = bankObject(i.snapshot_json);
-        if (keys.has(String(item.key)))
-          await tx.exportBatchItem.update({
-            where: { id: i.id },
-            data: {
-              snapshot_json: {
-                ...item,
-                slackSent: true,
-                slackSentAt: new Date().toISOString(),
-              } as Prisma.InputJsonValue,
-            },
-          });
+  for (const id of ids) await prisma.$transaction(async (tx) => {
+    const group = await tx.exportBatch.findUniqueOrThrow({ where: { id }, include });
+    await lockPayments(tx, group.items.map((i) => i.submission_id));
+    const fresh = await tx.exportBatch.findUniqueOrThrow({ where: { id } });
+    if (fresh.status !== "SENDING") return;
+    const outcomes = [];
+    for (const entry of group.items) {
+      const item = bankObject(entry.snapshot_json);
+      if (!item.bankAccepted || item.released) continue;
+      const sent = Boolean(item.slackSent || keys.has(String(item.key)));
+      const unknown = !sent && (item.slackDeliveryState === "UNCERTAIN" || item.slackDeliveryState === "SENDING" || (!tracked && uncertain));
+      const next = {
+        ...item, slackDeliveryState: sent ? "SENT" : unknown ? "UNCERTAIN" : "PENDING",
+        ...(sent ? { slackSent: true, slackSentAt: item.slackSentAt || new Date().toISOString() } : {}),
+      };
+      await tx.exportBatchItem.update({ where: { id: entry.id }, data: { snapshot_json: next as Prisma.InputJsonValue } });
+      outcomes.push(next);
+    }
+    const all = outcomes.length > 0 && outcomes.every((i) => i.slackDeliveryState === "SENT");
+    await tx.exportBatch.update({
+      where: { id }, data: {
+        status: all ? "SENT" : outcomes.some((i) => i.slackDeliveryState === "UNCERTAIN")
+          ? "SEND_UNCERTAIN" : group.items.some((i) => bankObject(i.snapshot_json).bankRejected) ? "PARTIALLY_PROCESSED" : "PROCESSED"
       }
-      const all = group.items
-        .filter((i) => bankObject(i.snapshot_json).bankAccepted)
-        .every(
-          (i) =>
-            keys.has(String(bankObject(i.snapshot_json).key)) ||
-            bankObject(i.snapshot_json).slackSent,
-        );
-      await tx.exportBatch.update({
-        where: { id },
-        data: {
-          status: all ? "SENT" : uncertain ? "SEND_UNCERTAIN" : "PROCESSED",
-        },
-      });
     });
+  });
 }
