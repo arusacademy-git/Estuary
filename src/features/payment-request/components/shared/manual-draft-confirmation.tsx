@@ -85,11 +85,14 @@ export function ManualDraftConfirmation({
         </dl>
 
         <p className={styles.note}>
-          Continue it later from My Requests, or start a separate {meta.label} request now.
+          Continue it later from My Requests, or start a separate {meta.label}
+          request now.
         </p>
 
         <div className={styles.actions}>
-          <a className={styles.secondaryButton} href={recordsHref}>
+          <a className={styles.secondaryButton} href={recordsHref.includes("scope=mine")
+            ? `/beta/payment-records?scope=mine&summary=DRAFT&type=${encodeURIComponent(paymentType)}&feedback=draft`
+            : recordsHref}>
             View {meta.recordsLabel}
           </a>
           <a className={styles.primaryButton} href={createHref}>

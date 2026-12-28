@@ -70,3 +70,97 @@
         padding: 0;
     }
 }
+
+/* Opt-in card placement: existing approval page spacing stays unchanged. */
+.actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 12px;
+    flex-wrap: wrap;
+    min-width: 0;
+}
+
+.action {
+    color: inherit;
+    font: inherit;
+    font-weight: 700;
+    text-decoration: none;
+    overflow-wrap: anywhere;
+}
+
+.action:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+.banner :is(button, a):focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 3px;
+    border-radius: 4px;
+}
+
+.banner[data-tone="info"] {
+    color: #2455c5;
+    background: #eff4ff;
+    border-color: #c7d7fe;
+}
+
+.banner[data-tone="info"] .icon {
+    background: #4269c5;
+}
+
+.banner[data-variant="inline"] {
+    margin: 0;
+    width: 100%;
+    box-sizing: border-box;
+    min-width: 0;
+    grid-template-columns: 20px minmax(0, 1fr) auto;
+    gap: 12px;
+    padding: 12px 14px;
+    border-radius: 10px;
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.banner[data-variant="inline"] p {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.banner[data-variant="inline"] .dismiss {
+    display: grid;
+    place-items: center;
+    min-width: 28px;
+    min-height: 28px;
+    padding: 0;
+    font-size: 20px;
+    border-radius: 6px;
+}
+
+.banner[data-variant="inline"] .dismiss:hover {
+    background: rgb(16 42 76 / 7%);
+}
+
+@media (max-width: 650px) {
+    .banner[data-variant="inline"] {
+        grid-template-columns: 20px minmax(0, 1fr);
+        gap: 8px 10px;
+    }
+
+    .banner[data-variant="inline"] .actions {
+        grid-column: 2;
+        justify-content: flex-start;
+    }
+
+    .banner[data-variant="inline"] .actions button {
+        grid-column: auto;
+    }
+}
+
+@media (max-width: 650px) {
+    .banner .actions {
+        grid-column: 2;
+        justify-content: flex-start;
+    }
+}

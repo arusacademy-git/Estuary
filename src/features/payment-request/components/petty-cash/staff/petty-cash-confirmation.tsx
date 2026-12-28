@@ -1,4 +1,5 @@
 "use client";
+import { requestFeedbackHref } from "@/features/payment-request/components/shared/approval-result-banner";
 
 import Link from "next/link";
 import { useState } from "react";
@@ -301,7 +302,7 @@ export function PettyCashConfirmation({
           </button>
           <Link
             className={styles.primaryButton}
-            href="/beta/payment-records?scope=mine"
+            href={requestFeedbackHref("PETTY_CASH", request.id, "submitted")}
           >
             View in My Requests
           </Link>

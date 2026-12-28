@@ -1,4 +1,5 @@
 "use client";
+import { requestFeedbackHref } from "@/features/payment-request/components/shared/approval-result-banner";
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -1424,7 +1425,7 @@ export function PaymentVoucherSubmissionConfirmation({
           <Link className={confirmationStyles.secondary} href="/beta/payment-vouchers/new">
             Create another Payment Voucher
           </Link>
-          <Link className={confirmationStyles.primary} href="/beta/payment-records?scope=mine">
+          <Link className={confirmationStyles.primary} href={requestFeedbackHref("PAYMENT_VOUCHER", voucher.id, "submitted")}>
             View in My Requests
           </Link>
         </footer>

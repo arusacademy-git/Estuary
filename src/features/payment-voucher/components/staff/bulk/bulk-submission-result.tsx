@@ -1,4 +1,5 @@
 "use client";
+import { requestFeedbackHref } from "@/features/payment-request/components/shared/approval-result-banner";
 import { useState } from "react";
 import Link from "next/link";
 import type { BulkVoucherResult } from "@/domain/payment-vouchers/bulk-voucher-job";
@@ -123,7 +124,7 @@ export function BulkSubmissionResult({
             >
               ↓ Summary PDF
             </button>
-            <Link className={styles.primary} href="/beta/payment-records?scope=mine">
+            <Link className={styles.primary} href={requestFeedbackHref("PAYMENT_VOUCHER", submitted.flatMap((item) => item.voucherId ? [item.voucherId] : []), failed.length ? "partial" : "bulk")}>
               View in My Requests
             </Link>
           </div>
