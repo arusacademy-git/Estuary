@@ -36,7 +36,11 @@ export function notifyCashAdvanceSubmitted(
     message: `${actor.name} submitted ${record.requestNumber}. ${cashAdvanceWorkflow(record).managerApprovalEnabled ? "Manager" : "Director"} approval and signature are required.`,
     href: staffHref(record),
   });
-  if (!cashAdvanceWorkflow(record).managerApprovalEnabled)
+  if (
+    !cashAdvanceWorkflow(record).managerApprovalEnabled &&
+    record.managerApproverId &&
+    record.managerApproverId !== record.requesterId
+  )
     createSafely({
       recipientId: record.managerApproverId,
       actorId: actor.id,

@@ -45,7 +45,6 @@ export function validatePettyCash(
   const errors: PettyCashValidationErrors = {
     requestDate: validDate(input.requestDate, "Request date"),
     contact: requiredText(input.contact, "Contact"),
-    managerId: requiredText(input.managerId, "Assigned Manager"),
     directorId: requiredText(input.directorId, "Director reviewer"),
     confirmed: input.confirmed
       ? undefined

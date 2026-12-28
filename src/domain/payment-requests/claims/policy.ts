@@ -123,12 +123,6 @@ export function validateClaimInput(
     return "Complete the claim date and contact information.";
   const dateError = validateClaimDates(input);
   if (dateError) return dateError;
-  if (
-    claimUsesProject(input.claimType) &&
-    !options.legacyApproval &&
-    !(input.managerApproverIds?.length || input.managerApproverId?.trim())
-  )
-    return "Choose the Manager to notify about this Claim.";
   if (!input.directorApproverId?.trim())
     return "Choose the Director who will approve the bank payment.";
   if (input.directorApproverId === input.requesterId)

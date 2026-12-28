@@ -381,7 +381,7 @@ export async function deliverSlackRequestNotice(submissionId: string, notice: No
           typeof snapshot.projectManagerId === "string"
             ? snapshot.projectManagerId
             : undefined;
-        if (managerId && managerId !== submission.submitted_by_id) {
+        if (managerId) {
           const member = await prisma.userOrgMembership.findFirst({
             where: {
               organization_id: submission.organization_id,

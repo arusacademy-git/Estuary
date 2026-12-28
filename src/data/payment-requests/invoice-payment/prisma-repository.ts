@@ -1,4 +1,3 @@
-import type { EstuarySessionUser } from "@/lib/auth/types";
 import { loadInvoiceSubprojects } from "@/lib/administration/subproject-directory";
 import {
   validateInvoiceSubproject,
@@ -33,7 +32,7 @@ import type {
   PaymentRequestDocument,
   InvoiceWorkflowSnapshot,
 } from "@/domain/payment-requests/invoice-payment/types";
-import { singleProgrammeManagerId } from "@/data/payment-requests/shared/programme-managers";
+import { paymentProgrammeManagerIds } from "@/data/payment-requests/shared/programme-managers";
 import { prisma } from "@/lib/db/prisma";
 import { paymentVoucherProofDueAt } from "@/domain/payment-vouchers/payment-timing";
 
@@ -329,6 +328,7 @@ async function invoiceNotice(
   title: string,
   message: string,
 ) {
+  if (!recipientId) return;
   const id = `invoice:${record.id}:${event}:${recipientId}`;
   await tx.inAppNotification.upsert({
     where: { id },
@@ -393,7 +393,6 @@ async function notifyInvoiceFinance(
 
 export async function createInvoicePaymentInDatabase(
   rawInput: CreateInvoicePaymentRequestInput,
-  actor?: Pick<EstuarySessionUser, "userId" | "organizationId" | "developer">,
 ) {
   if (
     rawInput.requestedAmount <= 0 ||
@@ -422,48 +421,13 @@ export async function createInvoicePaymentInDatabase(
         subprojectChoices,
         rawInput.projectSubCode,
       );
-      const projectManagerId = await singleProgrammeManagerId(
+      const [assignedManager] = await paymentProgrammeManagerIds(
         tx,
         rawInput.organizationId,
-        [rawInput.projectName],
+        [subprojectChoices.projectCode],
+        { requesterId: rawInput.staffId, approvalRequired: workflow.managerApprovalEnabled },
       );
-      const developerManagerId = "estuary-developer-manager";
-      const developerChoice =
-        rawInput.managerApproverId === developerManagerId &&
-        projectManagerId !== developerManagerId;
-      const developerOverride = Boolean(
-        developerChoice &&
-        actor?.developer &&
-        actor.userId === rawInput.staffId &&
-        actor.organizationId === rawInput.organizationId,
-      );
-      if (developerChoice && rawInput.staffId === developerManagerId)
-        throw new Error(
-          "Choose another Manager; you cannot approve your own Invoice.",
-        );
-      if (
-        developerChoice &&
-        !developerOverride &&
-        projectManagerId !== rawInput.staffId
-      )
-        throw new Error(
-          "The Developer Test Manager override is available only to authenticated developer test accounts.",
-        );
-      const managerApproverId = developerOverride
-        ? developerManagerId
-        : projectManagerId === rawInput.staffId
-          ? rawInput.managerApproverId
-          : projectManagerId;
-      if (!managerApproverId || managerApproverId === rawInput.staffId)
-        throw new Error(
-          "Choose another Manager to receive this request's notification.",
-        );
-      if (developerOverride || projectManagerId === rawInput.staffId)
-        await requireInvoiceManager(
-          tx,
-          rawInput.organizationId,
-          managerApproverId,
-        );
+      const managerApproverId = assignedManager ?? "";
       await requireInvoiceMember(tx, rawInput.organizationId, rawInput.staffId);
       await requireInvoiceMember(
         tx,
@@ -587,15 +551,7 @@ export async function createInvoicePaymentInDatabase(
             requestNumber,
             totalAmount: input.requestedAmount.toFixed(2),
             managerApproverId,
-            projectAssignedManagerId: projectManagerId,
-            managerSelectionSource: developerOverride
-              ? "DEVELOPER_TEST"
-              : projectManagerId === rawInput.staffId
-                ? "ALTERNATE"
-                : "PROJECT",
-            ...(developerOverride
-              ? { developerSignedInUserId: actor!.developer!.signedInUserId }
-              : {}),
+            managerSelectionSource: assignedManager ? "PROJECT" : null,
           },
         },
       });

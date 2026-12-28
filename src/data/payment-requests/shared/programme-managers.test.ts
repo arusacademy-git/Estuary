@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Prisma } from '@prisma/client';
-import { programmeManagerIds, requireSameManagerIds, singleProgrammeManagerId } from './programme-managers';
+import { paymentProgrammeManagerIds, programmeManagerIds, requireSameManagerIds, singleProgrammeManagerId } from './programme-managers';
 
 function transaction(rows: Array<{ code: string; managers: string[] }>, active: string[]) {
   return {
@@ -45,5 +45,32 @@ describe('programme Manager resolution', () => {
       .resolves.toBe('manager-b');
     await expect(singleProgrammeManagerId(tx, 'arus-org', ['P-ONE']))
       .rejects.toThrow('P-ONE');
+  });
+});
+
+describe('payment Project Manager routing', () => {
+  const projects = [
+    { code: 'OWN', managers: ['requester'] },
+    { code: 'UNASSIGNED', managers: [] },
+    { code: 'MANAGED', managers: ['manager-a'] },
+    { code: 'UNRELATED', managers: ['manager-b'] },
+  ];
+  const tx = () => transaction(projects, ['requester', 'manager-a', 'manager-b']);
+
+  it('notifies only assigned Managers on the selected projects, once per Manager', async () => {
+    await expect(paymentProgrammeManagerIds(tx(), 'arus-org', ['OWN', 'UNASSIGNED', 'MANAGED', 'MANAGED'], {
+      requesterId: 'requester',
+      approvalRequired: false,
+    })).resolves.toEqual(['requester', 'manager-a']);
+  });
+
+  it.each([
+    ['UNASSIGNED', 'Assign a Manager'],
+    ['OWN', 'cannot approve their own payment'],
+  ])('requires an eligible assignment on %s when Manager approval is enabled', async (code, error) => {
+    await expect(paymentProgrammeManagerIds(tx(), 'arus-org', ['MANAGED', code], {
+      requesterId: 'requester',
+      approvalRequired: true,
+    })).rejects.toThrow(error);
   });
 });

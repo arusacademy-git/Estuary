@@ -9,6 +9,7 @@ const { transaction, projects, findDirector, createSubmission, createNotificatio
 }));
 
 vi.mock("@/lib/db/prisma", () => ({ prisma: { $transaction: transaction } }));
+vi.mock("@/auth", () => ({ auth: vi.fn() }));
 
 import type { CreateClaimInput } from "@/domain/payment-requests/claims/types";
 import { isClaimManager } from "@/domain/payment-requests/claims/policy";
@@ -99,6 +100,7 @@ describe("Claim submission routing", () => {
       userOrgMembership: {
         findFirst: vi.fn().mockResolvedValue({ id: "membership-one", user_id: "finance-one" }),
         findUnique: vi.fn().mockResolvedValue(null),
+        findMany: vi.fn().mockResolvedValue([]),
       },
       user: { findFirst: findDirector },
       project: { findMany: projects },
@@ -117,6 +119,29 @@ describe("Claim submission routing", () => {
       created_at: new Date("2026-12-18T01:00:00Z"),
       updated_at: new Date("2026-12-18T01:00:00Z"),
     }));
+  });
+
+  it("notifies the requester when they are the assigned Project Manager", async () => {
+    projects.mockResolvedValue([{
+      code: line.division,
+      manager_assignments: [{ membership: {
+        user_id: input.requesterId,
+        organization_id: input.organizationId,
+        is_active: true,
+        membership_status: "ACTIVE",
+      } }],
+    }]);
+
+    await createClaimInDatabase({ ...input, requesterRole: "manager" }, []);
+
+    expect(createNotifications).toHaveBeenCalledWith({
+      data: expect.arrayContaining([expect.objectContaining({
+        recipient_id: input.requesterId,
+        actor_id: input.requesterId,
+        type: "CLAIM_SUBMITTED",
+        message: expect.stringContaining("For information only."),
+      })]),
+    });
   });
 
   it.each(["EXPENSE", "MILEAGE"] as const)("notifies each distinct project Manager on %s", async (claimType) => {
@@ -140,14 +165,20 @@ describe("Claim submission routing", () => {
     expect(isClaimManager(record, "stale-manager")).toBe(false);
     expect(createNotifications).toHaveBeenCalledExactlyOnceWith({
       data: [
-        ["A", "1 (PROJECT-A), 4 (PROJECT-A)"],
-        ["B", "2 (PROJECT-B)"],
-        ["C", "3 (PROJECT-C)"],
-      ].map(([code, items]) => expect.objectContaining({
-        recipient_id: "manager-" + code,
-        entity_id: "claim-one",
-        message: expect.stringContaining("Your project items: " + items + "."),
-      })),
+        ...[
+          ["A", "1 (PROJECT-A), 4 (PROJECT-A)"],
+          ["B", "2 (PROJECT-B)"],
+          ["C", "3 (PROJECT-C)"],
+        ].map(([code, items]) => expect.objectContaining({
+          recipient_id: "manager-" + code,
+          entity_id: "claim-one",
+          message: expect.stringContaining("Project items: " + items + ". No approval is required."),
+        })),
+        expect.objectContaining({
+          recipient_id: input.directorApproverId,
+          entity_id: "claim-one",
+        }),
+      ],
     });
   });
 
@@ -182,6 +213,8 @@ describe("Claim submission routing", () => {
         receiptLink: "https://drive.google.com/file/d/second/view",
       } }],
     });
-    expect(createNotifications).not.toHaveBeenCalled();
+    expect(createNotifications).toHaveBeenCalledExactlyOnceWith({
+      data: [expect.objectContaining({ recipient_id: "felicia-user" })],
+    });
   });
 });
