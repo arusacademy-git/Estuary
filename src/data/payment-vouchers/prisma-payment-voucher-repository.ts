@@ -567,36 +567,9 @@ export async function resolveSinglePaymentVoucherManager(
   const [assigned] = await programmeManagerIds(tx, input.organizationId, [input.division], {
     allowUnassigned: true,
   });
-  const selected = input.projectManagerId || assigned;
-  if (!selected || selected === input.submitterId)
-    throw new Error("Choose another active Manager to receive the notification.");
-  if (selected === assigned) return selected;
-  if (selected === "estuary-developer-manager")
-    return validatePaymentVoucherManagerOverride(
-      tx,
-      { ...input, projectManagerId: selected },
-      actor,
-    );
-  if (assigned && assigned !== input.submitterId)
-    throw new Error("Use the assigned project Manager.");
-  const now = new Date();
-  const assignment = await tx.projectManagerAssignment.findFirst({
-    where: {
-      is_active: true,
-      effective_from: { lte: now },
-      OR: [{ effective_until: null }, { effective_until: { gt: now } }],
-      project: { organization_id: input.organizationId, is_active: true, is_archived: false },
-      membership: {
-        organization_id: input.organizationId,
-        user_id: selected,
-        is_active: true,
-        membership_status: "ACTIVE",
-      },
-    },
-    select: { id: true },
-  });
-  if (!assignment) throw new Error("Choose another active project Manager in this organization.");
-  return selected;
+  if (input.projectManagerId && input.projectManagerId !== assigned)
+    throw new Error("The Project Manager assignment changed. Reload the form and submit again.");
+  return assigned === input.submitterId ? undefined : assigned;
 }
 
 export async function createPaymentVoucherInDatabase(
@@ -857,7 +830,6 @@ export async function submitDraftPaymentVoucherInDatabase(
         organizationId: voucher.organization_id,
         submitterId: staffId,
         division: snapshot.division || "",
-        projectManagerId: snapshot.projectManagerId,
       },
       actor,
     );

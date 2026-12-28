@@ -1,5 +1,11 @@
 # AI_HANDOFF.md
 
+## Single PV Project Manager (GitHub issue #398)
+
+- The single Payment Voucher form shows only the selected project's current Administration Manager assignment in a read-only field. The field is blank until a project is selected and stays blank for an unassigned project.
+- On submission, the server resolves the assignment again. Unassigned projects still go to the Director for approval without a Manager notification. Existing drafts use the current assignment, and requesters who manage the project receive no self-notification.
+- Focused tests cover the field display and server routing, including rejection of an unrelated Manager.
+
 ## PV recipient signing URL (GitHub issue #393)
 
 - New links from the voucher detail and bulk signature follow-up use the active browser origin and the public `/recipient/:token` route. This applies to clipboard links and email drafts.
