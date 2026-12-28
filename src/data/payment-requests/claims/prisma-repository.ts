@@ -526,7 +526,7 @@ async function claimProjectRouting(
   );
   codes.forEach((code, index) => {
     const managerId = managersByCode.get(code);
-    if (!managerId || managerId === input.requesterId) return;
+    if (!managerId) return;
     const item = index + 1 + " (" + code + ")";
     const items = itemsByManager.get(managerId);
     if (items) items.push(item);
@@ -646,7 +646,7 @@ async function notifyClaimProjectManagers(
   const snapshot = readSnapshot(record);
   const recipients = new Map<string, string>();
   for (const [managerId, items] of itemsByManager) {
-    if (managerId !== requesterId) recipients.set(managerId,
+    recipients.set(managerId,
       "For information only. Project items: " + items.join(", ") + ". No approval is required.");
   }
   if (snapshot.directorApproverId && snapshot.directorApproverId !== requesterId)

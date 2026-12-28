@@ -1,9 +1,16 @@
 # AI_HANDOFF.md
 
+## Project Manager access to Payment Vouchers (GitHub issue #361)
+
+- Active Project Manager assignments now count as PV requester eligibility in the same organization. Single vouchers, draft submission and bulk jobs share the eligibility check. Regular requester roles retain access.
+- A requester can submit a PV for a project they manage or another available project. The assigned Director approves. Project-based Claims already allow this.
+- Notification-only workflows keep the assigned Manager as a recipient even when they submitted the request. PV uses the Director-approval Slack reply; Claims and the other notification-only payment flows use their existing notices. Self-approval remains prohibited.
+- The merge keeps the current Google Sheet directory behavior and submits against current project assignments.
+
 ## Project Manager assignment on payments (GitHub issue #398)
 
 - Single and bulk Payment Vouchers, Invoice Payment, Cash Advance, Petty Cash, Travel Allowance and project-based Claims only show active Manager assignments for their selected projects. Unassigned projects show an empty Manager field. Saved alternate choices and developer overrides no longer determine routing.
-- Notification-only flows can proceed without a Manager and skip self-notifications. Invoice Payment, Cash Advance and Petty Cash preserve the Administration approval setting. With Manager approval enabled, each selected project requires an active assigned Manager who is not the requester.
+- Notification-only flows can proceed without a Manager. Invoice Payment, Cash Advance and Petty Cash preserve the Administration approval setting. With Manager approval enabled, each selected project requires an active assigned Manager who is not the requester.
 - The server resolves assignments at submission. Multi-project notifications are deduplicated by recipient. Travel Allowance Manager notifications are created server-side, and existing approval records keep their saved workflow.
 
 ## PV recipient signing URL (GitHub issue #393)

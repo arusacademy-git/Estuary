@@ -7,6 +7,7 @@ import type { z } from "zod";
 import { auth } from "@/auth";
 import {
   createPaymentVoucherInDatabase,
+  findPaymentVoucherRequesterMembership,
   resolveSinglePaymentVoucherManager,
 } from "@/data/payment-vouchers/prisma-payment-voucher-repository";
 import {
@@ -64,16 +65,7 @@ export async function signedInBulkVoucherActor() {
 
 export async function canSubmitBulkVouchers(actor: BulkVoucherActor) {
   return Boolean(
-    await prisma.userOrgMembership.findFirst({
-      where: {
-        organization_id: actor.organizationId,
-        user_id: actor.userId,
-        is_active: true,
-        membership_status: "ACTIVE",
-        roles: { some: { role: { in: ["STAFF", "MANAGER", "DIRECTOR", "FINANCE_ADMIN"] } } },
-      },
-      select: { id: true },
-    }),
+    await findPaymentVoucherRequesterMembership(prisma, actor.organizationId, actor.userId),
   );
 }
 

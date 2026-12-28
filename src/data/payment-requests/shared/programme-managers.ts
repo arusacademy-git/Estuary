@@ -80,7 +80,7 @@ export async function paymentProgrammeManagerIds(
   if (options.approvalRequired && managerIds.includes(options.requesterId)) {
     throw new Error('Assign another Manager to the project in Administration before submitting. A requester cannot approve their own payment.');
   }
-  return managerIds.filter((id) => id !== options.requesterId);
+  return managerIds;
 }
 
 export function requireSameManagerIds(assigned: string[], submitted: string[]) {

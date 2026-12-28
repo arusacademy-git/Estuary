@@ -66,10 +66,10 @@ describe("single Payment Voucher Project Manager", () => {
     },
   );
 
-  it("skips Manager notification when the requester is the assigned Manager", async () => {
+  it("keeps the assigned Manager as a notification recipient when they submit the voucher", async () => {
     const tx = transaction(input.submitterId);
     const request = { ...input, projectManagerId: input.submitterId };
     await expect(resolveSinglePaymentVoucherManager(tx, request, actor))
-      .resolves.toBeUndefined();
+      .resolves.toBe(input.submitterId);
   });
 });

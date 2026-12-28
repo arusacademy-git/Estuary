@@ -134,6 +134,33 @@ describe('Slack request thread', () => {
     expect(mocks.create).not.toHaveBeenCalled();
   });
 
+  it('mentions the assigned Manager after Director approval even when they submitted the PV', async () => {
+    mocks.submission.mockResolvedValue({
+      id: 'request-1',
+      organization_id: 'org-1',
+      payment_type: 'PAYMENT_VOUCHER',
+      submission_number: 'PV26-12-01',
+      submitted_at: new Date('2026-12-11T07:00:00Z'),
+      submitted_by_id: 'user-1',
+      submitted_by: { name: 'Project Manager' },
+    });
+    await deliverSlackRequestNotice('request-1', 'submitted');
+    mocks.membership.mockClear();
+    mocks.transitions.mockResolvedValue([{ id: 'director-approval', action_code: 'APPROVE' }]);
+    mocks.transition.mockResolvedValue({
+      metadata_json: { snapshot: { requesterRole: 'manager', projectManagerId: 'user-1' } },
+    });
+
+    await deliverSlackRequestNotice('request-1', 'status');
+
+    expect(mocks.membership).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ user_id: 'user-1', organization_id: 'org-1' }),
+    }));
+    const [, reply] = vi.mocked(fetch).mock.calls;
+    expect(JSON.parse(String(reply[1]?.body)).text)
+      .toContain('Manager notified for information only <@U123ABC>');
+  });
+
   it('skips Director approvals while still replying once for other status changes', async () => {
     const delivered = new Set<string>();
     mocks.transitions.mockResolvedValue([

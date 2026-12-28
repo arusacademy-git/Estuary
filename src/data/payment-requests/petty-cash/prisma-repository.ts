@@ -394,11 +394,11 @@ async function prepareRouting(
         : [input.managerApproverId].filter(Boolean),
     ),
   ];
+  const on = pettyCashWorkflow(input).managerApprovalEnabled;
   for (const id of managers) {
-    assertPettyCashDifferentActor(input.requesterId, id, "Manager");
+    if (on) assertPettyCashDifferentActor(input.requesterId, id, "Manager");
     await requirePettyCashManager(tx, input.organizationId, id);
   }
-  const on = pettyCashWorkflow(input).managerApprovalEnabled;
   const steps: {
     step_number: number;
     required_role: OrgRole;
