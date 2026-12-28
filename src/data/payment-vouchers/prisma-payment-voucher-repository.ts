@@ -1,3 +1,4 @@
+import { isPaymentVoucherCalendarDate } from "@/domain/payment-vouchers/submission-schema";
 import { auth } from "@/auth";
 import { resolveBulkAccountOptions } from "@/domain/payment-vouchers/bulk-google-sheet";
 import {
@@ -106,6 +107,74 @@ export type ManualSignedPaymentVoucherInput = {
   requestIp?: string;
   requestUserAgent?: string;
 };
+
+function assertVoucherFile(file: { fileName: string; mimeType: string; bytes: Uint8Array }, maximum: number) {
+  const bytes = Buffer.from(file.bytes);
+  const extension = file.fileName.toLowerCase().split(".").pop();
+  const valid = file.mimeType === "application/pdf"
+    ? extension === "pdf" && bytes.subarray(0, 5).toString("ascii") === "%PDF-" && /%%EOF\s*$/.test(bytes.subarray(-1024).toString("ascii"))
+    : file.mimeType === "image/png"
+      ? extension === "png" && bytes.length >= 33 && bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])) && bytes.subarray(12, 16).toString("ascii") === "IHDR" && bytes.subarray(-8, -4).toString("ascii") === "IEND"
+      : file.mimeType === "image/jpeg" && ["jpg", "jpeg"].includes(extension ?? "") && bytes.length >= 4 && bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255 && bytes.at(-2) === 255 && bytes.at(-1) === 217;
+  if (!valid || !bytes.length || bytes.length > maximum)
+    throw new Error("Upload a valid PDF, PNG or JPG file with matching content and filename, smaller than the allowed size limit.");
+}
+
+function assertVoucherDataUrl(fileName: string, dataUrl: string, kind: "IMAGE" | "PDF") {
+  const maximum = (kind === "IMAGE" ? 2 : 2.5) * 1024 * 1024;
+  const match = /^data:(image\/(?:png|jpeg)|application\/pdf);base64,([A-Za-z0-9+/]*={0,2})$/.exec(dataUrl);
+  if (!match || (kind === "IMAGE" ? !match[1].startsWith("image/") : match[1] !== "application/pdf") ||
+    match[2].length > Math.ceil(maximum / 3) * 4)
+    throw new Error("Upload a valid PNG or JPG signature image or valid PDF signed voucher, smaller than the allowed size limit.");
+  const bytes = Buffer.from(match[2], "base64");
+  if (bytes.toString("base64") !== match[2])
+    throw new Error("Upload a valid PNG or JPG signature image or valid PDF signed voucher.");
+  try { assertVoucherFile({ fileName, mimeType: match[1], bytes }, maximum); }
+  catch { throw new Error(kind === "IMAGE" ? "Please upload a valid PNG or JPG signature image, smaller than 2 MB." : "Please upload a valid PDF file, smaller than 2.5 MB."); }
+}
+
+async function assertStoredVoucherFile(voucher: StoredPaymentVoucher, kind: "PAYMENT_PROOF" | "SIGNED_DOCUMENT") {
+  const document = documentFor(voucher, kind);
+  if (!document || document.organization_id !== voucher.organization_id ||
+    document.document_type !== kind || document.storage_bucket !== "local-private" || !document.mime_type)
+    throw new Error("The original payment transaction proof or signed PV is missing valid stored evidence. Resolve the record before archival.");
+  const root = path.resolve(process.env.ESTUARY_PRIVATE_STORAGE_ROOT ??
+    (process.env.NODE_ENV === "production" ? path.join(tmpdir(), "estuary-private") : path.join(process.cwd(), "runtime", "private")));
+  const filePath = path.resolve(root, document.storage_key);
+  if (!filePath.startsWith(`${root}${path.sep}`)) throw new Error("Invalid private PV evidence path.");
+  let bytes: Buffer;
+  try { bytes = await readFile(filePath); }
+  catch { throw new Error("The stored payment proof or signed PV cannot be read. Resolve the evidence before archival."); }
+  assertVoucherFile({ fileName: document.original_file_name, mimeType: document.mime_type, bytes }, (kind === "PAYMENT_PROOF" ? 10 : 2.5) * 1024 * 1024);
+  if (Number(document.file_size_bytes) !== bytes.length ||
+    (document.sha256_hash && document.sha256_hash !== createHash("sha256").update(bytes).digest("hex")))
+    throw new Error("The stored payment proof or signed PV does not match its saved evidence.");
+}
+
+async function assertCurrentSignedVoucher(voucher: StoredPaymentVoucher) {
+  const returnIndex = voucher.transitions.map((item) => item.action_code).lastIndexOf("RETURN_SIGNED_PV");
+  const current = voucher.transitions.slice(returnIndex + 1).reverse().find((item) =>
+    ["COLLECT_SIGNATURE", "UPLOAD_MANUAL_SIGNED_PV"].includes(item.action_code));
+  const metadata = current?.metadata_json;
+  if (current) {
+    if (!isRecord(metadata)) throw new Error("The current signed PV evidence is missing.");
+    if (voucher.pv_detail?.signature_method === "DIGITAL" && typeof metadata.signatureDataUrl === "string" && typeof metadata.signatureFileName === "string") {
+      assertVoucherDataUrl(metadata.signatureFileName, metadata.signatureDataUrl, "IMAGE");
+      return;
+    }
+    if (voucher.pv_detail?.signature_method === "UPLOAD" && typeof metadata.signedPvDataUrl === "string" && typeof metadata.signedPvFileName === "string") {
+      assertVoucherDataUrl(metadata.signedPvFileName, metadata.signedPvDataUrl, "PDF");
+      return;
+    }
+    throw new Error("The current signed PV evidence is missing or inconsistent.");
+  }
+  const stored = documentFor(voucher, "SIGNED_DOCUMENT");
+  const returned = voucher.transitions[returnIndex];
+  if (voucher.pv_detail?.signature_method !== "UPLOAD" || !stored ||
+    (returned && stored.created_at <= returned.created_at))
+    throw new Error("The current signed PV evidence is missing. Request a new signature before archival.");
+  await assertStoredVoucherFile(voucher, "SIGNED_DOCUMENT");
+}
 
 function normalizeProjectManagerId(projectManagerId?: string) {
   /*
@@ -250,12 +319,12 @@ export function mapStoredPaymentVoucher(voucher: StoredPaymentVoucher): PaymentV
   const storedLines = snapshot.lines?.length
     ? snapshot.lines
     : voucher.lines.map((line) => ({
-        accountCode: line.gl_account?.code ?? "",
-        description: line.description ?? "",
-        quantity: 1,
-        unitAmount: Number(line.amount),
-        taxAmount: 0,
-      }));
+      accountCode: line.gl_account?.code ?? "",
+      description: line.description ?? "",
+      quantity: 1,
+      unitAmount: Number(line.amount),
+      taxAmount: 0,
+    }));
 
   return {
     id: voucher.id,
@@ -318,29 +387,29 @@ export function mapStoredPaymentVoucher(voucher: StoredPaymentVoucher): PaymentV
       : undefined,
     recipientSignatureDataUrl:
       detail.signature_collected_at &&
-      isRecord(recipientSignatureMetadata) &&
-      typeof recipientSignatureMetadata.signatureDataUrl === "string"
+        isRecord(recipientSignatureMetadata) &&
+        typeof recipientSignatureMetadata.signatureDataUrl === "string"
         ? recipientSignatureMetadata.signatureDataUrl
         : undefined,
     signedPvFileName:
       detail.signature_method === "DIGITAL" && detail.signature_collected_at
         ? `${voucher.submission_number ?? voucher.id}-signed.pdf`
         : detail.signature_collected_at &&
-            isRecord(recipientSignatureMetadata) &&
-            typeof recipientSignatureMetadata.signedPvFileName === "string"
+          isRecord(recipientSignatureMetadata) &&
+          typeof recipientSignatureMetadata.signedPvFileName === "string"
           ? recipientSignatureMetadata.signedPvFileName
           : signedPdf?.original_file_name,
     signedPvDataUrl:
       detail.signature_method === "UPLOAD" &&
-      isRecord(recipientSignatureMetadata) &&
-      typeof recipientSignatureMetadata.signedPvDataUrl === "string"
+        isRecord(recipientSignatureMetadata) &&
+        typeof recipientSignatureMetadata.signedPvDataUrl === "string"
         ? recipientSignatureMetadata.signedPvDataUrl
         : undefined,
     signedPvUploadSource:
       detail.signature_method === "UPLOAD" &&
-      isRecord(recipientSignatureMetadata) &&
-      (recipientSignatureMetadata.uploadSource === "RECIPIENT" ||
-        recipientSignatureMetadata.uploadSource === "STAFF")
+        isRecord(recipientSignatureMetadata) &&
+        (recipientSignatureMetadata.uploadSource === "RECIPIENT" ||
+          recipientSignatureMetadata.uploadSource === "STAFF")
         ? recipientSignatureMetadata.uploadSource
         : detail.signature_method === "DIGITAL"
           ? "RECIPIENT"
@@ -352,8 +421,8 @@ export function mapStoredPaymentVoucher(voucher: StoredPaymentVoucher): PaymentV
         : undefined),
     signedPvUploadedById:
       detail.signature_method === "UPLOAD" &&
-      isRecord(recipientSignatureMetadata) &&
-      typeof recipientSignatureMetadata.uploadedById === "string"
+        isRecord(recipientSignatureMetadata) &&
+        typeof recipientSignatureMetadata.uploadedById === "string"
         ? recipientSignatureMetadata.uploadedById
         : undefined,
     staffConfirmedSignedPvAt: detail.signature_verified_at?.toISOString(),
@@ -537,6 +606,8 @@ export async function createPaymentVoucherInDatabase(
   submissionId?: string,
   actor?: { userId: string; organizationId: string; developer?: unknown; primaryRole?: string },
 ) {
+  if (submitForApproval && !isPaymentVoucherCalendarDate(input.pvDate))
+    throw new Error("Enter a valid calendar date for the Payment Voucher.");
   const totalAmount = input.lines.reduce(
     (total, line) => total + line.quantity * line.unitAmount + line.taxAmount,
     0,
@@ -627,8 +698,8 @@ export async function createPaymentVoucherInDatabase(
     const [projectManagerId] = actor?.primaryRole
       ? []
       : await programmeManagerIds(transaction, input.organizationId, [input.division], {
-          allowUnassigned: true,
-        });
+        allowUnassigned: true,
+      });
     const singleManagerId = actor?.primaryRole
       ? await resolveSinglePaymentVoucherManager(transaction, input, actor)
       : undefined;
@@ -777,6 +848,8 @@ export async function submitDraftPaymentVoucherInDatabase(
     await requirePaymentVoucherRequesterMembership(transaction, voucher.organization_id, staffId);
 
     const snapshot = readSnapshot(voucher);
+    if (!isPaymentVoucherCalendarDate(snapshot.pvDate ?? ""))
+      throw new Error("Enter a valid calendar date for the Payment Voucher.");
     const actor = (await auth())?.user;
     const projectManagerId = await resolveSinglePaymentVoucherManager(
       transaction,
@@ -1211,9 +1284,9 @@ export async function readPaymentVoucherProofInDatabase(id: string, financeId: s
   });
   const root = path.resolve(
     process.env.ESTUARY_PRIVATE_STORAGE_ROOT ??
-      (process.env.NODE_ENV === "production"
-        ? path.join(tmpdir(), "estuary-private")
-        : path.join(process.cwd(), "runtime", "private")),
+    (process.env.NODE_ENV === "production"
+      ? path.join(tmpdir(), "estuary-private")
+      : path.join(process.cwd(), "runtime", "private")),
   );
   const target = path.resolve(root, document.storage_key);
   if (!target.startsWith(root + path.sep) || document.storage_bucket !== "local-private")
@@ -1231,13 +1304,12 @@ export async function uploadPaymentVoucherProofInDatabase(
     "image/png": "png",
     "image/jpeg": "jpg",
   };
-  if (!extensions[file.mimeType] || !file.bytes.length || file.bytes.length > 10 * 1024 * 1024)
-    throw new Error("Proof must be PDF, JPG or PNG, maximum 10 MB.");
+  assertVoucherFile(file, 10 * 1024 * 1024);
   const root = path.resolve(
     process.env.ESTUARY_PRIVATE_STORAGE_ROOT ??
-      (process.env.NODE_ENV === "production"
-        ? path.join(tmpdir(), "estuary-private")
-        : path.join(process.cwd(), "runtime", "private")),
+    (process.env.NODE_ENV === "production"
+      ? path.join(tmpdir(), "estuary-private")
+      : path.join(process.cwd(), "runtime", "private")),
   );
   const storageKey = `payment-vouchers/proofs/${randomBytes(20).toString("hex")}.${extensions[file.mimeType]}`;
   const filePath = path.join(root, storageKey);
@@ -1399,7 +1471,7 @@ export async function savePaymentVoucherFinanceInformationInDatabase(
           paymentRemarks:
             paymentRemarks ||
             (isRecord(existingFinanceMetadata) &&
-            typeof existingFinanceMetadata.paymentRemarks === "string"
+              typeof existingFinanceMetadata.paymentRemarks === "string"
               ? existingFinanceMetadata.paymentRemarks
               : undefined),
           paymentProofFileName,
@@ -1688,6 +1760,7 @@ export async function recordPaymentVoucherPdfGeneratedInDatabase(id: string, fin
       financeId,
       voucher.submitted_by_id,
     );
+    await assertStoredVoucherFile(voucher, "PAYMENT_PROOF");
     const generatedPdfFileName = `${voucher.submission_number ?? voucher.id}.pdf`;
 
     await transaction.submissionTransition.create({
@@ -1914,6 +1987,7 @@ export async function submitPaymentVoucherRecipientSignatureInDatabase(
     throw new Error("The signature image must be smaller than 2 MB.");
   }
 
+  assertVoucherDataUrl(signatureFileName, signatureDataUrl, "IMAGE");
   return prisma.$transaction(async (transaction) => {
     const tokenRecord = await transaction.externalActionToken.findUnique({
       where: {
@@ -2052,6 +2126,7 @@ function validateManualSignedPaymentVoucher(input: ManualSignedPaymentVoucherInp
     throw new Error("The signed PDF must be smaller than 2.5 MB.");
   }
 
+  assertVoucherDataUrl(fileName, dataUrl, "PDF");
   return { fileName, dataUrl };
 }
 
@@ -2338,6 +2413,7 @@ export async function confirmRecipientSignedPaymentVoucherInDatabase(
       voucher.organization_id,
       requesterId,
     );
+    await assertCurrentSignedVoucher(voucher);
     const now = new Date();
 
     await transaction.paymentVoucherDetail.update({
@@ -2429,6 +2505,8 @@ export async function completePaymentVoucherInDatabase(id: string, financeId: st
       financeId,
       voucher.submitted_by_id,
     );
+    await assertCurrentSignedVoucher(voucher);
+    await assertStoredVoucherFile(voucher, "PAYMENT_PROOF");
     const now = new Date();
 
     await transaction.submissionTransition.create({

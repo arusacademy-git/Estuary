@@ -1,3 +1,4 @@
+import { isPaymentVoucherCalendarDate } from "@/domain/payment-vouchers/submission-schema";
 import { resolveBulkAccountOptions, resolveBulkSubprojectOptions } from "@/domain/payment-vouchers/bulk-google-sheet";
 import { createHash, randomUUID } from "node:crypto";
 import type { Prisma } from "@prisma/client";
@@ -161,6 +162,8 @@ async function preflight(actor: BulkVoucherActor, vouchers: Voucher[], fromGoogl
   const routed: Voucher[] = [];
   const managerChecks = new Map<string, Promise<string | undefined>>();
   for (const [index, voucher] of vouchers.entries()) {
+    if (voucher.submitForApproval && !isPaymentVoucherCalendarDate(voucher.pvDate))
+      errors.push(`Voucher ${index + 1}: enter a valid calendar date for the Payment Voucher.`);
     if (voucher.directorId === actor.userId)
       errors.push(`Voucher ${index + 1}: choose another Director; you cannot approve your own PV.`);
     const managerKey = JSON.stringify([
@@ -579,26 +582,26 @@ export async function pendingBulkVoucherSheetRows(
   ];
   const records = ids.length
     ? await prisma.submission.findMany({
-        where: {
-          id: { in: ids },
-          organization_id: actor.organizationId,
-          payment_type: "PAYMENT_VOUCHER",
-          submitted_at: { not: null },
-          submission_number: { not: null },
+      where: {
+        id: { in: ids },
+        organization_id: actor.organizationId,
+        payment_type: "PAYMENT_VOUCHER",
+        submitted_at: { not: null },
+        submission_number: { not: null },
+      },
+      select: {
+        id: true,
+        submission_number: true,
+        total_amount: true,
+        pv_detail: true,
+        transitions: {
+          where: { action_code: "CREATE" },
+          orderBy: { created_at: "asc" },
+          take: 1,
+          select: { metadata_json: true },
         },
-        select: {
-          id: true,
-          submission_number: true,
-          total_amount: true,
-          pv_detail: true,
-          transitions: {
-            where: { action_code: "CREATE" },
-            orderBy: { created_at: "asc" },
-            take: 1,
-            select: { metadata_json: true },
-          },
-        },
-      })
+      },
+    })
     : [];
   const byId = new Map(
     records
