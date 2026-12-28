@@ -9,6 +9,7 @@ import { issuePaymentVoucherRecipientLink } from '@/data/payment-vouchers/paymen
 import { BulkVoucherReviewModal } from '@/features/payment-voucher/components/director/bulk-voucher-review-modal';
 
 import styles from '../bulk/payment-voucher-bulk.module.css';
+import { buildRecipientSigningUrl } from './recipient-signing-url';
 import staffStyles from './staff-bulk-signature-follow-up.module.css';
 
 type Props = {
@@ -44,13 +45,6 @@ function formatDateTime(value?: string) {
     }).format(date);
 }
 
-function recipientUrl(token: string) {
-  return new URL(
-    `/beta/recipient/${encodeURIComponent(token)}`,
-    window.location.origin,
-  ).toString();
-}
-
 function openRecipientEmail(prepared: PreparedLink) {
   const { voucher, token } = prepared;
   const subject = `Payment Voucher ${voucher.voucherNumber} requires your confirmation`;
@@ -63,7 +57,7 @@ function openRecipientEmail(prepared: PreparedLink) {
     `Payment reference: ${voucher.paymentReference ?? 'Not provided'}`,
     '',
     'Open this secure link to review and sign:',
-    recipientUrl(token),
+    buildRecipientSigningUrl(token, window.location.origin),
     '',
     'The secure link is valid for 7 days.',
     '',
@@ -182,7 +176,9 @@ export function StaffBulkSignatureFollowUp({ staff, vouchers }: Props) {
   async function copyPreparedLink(prepared: PreparedLink) {
     setError('');
     try {
-      await copyText(recipientUrl(prepared.token));
+      await copyText(
+        buildRecipientSigningUrl(prepared.token, window.location.origin),
+      );
       setMessage(`Secure link for ${prepared.voucher.voucherNumber} copied.`);
     } catch (copyError) {
       setError(copyError instanceof Error ? copyError.message : 'The secure link could not be copied.');
