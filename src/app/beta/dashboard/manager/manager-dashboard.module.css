@@ -1094,3 +1094,9 @@
     font-weight: 400;
     line-height: 1.6;
 }
+
+/* Feedback stays with its Manager team table. */
+.actionFeedback {
+    margin-top: 14px;
+    min-width: 0;
+}

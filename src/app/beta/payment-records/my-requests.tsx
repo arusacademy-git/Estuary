@@ -34,6 +34,7 @@ import { usePaymentVouchers } from "@/features/payment-voucher/hooks/use-payment
 import { createSignedPaymentVoucherPdfEntry } from "@/features/payment-voucher/pdf/download-signed-payment-vouchers-zip";
 import { readBetaSession } from "@/lib/auth/beta-accounts";
 
+import { ApprovalResultBanner, type ApprovalResult } from "@/features/payment-request/components/shared/approval-result-banner";
 import styles from "./unified-payment-records.module.css";
 
 type PaymentType =
@@ -51,6 +52,7 @@ type Row = {
   requesterId: string;
   status: string;
   statusLabel: string;
+  rejectionReason?: string;
   submittedAt: string;
   updatedAt: string;
   amount: number;
@@ -82,43 +84,43 @@ const createOptions: Array<{
   description: string;
   href: string;
 }> = [
-  {
-    type: "PAYMENT_VOUCHER",
-    label: "Payment Voucher",
-    description: "Pay a person or vendor",
-    href: "/beta/payment-vouchers/new",
-  },
-  {
-    type: "INVOICE_PAYMENT",
-    label: "Invoice Payment",
-    description: "Pay against a supplier invoice",
-    href: "/beta/payment-requests/invoice-payment/new",
-  },
-  {
-    type: "TRAVEL_ALLOWANCE",
-    label: "Travel Allowance",
-    description: "Submit travel-related allowances",
-    href: "/beta/payment-requests/travel-allowance/new",
-  },
-  {
-    type: "CASH_ADVANCE",
-    label: "Cash Advance",
-    description: "Get money before an activity",
-    href: "/beta/payment-requests/cash-advance/new",
-  },
-  {
-    type: "PETTY_CASH",
-    label: "Petty Cash",
-    description: "Small day-to-day spending",
-    href: "/beta/payment-requests/petty-cash/new",
-  },
-  {
-    type: "CLAIM",
-    label: "Claims",
-    description: "Get reimbursed for an expense",
-    href: "/beta/payment-requests/claims/new",
-  },
-];
+    {
+      type: "PAYMENT_VOUCHER",
+      label: "Payment Voucher",
+      description: "Pay a person or vendor",
+      href: "/beta/payment-vouchers/new",
+    },
+    {
+      type: "INVOICE_PAYMENT",
+      label: "Invoice Payment",
+      description: "Pay against a supplier invoice",
+      href: "/beta/payment-requests/invoice-payment/new",
+    },
+    {
+      type: "TRAVEL_ALLOWANCE",
+      label: "Travel Allowance",
+      description: "Submit travel-related allowances",
+      href: "/beta/payment-requests/travel-allowance/new",
+    },
+    {
+      type: "CASH_ADVANCE",
+      label: "Cash Advance",
+      description: "Get money before an activity",
+      href: "/beta/payment-requests/cash-advance/new",
+    },
+    {
+      type: "PETTY_CASH",
+      label: "Petty Cash",
+      description: "Small day-to-day spending",
+      href: "/beta/payment-requests/petty-cash/new",
+    },
+    {
+      type: "CLAIM",
+      label: "Claims",
+      description: "Get reimbursed for an expense",
+      href: "/beta/payment-requests/claims/new",
+    },
+  ];
 const summaryIcons: Record<Exclude<SummaryFilter, "ALL">, string> = {
   DRAFT: "/assets/icons/submitted-doc-white.png",
   PROGRESS: "/assets/icons/in-progress-clock-white.png",
@@ -399,6 +401,7 @@ function normalize(
       type === "PAYMENT_VOUCHER"
         ? getPaymentVoucherStatusLabel(status as PaymentVoucherRecord["status"])
         : statusLabel(status),
+    rejectionReason: stringValue(record, ["rejectionReason", "rejectionRemarks", "rejectRemarks", "returnRemarks", "returnedReason"]),
     submittedAt,
     updatedAt: stringValue(
       record,
@@ -425,10 +428,10 @@ const formatDate = (value: string) => {
   return Number.isNaN(parsed.getTime())
     ? value
     : parsed.toLocaleDateString("en-MY", {
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
-      });
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+    });
 };
 const money = (value: number) =>
   new Intl.NumberFormat("en-MY", { style: "currency", currency: "MYR" }).format(
@@ -442,6 +445,23 @@ function actionLabel(row: Row) {
   return "View progress";
 }
 
+export function staffRequestActionResult(row: Pick<Row, "reference" | "amount" | "status" | "statusLabel" | "draft" | "rejectionReason">, action = "status"): ApprovalResult {
+  const reference = `${row.reference} · ${money(row.amount)}.`;
+  if (row.draft) return { tone: "success", title: "Draft saved.", detail: `${reference} Finish it from My Requests → Drafts. It has not been submitted.` };
+  if (rejected.has(row.status)) return { tone: "error", title: "Request rejected.", detail: `${reference} ${row.rejectionReason ? `Reason: ${row.rejectionReason}.` : "Open the request to read the reason."} Submit a new request.` };
+  if (completed.has(row.status)) return { tone: "success", title: "Request completed.", detail: `${reference} View the request for its completed details.` };
+  if (["PENDING_RECONCILIATION", "PROCESSED_PENDING_RECONCILIATION", "RECONCILIATION_RETURNED"].includes(row.status))
+    return { tone: "warning", title: "Reconciliation needs your attention.", detail: `${reference} ${row.statusLabel}. Open the request to continue.` };
+  const next = row.status === "PENDING_MANAGER_APPROVAL" ? "Awaiting the assigned Manager's approval."
+    : row.status === "PENDING_DIRECTOR_APPROVAL" ? "Awaiting the assigned Director's approval."
+      : ["PENDING_FINANCE_VERIFICATION", "PENDING_FINANCE_PROCESSING", "PENDING_FINANCE_REVIEW", "PENDING_FINANCE_PAYMENT"].includes(row.status)
+        ? "Awaiting Finance verification and processing."
+        : `${row.statusLabel}.`;
+  return { tone: action === "submitted" ? "success" : "info", title: action === "submitted" ? "Request submitted." : "Request status.", detail: `${reference} ${next}` };
+}
+
+type RequestFeedback = { context: string; key: string; result: ApprovalResult | null; rowId?: string; drafts?: boolean };
+
 export function MyRequests() {
   const router = useRouter();
   const searchParameters = useSearchParams();
@@ -450,16 +470,23 @@ export function MyRequests() {
   const requestedRequest = searchParameters.get("request");
   const autoOpenRequest =
     searchParameters.get("open") === "1" && Boolean(requestedRequest);
+  const feedbackKind = searchParameters.get("feedback") || (autoOpenRequest ? "status" : "");
+  const feedbackRequestIds = [requestedRequest || "", ...(searchParameters.get("requests") || "").split(",")].filter(Boolean).slice(0, 100);
+  const feedbackContext = `${feedbackKind}:${requestedType || ""}:${feedbackRequestIds.join(",")}`;
+  const [localFeedback, setLocalFeedback] = useState<RequestFeedback | null>(null);
+  const [dismissedFeedback, setDismissedFeedback] = useState("");
+  const [feedbackOpenRequest, setFeedbackOpenRequest] = useState<string | null>(null);
+  const [feedbackOpenVersion, setFeedbackOpenVersion] = useState(0);
   const [account] = useState(() => readBetaSession());
   const { records: vouchers, isLoading: voucherLoading } = usePaymentVouchers();
   const [otherRows, setOtherRows] = useState<Row[]>([]);
   const [draftRows, setDraftRows] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
   const [type, setType] = useState<"ALL" | PaymentType>(() =>
-      types.some((item) => item.value === requestedType)
-        ? (requestedType as PaymentType)
-        : "ALL",
-    ),
+    types.some((item) => item.value === requestedType)
+      ? (requestedType as PaymentType)
+      : "ALL",
+  ),
     [status, setStatus] = useState(
       () => searchParameters.get("status") ?? "ALL",
     ),
@@ -485,8 +512,9 @@ export function MyRequests() {
     let active = true;
     Promise.all([
       fetchInvoicePayments({
-        role: "staff",
+        role: account.role,
         userId: account.id,
+        includeAll: true,
       }),
       fetchTravelAllowances({
         role: account.role,
@@ -613,11 +641,7 @@ export function MyRequests() {
       ),
     );
     return [...draftRows, ...voucherRows, ...otherRows].filter(
-      (row) =>
-        row.draft ||
-        // The Invoice API already scoped these rows to the signed-in submitter.
-        row.type === "INVOICE_PAYMENT" ||
-        row.requesterId === account.id,
+      (row) => row.draft || row.requesterId === account.id,
     );
   }, [account, draftRows, otherRows, vouchers]);
   const statuses = useMemo(() => {
@@ -650,9 +674,9 @@ export function MyRequests() {
                   : summaryFilter === "REJECTED"
                     ? rejected.has(row.status)
                     : !row.draft &&
-                      !row.action &&
-                      !completed.has(row.status) &&
-                      !rejected.has(row.status),
+                    !row.action &&
+                    !completed.has(row.status) &&
+                    !rejected.has(row.status),
         )
         .filter((row) => type === "ALL" || row.type === type)
         .filter(
@@ -689,12 +713,12 @@ export function MyRequests() {
                 ? a.amount - b.amount
                 : sort === "REFERENCE_ASC"
                   ? a.reference.localeCompare(b.reference, "en-MY", {
-                      numeric: true,
-                    })
+                    numeric: true,
+                  })
                   : sort === "REFERENCE_DESC"
                     ? b.reference.localeCompare(a.reference, "en-MY", {
-                        numeric: true,
-                      })
+                      numeric: true,
+                    })
                     : sort === "PURPOSE_ASC"
                       ? a.purpose.localeCompare(b.purpose)
                       : sort === "PURPOSE_DESC"
@@ -730,6 +754,35 @@ export function MyRequests() {
     completed: rows.filter((row) => completed.has(row.status)).length,
     rejected: rows.filter((row) => rejected.has(row.status)).length,
   };
+  // Context comes from the confirmation link; all wording/amounts come from owned loaded rows.
+  const feedbackRows = rows.filter((row) => row.requesterId === account?.id &&
+    (!requestedType || row.type === requestedType) &&
+    (feedbackRequestIds.length ? feedbackRequestIds.includes(row.id) || feedbackRequestIds.includes(row.reference) : feedbackKind === "draft" && row.draft));
+  let queryFeedback: RequestFeedback | null = null;
+  if (["submitted", "draft", "status", "bulk", "partial"].includes(feedbackKind) && feedbackRows.length) {
+    if (feedbackKind === "bulk" || feedbackKind === "partial") {
+      const submitted = feedbackRows.filter((row) => !row.draft);
+      if (submitted.length) queryFeedback = {
+        context: feedbackContext, key: feedbackContext, result: {
+          tone: feedbackKind === "partial" ? "warning" : "success",
+          title: `${submitted.length} ${submitted.length === 1 ? "voucher" : "vouchers"} submitted.`,
+          detail: `${money(submitted.reduce((sum, row) => sum + row.amount, 0))}. Each voucher has its own PV number.${feedbackKind === "partial" ? " Other rows remain in your batch for review." : " Open a request to check its current progress."}`,
+        }
+      };
+    } else {
+      const row = feedbackRows[0];
+      queryFeedback = { context: feedbackContext, key: feedbackContext, result: staffRequestActionResult(row, feedbackKind), rowId: row.id, drafts: row.draft };
+    }
+  }
+  const actionFeedback = localFeedback?.context === feedbackContext ? localFeedback : queryFeedback;
+  const feedbackRow = rows.find((row) => row.id === actionFeedback?.rowId && row.requesterId === account?.id);
+  function showFeedbackRequest() {
+    setStatus("ALL"); setMonth(""); setExactDate(""); pagination.setPage(1);
+    if (actionFeedback?.drafts) { setSummaryFilter("DRAFT"); setType(feedbackRow?.type || "ALL"); setSearch(""); return; }
+    setSummaryFilter("ALL"); setType(feedbackRow?.type || "PAYMENT_VOUCHER");
+    if (feedbackRow) { setSearch(feedbackRow.reference); setFeedbackOpenRequest(feedbackRow.id); setFeedbackOpenVersion((version) => version + 1); }
+    else setSearch("");
+  }
   if (!account || loading || voucherLoading)
     return (
       <section className={styles.state}>
@@ -1055,6 +1108,13 @@ export function MyRequests() {
             </button>
           </div>
         )}
+        {actionFeedback?.result && actionFeedback.key !== dismissedFeedback && (
+          <div className={styles.actionFeedback}>
+            <ApprovalResultBanner variant="inline" result={actionFeedback.result}
+              onDismiss={() => setDismissedFeedback(actionFeedback.key)}
+              action={{ label: actionFeedback.drafts ? "View drafts" : feedbackRow ? "View request" : "View submitted vouchers", onClick: showFeedbackRequest }} />
+          </div>
+        )}
         <div className={styles.tableWrap}>
           <table>
             <thead>
@@ -1126,7 +1186,7 @@ export function MyRequests() {
             </thead>
             <tbody>
               {pagination.pageRecords.map((row) => (
-                <tr key={`${row.type}-${row.id}`}>
+                <tr key={`${row.type}-${row.id}`} data-feedback={actionFeedback?.result && actionFeedback.key !== dismissedFeedback && (actionFeedback.rowId === row.id || feedbackRequestIds.includes(row.id)) ? "true" : undefined}>
                   <td>
                     <strong>{row.reference}</strong>
                     <small className={styles.referenceType}>
@@ -1152,19 +1212,24 @@ export function MyRequests() {
                   </td>
                   <td>
                     <MyRequestAction
-                      autoOpen={
+                      key={`${row.type}-${row.id}-${feedbackOpenRequest === row.id ? `feedback-${feedbackOpenVersion}` : "row"}`}
+                      autoOpen={feedbackOpenRequest === row.id || (
+
                         autoOpenRequest &&
                         (requestedRequest === row.id ||
-                          requestedRequest === row.reference)
+                          requestedRequest === row.reference))
                       }
                       label={actionLabel(row)}
+                      onOpen={() => setLocalFeedback({
+                        context: feedbackContext, key: `view-${row.id}-${Date.now()}`, rowId: row.id,
+                        result: rejected.has(row.status) ? staffRequestActionResult(row) : null
+                      })}
                       onDraftDeleted={(id) => {
-                        setDraftRows((current) =>
-                          current.filter((draft) => draft.id !== id),
-                        );
-                        setOtherRows((current) =>
-                          current.filter((draft) => !(draft.type === row.type && draft.id === id)),
-                        );
+                        setDraftRows((current) => current.filter((draft) => draft.id !== id));
+                        setLocalFeedback({
+                          context: feedbackContext, key: `deleted-${id}-${Date.now()}`, drafts: true,
+                          result: { tone: "success", title: "Draft deleted.", detail: `${row.purpose}. It was not submitted for approval.` }
+                        });
                       }}
                       organizationId="beta-arus-org"
                       record={row}
