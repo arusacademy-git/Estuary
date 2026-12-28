@@ -2499,3 +2499,8 @@
     border-color: #203e66;
     color: #fff;
 }
+
+.actionFeedback {
+    margin: 14px 0;
+    min-width: 0;
+}
