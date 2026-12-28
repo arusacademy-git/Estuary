@@ -20,6 +20,7 @@ import {
   downloadPaymentVoucherPdf,
 } from '@/features/payment-voucher/pdf/download-payment-voucher-pdf';
 
+import { buildRecipientSigningUrl } from './recipient-signing-url';
 import styles from './recipient-link-panel.module.css';
 
 type RecipientLinkPanelProps = {
@@ -63,20 +64,11 @@ function createAbsoluteRecipientUrl(
 ) {
   const normalizedToken = token?.trim();
 
-  if (!normalizedToken) {
+  if (!normalizedToken || typeof window === 'undefined') {
     return null;
   }
 
-  const securePath = `/beta/recipient/${encodeURIComponent(normalizedToken)}`;
-
-  if (typeof window === 'undefined') {
-    return securePath;
-  }
-
-  return new URL(
-    securePath,
-    window.location.origin,
-  ).toString();
+  return buildRecipientSigningUrl(normalizedToken, window.location.origin);
 }
 
 async function copyText(

@@ -1,5 +1,11 @@
 # AI_HANDOFF.md
 
+## PV recipient signing URL (GitHub issue #393)
+
+- New links from the voucher detail and bulk signature follow-up use the active browser origin and the public `/recipient/:token` route. This applies to clipboard links and email drafts.
+- The existing redirect still accepts `/beta/recipient/:token` links. A requester who opens Estuary on localhost gets a local link. A requester who opens it on the deployment or through a tunnel gets a link on that host.
+- URL regression tests cover localhost, HTTPS, a tunnel hostname, and path encoding. A deployed test with a real voucher is still pending.
+
 ## Project Handoff Baseline
 
 - **Project:** Estuary — staff payment requests, approval routing, Finance processing, reconciliation and audit records.
