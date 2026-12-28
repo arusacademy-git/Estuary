@@ -24,6 +24,7 @@ import modalStyles from "@/features/payment-voucher/components/shared/payment-vo
 import loadingStyles from "@/features/payment-records/components/shared/my-request-action.module.css";
 import { MyRequestAction } from "@/features/payment-records/components/shared/my-request-action";
 import type { BetaAccount } from "@/lib/auth/beta-accounts";
+import { ApprovalResultBanner, type ApprovalResult } from "@/features/payment-request/components/shared/approval-result-banner";
 import styles from "../staff/staff-dashboard.module.css";
 import managerStyles from "./manager-dashboard.module.css";
 
@@ -75,7 +76,7 @@ export function ManagerNotificationOverview({
   const [reviewError, setReviewError] = useState("");
   const [rejectOpen, setRejectOpen] = useState(false);
   const [rejectReason, setRejectReason] = useState("");
-  const [reviewMessage, setReviewMessage] = useState("");
+  const [reviewMessage, setReviewMessage] = useState<ApprovalResult | null>(null);
   const reviewGeneration = useRef(0);
   const needsInvoiceApproval = (record: ManagerDashboardRecord) =>
     record.type === "INVOICE_PAYMENT" &&
@@ -94,7 +95,7 @@ export function ManagerNotificationOverview({
     if (reviewLoading || reviewSaving) return;
     const generation = ++reviewGeneration.current;
     setReviewError("");
-    setReviewMessage("");
+    setReviewMessage(null);
     setRejectOpen(false);
     setRejectReason("");
     setReviewLoading(true);
@@ -148,11 +149,11 @@ export function ManagerNotificationOverview({
       setReview(null);
       setRejectOpen(false);
       setRejectReason("");
-      setReviewMessage(
-        approved
-          ? `${updated.requestNumber} approved and sent to the Director.`
-          : `${updated.requestNumber} rejected and closed. A new form is required.`,
-      );
+      setReviewMessage({
+        tone: approved ? "success" : "error",
+        title: `${updated.requestNumber} ${approved ? "approved." : "rejected."}`,
+        detail: `${new Intl.NumberFormat("en-MY", { style: "currency", currency: "MYR" }).format(updated.totalAmount)}. ${approved ? "The request continues to the Director for approval." : "The request is closed. The requester must submit a new form."}`,
+      });
       window.dispatchEvent(new Event("estuary:finance-queue-changed"));
     } catch (error) {
       setReviewError(
@@ -222,12 +223,16 @@ export function ManagerNotificationOverview({
   const pages = Math.max(1, Math.ceil(sorted.length / size));
   const currentPage = Math.min(page, pages),
     start = (currentPage - 1) * size;
-  const markSeen = (items: ManagerDashboardRecord[]) =>
+  const markSeen = (items: ManagerDashboardRecord[], showResult = false) => {
     setSeen((current) => [...new Set([...current, ...items.map(revisionKey)])]);
+    if (showResult && items.length) {
+      setReviewError("");
+      setReviewMessage({ tone: "success", title: "All marked as seen.",
+        detail: `${items.length} ${items.length === 1 ? "request" : "requests"} marked as seen in this view. New updates will still appear here.` });
+    }
+  };
   return (
     <>
-      {reviewMessage && <p role="status">{reviewMessage}</p>}
-      {reviewError && !review && <p role="alert">{reviewError}</p>}
       <section
         className={`${styles.stats} ${managerStyles.teamSummary}`}
         aria-label="Team status filters"
@@ -319,7 +324,7 @@ export function ManagerNotificationOverview({
             <button
               type="button"
               disabled={!unseen.length}
-              onClick={() => markSeen(unseen)}
+              onClick={() => markSeen(unseen, true)}
             >
               Mark all as seen
             </button>
@@ -336,6 +341,13 @@ export function ManagerNotificationOverview({
           >
             Show all statuses
           </button>
+        )}
+        {(reviewMessage || (reviewError && !review)) && (
+          <div className={managerStyles.actionFeedback}>
+            <ApprovalResultBanner variant="inline"
+              result={reviewMessage ?? { tone: "error", title: "Unable to update the request.", detail: reviewError }}
+              onDismiss={() => { setReviewMessage(null); setReviewError(""); }} />
+          </div>
         )}
         <div className={styles.tableWrap} style={{ marginTop: 14 }}>
           <table>

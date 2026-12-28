@@ -23,7 +23,7 @@
 .hero p {
     margin: 0 0 7px;
     color: #2563eb;
-    font-size: 12px;
+    font-size: 9px;
     font-weight: 850;
     letter-spacing: 0.09em;
     text-transform: uppercase;
@@ -59,7 +59,7 @@
     border: 1px solid #173a64;
     border-radius: 9px;
     font: inherit;
-    font-size: 12.5px;
+    font-size: 11px;
     font-weight: 800;
     cursor: pointer;
 }
@@ -934,4 +934,14 @@
     .advancedFilters {
         grid-template-columns: 1fr;
     }
+}
+
+/* Result belongs to this request list, not the page outside its card. */
+.actionFeedback {
+    margin: 0 0 14px;
+    min-width: 0;
+}
+
+.tableWrap tr[data-feedback="true"] td {
+    background: #f4f8ff;
 }
