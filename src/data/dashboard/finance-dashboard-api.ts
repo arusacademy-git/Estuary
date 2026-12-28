@@ -172,6 +172,7 @@ export type FinancePreparedPayment = {
 };
 export type FinanceBankGroup = {
   id: string;
+  requiresAnotherFinance?: boolean;
   status: string;
   method: "individual" | "bulk";
   createdAt: string;
@@ -197,6 +198,7 @@ export type FinanceBankGroup = {
       bankAccepted?: boolean;
       bankRejected?: boolean;
       slackSent?: boolean;
+      slackDeliveryState?: "PENDING" | "SENDING" | "SENT" | "UNCERTAIN";
     }
   >;
 };
