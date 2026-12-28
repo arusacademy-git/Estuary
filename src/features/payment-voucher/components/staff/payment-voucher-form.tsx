@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 
 import type { FormEvent } from "react";
 
@@ -76,7 +76,6 @@ const draftFieldNames = [
   "division",
   "projectSubCode",
   "assignedDirector",
-  "projectManagerId",
   "paymentMethod",
   "bankName",
   "bankAccountNumber",
@@ -137,51 +136,12 @@ export function PaymentVoucherForm({
   const [isMalaysian, setIsMalaysian] = useState(initialVoucher?.recipientIsMalaysian ?? true);
   const projects = useProjectManagerDirectory();
   const divisionOptions = projects.map((project) => project.code);
-  const [routing, setRouting] = useState<{
-    managers?: { id: string; name: string }[];
-    developerManager?: { id: string; name: string };
-  } | null>(null);
-  const [routingError, setRoutingError] = useState("");
-  const [selectedManager, setSelectedManager] = useState(initialVoucher?.projectManagerId ?? "");
-  useEffect(() => {
-    const controller = new AbortController();
-    void fetch("/api/v1/payment-vouchers/bulk/google-sheet/options", {
-      cache: "no-store",
-      signal: controller.signal,
-    })
-      .then(async (response) => {
-        if (!response.ok) throw new Error("Could not load Manager choices. Try again.");
-        const data = await response.json();
-        if (!controller.signal.aborted) setRouting(data);
-      })
-      .catch((error) => {
-        if (!controller.signal.aborted)
-          setRoutingError(
-            error instanceof Error ? error.message : "Could not load Manager choices.",
-          );
-      });
-    return () => controller.abort();
-  }, []);
   const { directors, directorDirectoryError } = useActiveDirectors(account);
-  const [division, setDivision] = useState(initialVoucher?.division ?? "");
+  const [division, setDivision] = useState(() =>
+    findOptionValue(divisionLabels, initialVoucher?.division, initialVoucher?.division ?? ""),
+  );
   const [projectSubCode, setProjectSubCode] = useState(initialVoucher?.projectSubCode ?? "");
-  const assignedManager = projectManagersFor(projects, [division])[0];
-  const needsAnotherManager = !assignedManager || assignedManager.id === account?.id;
-  const managerOptions = needsAnotherManager
-    ? (routing?.managers ?? [])
-    : [
-        assignedManager,
-        ...(account?.developer &&
-        routing?.developerManager &&
-        routing.developerManager.id !== assignedManager.id
-          ? [routing.developerManager]
-          : []),
-      ];
-  const managerValue = managerOptions.some((manager) => manager.id === selectedManager)
-    ? selectedManager
-    : needsAnotherManager
-      ? ""
-      : (assignedManager?.id ?? "");
+  const [assignedManager] = projectManagersFor(projects, [division]);
   const formRef = useRef<HTMLFormElement>(null);
   const isAmendment = initialVoucher?.status === "REJECTED";
 
@@ -214,7 +174,6 @@ export function PaymentVoucherForm({
     restoreSnapshot: (snapshot) => {
       setDivision(snapshot.fields?.division ?? "");
       setProjectSubCode(snapshot.fields?.projectSubCode ?? "");
-      setSelectedManager(snapshot.fields?.projectManagerId ?? "");
       if (snapshot.voucherLines?.length) {
         setVoucherLines(snapshot.voucherLines.map((line) => ({ ...line })));
       }
@@ -232,12 +191,6 @@ export function PaymentVoucherForm({
       });
     },
   });
-
-  const selectedDivision = findOptionValue(
-    divisionLabels,
-    initialVoucher?.division,
-    initialVoucher?.division ?? "",
-  );
 
   const selectedPaymentMethod = findOptionValue(
     paymentMethodLabels,
@@ -361,16 +314,13 @@ export function PaymentVoucherForm({
       .getAll("supportingDocuments")
       .filter((value): value is File => value instanceof File && value.size > 0);
 
-    const managerId = String(formData.get("projectManagerId") ?? "").trim();
-    if (account.role !== "director" && !managerId) {
-      setFormError("Choose another active Manager to receive the notification.");
-      return;
-    }
     const voucher: CreatePaymentVoucherInput = {
       organizationId: initialVoucher?.organizationId ?? "beta-arus-org",
 
       submitterId: account.id,
-      ...(account.role !== "director" ? { projectManagerId: managerId } : {}),
+      ...(account.role !== "director" && assignedManager
+        ? { projectManagerId: assignedManager.id }
+        : {}),
 
       /*
        * Rejected vouchers must return to
@@ -600,7 +550,7 @@ export function PaymentVoucherForm({
 
                 <select
                   {...invalidFieldProps("project-error", fieldErrors.project)}
-                  defaultValue={selectedDivision}
+                  value={division}
                   name="division"
                   onChange={(event) => {
                     setDivision(event.target.value);
@@ -718,31 +668,13 @@ export function PaymentVoucherForm({
               </label>
               {account?.role !== "director" && (
                 <label className={styles.field}>
-                  <span>
-                    Project Manager (notified only) <em className={styles.requiredMarker}>*</em>
-                  </span>
-                  <select
-                    name="projectManagerId"
-                    value={managerValue}
-                    required
-                    onChange={(event) => setSelectedManager(event.target.value)}
-                    disabled={!routing || Boolean(routingError)}
-                  >
-                    <option value="">
-                      {needsAnotherManager ? "Choose another active Manager" : "Choose Manager"}
-                    </option>
-                    {managerOptions
-                      .filter((manager) => manager.id !== account?.id)
-                      .map((manager) => (
-                        <option key={manager.id} value={manager.id}>
-                          {manager.name}
-                        </option>
-                      ))}
-                  </select>
-                  <small>
-                    {routingError ||
-                      "The Manager receives a notification only. No Manager approval is required."}
-                  </small>
+                  <span>Project Manager (notified only)</span>
+                  <input
+                    type="text"
+                    value={assignedManager?.name ?? ""}
+                    placeholder={division ? "No Project Manager assigned" : "Select a project first"}
+                    readOnly
+                  />
                 </label>
               )}
             </div>

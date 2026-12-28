@@ -466,28 +466,6 @@ async function claimProjectRouting(
   mode: "draft" | "submit",
 ) {
   const itemsByManager = new Map<string, string[]>();
-  const testingManager = input.lines.some((line) => line.developerManagerId);
-  if (testingManager) {
-    const user = (await auth())?.user;
-    if (!claimUsesProject(input.claimType) || !user?.developer ||
-      user.userId !== input.requesterId || user.organizationId !== input.organizationId ||
-      input.lines.some((line) => line.developerManagerId && line.developerManagerId !== "estuary-developer-manager"))
-      throw new Error("Developer Manager testing requires an authenticated developer account and a project claim.");
-    const now = new Date();
-    const manager = await tx.projectManagerAssignment.findFirst({
-      where: {
-        is_active: true, effective_from: { lte: now },
-        OR: [{ effective_until: null }, { effective_until: { gt: now } }],
-        membership: {
-          user_id: "estuary-developer-manager", organization_id: input.organizationId,
-          is_active: true, membership_status: "ACTIVE"
-        },
-        project: { organization_id: input.organizationId, is_active: true, is_archived: false }
-      },
-      select: { id: true },
-    });
-    if (!manager) throw new Error("Developer Test Manager needs an active project Manager assignment.");
-  }
   if (mode === "draft") return { input, itemsByManager };
   if (input.directorApproverId === "estuary-developer-director") {
     const developerUser = (await auth())?.user;
@@ -544,9 +522,10 @@ async function claimProjectRouting(
     tx,
     input.organizationId,
     codes,
+    { allowUnassigned: true },
   );
   codes.forEach((code, index) => {
-    const managerId = input.lines[index].developerManagerId ?? managersByCode.get(code);
+    const managerId = managersByCode.get(code);
     if (!managerId) return;
     const item = index + 1 + " (" + code + ")";
     const items = itemsByManager.get(managerId);
@@ -667,7 +646,7 @@ async function notifyClaimProjectManagers(
   const snapshot = readSnapshot(record);
   const recipients = new Map<string, string>();
   for (const [managerId, items] of itemsByManager) {
-    if (managerId !== requesterId) recipients.set(managerId,
+    recipients.set(managerId,
       "For information only. Project items: " + items.join(", ") + ". No approval is required.");
   }
   if (snapshot.directorApproverId && snapshot.directorApproverId !== requesterId)

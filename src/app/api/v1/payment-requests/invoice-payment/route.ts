@@ -45,7 +45,7 @@ const createSchema = z.object({
   transferType: z.enum(["GIRO", "INSTANT"]),
   paymentPortion: z.enum(["UPFRONT_50", "BALANCE_50", "FULL", "OTHER"]),
   paymentPortionOther: z.string().optional(),
-  managerApproverId: z.string().min(1).default(""),
+  managerApproverId: z.string().trim().default(""),
   directorApproverId: z.string().min(1),
   currency: z.literal("MYR"),
   invoiceTotal: z.number().positive(),
@@ -130,7 +130,6 @@ export async function POST(request: Request) {
           parsed.data.requesterRole,
         ),
       },
-      session.user,
     );
     scheduleSlackRequestNotice(record.id, "submitted");
     return dataResponse(record, { status: 201 });

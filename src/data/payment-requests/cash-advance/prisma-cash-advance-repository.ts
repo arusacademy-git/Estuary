@@ -1,6 +1,5 @@
 import { loadInvoiceSubprojects as loadCashAdvanceSubprojects } from "@/lib/administration/subproject-directory";
 import { validateInvoiceSubproject as validateCashAdvanceSubproject } from "@/features/administration/subprojects";
-import type { EstuarySessionUser } from "@/lib/auth/types";
 import { readPaymentWorkflowSettings } from "@/data/administration/prisma-admin-repository";
 import {
   bankTransaction,
@@ -14,7 +13,7 @@ import {
   StateGroup,
 } from "@prisma/client";
 
-import { singleProgrammeManagerId } from "@/data/payment-requests/shared/programme-managers";
+import { paymentProgrammeManagerIds } from "@/data/payment-requests/shared/programme-managers";
 import { prisma } from "@/lib/db/prisma";
 import { paymentVoucherProofDueAt } from "@/domain/payment-vouchers/payment-timing";
 import {
@@ -346,6 +345,7 @@ async function cashAdvanceNotice(
   title: string,
   message: string,
 ) {
+  if (!recipientId) return;
   const id = `ca:${record.id}:${event}:${recipientId}`;
   await tx.inAppNotification.upsert({
     where: { id },
@@ -603,7 +603,6 @@ export async function getCashAdvanceFromDatabase(id: string) {
 
 export async function createCashAdvanceInDatabase(
   rawInput: CreateCashAdvanceInput,
-  actor?: Pick<EstuarySessionUser, "userId" | "organizationId" | "developer">,
 ) {
   const validation = validateCashAdvanceRequest(rawInput.lines);
   if (validation) throw new Error(validation);
@@ -622,49 +621,6 @@ export async function createCashAdvanceInDatabase(
         subprojectChoices,
         rawInput.projectSubCode,
       );
-      const projectManagerId = await singleProgrammeManagerId(
-        tx,
-        rawInput.organizationId,
-        [subprojectChoices.projectCode],
-      );
-      const developerId = "estuary-developer-manager";
-      const developerOverride =
-        rawInput.managerApproverId === developerId &&
-        projectManagerId !== developerId &&
-        Boolean(
-          actor?.developer &&
-          actor.userId === rawInput.requesterId &&
-          actor.organizationId === rawInput.organizationId,
-        );
-      if (
-        rawInput.managerApproverId === developerId &&
-        projectManagerId !== developerId &&
-        !developerOverride &&
-        projectManagerId !== rawInput.requesterId
-      )
-        throw new Error(
-          "Developer Manager selection requires an authenticated developer test account.",
-        );
-      const managerApproverId =
-        developerOverride || projectManagerId === rawInput.requesterId
-          ? rawInput.managerApproverId
-          : projectManagerId;
-      if (!managerApproverId) throw new Error("Choose another active Manager.");
-      assertCashAdvanceDifferentActor(
-        rawInput.requesterId,
-        managerApproverId,
-        "Manager",
-      );
-      assertCashAdvanceDifferentActor(
-        rawInput.requesterId,
-        rawInput.directorApproverId,
-        "Director",
-      );
-      await requireCashAdvanceManager(
-        tx,
-        rawInput.organizationId,
-        managerApproverId,
-      );
       const settings = await readPaymentWorkflowSettings(
         tx,
         rawInput.organizationId,
@@ -675,6 +631,18 @@ export async function createCashAdvanceInDatabase(
         managerApprovalEnabled: settings.managerApproval.CASH_ADVANCE,
         directorApprovalEnabled: true as const,
       };
+      const [assignedManager] = await paymentProgrammeManagerIds(
+        tx,
+        rawInput.organizationId,
+        [subprojectChoices.projectCode],
+        { requesterId: rawInput.requesterId, approvalRequired: workflow.managerApprovalEnabled },
+      );
+      const managerApproverId = assignedManager ?? "";
+      assertCashAdvanceDifferentActor(
+        rawInput.requesterId,
+        rawInput.directorApproverId,
+        "Director",
+      );
       const initialState = workflow.managerApprovalEnabled
         ? "PENDING_MANAGER_APPROVAL"
         : "PENDING_DIRECTOR_APPROVAL";
@@ -725,7 +693,7 @@ export async function createCashAdvanceInDatabase(
           ca_detail: {
             create: {
               purpose_text: input.purpose,
-              manager_user_id: input.managerApproverId,
+              manager_user_id: input.managerApproverId || null,
               director_user_id: input.directorApproverId,
             },
           },
@@ -806,7 +774,9 @@ export async function createCashAdvanceInDatabase(
           input.requesterId,
           "information",
           "Cash Advance submitted — for information",
-          "No Manager approval is required. Optional acknowledgement does not block processing.",
+          managerApproverId === input.requesterId
+            ? "Your request was sent to the Director. You received this notice as the assigned Project Manager."
+            : "No Manager approval is required. Optional acknowledgement does not block processing.",
         );
       return mapCashAdvance(record);
     },

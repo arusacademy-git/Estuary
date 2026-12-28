@@ -68,6 +68,21 @@ export async function singleProgrammeManagerId(
   return managerId;
 }
 
+export async function paymentProgrammeManagerIds(
+  tx: Prisma.TransactionClient,
+  organizationId: string,
+  programmeCodes: string[],
+  options: { requesterId: string; approvalRequired: boolean },
+) {
+  const managerIds = await programmeManagerIds(tx, organizationId, programmeCodes, {
+    allowUnassigned: !options.approvalRequired,
+  });
+  if (options.approvalRequired && managerIds.includes(options.requesterId)) {
+    throw new Error('Assign another Manager to the project in Administration before submitting. A requester cannot approve their own payment.');
+  }
+  return managerIds;
+}
+
 export function requireSameManagerIds(assigned: string[], submitted: string[]) {
   const actual = new Set(submitted);
   if (actual.size !== assigned.length || assigned.some((id) => !actual.has(id))) {

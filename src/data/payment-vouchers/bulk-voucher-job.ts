@@ -7,6 +7,7 @@ import type { z } from "zod";
 import { auth } from "@/auth";
 import {
   createPaymentVoucherInDatabase,
+  findPaymentVoucherRequesterMembership,
   resolveSinglePaymentVoucherManager,
 } from "@/data/payment-vouchers/prisma-payment-voucher-repository";
 import {
@@ -42,7 +43,6 @@ type JobItem = BulkVoucherResult["items"][number] & {
 };
 type JobPayload = {
   requesterRole?: string;
-  developerManagerAuthorized?: boolean;
   actorId: string;
   sheetKey?: string;
   draftId?: string;
@@ -65,16 +65,7 @@ export async function signedInBulkVoucherActor() {
 
 export async function canSubmitBulkVouchers(actor: BulkVoucherActor) {
   return Boolean(
-    await prisma.userOrgMembership.findFirst({
-      where: {
-        organization_id: actor.organizationId,
-        user_id: actor.userId,
-        is_active: true,
-        membership_status: "ACTIVE",
-        roles: { some: { role: { in: ["STAFF", "MANAGER", "DIRECTOR", "FINANCE_ADMIN"] } } },
-      },
-      select: { id: true },
-    }),
+    await findPaymentVoucherRequesterMembership(prisma, actor.organizationId, actor.userId),
   );
 }
 
@@ -277,12 +268,6 @@ export async function startBulkVoucherJob(
         sheetKey,
         draftId: input.draftId,
         items,
-        developerManagerAuthorized: Boolean(
-          actor.developer &&
-          input.rows.some(
-            ({ voucher }) => voucher.projectManagerId === "estuary-developer-manager",
-          ),
-        ),
       }),
     },
   });
@@ -374,14 +359,18 @@ export async function processBulkVoucherJob(actor: BulkVoucherActor, id: string,
         if (!voucher && item.voucher) {
           try {
             const saved = await createPaymentVoucherInDatabase(
-              { ...item.voucher, organizationId: actor.organizationId, submitterId: actor.userId },
+              {
+                ...item.voucher,
+                organizationId: actor.organizationId,
+                submitterId: actor.userId,
+                projectManagerId: undefined,
+              },
               true,
               Boolean(payload.sheetKey),
               item.submissionId,
               {
                 ...actor,
                 primaryRole: payload.requesterRole,
-                developer: payload.developerManagerAuthorized,
               },
             );
             voucher = { id: saved.id, voucherNumber: saved.voucherNumber };

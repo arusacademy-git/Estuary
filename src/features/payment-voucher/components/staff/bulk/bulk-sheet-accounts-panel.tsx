@@ -1,7 +1,6 @@
 "use client";
 import {
   bulkManagerOptions,
-  bulkManagerValue,
   type BulkSheetOptions,
 } from "@/domain/payment-vouchers/bulk-google-sheet";
 import { useState } from "react";
@@ -54,18 +53,10 @@ export function BulkSheetAccountsPanel({
 }: Props) {
   const [selected, setSelected] = useState(() => new Set(initialSelectionKeys ?? rows.map(keyFor)));
   const [account, setAccount] = useState(""),
-    [director, setDirector] = useState(""),
-    [manager, setManager] = useState("");
+    [director, setDirector] = useState("");
   const valid = new Map(validations.map((result) => [result.rowId, result]));
   const selectedRows = rows.filter((row) => selected.has(keyFor(row))),
     selectedReady = selectedRows.filter((row) => valid.get(row.rowId)?.isValid);
-  // Offer only Managers already eligible for every selected row; never widen routing permissions.
-  const commonManagers = selectedRows.length
-    ? bulkManagerOptions(selectedRows[0], directory).filter((candidate) =>
-        selectedRows.every((row) => bulkManagerOptions(row, directory).some((item) => item.id === candidate.id)),
-      )
-    : [];
-  const managerAllowed = !manager || commonManagers.some((item) => item.id === manager);
   const toggle = (key: string) =>
     setSelected((current) => {
       const next = new Set(current);
@@ -126,33 +117,20 @@ export function BulkSheetAccountsPanel({
             </option>
           ))}
         </select>
-        {directory?.requester?.role !== "director" && (
-          <select aria-label="Bulk Project Manager" value={manager}
-            disabled={busy || (!commonManagers.length && !manager)}
-            onChange={(e) => setManager(e.target.value)}>
-            <option value="">Project Manager…</option>
-            {manager && !managerAllowed && <option value={manager}>Manager unavailable for this selection</option>}
-            {commonManagers.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-          </select>
-        )}
         <button
           type="button"
           className={styles.primary}
-          disabled={busy || !selectedRows.length || (!account && !director && !manager) || !managerAllowed}
+          disabled={busy || !selectedRows.length || (!account && !director)}
           onClick={() =>
             selectedRows.forEach((row) => {
               if (account) onChange(row.rowId, "accountCode", account);
               if (director) onChange(row.rowId, "directorEmail", director);
-              if (manager && managerAllowed) onChange(row.rowId, "projectManagerId", manager);
             })
           }
         >
           Apply to {selectedRows.length}
         </button>
       </div>
-      {directory?.requester?.role !== "director" && selectedRows.length > 0 && !commonManagers.length && (
-        <p className={styles.warning}>No common Manager is eligible for all selected projects. Set Managers per row or select fewer rows.</p>
-      )}
       <div className={styles.tableWrap}>
         <table className={`${styles.table} ${styles.selectionTable}`}>
           <thead>
@@ -227,18 +205,11 @@ export function BulkSheetAccountsPanel({
                     {directory?.requester?.role !== "director" && (
                       <label className={styles.managerField}>
                         Project Manager (notified)
-                        <select
-                          aria-label={`Project Manager for payment ${index + 1}`}
-                          value={bulkManagerValue(row, directory)}
-                          onChange={(e) => onChange(row.rowId, "projectManagerId", e.target.value)}
-                        >
-                          <option value="">Choose another active Manager</option>
-                          {bulkManagerOptions(row, directory).map((manager) => (
-                            <option key={manager.id} value={manager.id}>
-                              {manager.name}
-                            </option>
-                          ))}
-                        </select>
+                        <input
+                          readOnly
+                          value={bulkManagerOptions(row, directory)[0]?.name ?? ""}
+                          placeholder="No Project Manager assigned"
+                        />
                         <small>Information only</small>
                       </label>
                     )}

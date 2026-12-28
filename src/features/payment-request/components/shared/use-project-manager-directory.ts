@@ -33,7 +33,7 @@ export function projectManagersFor(projects: AdminProgramme[], projectCodes: str
   for (const code of projectCodes) {
     const normalized = code.trim().toUpperCase();
     const project = projects.find((item) => item.code.toUpperCase() === normalized);
-    if (!project?.managerId) return [];
+    if (!project?.managerId) continue;
     managers.set(project.managerId, {
       id: project.managerId,
       name: project.managerName || "Assigned Project Manager",
