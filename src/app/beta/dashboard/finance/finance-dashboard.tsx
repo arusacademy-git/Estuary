@@ -1,4 +1,5 @@
 "use client";
+import { ApprovalResultBanner, useFinanceActionFeedback } from "@/features/payment-request/components/shared/approval-result-banner";
 import { invoiceCanProcess } from "@/domain/payment-requests/invoice-payment/workflow";
 import Link from "next/link";
 import type { CSSProperties } from "react";
@@ -149,6 +150,7 @@ function financeCanAct(record: ManagerDashboardRecord, actorId: string) {
     : financeNeedsProcessing(record);
 }
 export function FinanceDashboard({ account }: { account: BetaAccount }) {
+  const feedback = useFinanceActionFeedback();
   const [records, setRecords] = useState<ManagerDashboardRecord[]>([]),
     [loading, setLoading] = useState(true),
     [error, setError] = useState(""),
@@ -445,7 +447,7 @@ export function FinanceDashboard({ account }: { account: BetaAccount }) {
           )}
         </div>
       </section>
-      {error && (
+      {insights && error && (
         <p className={styles.error} role="alert">
           {error}{" "}
           <button type="button" onClick={() => setRevision((v) => v + 1)}>
@@ -567,6 +569,19 @@ export function FinanceDashboard({ account }: { account: BetaAccount }) {
                 By batch {filter === "SENT" && <small>{batchCount}</small>}
               </button>
             </div>
+            {error && (
+              <p className={styles.error} role="alert">
+                {error}{" "}
+                <button type="button" onClick={() => setRevision((v) => v + 1)}>
+                  Retry
+                </button>
+              </p>
+            )}
+            {feedback.result && (
+              <div className={styles.actionFeedback}>
+                <ApprovalResultBanner result={feedback.result} variant="inline" onDismiss={feedback.dismiss} />
+              </div>
+            )}
             {recordView === "batch" ? (
               <FinanceBankGroups
                 groups={bankGroups}
