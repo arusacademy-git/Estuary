@@ -103,6 +103,17 @@ export function claimLimit(
   return null;
 }
 
+function isClaimCalendarDate(value: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T00:00:00.000Z`);
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
+export function validateClaimDates(input: Pick<CreateClaimInput, "claimDate" | "lines">) {
+  return !isClaimCalendarDate(input.claimDate) || input.lines.some((line) => !isClaimCalendarDate(line.expenseDate))
+    ? "Enter a valid calendar date for the Claim and every claim item." : "";
+}
+
 export function validateClaimInput(
   input: CreateClaimInput,
   context: ClaimPolicyContext,
@@ -110,6 +121,8 @@ export function validateClaimInput(
 ) {
   if (!input.requesterContact.trim() || !input.claimDate)
     return "Complete the claim date and contact information.";
+  const dateError = validateClaimDates(input);
+  if (dateError) return dateError;
   if (
     claimUsesProject(input.claimType) &&
     !options.legacyApproval &&
