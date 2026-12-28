@@ -1,11 +1,5 @@
 # AI_HANDOFF.md
 
-## PV recipient signing URL (GitHub issue #393)
-
-- New links from the voucher detail and bulk signature follow-up use the active browser origin and the public `/recipient/:token` route. This applies to clipboard links and email drafts.
-- The existing redirect still accepts `/beta/recipient/:token` links. A requester who opens Estuary on localhost gets a local link. A requester who opens it on the deployment or through a tunnel gets a link on that host.
-- URL regression tests cover localhost, HTTPS, a tunnel hostname, and path encoding. A deployed test with a real voucher is still pending.
-
 ## Project Handoff Baseline
 
 - **Project:** Estuary — staff payment requests, approval routing, Finance processing, reconciliation and audit records.
@@ -34,13 +28,27 @@ Current workflow decisions:
 - Invoice, Cash Advance and Petty Cash sub-codes use active Admin Prisma rows per selected project; shared A1–A6 is fallback only for a project with zero directory rows. Inactive-only rows and failed lookups do not enable fallback. Save trusted snapshot identity/name/code plus the existing parent project ID. Travel Allowance now uses this same resolver for each travel line/group; later updates supersede earlier notes that it had shared choices only.
 
 
+## Sidebar cleanup — use Overview for pending work
+
+- One existing production copy: generated/src/app/beta/role-sidebar.tsx → src/app/beta/role-sidebar.tsx. Removed Director Pending Approvals and Finance Pending Processing navigation groups, including their unused group headings. Manager pending navigation was already absent in this prepared source.
+- Existing pending pages/routes, Overview controls, queue counts infrastructure, permissions and payment workflows remain unchanged. Other navigation and Finance staff-workspace/Admin switching retained. No new production file/migration/env/dependency.
+- Verified role navigation declarations and TypeScript transpilation; this small navigation-only edit was not a full app build or live browser/workflow test.
+
+## Director action banners — inside approval table cards
+
+- Manual package generated/DIRECTOR_ACTION_BANNERS_COPY_FILES.md: SIX existing copies, three updated Director sources (dashboard/CSS and queue) plus three unchanged Manager/Staff shared stylesheet/banner dependencies. No new production file/API/migration/env/dependency or workflow change.
+- Dashboard approval results now sit above its table inside the approval card; pending queue combines result/error into one inline banner with existing Manager inset/14px gap. Green approval, red rejection/error, amber partial failure. Single decisions identify reference and amount; final rejection copy requests a new form. Dismissal and next action clear stale feedback.
+- Role/assignee guards, signatures/reasons, original endpoints/notification calls, mixed queue navigation, successful row removal and failed selection retry remain unchanged. No unsupported Undo or bank completion behavior added.
+- director-action-banners-checks.cjs provides focused read-only TS/lint. director-action-banners-browser.cjs covers actual queue/banner/CSS with mocked APIs/review body. Extended director-shared-review-preview.cjs covers dashboard card placement/tone/dismiss/mobile plus current shared-review workflow guards. Separate live dependencies/Chrome; no live DB/Slack/bank or full build.
+- Historical director-bulk-review-preview.cjs still expects the replaced modal and times out; use current shared-review mixed-queue regression. Finance/Admin action-card placement remains next.
+
 ## Manager action banners — inside team and approval table cards
 
 - Manual package generated/MANAGER_ACTION_BANNERS_COPY_FILES.md: SIX existing copies, four updated Manager files (team overview/CSS, pending approvals/CSS) plus the two unchanged Staff shared-banner dependencies. No new production file/API/workflow/migration/dependency/env; baseline retained first.
 - Overview results/failures now sit in its team card above the table; queue results/errors use one inline card banner with matching inset/14 px table gap. Green approval/seen, red rejection/failure, amber partial bulk. Single decisions retain reference/amount; rejection copy matches closed/new form. Dismiss and next-action result reset prevent stale green feedback on a failed new action.
 - Mark all as seen displays the actual count while retaining existing local seen state only. No new acknowledgement persistence or notifications. Original actor checks, reason/signature guards, saved Admin routing, APIs, selection/row updates and informational policies remain unchanged.
 - manager-action-banners-browser.cjs covers actual overview/queue/shared CSS with mocked APIs/review body across desktop/mobile; manager-action-banners-checks.cjs runs read-only focused TS/lint. Existing Manager overview regression and actual Invoice Manager ON/OFF/detail browser regression cover preserved behavior. Old overview fixture matcher corrected and heavy Invoice body explicitly mocked. No live actions/full build.
-- Director/Finance/Admin action-card placement remains next; Manager's own requests keep prior Staff requester integration.
+- Finance/Admin action-card placement remains next; Manager's own requests keep prior Staff requester integration.
 
 ## Staff / requester action banners — inside My Requests table card
 
