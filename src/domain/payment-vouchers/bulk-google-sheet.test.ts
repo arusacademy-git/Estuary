@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { createRowsFromCsv, validateBulkSheetOptions } from "./bulk-google-sheet";
+import { bulkManagerOptions, bulkManagerValue, createRowsFromCsv, validateBulkSheetOptions } from "./bulk-google-sheet";
 import { convertBulkRowToCreatePaymentVoucherInput, displayBulkPvDate } from "./bulk-upload";
 import { validateBulkPaymentVoucherRow } from "./bulk-validation";
 
@@ -16,6 +16,21 @@ const directory = {
 };
 
 describe("PV pilot spreadsheet import", () => {
+  it("uses the project assignment and ignores an unrelated Manager from a saved row", () => {
+    const [row] = createRowsFromCsv(`${headers}\n${data}`);
+    const savedRow = { ...row, projectManagerId: "unrelated-manager" };
+    const assignedDirectory = {
+      ...directory,
+      projects: [{ ...directory.projects[0], managerId: "assigned-manager" }],
+      managers: [{ id: "unrelated-manager", name: "Unrelated Manager" }],
+    };
+    expect(bulkManagerOptions(savedRow, assignedDirectory).map(({ id }) => id))
+      .toEqual(["assigned-manager"]);
+    expect(bulkManagerValue(savedRow, assignedDirectory)).toBe("assigned-manager");
+    expect(bulkManagerValue(savedRow, directory)).toBe("");
+    expect(validateBulkSheetOptions(savedRow, directory)).toEqual([]);
+  });
+
   it("maps reordered headers and preserves subproject, recipient identifiers, and amount", () => {
     const rows = createRowsFromCsv(`${headers}\n${data}\n${data.replace("Dummy One", "Dummy Two")}`);
     expect(rows).toHaveLength(2);

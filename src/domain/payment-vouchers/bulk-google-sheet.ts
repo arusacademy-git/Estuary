@@ -72,43 +72,18 @@ export function bulkManagerOptions(
 ) {
   if (!directory || directory.requester?.role === "director") return [];
   const project = directory.projects.find((project) => project.code === row.division);
-  const assigned = project?.managerId
-    ? {
-        id: project.managerId,
-        name: project.managerName || project.managerEmail || "Assigned project Manager",
-      }
-    : undefined;
-  if (!assigned || assigned.id === directory.requester?.id)
-    return (directory.managers ?? []).filter((manager) => manager.id !== directory.requester?.id);
-  return [
-    assigned,
-    ...(directory.developerManager &&
-    directory.developerManager.id !== assigned.id &&
-    directory.developerManager.id !== directory.requester?.id
-      ? [directory.developerManager]
-      : []),
-  ];
+  return project?.managerId
+    ? [{ id: project.managerId, name: project.managerName || project.managerEmail || "Assigned project Manager" }]
+    : [];
 }
+
 export function bulkManagerValue(
   row: BulkPaymentVoucherRow,
   directory: BulkSheetOptions | null | undefined,
 ) {
-  if (directory?.requester?.role === "director") return "";
-  if (row.projectManagerId) return row.projectManagerId;
-  const project = directory?.projects.find((project) => project.code === row.division);
-  if (row.projectManagerEmail) {
-    if (row.projectManagerEmail === directory?.developerManager?.email)
-      return directory.developerManager.id;
-    const selected = directory?.managers?.find(
-      (manager) => manager.email?.toLowerCase() === row.projectManagerEmail.toLowerCase(),
-    );
-    if (selected) return selected.id;
-    if (row.projectManagerEmail !== project?.managerEmail) return "unavailable-manager";
-  }
-  return project?.managerId && project.managerId !== directory?.requester?.id
-    ? project.managerId
-    : "";
+  return bulkManagerOptions(row, directory)[0]?.id ?? "";
 }
+
 export function validateBulkManagerRouting(
   row: BulkPaymentVoucherRow,
   directory: BulkSheetOptions,
@@ -120,17 +95,6 @@ export function validateBulkManagerRouting(
     errors.push({
       field: "projectManagerId",
       message: "This project needs exactly one assigned Manager. Check Administration.",
-    });
-  // Older directory fixtures remain compatible; production responses carry requester identity.
-  if (
-    directory.requester &&
-    !bulkManagerOptions(row, directory).some(
-      (manager) => manager.id === bulkManagerValue(row, directory),
-    )
-  )
-    errors.push({
-      field: "projectManagerId",
-      message: "Choose another active Manager for the notification.",
     });
   return errors;
 }

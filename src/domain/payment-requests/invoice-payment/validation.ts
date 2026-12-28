@@ -53,9 +53,6 @@ export function validateInvoicePayment(
     eInvoiceLink: validHttpUrl(input.eInvoiceLink, "E-invoice link"),
     transferType: requiredText(input.transferType, "Transfer type"),
     paymentPortion: requiredText(input.paymentPortion, "Payment portion"),
-    managerApproverId: input.managerApproverId
-      ? undefined
-      : "Select a project with a Manager assigned in Administration.",
     directorApproverId: requiredText(
       input.directorApproverId,
       "Director reviewer",

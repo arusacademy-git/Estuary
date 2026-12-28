@@ -1,5 +1,11 @@
 # AI_HANDOFF.md
 
+## Project Manager assignment on payments (GitHub issue #398)
+
+- Single and bulk Payment Vouchers, Invoice Payment, Cash Advance, Petty Cash, Travel Allowance and project-based Claims only show active Manager assignments for their selected projects. Unassigned projects show an empty Manager field. Saved alternate choices and developer overrides no longer determine routing.
+- Notification-only flows can proceed without a Manager and skip self-notifications. Invoice Payment, Cash Advance and Petty Cash preserve the Administration approval setting. With Manager approval enabled, each selected project requires an active assigned Manager who is not the requester.
+- The server resolves assignments at submission. Multi-project notifications are deduplicated by recipient. Travel Allowance Manager notifications are created server-side, and existing approval records keep their saved workflow.
+
 ## PV recipient signing URL (GitHub issue #393)
 
 - New links from the voucher detail and bulk signature follow-up use the active browser origin and the public `/recipient/:token` route. This applies to clipboard links and email drafts.

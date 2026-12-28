@@ -2,7 +2,6 @@
 
 import {
   bulkManagerOptions,
-  bulkManagerValue,
   validateBulkManagerRouting,
   type BulkSheetOptions,
 } from "@/domain/payment-vouchers/bulk-google-sheet";
@@ -313,9 +312,7 @@ export function BulkPreviewPanel({
                       {directory?.requester?.role !== "director" && (
                         <small>
                           PM:{" "}
-                          {bulkManagerOptions(row, directory).find(
-                            (manager) => manager.id === bulkManagerValue(row, directory),
-                          )?.name || "Choose Manager"}{" "}
+                          {bulkManagerOptions(row, directory)[0]?.name || "No Project Manager assigned"}{" "}
                           · notified only
                         </small>
                       )}

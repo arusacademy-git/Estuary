@@ -36,7 +36,6 @@ import {
   type PettyCashSupportingUpload,
 } from "@/domain/payment-requests/petty-cash/types";
 import {
-  availableBetaAccounts,
   readBetaSession,
 } from "@/lib/auth/beta-accounts";
 import { useActiveDirectors } from "@/features/payment-request/components/shared/use-active-directors";
@@ -120,45 +119,8 @@ function PettyCashFormContent({
     projects,
     lines.map((line) => line.division),
   );
-  const [alternateManagerId, setAlternateManagerId] = useState("");
-  const managerChoices = [
-    ...new Map(
-      projects
-        .filter((p) => p.managerId && p.managerId !== account?.id)
-        .map((p) => [
-          p.managerId,
-          { id: p.managerId!, name: p.managerName || "Assigned Manager" },
-        ]),
-    ).values(),
-  ];
-  const developerManager = account?.developer
-    ? availableBetaAccounts(account).find(
-        (a) => a.id === "estuary-developer-manager" && a.id !== account.id,
-      )
-    : undefined;
-  if (
-    developerManager &&
-    !managerChoices.some((m) => m.id === developerManager.id)
-  )
-    managerChoices.push(developerManager);
-  const needsAlternate = managers.some((m) => m.id === account?.id);
-  const useDeveloper = Boolean(
-    developerManager && alternateManagerId === developerManager.id,
-  );
-  const routedManagers = useDeveloper
-    ? [developerManager!]
-    : managers
-        .map((m) =>
-          m.id === account?.id
-            ? managerChoices.find((c) => c.id === alternateManagerId)
-            : m,
-        )
-        .filter((m): m is { id: string; name: string } => Boolean(m));
-  const managerId =
-    needsAlternate || useDeveloper
-      ? alternateManagerId
-      : (routedManagers[0]?.id ?? "");
-  const managerName = routedManagers.map((m) => m.name).join(", ");
+  const managerId = managers[0]?.id ?? "";
+  const managerName = managers.map((manager) => manager.name).join(", ");
   const { directors: allDirectors, directorDirectoryError } =
     useActiveDirectors(account);
   const directors = allDirectors.filter((d) => d.id !== account?.id);
@@ -290,7 +252,6 @@ function PettyCashFormContent({
       contact,
       location,
       directorId,
-      alternateManagerId,
       financeReviewerId,
       financeReviewerRole,
       notes,
@@ -302,7 +263,6 @@ function PettyCashFormContent({
       contact?: string;
       location?: CreatePettyCashInput["location"];
       directorId?: string;
-      alternateManagerId?: string;
       financeReviewerId?: string;
       financeReviewerRole?: "manager" | "director" | "finance" | "";
       notes?: string;
@@ -313,7 +273,6 @@ function PettyCashFormContent({
       setContact(value.contact?.trim() ? value.contact : undefined);
       setLocation(value.location ?? "PENANG");
       setDirectorId(value.directorId ?? "");
-      setAlternateManagerId(value.alternateManagerId ?? "");
       setFinanceReviewerId(value.financeReviewerId ?? "");
       setFinanceReviewerRole(value.financeReviewerRole ?? "");
       setNotes(value.notes ?? "");
@@ -443,7 +402,7 @@ function PettyCashFormContent({
       requestDate,
       location,
       managerApproverId: managerId,
-      managerApproverIds: [...new Set(routedManagers.map((m) => m.id))],
+      managerApproverIds: [...new Set(managers.map((manager) => manager.id))],
       directorApproverId: directorId,
       lines,
       notes: notes.trim() || undefined,
@@ -839,8 +798,7 @@ function PettyCashFormContent({
                 {
                   <label className={styles.reviewerField}>
                     <span>
-                      Assigned project Managers{" "}
-                      <em className={styles.requiredMark}>*</em>
+                      Assigned project Managers
                     </span>
                     <input
                       {...invalidFieldProps(
@@ -849,33 +807,13 @@ function PettyCashFormContent({
                       )}
                       readOnly
                       value={managerName}
-                      placeholder="Assigned in Administration by project"
+                      placeholder={lines.some((line) => line.division) ? "No Project Manager assigned" : "Select a project first"}
                     />
                     <FieldError id="petty-manager-error">
                       {fieldErrors.managerId}
                     </FieldError>
                   </label>
                 }
-                {(needsAlternate || developerManager) && (
-                  <label className={`${styles.reviewerField} ${styles.reviewerFieldFull}`}>
-                    <span>
-                      {needsAlternate
-                        ? "Choose another active Manager"
-                        : "Developer Manager testing (optional)"}
-                    </span>
-                    <select
-                      value={alternateManagerId}
-                      onChange={(e) => setAlternateManagerId(e.target.value)}
-                    >
-                      <option value="">Use assigned project Managers</option>
-                      {managerChoices.map((m) => (
-                        <option key={m.id} value={m.id}>
-                          {m.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                )}
                 <p className={styles.workflowHelp}>
                   The Admin setting at submission determines whether every
                   assigned Manager must approve before Director review. Finance

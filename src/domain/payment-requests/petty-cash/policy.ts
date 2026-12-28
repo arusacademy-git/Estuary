@@ -23,8 +23,7 @@ export function validatePettyCashInput(input: CreatePettyCashInput) {
     return "Complete the request date and contact number.";
   }
   if (!input.location) return "Select the Petty Cash location.";
-  if (!input.managerApproverId || !input.directorApproverId)
-    return "Select the assigned Managers and another Director reviewer.";
+  if (!input.directorApproverId) return "Select another Director reviewer.";
   if (!input.lines.length) return "Add at least one expense.";
 
   const incomplete = input.lines.some(

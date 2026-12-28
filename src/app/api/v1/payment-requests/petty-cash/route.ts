@@ -61,7 +61,6 @@ export async function POST(request: Request) {
         requesterPosition: user.position ?? "Not specified",
         requesterRole,
       },
-      user,
     );
     scheduleSlackRequestNotice(record.id, "submitted");
     return dataResponse(record, { status: 201 });

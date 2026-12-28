@@ -8,6 +8,7 @@ import { ActorType, PaymentType, Prisma, StateGroup } from "@prisma/client";
 
 import type { DashboardSummaryRecord } from "@/domain/dashboard/types";
 import { findActiveRequesterProfile } from "@/data/employees/requester-profile";
+import { paymentProgrammeManagerIds } from "@/data/payment-requests/shared/programme-managers";
 import type { SessionBetaRole } from "@/lib/auth/types";
 import { prisma } from "@/lib/db/prisma";
 import { travelAllowancePaymentTarget } from "@/domain/payment-requests/travel-allowance/payment-timing";
@@ -551,7 +552,6 @@ export async function createTravelAllowanceInDatabase(
       rawInput.projectDirectorId,
       "DIRECTOR",
     );
-    const managerApproverId = rawInput.requesterId;
     const [organization, requester, director, profile] = await Promise.all([
       transaction.organization.findUnique({
         where: { id: rawInput.organizationId },
@@ -604,6 +604,13 @@ export async function createTravelAllowanceInDatabase(
         projectSubproject,
       };
     });
+    const managerApproverIds = await paymentProgrammeManagerIds(
+      transaction,
+      rawInput.organizationId,
+      lines.map((line) => line.projectName),
+      { requesterId: rawInput.requesterId, approvalRequired: false },
+    );
+    const [managerApproverId] = managerApproverIds;
     const input = {
       ...rawInput,
       lines,
@@ -611,7 +618,7 @@ export async function createTravelAllowanceInDatabase(
       requesterPosition:
         profile?.position?.trim() || rawInput.requesterPosition,
       managerApproverId,
-      managerApproverIds: [managerApproverId],
+      managerApproverIds,
     };
 
     const requestNumber = await nextTravelAllowanceNumber(
@@ -641,7 +648,7 @@ export async function createTravelAllowanceInDatabase(
             purpose_text: input.remarks,
             travel_start_date: new Date(`${startDate}T12:00:00Z`),
             travel_end_date: new Date(`${endDate}T12:00:00Z`),
-            manager_user_id: input.managerApproverId,
+            manager_user_id: managerApproverId ?? null,
             director_user_id: input.projectDirectorId,
           },
         },
@@ -684,6 +691,23 @@ export async function createTravelAllowanceInDatabase(
       include: travelAllowanceInclude,
     });
 
+    if (input.managerApproverIds.length) {
+      await transaction.inAppNotification.createMany({
+        data: input.managerApproverIds.map((managerId) => ({
+          id: `ta:${record.id}:information:${managerId}`,
+          recipient_id: managerId,
+          actor_id: input.requesterId,
+          type: "TRAVEL_ALLOWANCE_MANAGER_INFORMATION",
+          entity_type: "TRAVEL_ALLOWANCE",
+          entity_id: record.id,
+          reference_number: requestNumber,
+          title: "Travel Allowance for your project",
+          message: "The request has been submitted for Director approval.",
+          href: `/payment-records/travel-allowances/${record.id}`,
+        })),
+      });
+    }
+
     await transaction.auditEvent.create({
       data: {
         organization_id: input.organizationId,
@@ -694,7 +718,7 @@ export async function createTravelAllowanceInDatabase(
         payload_json: {
           requestNumber,
           totalAmount: totalAmount.toFixed(2),
-          managerId: input.managerApproverId,
+          managerIds: input.managerApproverIds,
           directorId: input.projectDirectorId,
           requesterRole: input.requesterRole,
         },

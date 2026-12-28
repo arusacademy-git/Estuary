@@ -36,23 +36,7 @@ export function notifyTravelAllowanceSubmitted(
       ? `/beta/project-manager/payment-requests/travel-allowances/${record.id}`
       : `/beta/director/payment-requests/travel-allowances/${record.id}`,
   });
-  if (!managerStage) {
-    [record.managerApproverId]
-      .filter((id): id is string => Boolean(id && id !== actor.id))
-      .forEach((managerId) =>
-        createSafely({
-          recipientId: managerId,
-          actorId: actor.id,
-          type: "TRAVEL_ALLOWANCE_SUBMITTED",
-          entityType: "TRAVEL_ALLOWANCE",
-          entityId: record.id,
-          referenceNumber: record.requestNumber,
-          title: "Travel Allowance available to view",
-          message: `${actor.name} submitted ${record.requestNumber}. Director approval is required; your Manager view is informational.`,
-          href: `/beta/project-manager/payment-requests/travel-allowances/${record.id}`,
-        }),
-      );
-  }
+
 }
 
 export function notifyTravelAllowanceManagerApproved(
