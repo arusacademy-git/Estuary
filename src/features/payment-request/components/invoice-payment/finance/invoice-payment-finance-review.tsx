@@ -1,4 +1,5 @@
 "use client";
+import { publishFinanceSaved, publishFinanceFeedback } from "@/features/payment-request/components/shared/approval-result-banner";
 import { invoiceCanProcess } from "@/domain/payment-requests/invoice-payment/workflow";
 
 import Link from "next/link";
@@ -36,10 +37,10 @@ function date(value: string) {
   return Number.isNaN(parsed.getTime())
     ? value
     : new Intl.DateTimeFormat("en-MY", {
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
-    }).format(parsed);
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+      }).format(parsed);
 }
 function downloadDocument(document: PaymentRequestDocument) {
   const link = window.document.createElement("a");
@@ -94,11 +95,15 @@ export function InvoicePaymentFinanceReview({
   const [paymentDate, setPaymentDate] = useState(today);
   const [paymentReference, setPaymentReference] = useState(
     initialRecord?.financePaymentReference ??
-    initialRecord?.requestNumber ??
-    "",
+      initialRecord?.requestNumber ??
+      "",
   );
   const [transactionProof, setTransactionProof] = useState<File | null>(null);
-  const [error, setError] = useState("");
+  const [error, setErrorState] = useState("");
+  function setError(value: string) {
+    setErrorState(value);
+    publishFinanceFeedback(null);
+  }
   const [success, setSuccess] = useState("");
   const [isSaving, setIsSaving] = useState(false);
 
@@ -152,6 +157,7 @@ export function InvoicePaymentFinanceReview({
         paymentReference,
       );
       setRecord(updated);
+      publishFinanceSaved(updated);
       setSuccess(
         "Payment processed. Waiting for Director bank approval before proof can be uploaded.",
       );
@@ -181,6 +187,7 @@ export function InvoicePaymentFinanceReview({
         proof,
       );
       setRecord(updated);
+      publishFinanceSaved(updated);
       setTransactionProof(null);
       setSuccess("Transaction proof uploaded and Invoice Payment completed.");
       announceUpdate();
@@ -205,6 +212,7 @@ export function InvoicePaymentFinanceReview({
       );
       notifyStaffInvoicePaymentCompleted(updated, account);
       setRecord(updated);
+      publishFinanceSaved(updated);
       setSuccess("The Invoice Payment was marked as completed.");
       announceUpdate();
     } catch (actionError) {
@@ -229,6 +237,7 @@ export function InvoicePaymentFinanceReview({
       );
       notifyStaffInvoicePaymentReturned(updated, account, "Finance");
       setRecord(updated);
+      publishFinanceSaved(updated);
       setSuccess(
         "The Invoice Payment was rejected and closed. The requester must submit a new form.",
       );
@@ -291,7 +300,7 @@ export function InvoicePaymentFinanceReview({
           {error}
         </div>
       )}
-      {success && (
+      {!embedded && success && (
         <div className={styles.successNotice} role="status">
           {success}
         </div>
