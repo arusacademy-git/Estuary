@@ -129,12 +129,7 @@ export default function AdministrationPage() {
     }
   }
   const managers = useMemo(
-    () =>
-      settings.employees.filter(
-        (item) =>
-          (item.role === "staff" || String(item.role) === "manager") &&
-          item.active,
-      ),
+    () => settings.employees.filter((employee) => employee.active),
     [settings.employees],
   );
   const managerFilters = useMemo(() => {

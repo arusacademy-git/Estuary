@@ -160,12 +160,15 @@ describe('programme Settings API', () => {
 
     expect(response.status).toBe(200);
     expect(findMemberships).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: expect.objectContaining({
+      {
+        where: {
+          organization_id: 'beta-arus-org',
           user_id: { in: ['new-manager'] },
           is_active: true,
-        }),
-      })
+          membership_status: 'ACTIVE',
+        },
+        select: { id: true, user_id: true },
+      }
     );
     expect(assignManager).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({

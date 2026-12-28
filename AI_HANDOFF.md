@@ -3,7 +3,7 @@
 ## Saved Project Manager visibility in Administration (GitHub issue #405)
 
 - Projects & managers uses the saved assignment to display and filter by the current manager, even when that person is outside the eligible employee list.
-- Project editing keeps the saved manager visible and allows an explicit switch to Unassigned. New assignments still use the existing eligibility checks. Payment routing continues to use the saved assignment until Admin clears or changes it.
+- Project editing keeps the saved manager visible and allows an explicit switch to Unassigned. Any active member of the organization can now be assigned, including Directors and Finance staff, through the editor or bulk import. Project assignments are separate from organization roles.
 
 ## Project Handoff Baseline
 
