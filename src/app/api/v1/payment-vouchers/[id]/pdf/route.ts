@@ -1,3 +1,4 @@
+import { scheduleSlackRequestNotice } from "@/lib/slack/request-thread";
 import { z } from "zod";
 
 import { recordPaymentVoucherPdfGeneratedInDatabase } from "@/data/payment-vouchers/prisma-payment-voucher-repository";
@@ -18,17 +19,28 @@ export async function POST(request: Request, context: RouteContext) {
   }
   try {
     const { id } = await context.params;
-    return dataResponse(
-      await recordPaymentVoucherPdfGeneratedInDatabase(
-        decodeURIComponent(id),
-        parsed.data.financeId,
-      ),
+    const voucher = await recordPaymentVoucherPdfGeneratedInDatabase(
+      decodeURIComponent(id),
+      parsed.data.financeId,
     );
+    scheduleSlackRequestNotice(voucher.id, "status");
+    return dataResponse(voucher);
   } catch (error) {
-    const message = error instanceof Error ? error.message : "The Payment Voucher PDF generation could not be recorded.";
+    const message =
+      error instanceof Error
+        ? error.message
+        : "The Payment Voucher PDF generation could not be recorded.";
     return Response.json(
       { error: "GENERATE_PAYMENT_VOUCHER_PDF_FAILED", message },
-      { status: message.includes("could not be found") ? 404 : message.includes("not an active Finance") ? 403 : message.includes("Save the payment") ? 400 : 409 },
+      {
+        status: message.includes("could not be found")
+          ? 404
+          : message.includes("not an active Finance")
+            ? 403
+            : message.includes("Save the payment")
+              ? 400
+              : 409,
+      },
     );
   }
 }

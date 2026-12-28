@@ -498,7 +498,7 @@ function ClaimApprovalTracker({ record }: { record: ClaimRecord }) {
       record.status,
     );
   const completed = record.status === "COMPLETED";
-  const returned = record.status === "RETURNED_TO_CLAIMANT";
+  const returned = ["REJECTED", "RETURNED_TO_CLAIMANT", "PAYMENT_REJECTED"].includes(record.status);
   const stages: PaymentProgressStage[] = ([
     {
       id: "submission",
@@ -520,6 +520,12 @@ function ClaimApprovalTracker({ record }: { record: ClaimRecord }) {
       state: "complete",
       receivedAt: record.createdAt,
       completedAt: record.createdAt,
+    },
+    {
+      id: "director-info", title: "Director notified (for info)",
+      description: "No initial approval is required. Bank approval follows Finance processing.",
+      actorName: directorName, actorRole: "Director", informational: true,
+      state: "complete", receivedAt: record.createdAt, completedAt: record.createdAt,
     },
     {
       id: "finance",
@@ -586,15 +592,21 @@ function ClaimApprovalTracker({ record }: { record: ClaimRecord }) {
       }
     }
   }
-  if (returned || record.status === "PAYMENT_REJECTED") {
+  if (returned) {
+    for (const stage of stages) {
+      if (stage.state === "current" || stage.state === "pending") {
+        stage.state = "returned";
+        stage.description = "This Claim is closed. No further action is available.";
+      }
+    }
     stages.push({
       id: "claimant-response",
-      title: returned ? "Correct and resubmit Claim" : "Claim rejected",
+      title: "Claim rejected and closed",
       description:
-        record.returnRemarks ?? "Review the decision recorded for this Claim.",
+        (record.returnRemarks ?? "Review the recorded reason.") + " Rejected Claims cannot be edited; submit a new Claim if payment is still needed.",
       actorName: record.requesterName,
       actorRole: roleLabel(record.requesterRole),
-      state: returned ? "current" : "returned",
+      state: "returned",
       receivedAt: record.returnedAt,
     });
   }
@@ -609,7 +621,7 @@ function ClaimApprovalTracker({ record }: { record: ClaimRecord }) {
         record.status === "PAYMENT_PROCESSED"
           ? "Director (bank approval)"
           : returned
-            ? "Requester"
+            ? "Closed"
             : "Finance",
     },
     {

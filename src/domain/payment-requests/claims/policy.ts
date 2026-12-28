@@ -6,8 +6,8 @@ import type {
   CreateClaimInput,
 } from "./types";
 
-import { claimReceipts } from "./receipts";
-import { applyClaimAccountCode } from "./account-codes";
+import { claimReceipts } from "@/domain/payment-requests/claims/receipts";
+import { applyClaimAccountCode } from "@/domain/payment-requests/claims/account-codes";
 
 export const ENTITLEMENT_CLAIM_DIRECTOR_EMAIL = "felicia@arusacademy.org.my";
 
@@ -103,6 +103,17 @@ export function claimLimit(
   return null;
 }
 
+function isClaimCalendarDate(value: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T00:00:00.000Z`);
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
+export function validateClaimDates(input: Pick<CreateClaimInput, "claimDate" | "lines">) {
+  return !isClaimCalendarDate(input.claimDate) || input.lines.some((line) => !isClaimCalendarDate(line.expenseDate))
+    ? "Enter a valid calendar date for the Claim and every claim item." : "";
+}
+
 export function validateClaimInput(
   input: CreateClaimInput,
   context: ClaimPolicyContext,
@@ -110,12 +121,8 @@ export function validateClaimInput(
 ) {
   if (!input.requesterContact.trim() || !input.claimDate)
     return "Complete the claim date and contact information.";
-  if (
-    claimUsesProject(input.claimType) &&
-    !options.legacyApproval &&
-    !(input.managerApproverIds?.length || input.managerApproverId?.trim())
-  )
-    return "Choose the Manager to notify about this Claim.";
+  const dateError = validateClaimDates(input);
+  if (dateError) return dateError;
   if (!input.directorApproverId?.trim())
     return "Choose the Director who will approve the bank payment.";
   if (input.directorApproverId === input.requesterId)
@@ -144,7 +151,8 @@ export function validateClaimInput(
         !line.division.trim() ||
         !line.from.trim() ||
         !line.to.trim() ||
-        Number(line.kilometers) <= 0
+        Number(line.kilometers) <= 0 ||
+        (!options.legacyApproval && claimReceipts(line).length === 0)
       );
     }
     const hasReceipt = claimReceipts(line).length > 0;
@@ -155,7 +163,7 @@ export function validateClaimInput(
   });
   if (incomplete)
     return input.claimType === "MILEAGE"
-      ? "Complete every trip, including its Project Name, route and positive distance."
+      ? "Complete every trip, including its Project Name, route, positive distance and map or distance proof."
       : "Complete every claim item, provide its receipt link or upload, and enter a positive amount.";
 
   const total = claimTotal(input.claimType, input.lines);

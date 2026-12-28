@@ -154,3 +154,15 @@ export function cashAdvanceRequesterRole(
     return role;
   throw new Error("This request workspace is not available to your account.");
 }
+
+/** Reconciliation inherits the approved request's project snapshot, not today's directory. */
+export function cashAdvanceReconciliationExpenses(
+  request: { projectName: string; projectSubCode?: string },
+  expenses: CashAdvanceExpense[],
+): CashAdvanceExpense[] {
+  return expenses.map((expense) => ({
+    ...expense,
+    division: request.projectName,
+    projectSubCode: request.projectSubCode || undefined,
+  }));
+}

@@ -1,12 +1,9 @@
-import { z } from 'zod';
+import { pettyCashAccess } from "../../schema";
+import { z } from "zod";
 
-import {
-  markPettyCashPaidInDatabase,
-} from '@/data/payment-requests/petty-cash/prisma-repository';
-import {
-  dataResponse,
-} from '@/lib/api/response';
-import { scheduleSlackRequestNotice } from '@/lib/slack/request-thread';
+import { markPettyCashPaidInDatabase } from "@/data/payment-requests/petty-cash/prisma-repository";
+import { dataResponse } from "@/lib/api/response";
+import { scheduleSlackRequestNotice } from "@/lib/slack/request-thread";
 
 type Context = {
   params: Promise<{
@@ -15,26 +12,18 @@ type Context = {
 };
 
 const inputSchema = z.object({
-  financeId:
-    z.string().trim().min(1),
+  financeId: z.string().trim().min(1),
 });
 
-export async function POST(
-  request: Request,
-  context: Context,
-) {
-  const body = await request
-    .json()
-    .catch(() => null);
+export async function POST(request: Request, context: Context) {
+  const body = await request.json().catch(() => null);
 
-  const parsed =
-    inputSchema.safeParse(body);
+  const parsed = inputSchema.safeParse(body);
 
   if (!parsed.success) {
     return Response.json(
       {
-        message:
-          'Finance user information is required.',
+        message: "Finance user information is required.",
       },
       {
         status: 400,
@@ -44,14 +33,19 @@ export async function POST(
 
   try {
     const { id } = await context.params;
+    const denied = await pettyCashAccess(
+      decodeURIComponent(id),
+      parsed.data.financeId,
+      "finance",
+    );
+    if (denied) return denied;
 
-    const updated =
-      await markPettyCashPaidInDatabase(
-        decodeURIComponent(id),
-        parsed.data.financeId,
-      );
+    const updated = await markPettyCashPaidInDatabase(
+      decodeURIComponent(id),
+      parsed.data.financeId,
+    );
 
-    scheduleSlackRequestNotice(updated.id, 'payment');
+    scheduleSlackRequestNotice(updated.id, "payment");
     return dataResponse(updated);
   } catch (error) {
     return Response.json(
@@ -59,7 +53,7 @@ export async function POST(
         message:
           error instanceof Error
             ? error.message
-            : 'The request could not be marked paid.',
+            : "The request could not be marked paid.",
       },
       {
         status: 500,

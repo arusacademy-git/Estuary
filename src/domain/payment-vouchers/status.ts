@@ -17,26 +17,18 @@ export const PAYMENT_VOUCHER_STATUSES = [
 ] as const;
 
 export type PaymentVoucherStatus = (typeof PAYMENT_VOUCHER_STATUSES)[number];
-export type PaymentVoucherStatusTone =
-  | "draft"
-  | "pending"
-  | "rejected"
-  | "approved"
-  | "processing";
+export type PaymentVoucherStatusTone = "draft" | "pending" | "rejected" | "approved" | "processing";
 
-export const PAYMENT_VOUCHER_STATUS_LABELS: Record<
-  PaymentVoucherStatus,
-  string
-> = {
+export const PAYMENT_VOUCHER_STATUS_LABELS: Record<PaymentVoucherStatus, string> = {
   DRAFT: "Draft",
   PENDING_DIRECTOR_APPROVAL: "Pending Director Approval",
   REJECTED: "Rejected",
   APPROVED_FOR_PAYMENT: "Approved for Payment",
   FINANCE_PROCESSING: "Finance Processing",
   PAYMENT_PROCESSED: "Payment Processed · Waiting for Director",
-  APPROVED_IN_BANK: "Approved in Bank · Generate PV",
+  APPROVED_IN_BANK: "Approved in bank",
   AWAITING_RECIPIENT_SIGNATURE: "Awaiting Recipient Signature",
-  AWAITING_STAFF_CONFIRMATION: "Awaiting Staff Confirmation",
+  AWAITING_STAFF_CONFIRMATION: "Awaiting Requester Confirmation",
   PENDING_FINANCE_VERIFICATION: "Pending Finance Verification",
   COMPLETED: "Completed",
   INACTIVE: "Inactive",
@@ -45,26 +37,24 @@ export const PAYMENT_VOUCHER_STATUS_LABELS: Record<
   AWAITING_SIGNATURE: "Awaiting Signature",
 };
 
-export const PAYMENT_VOUCHER_STATUS_TONES: Record<
-  PaymentVoucherStatus,
-  PaymentVoucherStatusTone
-> = {
-  DRAFT: "draft",
-  PENDING_DIRECTOR_APPROVAL: "pending",
-  REJECTED: "rejected",
-  APPROVED_FOR_PAYMENT: "approved",
-  FINANCE_PROCESSING: "processing",
-  PAYMENT_PROCESSED: "pending",
-  APPROVED_IN_BANK: "approved",
-  AWAITING_RECIPIENT_SIGNATURE: "pending",
-  AWAITING_STAFF_CONFIRMATION: "pending",
-  PENDING_FINANCE_VERIFICATION: "processing",
-  COMPLETED: "approved",
-  INACTIVE: "draft",
-  AWAITING_SIGNED_PV_UPLOAD: "pending",
-  AWAITING_STAFF_VERIFICATION: "pending",
-  AWAITING_SIGNATURE: "pending",
-};
+export const PAYMENT_VOUCHER_STATUS_TONES: Record<PaymentVoucherStatus, PaymentVoucherStatusTone> =
+  {
+    DRAFT: "draft",
+    PENDING_DIRECTOR_APPROVAL: "pending",
+    REJECTED: "rejected",
+    APPROVED_FOR_PAYMENT: "approved",
+    FINANCE_PROCESSING: "processing",
+    PAYMENT_PROCESSED: "pending",
+    APPROVED_IN_BANK: "approved",
+    AWAITING_RECIPIENT_SIGNATURE: "pending",
+    AWAITING_STAFF_CONFIRMATION: "pending",
+    PENDING_FINANCE_VERIFICATION: "processing",
+    COMPLETED: "approved",
+    INACTIVE: "draft",
+    AWAITING_SIGNED_PV_UPLOAD: "pending",
+    AWAITING_STAFF_VERIFICATION: "pending",
+    AWAITING_SIGNATURE: "pending",
+  };
 
 export const getPaymentVoucherStatusLabel = (status: PaymentVoucherStatus) =>
   PAYMENT_VOUCHER_STATUS_LABELS[status];

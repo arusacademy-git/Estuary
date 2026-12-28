@@ -1,3 +1,6 @@
+import { isPaymentVoucherCalendarDate } from "@/domain/payment-vouchers/submission-schema";
+import { auth } from "@/auth";
+import { resolveBulkAccountOptions } from "@/domain/payment-vouchers/bulk-google-sheet";
 import {
   bankTransaction,
   assertBankReservation,
@@ -7,13 +10,7 @@ import { mkdir, writeFile, unlink, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import {
-  ActorType,
-  PaymentMode,
-  PaymentType,
-  Prisma,
-  StateGroup,
-} from "@prisma/client";
+import { ActorType, PaymentMode, PaymentType, Prisma, StateGroup } from "@prisma/client";
 
 import { programmeManagerIds } from "@/data/payment-requests/shared/programme-managers";
 import { loadInvoiceSubprojects } from "@/lib/administration/subproject-directory";
@@ -70,6 +67,8 @@ type StoredPaymentVoucher = Prisma.SubmissionGetPayload<{
 }>;
 
 type PaymentVoucherSnapshot = {
+  requesterRole?: string;
+  workflowVersion?: number;
   division?: string;
   projectSubCode?: string;
   directorId?: string;
@@ -109,15 +108,81 @@ export type ManualSignedPaymentVoucherInput = {
   requestUserAgent?: string;
 };
 
+function assertVoucherFile(file: { fileName: string; mimeType: string; bytes: Uint8Array }, maximum: number) {
+  const bytes = Buffer.from(file.bytes);
+  const extension = file.fileName.toLowerCase().split(".").pop();
+  const valid = file.mimeType === "application/pdf"
+    ? extension === "pdf" && bytes.subarray(0, 5).toString("ascii") === "%PDF-" && /%%EOF\s*$/.test(bytes.subarray(-1024).toString("ascii"))
+    : file.mimeType === "image/png"
+      ? extension === "png" && bytes.length >= 33 && bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])) && bytes.subarray(12, 16).toString("ascii") === "IHDR" && bytes.subarray(-8, -4).toString("ascii") === "IEND"
+      : file.mimeType === "image/jpeg" && ["jpg", "jpeg"].includes(extension ?? "") && bytes.length >= 4 && bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255 && bytes.at(-2) === 255 && bytes.at(-1) === 217;
+  if (!valid || !bytes.length || bytes.length > maximum)
+    throw new Error("Upload a valid PDF, PNG or JPG file with matching content and filename, smaller than the allowed size limit.");
+}
+
+function assertVoucherDataUrl(fileName: string, dataUrl: string, kind: "IMAGE" | "PDF") {
+  const maximum = (kind === "IMAGE" ? 2 : 2.5) * 1024 * 1024;
+  const match = /^data:(image\/(?:png|jpeg)|application\/pdf);base64,([A-Za-z0-9+/]*={0,2})$/.exec(dataUrl);
+  if (!match || (kind === "IMAGE" ? !match[1].startsWith("image/") : match[1] !== "application/pdf") ||
+    match[2].length > Math.ceil(maximum / 3) * 4)
+    throw new Error("Upload a valid PNG or JPG signature image or valid PDF signed voucher, smaller than the allowed size limit.");
+  const bytes = Buffer.from(match[2], "base64");
+  if (bytes.toString("base64") !== match[2])
+    throw new Error("Upload a valid PNG or JPG signature image or valid PDF signed voucher.");
+  try { assertVoucherFile({ fileName, mimeType: match[1], bytes }, maximum); }
+  catch { throw new Error(kind === "IMAGE" ? "Please upload a valid PNG or JPG signature image, smaller than 2 MB." : "Please upload a valid PDF file, smaller than 2.5 MB."); }
+}
+
+async function assertStoredVoucherFile(voucher: StoredPaymentVoucher, kind: "PAYMENT_PROOF" | "SIGNED_DOCUMENT") {
+  const document = documentFor(voucher, kind);
+  if (!document || document.organization_id !== voucher.organization_id ||
+    document.document_type !== kind || document.storage_bucket !== "local-private" || !document.mime_type)
+    throw new Error("The original payment transaction proof or signed PV is missing valid stored evidence. Resolve the record before archival.");
+  const root = path.resolve(process.env.ESTUARY_PRIVATE_STORAGE_ROOT ??
+    (process.env.NODE_ENV === "production" ? path.join(tmpdir(), "estuary-private") : path.join(process.cwd(), "runtime", "private")));
+  const filePath = path.resolve(root, document.storage_key);
+  if (!filePath.startsWith(`${root}${path.sep}`)) throw new Error("Invalid private PV evidence path.");
+  let bytes: Buffer;
+  try { bytes = await readFile(filePath); }
+  catch { throw new Error("The stored payment proof or signed PV cannot be read. Resolve the evidence before archival."); }
+  assertVoucherFile({ fileName: document.original_file_name, mimeType: document.mime_type, bytes }, (kind === "PAYMENT_PROOF" ? 10 : 2.5) * 1024 * 1024);
+  if (Number(document.file_size_bytes) !== bytes.length ||
+    (document.sha256_hash && document.sha256_hash !== createHash("sha256").update(bytes).digest("hex")))
+    throw new Error("The stored payment proof or signed PV does not match its saved evidence.");
+}
+
+async function assertCurrentSignedVoucher(voucher: StoredPaymentVoucher) {
+  const returnIndex = voucher.transitions.map((item) => item.action_code).lastIndexOf("RETURN_SIGNED_PV");
+  const current = voucher.transitions.slice(returnIndex + 1).reverse().find((item) =>
+    ["COLLECT_SIGNATURE", "UPLOAD_MANUAL_SIGNED_PV"].includes(item.action_code));
+  const metadata = current?.metadata_json;
+  if (current) {
+    if (!isRecord(metadata)) throw new Error("The current signed PV evidence is missing.");
+    if (voucher.pv_detail?.signature_method === "DIGITAL" && typeof metadata.signatureDataUrl === "string" && typeof metadata.signatureFileName === "string") {
+      assertVoucherDataUrl(metadata.signatureFileName, metadata.signatureDataUrl, "IMAGE");
+      return;
+    }
+    if (voucher.pv_detail?.signature_method === "UPLOAD" && typeof metadata.signedPvDataUrl === "string" && typeof metadata.signedPvFileName === "string") {
+      assertVoucherDataUrl(metadata.signedPvFileName, metadata.signedPvDataUrl, "PDF");
+      return;
+    }
+    throw new Error("The current signed PV evidence is missing or inconsistent.");
+  }
+  const stored = documentFor(voucher, "SIGNED_DOCUMENT");
+  const returned = voucher.transitions[returnIndex];
+  if (voucher.pv_detail?.signature_method !== "UPLOAD" || !stored ||
+    (returned && stored.created_at <= returned.created_at))
+    throw new Error("The current signed PV evidence is missing. Request a new signature before archival.");
+  await assertStoredVoucherFile(voucher, "SIGNED_DOCUMENT");
+}
+
 function normalizeProjectManagerId(projectManagerId?: string) {
   /*
    * Early beta vouchers used a role-like placeholder instead of the
    * seeded Manager account ID. Keep those records available while new
    * vouchers store the correct Manager user ID.
    */
-  return projectManagerId === "operations-manager"
-    ? "nadia-hassan"
-    : projectManagerId;
+  return projectManagerId === "operations-manager" ? "nadia-hassan" : projectManagerId;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -125,20 +190,18 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function readSnapshot(voucher: StoredPaymentVoucher): PaymentVoucherSnapshot {
-  const snapshotTransition = [...voucher.transitions]
-    .reverse()
-    .find((transition) => {
-      if (
-        transition.action_code !== "CREATE" &&
-        transition.action_code !== "RESUBMIT" &&
-        transition.action_code !== "SUBMIT"
-      ) {
-        return false;
-      }
+  const snapshotTransition = [...voucher.transitions].reverse().find((transition) => {
+    if (
+      transition.action_code !== "CREATE" &&
+      transition.action_code !== "RESUBMIT" &&
+      transition.action_code !== "SUBMIT"
+    ) {
+      return false;
+    }
 
-      const metadata = transition.metadata_json;
-      return isRecord(metadata) && isRecord(metadata.snapshot);
-    });
+    const metadata = transition.metadata_json;
+    return isRecord(metadata) && isRecord(metadata.snapshot);
+  });
   const metadata = snapshotTransition?.metadata_json;
 
   if (!isRecord(metadata) || !isRecord(metadata.snapshot)) {
@@ -188,14 +251,11 @@ function findTransition(voucher: StoredPaymentVoucher, actionCode: string) {
 }
 
 function documentFor(voucher: StoredPaymentVoucher, evidenceType: string) {
-  return [...voucher.evidence]
-    .reverse()
-    .find((entry) => entry.evidence_type_code === evidenceType)?.document;
+  return [...voucher.evidence].reverse().find((entry) => entry.evidence_type_code === evidenceType)
+    ?.document;
 }
 
-export function mapStoredPaymentVoucher(
-  voucher: StoredPaymentVoucher,
-): PaymentVoucherRecord & {
+export function mapStoredPaymentVoucher(voucher: StoredPaymentVoucher): PaymentVoucherRecord & {
   submittedAt?: string;
   paymentProcessedAt?: string;
   bankApprovedAt?: string;
@@ -216,30 +276,16 @@ export function mapStoredPaymentVoucher(
     findTransition(voucher, "START_FINANCE_PROCESSING");
   const generatedPdfTransition = findTransition(voucher, "RECORD_PAYMENT");
   const financeTransition =
-    findTransition(voucher, "SAVE_PAYMENT_INFORMATION") ??
-    generatedPdfTransition;
+    findTransition(voucher, "SAVE_PAYMENT_INFORMATION") ?? generatedPdfTransition;
   const completedTransition = findTransition(voucher, "COMPLETE");
   const inactiveTransition = findTransition(voucher, "MARK_INACTIVE");
-  const staffConfirmationTransition = findTransition(
-    voucher,
-    "CONFIRM_SIGNED_PV",
-  );
-  const recipientLinkTransition = findTransition(
-    voucher,
-    "ISSUE_RECIPIENT_LINK",
-  );
-  const recipientSignatureTransition = findTransition(
-    voucher,
-    "COLLECT_SIGNATURE",
-  );
-  const staffManualUploadTransition = findTransition(
-    voucher,
-    "UPLOAD_MANUAL_SIGNED_PV",
-  );
+  const staffConfirmationTransition = findTransition(voucher, "CONFIRM_SIGNED_PV");
+  const recipientLinkTransition = findTransition(voucher, "ISSUE_RECIPIENT_LINK");
+  const recipientSignatureTransition = findTransition(voucher, "COLLECT_SIGNATURE");
+  const staffManualUploadTransition = findTransition(voucher, "UPLOAD_MANUAL_SIGNED_PV");
   const signedVoucherTransition =
     recipientSignatureTransition && staffManualUploadTransition
-      ? recipientSignatureTransition.created_at >=
-        staffManualUploadTransition.created_at
+      ? recipientSignatureTransition.created_at >= staffManualUploadTransition.created_at
         ? recipientSignatureTransition
         : staffManualUploadTransition
       : (recipientSignatureTransition ?? staffManualUploadTransition);
@@ -254,35 +300,31 @@ export function mapStoredPaymentVoucher(
   const generatedPdfMetadata = generatedPdfTransition?.metadata_json;
   const recipientSignatureMetadata = signedVoucherTransition?.metadata_json;
   const directorSignatureKey =
-    isRecord(approvedMetadata) &&
-    typeof approvedMetadata.signatureKey === "string"
+    isRecord(approvedMetadata) && typeof approvedMetadata.signatureKey === "string"
       ? approvedMetadata.signatureKey
       : undefined;
   const paymentRemarks =
-    isRecord(financeMetadata) &&
-    typeof financeMetadata.paymentRemarks === "string"
+    isRecord(financeMetadata) && typeof financeMetadata.paymentRemarks === "string"
       ? financeMetadata.paymentRemarks
       : undefined;
   const pendingPaymentProofFileName =
-    isRecord(financeMetadata) &&
-    typeof financeMetadata.paymentProofFileName === "string"
+    isRecord(financeMetadata) && typeof financeMetadata.paymentProofFileName === "string"
       ? financeMetadata.paymentProofFileName
       : undefined;
   const generatedPdfFileName =
-    isRecord(generatedPdfMetadata) &&
-    typeof generatedPdfMetadata.generatedPdfFileName === "string"
+    isRecord(generatedPdfMetadata) && typeof generatedPdfMetadata.generatedPdfFileName === "string"
       ? generatedPdfMetadata.generatedPdfFileName
       : undefined;
 
   const storedLines = snapshot.lines?.length
     ? snapshot.lines
     : voucher.lines.map((line) => ({
-        accountCode: line.gl_account?.code ?? "",
-        description: line.description ?? "",
-        quantity: 1,
-        unitAmount: Number(line.amount),
-        taxAmount: 0,
-      }));
+      accountCode: line.gl_account?.code ?? "",
+      description: line.description ?? "",
+      quantity: 1,
+      unitAmount: Number(line.amount),
+      taxAmount: 0,
+    }));
 
   return {
     id: voucher.id,
@@ -292,10 +334,7 @@ export function mapStoredPaymentVoucher(
     submitterId: voucher.submitted_by_id,
     directorId: directorStep?.assigned_user_id ?? snapshot.directorId ?? "",
     projectManagerId: normalizeProjectManagerId(snapshot.projectManagerId),
-    projectManagerViewedAt: findTransition(
-      voucher,
-      "MANAGER_PREVIEW",
-    )?.created_at.toISOString(),
+    projectManagerViewedAt: findTransition(voucher, "MANAGER_PREVIEW")?.created_at.toISOString(),
     pvDate: snapshot.pvDate ?? toDateOnly(voucher.created_at),
     division: snapshot.division ?? "",
     projectSubCode: snapshot.projectSubCode,
@@ -311,13 +350,17 @@ export function mapStoredPaymentVoucher(
     lines: storedLines,
     amount: Number(voucher.total_amount),
     rejectionRemarks: rejectedTransition?.reason_text ?? undefined,
+    rejectedByRole: rejectedTransition
+      ? rejectedTransition.from_state_code === "PENDING_DIRECTOR_APPROVAL"
+        ? "DIRECTOR"
+        : "FINANCE"
+      : undefined,
     directorSignatureKey,
     directorApprovedAt: approvedTransition?.created_at.toISOString(),
     financeReviewedAt: financeStartedTransition?.created_at.toISOString(),
     paymentDate: detail.paid_at ? toDateOnly(detail.paid_at) : undefined,
     paymentReference: detail.paid_reference ?? undefined,
-    paymentProofFileName:
-      paymentProof?.original_file_name ?? pendingPaymentProofFileName,
+    paymentProofFileName: paymentProof?.original_file_name ?? pendingPaymentProofFileName,
     paymentProofUploadedAt: voucher.evidence
       .find((entry) => entry.evidence_type_code === "PAYMENT_PROOF")
       ?.created_at.toISOString(),
@@ -325,8 +368,7 @@ export function mapStoredPaymentVoucher(
     paymentMadeById: financeTransition?.actor_user_id ?? undefined,
     pvPdfFileName: generatedPdf?.original_file_name ?? generatedPdfFileName,
     pvPdfGeneratedAt:
-      generatedPdf?.created_at.toISOString() ??
-      generatedPdfTransition?.created_at.toISOString(),
+      generatedPdf?.created_at.toISOString() ?? generatedPdfTransition?.created_at.toISOString(),
     recipientAccessExpiresAt: latestRecipientToken?.expires_at.toISOString(),
     recipientLinkSentAt: recipientLinkTransition?.created_at.toISOString(),
     recipientLinkSentById: recipientLinkTransition?.actor_user_id ?? undefined,
@@ -345,29 +387,29 @@ export function mapStoredPaymentVoucher(
       : undefined,
     recipientSignatureDataUrl:
       detail.signature_collected_at &&
-      isRecord(recipientSignatureMetadata) &&
-      typeof recipientSignatureMetadata.signatureDataUrl === "string"
+        isRecord(recipientSignatureMetadata) &&
+        typeof recipientSignatureMetadata.signatureDataUrl === "string"
         ? recipientSignatureMetadata.signatureDataUrl
         : undefined,
     signedPvFileName:
       detail.signature_method === "DIGITAL" && detail.signature_collected_at
         ? `${voucher.submission_number ?? voucher.id}-signed.pdf`
         : detail.signature_collected_at &&
-            isRecord(recipientSignatureMetadata) &&
-            typeof recipientSignatureMetadata.signedPvFileName === "string"
+          isRecord(recipientSignatureMetadata) &&
+          typeof recipientSignatureMetadata.signedPvFileName === "string"
           ? recipientSignatureMetadata.signedPvFileName
           : signedPdf?.original_file_name,
     signedPvDataUrl:
       detail.signature_method === "UPLOAD" &&
-      isRecord(recipientSignatureMetadata) &&
-      typeof recipientSignatureMetadata.signedPvDataUrl === "string"
+        isRecord(recipientSignatureMetadata) &&
+        typeof recipientSignatureMetadata.signedPvDataUrl === "string"
         ? recipientSignatureMetadata.signedPvDataUrl
         : undefined,
     signedPvUploadSource:
       detail.signature_method === "UPLOAD" &&
-      isRecord(recipientSignatureMetadata) &&
-      (recipientSignatureMetadata.uploadSource === "RECIPIENT" ||
-        recipientSignatureMetadata.uploadSource === "STAFF")
+        isRecord(recipientSignatureMetadata) &&
+        (recipientSignatureMetadata.uploadSource === "RECIPIENT" ||
+          recipientSignatureMetadata.uploadSource === "STAFF")
         ? recipientSignatureMetadata.uploadSource
         : detail.signature_method === "DIGITAL"
           ? "RECIPIENT"
@@ -379,27 +421,20 @@ export function mapStoredPaymentVoucher(
         : undefined),
     signedPvUploadedById:
       detail.signature_method === "UPLOAD" &&
-      isRecord(recipientSignatureMetadata) &&
-      typeof recipientSignatureMetadata.uploadedById === "string"
+        isRecord(recipientSignatureMetadata) &&
+        typeof recipientSignatureMetadata.uploadedById === "string"
         ? recipientSignatureMetadata.uploadedById
         : undefined,
     staffConfirmedSignedPvAt: detail.signature_verified_at?.toISOString(),
-    staffConfirmedSignedPvById:
-      staffConfirmationTransition?.actor_user_id ?? undefined,
+    staffConfirmedSignedPvById: staffConfirmationTransition?.actor_user_id ?? undefined,
     financeVerifiedAt: completedTransition?.created_at.toISOString(),
     financeCompletedById: completedTransition?.actor_user_id ?? undefined,
     inactiveAt: inactiveTransition?.created_at.toISOString(),
     inactiveById: inactiveTransition?.actor_user_id ?? undefined,
     inactiveRemarks: inactiveTransition?.reason_text ?? undefined,
     createdAt: voucher.created_at.toISOString(),
-    paymentProcessedAt: findTransition(
-      voucher,
-      "MARK_PAYMENT_PROCESSED",
-    )?.created_at.toISOString(),
-    bankApprovedAt: findTransition(
-      voucher,
-      "APPROVE_IN_BANK",
-    )?.created_at.toISOString(),
+    paymentProcessedAt: findTransition(voucher, "MARK_PAYMENT_PROCESSED")?.created_at.toISOString(),
+    bankApprovedAt: findTransition(voucher, "APPROVE_IN_BANK")?.created_at.toISOString(),
     submittedAt: (
       voucher.transitions.find(
         (item) =>
@@ -448,10 +483,7 @@ async function nextVoucherNumber(
     },
   });
 
-  return `${sequence.prefix}-${year}-${String(sequence.last_sequence).padStart(
-    4,
-    "0",
-  )}`;
+  return `${sequence.prefix}-${year}-${String(sequence.last_sequence).padStart(4, "0")}`;
 }
 
 export async function listPaymentVouchersFromDatabase() {
@@ -480,12 +512,36 @@ export async function getPaymentVoucherFromDatabase(id: string) {
   return submission ? mapStoredPaymentVoucher(submission) : null;
 }
 
+export async function resolveSinglePaymentVoucherManager(
+  tx: Prisma.TransactionClient,
+  input: {
+    organizationId: string;
+    submitterId: string;
+    division: string;
+    projectManagerId?: string;
+  },
+  actor?: { userId: string; organizationId: string; developer?: unknown; primaryRole?: string },
+) {
+  if (!actor || actor.userId !== input.submitterId || actor.organizationId !== input.organizationId)
+    throw new Error("Sign in as the Payment Voucher requester.");
+  if (actor.primaryRole === "director") return undefined;
+  const [assigned] = await programmeManagerIds(tx, input.organizationId, [input.division], {
+    allowUnassigned: true,
+  });
+  if (input.projectManagerId && input.projectManagerId !== assigned)
+    throw new Error("The Project Manager assignment changed. Reload the form and submit again.");
+  return assigned === input.submitterId ? undefined : assigned;
+}
+
 export async function createPaymentVoucherInDatabase(
   input: CreatePaymentVoucherInput,
   submitForApproval = true,
   fromGoogleSheet = false,
   submissionId?: string,
+  actor?: { userId: string; organizationId: string; developer?: unknown; primaryRole?: string },
 ) {
+  if (submitForApproval && !isPaymentVoucherCalendarDate(input.pvDate))
+    throw new Error("Enter a valid calendar date for the Payment Voucher.");
   const totalAmount = input.lines.reduce(
     (total, line) => total + line.quantity * line.unitAmount + line.taxAmount,
     0,
@@ -496,9 +552,7 @@ export async function createPaymentVoucherInDatabase(
   }
 
   const now = new Date();
-  const initialState = submitForApproval
-    ? "PENDING_DIRECTOR_APPROVAL"
-    : "DRAFT";
+  const initialState = submitForApproval ? "PENDING_DIRECTOR_APPROVAL" : "DRAFT";
   return prisma.$transaction(async (transaction) => {
     const [organization, submitter, director, workflow] = await Promise.all([
       transaction.organization.findUnique({
@@ -523,14 +577,9 @@ export async function createPaymentVoucherInDatabase(
       }),
     ]);
 
-    if (!organization)
-      throw new Error("Payment Voucher organization was not found.");
-    if (!submitter)
-      throw new Error(
-        "The Payment Voucher submitter was not found in PostgreSQL.",
-      );
-    if (!director)
-      throw new Error("The assigned Director was not found in PostgreSQL.");
+    if (!organization) throw new Error("Payment Voucher organization was not found.");
+    if (!submitter) throw new Error("The Payment Voucher submitter was not found in PostgreSQL.");
+    if (!director) throw new Error("The assigned Director was not found in PostgreSQL.");
 
     await requirePaymentVoucherRequesterMembership(
       transaction,
@@ -540,49 +589,59 @@ export async function createPaymentVoucherInDatabase(
 
     if (fromGoogleSheet) {
       await requireDirectorMembership(transaction, input.organizationId, input.directorId);
-      const subprojects = await loadInvoiceSubprojects(transaction, input.organizationId, input.division);
+      const subprojects = await loadInvoiceSubprojects(
+        transaction,
+        input.organizationId,
+        input.division,
+      );
       if (input.projectSubCode) {
-        if (subprojects.source !== "ADMIN")
-          throw new Error("The selected project has no subprojects configured in Estuary.");
         validateInvoiceSubproject(subprojects, input.projectSubCode);
       }
     }
 
-    const accountCodes = [
-      ...new Set(input.lines.map((line) => line.accountCode)),
-    ];
+    if (input.directorId === input.submitterId)
+      throw new Error("Choose another Director; you cannot approve your own Payment Voucher.");
+    await requireDirectorMembership(transaction, input.organizationId, input.directorId);
+    const accountCodes = [...new Set(input.lines.map((line) => line.accountCode))];
+    const useAccountDirectory = fromGoogleSheet || Boolean(actor?.primaryRole);
     const accounts = await transaction.glAccount.findMany({
       where: {
         organization_id: input.organizationId,
-        code: { in: accountCodes },
-        ...(fromGoogleSheet ? { is_active: true } : {}),
+        ...(useAccountDirectory ? {} : { code: { in: accountCodes } }),
       },
-      select: { id: true, code: true },
+      select: { id: true, code: true, name: true, is_active: true },
     });
+    const accountChoices = resolveBulkAccountOptions(accounts);
     const accountIdByCode = new Map(
-      accounts.map((account) => [account.code, account.id]),
+      accounts
+        .filter((account) => !useAccountDirectory || account.is_active)
+        .map((account) => [account.code, account.id]),
     );
-    if (fromGoogleSheet && accountIdByCode.size !== accountCodes.length) {
-      throw new Error("Choose active account codes in Estuary and reload the Google Sheet.");
-    }
-    const voucherNumber = await nextVoucherNumber(
-      transaction,
-      input.organizationId,
-      now,
-    );
+    if (
+      useAccountDirectory &&
+      accountCodes.some((code) => !accountChoices.options.some((option) => option.value === code))
+    )
+      throw new Error("Choose an available account code and reload the Google Sheet.");
+    const voucherNumber = await nextVoucherNumber(transaction, input.organizationId, now);
     const recipientReference = voucherNumber;
 
-    const [projectManagerId] = await programmeManagerIds(
-      transaction,
-      input.organizationId,
-      [input.division],
-      { allowUnassigned: true },
-    );
+    const [projectManagerId] = actor?.primaryRole
+      ? []
+      : await programmeManagerIds(transaction, input.organizationId, [input.division], {
+        allowUnassigned: true,
+      });
+    const singleManagerId = actor?.primaryRole
+      ? await resolveSinglePaymentVoucherManager(transaction, input, actor)
+      : undefined;
     const snapshot: PaymentVoucherSnapshot = {
+      requesterRole: actor?.primaryRole,
+      workflowVersion: 2,
       division: input.division,
       ...(input.projectSubCode ? { projectSubCode: input.projectSubCode } : {}),
       directorId: input.directorId,
-      projectManagerId,
+      projectManagerId: actor?.primaryRole
+        ? singleManagerId
+        : projectManagerId === input.submitterId ? undefined : projectManagerId,
       pvDate: input.pvDate,
       recipientReference,
       recipientIsMalaysian: input.recipientIsMalaysian,
@@ -596,9 +655,7 @@ export async function createPaymentVoucherInDatabase(
         payment_type: PaymentType.PAYMENT_VOUCHER,
         workflow_definition_id: workflow?.id,
         current_state_code: initialState,
-        current_state_group: submitForApproval
-          ? StateGroup.IN_REVIEW
-          : StateGroup.DRAFT,
+        current_state_group: submitForApproval ? StateGroup.IN_REVIEW : StateGroup.DRAFT,
         current_assignee_id: submitForApproval ? input.directorId : null,
         submission_number: voucherNumber,
         submitted_by_id: input.submitterId,
@@ -685,197 +742,10 @@ export async function createPaymentVoucherInDatabase(
 export async function resubmitPaymentVoucherInDatabase(
   id: string,
   input: CreatePaymentVoucherInput,
-) {
-  const totalAmount = input.lines.reduce(
-    (total, line) => total + line.quantity * line.unitAmount + line.taxAmount,
-    0,
-  );
-
-  if (totalAmount <= 0) {
-    throw new Error("Payment Voucher total must be greater than RM 0.00.");
-  }
-
-  return prisma.$transaction(
-    async (transaction) => {
-      const voucher = await transaction.submission.findFirst({
-        where: {
-          payment_type: PaymentType.PAYMENT_VOUCHER,
-          organization_id: input.organizationId,
-          OR: [{ id }, { submission_number: id }],
-        },
-        include: paymentVoucherInclude,
-      });
-
-      if (!voucher) {
-        throw new Error("Payment Voucher could not be found.");
-      }
-
-      if (voucher.current_state_code !== "REJECTED") {
-        throw new Error("Only a rejected Payment Voucher can be amended.");
-      }
-
-      if (voucher.submitted_by_id !== input.submitterId) {
-        throw new Error(
-          "Only the person who created this Payment Voucher can amend it.",
-        );
-      }
-
-      const [, director] = await Promise.all([
-        requirePaymentVoucherRequesterMembership(
-          transaction,
-          voucher.organization_id,
-          input.submitterId,
-        ),
-        transaction.user.findUnique({
-          where: { id: input.directorId },
-          select: { id: true },
-        }),
-      ]);
-
-      if (!director) {
-        throw new Error("The assigned Director was not found in PostgreSQL.");
-      }
-
-      await requireDirectorMembership(
-        transaction,
-        voucher.organization_id,
-        input.directorId,
-      );
-
-      const accountCodes = [
-        ...new Set(input.lines.map((line) => line.accountCode)),
-      ];
-      const accounts = await transaction.glAccount.findMany({
-        where: {
-          organization_id: voucher.organization_id,
-          code: { in: accountCodes },
-        },
-        select: { id: true, code: true },
-      });
-      const accountIdByCode = new Map(
-        accounts.map((account) => [account.code, account.id]),
-      );
-
-      const recipientReference = voucher.submission_number ?? voucher.id;
-      const [projectManagerId] = await programmeManagerIds(
-        transaction,
-        input.organizationId,
-        [input.division],
-        { allowUnassigned: true },
-      );
-      const snapshot: PaymentVoucherSnapshot = {
-        division: input.division,
-        ...(input.projectSubCode
-          ? { projectSubCode: input.projectSubCode }
-          : {}),
-        directorId: input.directorId,
-        projectManagerId,
-        pvDate: input.pvDate,
-        recipientReference,
-        recipientIsMalaysian: input.recipientIsMalaysian,
-        lines: input.lines,
-      };
-      const nextStepNumber =
-        Math.max(0, ...voucher.approval_steps.map((step) => step.step_number)) +
-        1;
-
-      await transaction.submissionLine.deleteMany({
-        where: { submission_id: voucher.id },
-      });
-
-      await transaction.submissionLine.createMany({
-        data: input.lines.map((line, index) => ({
-          submission_id: voucher.id,
-          line_number: index + 1,
-          description: line.description,
-          amount: new Prisma.Decimal(
-            (line.quantity * line.unitAmount + line.taxAmount).toFixed(2),
-          ),
-          gl_account_id: accountIdByCode.get(line.accountCode),
-        })),
-      });
-
-      await transaction.paymentVoucherDetail.update({
-        where: { submission_id: voucher.id },
-        data: {
-          recipient_name: input.recipientName,
-          recipient_ic: input.recipientIc || null,
-          recipient_email: input.recipientEmail,
-          recipient_bank_name: input.bankName || null,
-          recipient_bank_account: input.bankAccountNumber || null,
-          payment_mode: toPaymentMode(input.paymentMethod),
-          being_text: input.purpose,
-        },
-      });
-
-      await transaction.approvalStep.create({
-        data: {
-          submission_id: voucher.id,
-          step_number: nextStepNumber,
-          required_role: "DIRECTOR",
-          assigned_user_id: input.directorId,
-          status_code: "ACTIVE",
-        },
-      });
-
-      await transaction.submissionTransition.create({
-        data: {
-          submission_id: voucher.id,
-          from_state_code: "REJECTED",
-          action_code: "RESUBMIT",
-          to_state_code: "PENDING_DIRECTOR_APPROVAL",
-          actor_type: ActorType.INTERNAL_USER,
-          actor_user_id: input.submitterId,
-          metadata_json: {
-            snapshot,
-          } as Prisma.InputJsonValue,
-        },
-      });
-
-      const updatedVoucher = await transaction.submission.update({
-        where: { id: voucher.id },
-        data: {
-          current_state_code: "PENDING_DIRECTOR_APPROVAL",
-          current_state_group: StateGroup.IN_REVIEW,
-          current_assignee_id: input.directorId,
-          submitted_at:
-            voucher.transitions.find(
-              (item) =>
-                ["CREATE", "SUBMIT", "RESUBMIT"].includes(item.action_code) &&
-                item.to_state_code === "PENDING_DIRECTOR_APPROVAL",
-            )?.created_at ??
-            voucher.submitted_at ??
-            voucher.created_at,
-          closed_at: null,
-          total_amount: new Prisma.Decimal(totalAmount.toFixed(2)),
-          description: input.purpose,
-        },
-        include: paymentVoucherInclude,
-      });
-
-      await transaction.auditEvent.create({
-        data: {
-          organization_id: voucher.organization_id,
-          submission_id: voucher.id,
-          event_type: "payment_voucher.resubmitted",
-          actor_type: ActorType.INTERNAL_USER,
-          actor_user_id: input.submitterId,
-          payload_json: {
-            voucherNumber: voucher.submission_number,
-            fromState: "REJECTED",
-            toState: "PENDING_DIRECTOR_APPROVAL",
-            totalAmount: totalAmount.toFixed(2),
-          },
-        },
-      });
-
-      return mapStoredPaymentVoucher(updatedVoucher);
-    },
-    {
-      maxWait: 10_000,
-      timeout: 15_000,
-    },
-  );
+): Promise<PaymentVoucherRecord> {
+  void id;
+  void input;
+  throw new Error("Rejected Payment Vouchers are closed. Submit a new Payment Voucher.");
 }
 
 export async function submitDraftPaymentVoucherInDatabase(
@@ -905,36 +775,32 @@ export async function submitDraftPaymentVoucherInDatabase(
       throw new Error("Only a draft Payment Voucher can be submitted.");
     }
 
-    await requirePaymentVoucherRequesterMembership(
-      transaction,
-      voucher.organization_id,
-      staffId,
-    );
+    await requirePaymentVoucherRequesterMembership(transaction, voucher.organization_id, staffId);
 
     const snapshot = readSnapshot(voucher);
-    const [projectManagerId] = snapshot.division
-      ? await programmeManagerIds(
-          transaction,
-          voucher.organization_id,
-          [snapshot.division],
-          { allowUnassigned: true },
-        )
-      : [];
+    if (!isPaymentVoucherCalendarDate(snapshot.pvDate ?? ""))
+      throw new Error("Enter a valid calendar date for the Payment Voucher.");
+    const actor = (await auth())?.user;
+    const projectManagerId = await resolveSinglePaymentVoucherManager(
+      transaction,
+      {
+        organizationId: voucher.organization_id,
+        submitterId: staffId,
+        division: snapshot.division || "",
+      },
+      actor,
+    );
     const directorId = snapshot.directorId?.trim();
 
     if (!directorId) {
       throw new Error("The draft has no assigned Director.");
     }
 
-    await requireDirectorMembership(
-      transaction,
-      voucher.organization_id,
-      directorId,
-    );
+    if (directorId === staffId)
+      throw new Error("Choose another Director; you cannot approve your own Payment Voucher.");
+    await requireDirectorMembership(transaction, voucher.organization_id, directorId);
 
-    const approvalStep = voucher.approval_steps.find(
-      (step) => step.required_role === "DIRECTOR",
-    );
+    const approvalStep = voucher.approval_steps.find((step) => step.required_role === "DIRECTOR");
 
     if (!approvalStep) {
       throw new Error("The draft has no Director approval step.");
@@ -959,7 +825,12 @@ export async function submitDraftPaymentVoucherInDatabase(
         actor_type: ActorType.INTERNAL_USER,
         actor_user_id: staffId,
         metadata_json: {
-          snapshot: { ...snapshot, projectManagerId },
+          snapshot: {
+            ...snapshot,
+            projectManagerId,
+            requesterRole: actor?.primaryRole,
+            workflowVersion: 2,
+          },
         } as Prisma.InputJsonValue,
       },
     });
@@ -1019,9 +890,7 @@ async function requireDirectorMembership(
   });
 
   if (!membership) {
-    throw new Error(
-      "The approving user is not an active Director for this organization.",
-    );
+    throw new Error("The approving user is not an active Director for this organization.");
   }
 
   return membership;
@@ -1045,9 +914,7 @@ async function requireManagerMembership(
   });
 
   if (!membership) {
-    throw new Error(
-      "The viewing user is not an active member of this organization.",
-    );
+    throw new Error("The viewing user is not an active member of this organization.");
   }
 
   return membership;
@@ -1057,7 +924,13 @@ async function requireFinanceMembership(
   transaction: Prisma.TransactionClient,
   organizationId: string,
   financeId: string,
+  requesterId?: string,
 ) {
+  const actor = (await auth())?.user;
+  if (!actor || actor.userId !== financeId || actor.organizationId !== organizationId)
+    throw new Error("Sign in as an active Finance Administrator for this organization.");
+  if (requesterId === financeId)
+    throw new Error("Another Finance user must process this Payment Voucher.");
   const membership = await transaction.userOrgMembership.findFirst({
     where: {
       organization_id: organizationId,
@@ -1089,6 +962,9 @@ async function requireRequesterMembership(
   organizationId: string,
   requesterId: string,
 ) {
+  const actor = (await auth())?.user;
+  if (!actor || actor.userId !== requesterId || actor.organizationId !== organizationId)
+    throw new Error("Only the original submitter can manage this Payment Voucher.");
   const membership = await transaction.userOrgMembership.findFirst({
     where: {
       organization_id: organizationId,
@@ -1102,9 +978,7 @@ async function requireRequesterMembership(
   });
 
   if (!membership) {
-    throw new Error(
-      "The original requester is not an active member of this organization.",
-    );
+    throw new Error("The original requester is not an active member of this organization.");
   }
 
   return membership;
@@ -1112,9 +986,7 @@ async function requireRequesterMembership(
 
 export class PaymentVoucherRequesterMembershipError extends Error {
   constructor() {
-    super(
-      "Only active Staff, Manager or Finance members can request a Payment Voucher.",
-    );
+    super("Only active Staff, Manager, Director or Finance members can request a Payment Voucher.");
   }
 }
 
@@ -1131,7 +1003,7 @@ export function findPaymentVoucherRequesterMembership(
       is_active: true,
       membership_status: "ACTIVE",
       OR: [
-        { roles: { some: { role: { in: ["STAFF", "MANAGER", "FINANCE_ADMIN"] } } } },
+        { roles: { some: { role: { in: ["STAFF", "MANAGER", "DIRECTOR", "FINANCE_ADMIN"] } } } },
         {
           managed_projects: {
             some: {
@@ -1184,20 +1056,14 @@ export async function markPaymentVoucherManagerViewedInDatabase(
 
     const snapshot = readSnapshot(voucher);
 
-    const assignedProjectManagerId = normalizeProjectManagerId(
-      snapshot.projectManagerId,
-    );
+    const assignedProjectManagerId = normalizeProjectManagerId(snapshot.projectManagerId);
 
     if (!assignedProjectManagerId) {
-      throw new Error(
-        "This Payment Voucher does not have an assigned Project Manager.",
-      );
+      throw new Error("This Payment Voucher does not have an assigned Project Manager.");
     }
 
     if (assignedProjectManagerId !== managerId) {
-      throw new Error(
-        "This Payment Voucher is assigned to another Project Manager.",
-      );
+      throw new Error("This Payment Voucher is assigned to another Project Manager.");
     }
 
     if (
@@ -1205,15 +1071,12 @@ export async function markPaymentVoucherManagerViewedInDatabase(
       voucher.current_state_code === "PENDING_DIRECTOR_APPROVAL" ||
       voucher.current_state_code === "REJECTED"
     ) {
-      throw new Error(
-        "The Project Manager can view the voucher only after Director approval.",
-      );
+      throw new Error("The Project Manager can view the voucher only after Director approval.");
     }
 
     const alreadyViewed = voucher.transitions.some(
       (transition) =>
-        transition.action_code === "MANAGER_PREVIEW" &&
-        transition.actor_user_id === managerId,
+        transition.action_code === "MANAGER_PREVIEW" && transition.actor_user_id === managerId,
     );
 
     if (alreadyViewed) {
@@ -1290,15 +1153,14 @@ export async function startPaymentVoucherFinanceProcessingInDatabase(
     }
 
     if (voucher.current_state_code !== "APPROVED_FOR_PAYMENT") {
-      throw new Error(
-        "Only a Director-approved Payment Voucher can enter Finance processing.",
-      );
+      throw new Error("Only a Director-approved Payment Voucher can enter Finance processing.");
     }
 
     const membership = await requireFinanceMembership(
       transaction,
       voucher.organization_id,
       financeId,
+      voucher.submitted_by_id,
     );
 
     await transaction.submissionTransition.create({
@@ -1342,10 +1204,7 @@ export async function startPaymentVoucherFinanceProcessingInDatabase(
   });
 }
 
-export async function readPaymentVoucherProofInDatabase(
-  id: string,
-  financeId: string,
-) {
+export async function readPaymentVoucherProofInDatabase(id: string, financeId: string) {
   const document = await prisma.$transaction(async (tx) => {
     const voucher = await tx.submission.findFirst({
       where: {
@@ -1356,13 +1215,7 @@ export async function readPaymentVoucherProofInDatabase(
     });
     if (!voucher) throw new Error("Payment Voucher could not be found.");
     const mapped = mapStoredPaymentVoucher(voucher);
-    if (
-      [
-        voucher.submitted_by_id,
-        mapped.directorId,
-        mapped.projectManagerId,
-      ].includes(financeId)
-    ) {
+    if ([voucher.submitted_by_id, mapped.directorId, mapped.projectManagerId].includes(financeId)) {
       await requireRequesterMembership(tx, voucher.organization_id, financeId);
     } else {
       await requireFinanceMembership(tx, voucher.organization_id, financeId);
@@ -1374,15 +1227,12 @@ export async function readPaymentVoucherProofInDatabase(
   });
   const root = path.resolve(
     process.env.ESTUARY_PRIVATE_STORAGE_ROOT ??
-      (process.env.NODE_ENV === "production"
-        ? path.join(tmpdir(), "estuary-private")
-        : path.join(process.cwd(), "runtime", "private")),
+    (process.env.NODE_ENV === "production"
+      ? path.join(tmpdir(), "estuary-private")
+      : path.join(process.cwd(), "runtime", "private")),
   );
   const target = path.resolve(root, document.storage_key);
-  if (
-    !target.startsWith(root + path.sep) ||
-    document.storage_bucket !== "local-private"
-  )
+  if (!target.startsWith(root + path.sep) || document.storage_bucket !== "local-private")
     throw new Error("This proof storage location is not supported.");
   return { bytes: await readFile(target), mimeType: document.mime_type };
 }
@@ -1397,17 +1247,12 @@ export async function uploadPaymentVoucherProofInDatabase(
     "image/png": "png",
     "image/jpeg": "jpg",
   };
-  if (
-    !extensions[file.mimeType] ||
-    !file.bytes.length ||
-    file.bytes.length > 10 * 1024 * 1024
-  )
-    throw new Error("Proof must be PDF, JPG or PNG, maximum 10 MB.");
+  assertVoucherFile(file, 10 * 1024 * 1024);
   const root = path.resolve(
     process.env.ESTUARY_PRIVATE_STORAGE_ROOT ??
-      (process.env.NODE_ENV === "production"
-        ? path.join(tmpdir(), "estuary-private")
-        : path.join(process.cwd(), "runtime", "private")),
+    (process.env.NODE_ENV === "production"
+      ? path.join(tmpdir(), "estuary-private")
+      : path.join(process.cwd(), "runtime", "private")),
   );
   const storageKey = `payment-vouchers/proofs/${randomBytes(20).toString("hex")}.${extensions[file.mimeType]}`;
   const filePath = path.join(root, storageKey);
@@ -1423,9 +1268,7 @@ export async function uploadPaymentVoucherProofInDatabase(
       });
       if (!voucher) throw new Error("Payment Voucher could not be found.");
       if (
-        !["APPROVED_IN_BANK", "PENDING_FINANCE_VERIFICATION"].includes(
-          voucher.current_state_code,
-        )
+        !["APPROVED_IN_BANK", "PENDING_FINANCE_VERIFICATION"].includes(voucher.current_state_code)
       )
         throw new Error(
           "Upload proof after bank approval and before PV generation, or during final verification.",
@@ -1434,6 +1277,7 @@ export async function uploadPaymentVoucherProofInDatabase(
         tx,
         voucher.organization_id,
         financeId,
+        voucher.submitted_by_id,
       );
       await mkdir(path.dirname(filePath), { recursive: true });
       await writeFile(filePath, file.bytes, { flag: "wx" });
@@ -1522,15 +1366,11 @@ export async function savePaymentVoucherFinanceInformationInDatabase(
     const paymentReference = voucher.submission_number?.trim();
 
     if (!paymentReference) {
-      throw new Error(
-        "The Payment Voucher number is required before Finance can process it.",
-      );
+      throw new Error("The Payment Voucher number is required before Finance can process it.");
     }
 
-    const isInitialPaymentStage =
-      voucher.current_state_code === "FINANCE_PROCESSING";
-    const isFinalVerificationStage =
-      voucher.current_state_code === "PENDING_FINANCE_VERIFICATION";
+    const isInitialPaymentStage = voucher.current_state_code === "FINANCE_PROCESSING";
+    const isFinalVerificationStage = voucher.current_state_code === "PENDING_FINANCE_VERIFICATION";
 
     if (!isInitialPaymentStage && !isFinalVerificationStage) {
       throw new Error(
@@ -1539,20 +1379,16 @@ export async function savePaymentVoucherFinanceInformationInDatabase(
     }
 
     if (isFinalVerificationStage && !paymentProofFileName) {
-      throw new Error(
-        "Upload the payment transaction proof before archiving the Payment Voucher.",
-      );
+      throw new Error("Upload the payment transaction proof before archiving the Payment Voucher.");
     }
 
     const membership = await requireFinanceMembership(
       transaction,
       voucher.organization_id,
       input.financeId,
+      voucher.submitted_by_id,
     );
-    const existingFinanceTransition = findTransition(
-      voucher,
-      "SAVE_PAYMENT_INFORMATION",
-    );
+    const existingFinanceTransition = findTransition(voucher, "SAVE_PAYMENT_INFORMATION");
     const existingFinanceMetadata = existingFinanceTransition?.metadata_json;
 
     if (isInitialPaymentStage) {
@@ -1578,7 +1414,7 @@ export async function savePaymentVoucherFinanceInformationInDatabase(
           paymentRemarks:
             paymentRemarks ||
             (isRecord(existingFinanceMetadata) &&
-            typeof existingFinanceMetadata.paymentRemarks === "string"
+              typeof existingFinanceMetadata.paymentRemarks === "string"
               ? existingFinanceMetadata.paymentRemarks
               : undefined),
           paymentProofFileName,
@@ -1619,10 +1455,7 @@ export async function savePaymentVoucherFinanceInformationInDatabase(
   });
 }
 
-export async function markPaymentVoucherPaymentProcessedInDatabase(
-  id: string,
-  financeId: string,
-) {
+export async function markPaymentVoucherPaymentProcessedInDatabase(id: string, financeId: string) {
   return bankTransaction(async (transaction) => {
     await assertBankReservation(transaction, id);
     const voucher = await transaction.submission.findFirst({
@@ -1636,10 +1469,7 @@ export async function markPaymentVoucherPaymentProcessedInDatabase(
     if (voucher.current_state_code !== "FINANCE_PROCESSING") {
       throw new Error("Only a Finance-processing PV can be marked as paid.");
     }
-    if (
-      !voucher.pv_detail?.paid_at ||
-      !voucher.pv_detail.paid_reference?.trim()
-    ) {
+    if (!voucher.pv_detail?.paid_at || !voucher.pv_detail.paid_reference?.trim()) {
       throw new Error(
         "Save the payment date and reference before marking the payment as processed.",
       );
@@ -1648,6 +1478,7 @@ export async function markPaymentVoucherPaymentProcessedInDatabase(
       transaction,
       voucher.organization_id,
       financeId,
+      voucher.submitted_by_id,
     );
     const directorStep = [...voucher.approval_steps]
       .reverse()
@@ -1693,10 +1524,7 @@ export async function markPaymentVoucherPaymentProcessedInDatabase(
   });
 }
 
-export async function approvePaymentVoucherInBankInDatabase(
-  id: string,
-  directorId: string,
-) {
+export async function approvePaymentVoucherInBankInDatabase(id: string, directorId: string) {
   return prisma.$transaction(async (transaction) => {
     const voucher = await transaction.submission.findFirst({
       where: {
@@ -1713,10 +1541,10 @@ export async function approvePaymentVoucherInBankInDatabase(
       .reverse()
       .find((step) => step.required_role === "DIRECTOR");
     if (directorStep?.assigned_user_id !== directorId) {
-      throw new Error(
-        "Only the assigned Director can approve this bank payment.",
-      );
+      throw new Error("Only the assigned Director can approve this bank payment.");
     }
+    if (voucher.submitted_by_id === directorId)
+      throw new Error("Another Director must review this Payment Voucher.");
     const membership = await requireDirectorMembership(
       transaction,
       voucher.organization_id,
@@ -1784,9 +1612,7 @@ export async function returnPaymentVoucherFromBankToFinanceInDatabase(
       .reverse()
       .find((step) => step.required_role === "DIRECTOR");
     if (directorStep?.assigned_user_id !== directorId) {
-      throw new Error(
-        "Only the assigned Director can return this bank payment.",
-      );
+      throw new Error("Only the assigned Director can return this bank payment.");
     }
     const membership = await requireDirectorMembership(
       transaction,
@@ -1834,10 +1660,7 @@ export async function returnPaymentVoucherFromBankToFinanceInDatabase(
   });
 }
 
-export async function recordPaymentVoucherPdfGeneratedInDatabase(
-  id: string,
-  financeId: string,
-) {
+export async function recordPaymentVoucherPdfGeneratedInDatabase(id: string, financeId: string) {
   return prisma.$transaction(async (transaction) => {
     const voucher = await transaction.submission.findFirst({
       where: {
@@ -1852,24 +1675,18 @@ export async function recordPaymentVoucherPdfGeneratedInDatabase(
     }
 
     if (voucher.current_state_code !== "APPROVED_IN_BANK") {
-      throw new Error(
-        "The PV PDF can only be generated after Director bank approval.",
-      );
+      throw new Error("The PV PDF can only be generated after Director bank approval.");
     }
 
     if (!documentFor(voucher, "PAYMENT_PROOF"))
-      throw new Error(
-        "Upload the payment transaction proof before generating the PV.",
-      );
+      throw new Error("Upload the payment transaction proof before generating the PV.");
 
     if (!voucher.pv_detail?.paid_at) {
       throw new Error("Save the payment date before generating the PV PDF.");
     }
 
     if (!voucher.pv_detail.paid_reference?.trim()) {
-      throw new Error(
-        "Save the payment reference before generating the PV PDF.",
-      );
+      throw new Error("Save the payment reference before generating the PV PDF.");
     }
 
     const directorApproved = voucher.transitions.some(
@@ -1884,7 +1701,9 @@ export async function recordPaymentVoucherPdfGeneratedInDatabase(
       transaction,
       voucher.organization_id,
       financeId,
+      voucher.submitted_by_id,
     );
+    await assertStoredVoucherFile(voucher, "PAYMENT_PROOF");
     const generatedPdfFileName = `${voucher.submission_number ?? voucher.id}.pdf`;
 
     await transaction.submissionTransition.create({
@@ -1952,20 +1771,14 @@ export async function issuePaymentVoucherRecipientLinkInDatabase(
     }
 
     if (voucher.submitted_by_id !== requesterId) {
-      throw new Error(
-        "Only the original submitter can issue the recipient link.",
-      );
+      throw new Error("Only the original submitter can issue the recipient link.");
     }
 
     if (voucher.current_state_code !== "AWAITING_RECIPIENT_SIGNATURE") {
-      throw new Error(
-        "The recipient link can only be issued while awaiting recipient signature.",
-      );
+      throw new Error("The recipient link can only be issued while awaiting recipient signature.");
     }
 
-    if (!voucher.pv_detail?.recipient_email.trim()) {
-      throw new Error("The recipient email address is missing.");
-    }
+    if (!voucher.pv_detail) throw new Error("Payment Voucher recipient details are missing.");
 
     const membership = await requireRequesterMembership(
       transaction,
@@ -2012,9 +1825,7 @@ export async function issuePaymentVoucherRecipientLinkInDatabase(
         metadata_json: {
           tokenId: tokenRecord.id,
           expiresAt: expiresAt.toISOString(),
-          recipientEmail: voucher.pv_detail.recipient_email
-            .trim()
-            .toLowerCase(),
+          recipientEmail: voucher.pv_detail.recipient_email.trim().toLowerCase(),
         },
       },
     });
@@ -2039,9 +1850,7 @@ export async function issuePaymentVoucherRecipientLinkInDatabase(
           voucherNumber: voucher.submission_number,
           tokenId: tokenRecord.id,
           expiresAt: expiresAt.toISOString(),
-          recipientEmail: voucher.pv_detail.recipient_email
-            .trim()
-            .toLowerCase(),
+          recipientEmail: voucher.pv_detail.recipient_email.trim().toLowerCase(),
         },
       },
     });
@@ -2054,9 +1863,7 @@ export async function issuePaymentVoucherRecipientLinkInDatabase(
   });
 }
 
-export async function getPaymentVoucherByRecipientTokenFromDatabase(
-  token: string,
-) {
+export async function getPaymentVoucherByRecipientTokenFromDatabase(token: string) {
   const normalizedToken = token.trim();
 
   if (!normalizedToken) {
@@ -2069,18 +1876,12 @@ export async function getPaymentVoucherByRecipientTokenFromDatabase(
     },
   });
 
-  if (
-    !tokenRecord ||
-    tokenRecord.token_type !== "SIGNATURE_REQUEST" ||
-    tokenRecord.revoked_at
-  ) {
+  if (!tokenRecord || tokenRecord.token_type !== "SIGNATURE_REQUEST" || tokenRecord.revoked_at) {
     throw new Error("The recipient link is invalid or has been replaced.");
   }
 
   if (tokenRecord.expires_at.getTime() <= Date.now()) {
-    throw new Error(
-      "This secure recipient link has expired. Please contact the requester.",
-    );
+    throw new Error("This secure recipient link has expired. Please contact the requester.");
   }
 
   const voucher = await prisma.submission.findFirst({
@@ -2118,15 +1919,10 @@ export async function submitPaymentVoucherRecipientSignatureInDatabase(
   }
 
   if (!input.confirmedPaymentReceived) {
-    throw new Error(
-      "Please confirm that the payment was received and the information is correct.",
-    );
+    throw new Error("Please confirm that the payment was received and the information is correct.");
   }
 
-  if (
-    !signatureFileName ||
-    !/^data:image\/(png|jpeg);base64,/i.test(signatureDataUrl)
-  ) {
+  if (!signatureFileName || !/^data:image\/(png|jpeg);base64,/i.test(signatureDataUrl)) {
     throw new Error("Please upload a valid PNG or JPG signature image.");
   }
 
@@ -2134,6 +1930,7 @@ export async function submitPaymentVoucherRecipientSignatureInDatabase(
     throw new Error("The signature image must be smaller than 2 MB.");
   }
 
+  assertVoucherDataUrl(signatureFileName, signatureDataUrl, "IMAGE");
   return prisma.$transaction(async (transaction) => {
     const tokenRecord = await transaction.externalActionToken.findUnique({
       where: {
@@ -2147,15 +1944,11 @@ export async function submitPaymentVoucherRecipientSignatureInDatabase(
       tokenRecord.revoked_at ||
       tokenRecord.used_at
     ) {
-      throw new Error(
-        "The recipient link is invalid or has already been used.",
-      );
+      throw new Error("The recipient link is invalid or has already been used.");
     }
 
     if (tokenRecord.expires_at.getTime() <= Date.now()) {
-      throw new Error(
-        "This secure recipient link has expired. Please contact the requester.",
-      );
+      throw new Error("This secure recipient link has expired. Please contact the requester.");
     }
 
     const voucher = await transaction.submission.findFirst({
@@ -2174,15 +1967,11 @@ export async function submitPaymentVoucherRecipientSignatureInDatabase(
       voucher.pv_detail.recipient_email.trim().toLowerCase() !==
       tokenRecord.bound_email.trim().toLowerCase()
     ) {
-      throw new Error(
-        "The recipient link does not match this Payment Voucher.",
-      );
+      throw new Error("The recipient link does not match this Payment Voucher.");
     }
 
     if (voucher.current_state_code !== "AWAITING_RECIPIENT_SIGNATURE") {
-      throw new Error(
-        "This Payment Voucher is not currently awaiting a recipient signature.",
-      );
+      throw new Error("This Payment Voucher is not currently awaiting a recipient signature.");
     }
 
     const now = new Date();
@@ -2198,8 +1987,7 @@ export async function submitPaymentVoucherRecipientSignatureInDatabase(
       where: { submission_id: voucher.id },
       data: {
         signature_method: "DIGITAL",
-        signature_requested_at:
-          voucher.pv_detail.signature_requested_at ?? tokenRecord.created_at,
+        signature_requested_at: voucher.pv_detail.signature_requested_at ?? tokenRecord.created_at,
         signature_collected_at: now,
       },
     });
@@ -2255,9 +2043,7 @@ export async function submitPaymentVoucherRecipientSignatureInDatabase(
   });
 }
 
-function validateManualSignedPaymentVoucher(
-  input: ManualSignedPaymentVoucherInput,
-) {
+function validateManualSignedPaymentVoucher(input: ManualSignedPaymentVoucherInput) {
   const fileName = input.fileName.trim();
   const dataUrl = input.dataUrl.trim();
 
@@ -2268,9 +2054,7 @@ function validateManualSignedPaymentVoucher(
   }
 
   if (!fileName.toLowerCase().endsWith(".pdf")) {
-    throw new Error(
-      "Please upload the manually signed Payment Voucher as a PDF file.",
-    );
+    throw new Error("Please upload the manually signed Payment Voucher as a PDF file.");
   }
 
   if (!/^data:application\/pdf;base64,/i.test(dataUrl)) {
@@ -2285,6 +2069,7 @@ function validateManualSignedPaymentVoucher(
     throw new Error("The signed PDF must be smaller than 2.5 MB.");
   }
 
+  assertVoucherDataUrl(fileName, dataUrl, "PDF");
   return { fileName, dataUrl };
 }
 
@@ -2310,15 +2095,11 @@ export async function submitManualSignedPaymentVoucherByRecipientInDatabase(
       tokenRecord.revoked_at ||
       tokenRecord.used_at
     ) {
-      throw new Error(
-        "The recipient link is invalid or has already been used.",
-      );
+      throw new Error("The recipient link is invalid or has already been used.");
     }
 
     if (tokenRecord.expires_at.getTime() <= Date.now()) {
-      throw new Error(
-        "This secure recipient link has expired. Please contact the requester.",
-      );
+      throw new Error("This secure recipient link has expired. Please contact the requester.");
     }
 
     const voucher = await transaction.submission.findFirst({
@@ -2337,15 +2118,11 @@ export async function submitManualSignedPaymentVoucherByRecipientInDatabase(
       voucher.pv_detail.recipient_email.trim().toLowerCase() !==
       tokenRecord.bound_email.trim().toLowerCase()
     ) {
-      throw new Error(
-        "The recipient link does not match this Payment Voucher.",
-      );
+      throw new Error("The recipient link does not match this Payment Voucher.");
     }
 
     if (voucher.current_state_code !== "AWAITING_RECIPIENT_SIGNATURE") {
-      throw new Error(
-        "This Payment Voucher is not currently awaiting a recipient signature.",
-      );
+      throw new Error("This Payment Voucher is not currently awaiting a recipient signature.");
     }
 
     const now = new Date();
@@ -2361,8 +2138,7 @@ export async function submitManualSignedPaymentVoucherByRecipientInDatabase(
       where: { submission_id: voucher.id },
       data: {
         signature_method: "UPLOAD",
-        signature_requested_at:
-          voucher.pv_detail.signature_requested_at ?? tokenRecord.created_at,
+        signature_requested_at: voucher.pv_detail.signature_requested_at ?? tokenRecord.created_at,
         signature_collected_at: now,
       },
     });
@@ -2447,9 +2223,7 @@ export async function uploadManualSignedPaymentVoucherByStaffInDatabase(
     }
 
     if (voucher.current_state_code !== "AWAITING_RECIPIENT_SIGNATURE") {
-      throw new Error(
-        "This Payment Voucher is not currently awaiting a recipient signature.",
-      );
+      throw new Error("This Payment Voucher is not currently awaiting a recipient signature.");
     }
 
     const membership = await requireRequesterMembership(
@@ -2570,9 +2344,7 @@ export async function confirmRecipientSignedPaymentVoucherInDatabase(
     }
 
     if (voucher.current_state_code !== "AWAITING_STAFF_CONFIRMATION") {
-      throw new Error(
-        "This Payment Voucher is not currently awaiting requester confirmation.",
-      );
+      throw new Error("This Payment Voucher is not currently awaiting requester confirmation.");
     }
 
     if (!voucher.pv_detail.signature_collected_at) {
@@ -2584,6 +2356,7 @@ export async function confirmRecipientSignedPaymentVoucherInDatabase(
       voucher.organization_id,
       requesterId,
     );
+    await assertCurrentSignedVoucher(voucher);
     const now = new Date();
 
     await transaction.paymentVoucherDetail.update({
@@ -2604,8 +2377,7 @@ export async function confirmRecipientSignedPaymentVoucherInDatabase(
         actor_membership_id: membership.id,
         metadata_json: {
           signatureMethod: voucher.pv_detail.signature_method,
-          recipientSignedAt:
-            voucher.pv_detail.signature_collected_at.toISOString(),
+          recipientSignedAt: voucher.pv_detail.signature_collected_at.toISOString(),
         },
       },
     });
@@ -2640,10 +2412,7 @@ export async function confirmRecipientSignedPaymentVoucherInDatabase(
   });
 }
 
-export async function completePaymentVoucherInDatabase(
-  id: string,
-  financeId: string,
-) {
+export async function completePaymentVoucherInDatabase(id: string, financeId: string) {
   return prisma.$transaction(async (transaction) => {
     const voucher = await transaction.submission.findFirst({
       where: {
@@ -2658,39 +2427,29 @@ export async function completePaymentVoucherInDatabase(
     }
 
     if (voucher.current_state_code !== "PENDING_FINANCE_VERIFICATION") {
-      throw new Error(
-        "Only a Payment Voucher pending Finance verification can be completed.",
-      );
+      throw new Error("Only a Payment Voucher pending Finance verification can be completed.");
     }
 
-    if (
-      !voucher.pv_detail.signature_collected_at ||
-      !voucher.pv_detail.signature_verified_at
-    ) {
+    if (!voucher.pv_detail.signature_collected_at || !voucher.pv_detail.signature_verified_at) {
       throw new Error(
         "The recipient signature must be collected and confirmed by the original requester first.",
       );
     }
 
-    const proofTransition = findTransition(voucher, "SAVE_PAYMENT_INFORMATION");
-    const proofMetadata = proofTransition?.metadata_json;
-    const hasTransactionProof =
-      Boolean(documentFor(voucher, "PAYMENT_PROOF")) &&
-      isRecord(proofMetadata) &&
-      typeof proofMetadata.paymentProofFileName === "string" &&
-      proofMetadata.paymentProofFileName.trim().length > 0;
-
-    if (!hasTransactionProof) {
-      throw new Error(
-        "Upload the payment transaction proof before archiving the Payment Voucher.",
-      );
+    // The original stored evidence is authoritative; final verification must not require
+    // re-uploading proof or repeating the payment-information form after signing.
+    if (!documentFor(voucher, "PAYMENT_PROOF")) {
+      throw new Error("The original payment transaction proof is missing. Resolve the payment record before archival.");
     }
 
     const membership = await requireFinanceMembership(
       transaction,
       voucher.organization_id,
       financeId,
+      voucher.submitted_by_id,
     );
+    await assertCurrentSignedVoucher(voucher);
+    await assertStoredVoucherFile(voucher, "PAYMENT_PROOF");
     const now = new Date();
 
     await transaction.submissionTransition.create({
@@ -2703,10 +2462,8 @@ export async function completePaymentVoucherInDatabase(
         actor_user_id: financeId,
         actor_membership_id: membership.id,
         metadata_json: {
-          recipientSignedAt:
-            voucher.pv_detail.signature_collected_at.toISOString(),
-          staffConfirmedAt:
-            voucher.pv_detail.signature_verified_at.toISOString(),
+          recipientSignedAt: voucher.pv_detail.signature_collected_at.toISOString(),
+          staffConfirmedAt: voucher.pv_detail.signature_verified_at.toISOString(),
         },
       },
     });
@@ -2759,9 +2516,7 @@ export async function markPaymentVoucherInactiveInDatabase(
   const normalizedRemarks = remarks.trim();
 
   if (normalizedRemarks.length < 5) {
-    throw new Error(
-      "Please provide a clear reason for marking this Payment Voucher as inactive.",
-    );
+    throw new Error("Please provide a clear reason for marking this Payment Voucher as inactive.");
   }
 
   return prisma.$transaction(async (transaction) => {
@@ -2777,10 +2532,7 @@ export async function markPaymentVoucherInactiveInDatabase(
       throw new Error("Payment Voucher could not be found.");
     }
 
-    const rejectableFinanceStates = [
-      "APPROVED_FOR_PAYMENT",
-      "FINANCE_PROCESSING",
-    ];
+    const rejectableFinanceStates = ["APPROVED_FOR_PAYMENT", "FINANCE_PROCESSING"];
 
     if (!rejectableFinanceStates.includes(voucher.current_state_code)) {
       throw new Error(
@@ -2794,6 +2546,7 @@ export async function markPaymentVoucherInactiveInDatabase(
       transaction,
       voucher.organization_id,
       financeId,
+      voucher.submitted_by_id,
     );
     const now = new Date();
 
@@ -2801,8 +2554,8 @@ export async function markPaymentVoucherInactiveInDatabase(
       data: {
         submission_id: voucher.id,
         from_state_code: fromState,
-        action_code: "MARK_INACTIVE",
-        to_state_code: "INACTIVE",
+        action_code: "REJECT",
+        to_state_code: "REJECTED",
         actor_type: ActorType.INTERNAL_USER,
         actor_user_id: financeId,
         actor_membership_id: membership.id,
@@ -2823,8 +2576,8 @@ export async function markPaymentVoucherInactiveInDatabase(
     const updatedVoucher = await transaction.submission.update({
       where: { id: voucher.id },
       data: {
-        current_state_code: "INACTIVE",
-        current_state_group: StateGroup.VOIDED,
+        current_state_code: "REJECTED",
+        current_state_group: StateGroup.REJECTED,
         current_assignee_id: null,
         closed_at: now,
       },
@@ -2835,14 +2588,14 @@ export async function markPaymentVoucherInactiveInDatabase(
       data: {
         organization_id: voucher.organization_id,
         submission_id: voucher.id,
-        event_type: "payment_voucher.marked_inactive",
+        event_type: "payment_voucher.rejected_by_finance",
         actor_type: ActorType.INTERNAL_USER,
         actor_user_id: financeId,
         payload_json: {
           voucherNumber: voucher.submission_number,
           remarks: normalizedRemarks,
           fromState,
-          toState: "INACTIVE",
+          toState: "REJECTED",
         },
       },
     });
@@ -2859,9 +2612,7 @@ export async function returnPaymentVoucherForNewSignatureInDatabase(
   const normalizedRemarks = remarks.trim();
 
   if (normalizedRemarks.length < 5) {
-    throw new Error(
-      "Please provide a clear reason for returning the signed Payment Voucher.",
-    );
+    throw new Error("Please provide a clear reason for returning the signed Payment Voucher.");
   }
 
   return prisma.$transaction(async (transaction) => {
@@ -2878,15 +2629,14 @@ export async function returnPaymentVoucherForNewSignatureInDatabase(
     }
 
     if (voucher.current_state_code !== "PENDING_FINANCE_VERIFICATION") {
-      throw new Error(
-        "Only a Payment Voucher pending Finance verification can be returned.",
-      );
+      throw new Error("Only a Payment Voucher pending Finance verification can be returned.");
     }
 
     const membership = await requireFinanceMembership(
       transaction,
       voucher.organization_id,
       financeId,
+      voucher.submitted_by_id,
     );
     const now = new Date();
 
@@ -2959,6 +2709,8 @@ export async function approvePaymentVoucherInDatabase(
   directorId: string,
   signatureKey: string,
 ) {
+  const actor = (await auth())?.user;
+  if (!actor || actor.userId !== directorId) throw new Error("Sign in as the assigned Director.");
   return prisma.$transaction(async (transaction) => {
     const voucher = await transaction.submission.findFirst({
       where: {
@@ -2973,20 +2725,21 @@ export async function approvePaymentVoucherInDatabase(
     }
 
     if (voucher.current_state_code !== "PENDING_DIRECTOR_APPROVAL") {
-      throw new Error(
-        "Only a Payment Voucher pending Director approval can be approved.",
-      );
+      throw new Error("Only a Payment Voucher pending Director approval can be approved.");
     }
 
     const approvalStep = voucher.approval_steps.find(
-      (step) =>
-        step.required_role === "DIRECTOR" && step.status_code === "ACTIVE",
+      (step) => step.required_role === "DIRECTOR" && step.status_code === "ACTIVE",
     );
 
     if (!approvalStep || approvalStep.assigned_user_id !== directorId) {
       throw new Error("This Payment Voucher is assigned to another Director.");
     }
 
+    if (voucher.submitted_by_id === directorId)
+      throw new Error("Another Director must review this Payment Voucher.");
+    if (actor.organizationId !== voucher.organization_id)
+      throw new Error("Sign in to the request organization.");
     const membership = await requireDirectorMembership(
       transaction,
       voucher.organization_id,
@@ -2994,9 +2747,7 @@ export async function approvePaymentVoucherInDatabase(
     );
 
     if (!membership.signature_url) {
-      throw new Error(
-        "Upload your signature in Settings before approving this Payment Voucher.",
-      );
+      throw new Error("Upload your signature in Settings before approving this Payment Voucher.");
     }
 
     const signatureDocument = await transaction.document.findFirst({
@@ -3081,11 +2832,11 @@ export async function rejectPaymentVoucherInDatabase(
   const normalizedRemarks = remarks.trim();
 
   if (normalizedRemarks.length < 5) {
-    throw new Error(
-      "Please provide a clear reason for rejecting this Payment Voucher.",
-    );
+    throw new Error("Please provide a clear reason for rejecting this Payment Voucher.");
   }
 
+  const actor = (await auth())?.user;
+  if (!actor || actor.userId !== directorId) throw new Error("Sign in as the assigned Director.");
   return prisma.$transaction(async (transaction) => {
     const voucher = await transaction.submission.findFirst({
       where: {
@@ -3100,20 +2851,21 @@ export async function rejectPaymentVoucherInDatabase(
     }
 
     if (voucher.current_state_code !== "PENDING_DIRECTOR_APPROVAL") {
-      throw new Error(
-        "Only a Payment Voucher pending Director approval can be rejected.",
-      );
+      throw new Error("Only a Payment Voucher pending Director approval can be rejected.");
     }
 
     const approvalStep = voucher.approval_steps.find(
-      (step) =>
-        step.required_role === "DIRECTOR" && step.status_code === "ACTIVE",
+      (step) => step.required_role === "DIRECTOR" && step.status_code === "ACTIVE",
     );
 
     if (!approvalStep || approvalStep.assigned_user_id !== directorId) {
       throw new Error("This Payment Voucher is assigned to another Director.");
     }
 
+    if (voucher.submitted_by_id === directorId)
+      throw new Error("Another Director must review this Payment Voucher.");
+    if (actor.organizationId !== voucher.organization_id)
+      throw new Error("Sign in to the request organization.");
     const membership = await requireDirectorMembership(
       transaction,
       voucher.organization_id,
@@ -3152,7 +2904,8 @@ export async function rejectPaymentVoucherInDatabase(
       data: {
         current_state_code: "REJECTED",
         current_state_group: StateGroup.REJECTED,
-        current_assignee_id: voucher.submitted_by_id,
+        current_assignee_id: null,
+        closed_at: new Date(),
       },
       include: paymentVoucherInclude,
     });

@@ -103,7 +103,7 @@ export default function AdministrationPage() {
     }
   }
   async function toggleInvoiceManager(
-    paymentType: "INVOICE_PAYMENT" | "CASH_ADVANCE",
+    paymentType: "INVOICE_PAYMENT" | "CASH_ADVANCE" | "PETTY_CASH",
   ) {
     if (!allowed || !workflowReady || workflowSaving) return;
     setWorkflowSaving(true);
@@ -115,7 +115,7 @@ export default function AdministrationPage() {
         await saveInvoiceManagerApproval(enabled, !enabled, paymentType),
       );
       setWorkflowMessage(
-        `${paymentType === "CASH_ADVANCE" ? "Cash Advance" : "Invoice"} Manager approval is ${enabled ? "on" : "off"} for new requests. Existing requests keep their saved workflow.`,
+        `${paymentType === "PETTY_CASH" ? "Petty Cash" : paymentType === "CASH_ADVANCE" ? "Cash Advance" : "Invoice"} Manager approval is ${enabled ? "on" : "off"} for new requests. Existing requests keep their saved workflow.`,
       );
     } catch (error) {
       setWorkflowError(
@@ -525,6 +525,10 @@ export default function AdministrationPage() {
           )}
           <Table headers={["Payment type", "Manager approval", "Applies to"]}>
             {paymentWorkflowTypes.map((item) => {
+              const noManagerApproval =
+                item.type === "TRAVEL_ALLOWANCE" ||
+                item.type === "PAYMENT_VOUCHER" ||
+                item.type === "EXPENSE_CLAIM";
               const checked = paymentWorkflows.managerApproval[item.type];
               return (
                 <tr key={item.type}>
@@ -532,32 +536,41 @@ export default function AdministrationPage() {
                     <strong>{item.label}</strong>
                   </td>
                   <td>
-                    <button
-                      className={styles.workflowToggle}
-                      type="button"
-                      role="switch"
-                      aria-checked={checked}
-                      aria-label={`Require Manager approval for ${item.label}`}
-                      disabled={
-                        !item.available || !workflowReady || workflowSaving
-                      }
-                      data-on={checked}
-                      onClick={() => {
-                        if (
-                          item.type === "INVOICE_PAYMENT" ||
-                          item.type === "CASH_ADVANCE"
-                        )
-                          void toggleInvoiceManager(item.type);
-                      }}
-                    >
-                      <span aria-hidden="true" />
-                      {checked ? "On" : "Off"}
-                    </button>
+                    {noManagerApproval ? (
+                      <span>Not required</span>
+                    ) : (
+                      <button
+                        className={styles.workflowToggle}
+                        type="button"
+                        role="switch"
+                        aria-checked={checked}
+                        aria-label={`Require Manager approval for ${item.label}`}
+                        disabled={
+                          !item.available || !workflowReady || workflowSaving
+                        }
+                        data-on={checked}
+                        onClick={() => {
+                          if (
+                            item.type === "INVOICE_PAYMENT" ||
+                            item.type === "CASH_ADVANCE" ||
+                            item.type === "PETTY_CASH"
+                          )
+                            void toggleInvoiceManager(item.type);
+                        }}
+                      >
+                        <span aria-hidden="true" />
+                        {checked ? "On" : "Off"}
+                      </button>
+                    )}
                   </td>
                   <td>
-                    {item.available
-                      ? "New requests only"
-                      : "Available after this payment workflow is updated"}
+                    {item.type === "TRAVEL_ALLOWANCE"
+                      ? "Manager requests only"
+                      : item.type === "PAYMENT_VOUCHER" || item.type === "EXPENSE_CLAIM"
+                        ? "Managers notified only"
+                        : item.available
+                          ? "New requests only"
+                          : "Available after this payment workflow is updated"}
                   </td>
                 </tr>
               );

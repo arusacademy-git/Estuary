@@ -1,11 +1,8 @@
-import { z } from 'zod';
+import { pettyCashAccess } from "../../schema";
+import { z } from "zod";
 
-import {
-  returnPettyCashByManagerInDatabase,
-} from '@/data/payment-requests/petty-cash/prisma-repository';
-import {
-  dataResponse,
-} from '@/lib/api/response';
+import { returnPettyCashByManagerInDatabase } from "@/data/payment-requests/petty-cash/prisma-repository";
+import { dataResponse } from "@/lib/api/response";
 
 type Context = {
   params: Promise<{
@@ -14,29 +11,20 @@ type Context = {
 };
 
 const inputSchema = z.object({
-  managerId:
-    z.string().trim().min(1),
+  managerId: z.string().trim().min(5),
 
-  reason:
-    z.string().trim().min(3),
+  reason: z.string().trim().min(5),
 });
 
-export async function POST(
-  request: Request,
-  context: Context,
-) {
-  const body = await request
-    .json()
-    .catch(() => null);
+export async function POST(request: Request, context: Context) {
+  const body = await request.json().catch(() => null);
 
-  const parsed =
-    inputSchema.safeParse(body);
+  const parsed = inputSchema.safeParse(body);
 
   if (!parsed.success) {
     return Response.json(
       {
-        message:
-          'Manager and correction remarks are required.',
+        message: "Manager and correction remarks are required.",
       },
       {
         status: 400,
@@ -46,13 +34,18 @@ export async function POST(
 
   try {
     const { id } = await context.params;
+    const denied = await pettyCashAccess(
+      decodeURIComponent(id),
+      parsed.data.managerId,
+      "manager",
+    );
+    if (denied) return denied;
 
-    const updated =
-      await returnPettyCashByManagerInDatabase(
-        decodeURIComponent(id),
-        parsed.data.managerId,
-        parsed.data.reason,
-      );
+    const updated = await returnPettyCashByManagerInDatabase(
+      decodeURIComponent(id),
+      parsed.data.managerId,
+      parsed.data.reason,
+    );
 
     return dataResponse(updated);
   } catch (error) {
@@ -61,7 +54,7 @@ export async function POST(
         message:
           error instanceof Error
             ? error.message
-            : 'The request could not be returned.',
+            : "The request could not be returned.",
       },
       {
         status: 500,

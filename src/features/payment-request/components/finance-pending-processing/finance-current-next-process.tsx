@@ -34,12 +34,12 @@ export function FinanceCurrentNextProcess({
     },
     ...(reconciliation
       ? [
-        {
-          key: "reconciliation",
-          title: "Finance reconciliation",
-          copy: "Finance verifies receipts and any returned balance.",
-        },
-      ]
+          {
+            key: "reconciliation",
+            title: "Reconciliation",
+            copy: "The requester submits receipts and balance details; Finance verifies the reconciliation.",
+          },
+        ]
       : []),
     {
       key: "complete",
@@ -68,7 +68,7 @@ export function FinanceCurrentNextProcess({
             <li data-state={state} key={stage.key}>
               <i aria-hidden="true">{state === "complete" ? "✓" : ""}</i>
               <div>
-                <strong>{stage.title}</strong>
+                <strong>{stage.key === "proof" && state === "active" ? "Upload transaction proof" : stage.title}</strong>
                 <span>{stage.copy}</span>
               </div>
             </li>
@@ -81,16 +81,16 @@ export function FinanceCurrentNextProcess({
 
 function financeStageIndex(status: string, reconciliation: boolean) {
   if (["COMPLETED", "PAID", "RECONCILED"].includes(status))
-    return reconciliation ? 5 : 4;
+    return reconciliation ? 6 : 5;
   if (
     reconciliation &&
-    ["PENDING_FINANCE_RECONCILIATION", "RECON_PENDING_CHILD_CLOSURE"].includes(
+    ["PENDING_RECONCILIATION", "PENDING_FINANCE_RECONCILIATION", "RECON_PENDING_CHILD_CLOSURE"].includes(
       status,
     )
   )
     return 4;
-  if (status === "TRANSACTION_PROOF_UPLOADED") return 3;
-  if (["FINANCE_VERIFIED", "APPROVED_IN_BANK"].includes(status)) return 2;
+  if (status === "TRANSACTION_PROOF_UPLOADED") return 4;
+  if (["FINANCE_VERIFIED", "APPROVED_IN_BANK"].includes(status)) return 3;
   if (["PAYMENT_PROCESSED", "PENDING_DIRECTOR_BANK_APPROVAL"].includes(status))
     return 1;
   return 0;

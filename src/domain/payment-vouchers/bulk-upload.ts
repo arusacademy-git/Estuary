@@ -2,16 +2,15 @@ import { isSubprojectSuffix } from "@/features/administration/subprojects";
 import { betaAccounts } from "@/lib/auth/beta-accounts";
 import {
   bankAccountNumberError,
-  identificationNumberError,
+  paymentVoucherIdentityError,
+  normalizePaymentVoucherIdentity,
   normalizeNumericIdentifier,
 } from "@/shared/payment-identity-validation";
 
 import type { CreatePaymentVoucherInput } from "./types";
 
 export type BulkDirector = { id: string; email: string; name: string };
-const defaultDirectors = betaAccounts.filter(
-  (account) => account.role === "director",
-);
+const defaultDirectors = betaAccounts.filter((account) => account.role === "director");
 
 export type BulkMalaysianValue = "" | "yes" | "no";
 
@@ -29,6 +28,7 @@ export type BulkPaymentVoucherRow = {
 
   directorEmail: string;
   projectManagerEmail: string;
+  projectManagerId?: string;
 
   recipientName: string;
   recipientEmail: string;
@@ -87,8 +87,7 @@ export const BULK_PAYMENT_VOUCHER_CSV_HEADERS = [
   "Tax Amount",
 ] as const;
 
-export type BulkPaymentVoucherCsvHeader =
-  (typeof BULK_PAYMENT_VOUCHER_CSV_HEADERS)[number];
+export type BulkPaymentVoucherCsvHeader = (typeof BULK_PAYMENT_VOUCHER_CSV_HEADERS)[number];
 
 export const BULK_CSV_HEADER_TO_FIELD: Record<
   BulkPaymentVoucherCsvHeader,
@@ -98,7 +97,6 @@ export const BULK_CSV_HEADER_TO_FIELD: Record<
   Division: "division",
 
   "Director Email": "directorEmail",
-
 
   "Recipient Name": "recipientName",
 
@@ -128,16 +126,11 @@ export const BULK_CSV_HEADER_TO_FIELD: Record<
 };
 
 function createRowId() {
-  if (
-    typeof crypto !== "undefined" &&
-    typeof crypto.randomUUID === "function"
-  ) {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
     return crypto.randomUUID();
   }
 
-  return ["bulk-row", Date.now(), Math.random().toString(36).slice(2)].join(
-    "-",
-  );
+  return ["bulk-row", Date.now(), Math.random().toString(36).slice(2)].join("-");
 }
 
 export function createEmptyBulkPaymentVoucherRow(): BulkPaymentVoucherRow {
@@ -216,11 +209,13 @@ export function normalizeBulkPaymentVoucherRow(
 
     projectSubCode: normalizeText(values.projectSubCode).toUpperCase() || undefined,
 
-    directorEmail: normalizeText(values.directorEmail).replace(/^.*<([^<>]+)>$/, "$1").trim().toLowerCase(),
+    directorEmail: normalizeText(values.directorEmail)
+      .replace(/^.*<([^<>]+)>$/, "$1")
+      .trim()
+      .toLowerCase(),
 
-    projectManagerEmail: normalizeText(
-      values.projectManagerEmail,
-    ).toLowerCase(),
+    projectManagerId: normalizeText(values.projectManagerId) || undefined,
+    projectManagerEmail: normalizeText(values.projectManagerEmail).toLowerCase(),
 
     recipientName: normalizeText(values.recipientName),
 
@@ -308,9 +303,7 @@ export function displayBulkPvDate(value: string) {
 function requiresBankInformation(paymentMethod: string) {
   const normalizedMethod = paymentMethod.trim().toLowerCase();
 
-  return ["bank transfer", "online transfer", "ibg", "duitnow"].includes(
-    normalizedMethod,
-  );
+  return ["bank transfer", "online transfer", "ibg", "duitnow"].includes(normalizedMethod);
 }
 
 function addRequiredError(
@@ -344,22 +337,14 @@ export function validateBulkPaymentVoucherRow(
 
   addRequiredError(errors, "division", row.division, "Division is required.");
 
-  if (
-    row.projectSubCode !== undefined &&
-    !isSubprojectSuffix(row.projectSubCode.trim())
-  ) {
+  if (row.projectSubCode !== undefined && !isSubprojectSuffix(row.projectSubCode.trim())) {
     errors.push({
       field: "projectSubCode",
       message: "Choose a valid subproject code.",
     });
   }
 
-  addRequiredError(
-    errors,
-    "directorEmail",
-    row.directorEmail,
-    "Director is required.",
-  );
+  addRequiredError(errors, "directorEmail", row.directorEmail, "Director is required.");
 
   if (row.directorEmail && !isValidEmail(row.directorEmail)) {
     errors.push({
@@ -369,8 +354,7 @@ export function validateBulkPaymentVoucherRow(
   }
 
   const director = directors.find(
-    (account) =>
-      account.email.toLowerCase() === row.directorEmail.trim().toLowerCase(),
+    (account) => account.email.toLowerCase() === row.directorEmail.trim().toLowerCase(),
   );
 
   if (row.directorEmail && !director) {
@@ -380,12 +364,7 @@ export function validateBulkPaymentVoucherRow(
     });
   }
 
-  addRequiredError(
-    errors,
-    "recipientName",
-    row.recipientName,
-    "Recipient name is required.",
-  );
+  addRequiredError(errors, "recipientName", row.recipientName, "Recipient name is required.");
 
   if (row.recipientEmail.trim() && !isValidEmail(row.recipientEmail.trim())) {
     errors.push({
@@ -395,7 +374,7 @@ export function validateBulkPaymentVoucherRow(
   }
 
   if (row.recipientIc) {
-    const message = identificationNumberError(row.recipientIc);
+    const message = paymentVoucherIdentityError(row.recipientIc, row.recipientIsMalaysian !== "no");
     if (message) errors.push({ field: "recipientIc", message });
   } else {
     errors.push({
@@ -412,12 +391,7 @@ export function validateBulkPaymentVoucherRow(
     });
   }
 
-  addRequiredError(
-    errors,
-    "paymentMethod",
-    row.paymentMethod,
-    "Payment method is required.",
-  );
+  addRequiredError(errors, "paymentMethod", row.paymentMethod, "Payment method is required.");
 
   if (requiresBankInformation(row.paymentMethod)) {
     addRequiredError(
@@ -435,34 +409,16 @@ export function validateBulkPaymentVoucherRow(
     );
 
     if (row.bankName && row.bankAccountNumber) {
-      const message = bankAccountNumberError(
-        row.bankName,
-        row.bankAccountNumber,
-      );
+      const message = bankAccountNumberError(row.bankName, row.bankAccountNumber);
       if (message) errors.push({ field: "bankAccountNumber", message });
     }
   }
 
-  addRequiredError(
-    errors,
-    "purpose",
-    row.purpose,
-    "Purpose of payment is required.",
-  );
+  addRequiredError(errors, "purpose", row.purpose, "Purpose of payment is required.");
 
-  addRequiredError(
-    errors,
-    "accountCode",
-    row.accountCode,
-    "Account code is required.",
-  );
+  addRequiredError(errors, "accountCode", row.accountCode, "Account code is required.");
 
-  addRequiredError(
-    errors,
-    "lineDescription",
-    row.lineDescription,
-    "Line description is required.",
-  );
+
 
   const quantity = parseNumber(row.quantity);
 
@@ -527,8 +483,7 @@ export function convertBulkRowToCreatePaymentVoucherInput(
   }
 
   const director = directors.find(
-    (account) =>
-      account.email.toLowerCase() === row.directorEmail.trim().toLowerCase(),
+    (account) => account.email.toLowerCase() === row.directorEmail.trim().toLowerCase(),
   );
 
   if (!director) {
@@ -546,19 +501,17 @@ export function convertBulkRowToCreatePaymentVoucherInput(
 
     submitterId,
     directorId: director.id,
-
+    projectManagerId: row.projectManagerId?.trim() || undefined,
 
     pvDate: normalizeBulkPvDate(row.pvDate),
     division: row.division.trim(),
-    ...(row.projectSubCode
-      ? { projectSubCode: row.projectSubCode.trim() }
-      : {}),
+    ...(row.projectSubCode ? { projectSubCode: row.projectSubCode.trim() } : {}),
 
     recipientName: row.recipientName.trim(),
 
     recipientEmail: row.recipientEmail.trim().toLowerCase(),
 
-    recipientIc: normalizeNumericIdentifier(row.recipientIc) || undefined,
+    recipientIc: normalizePaymentVoucherIdentity(row.recipientIc, row.recipientIsMalaysian !== "no") || undefined,
 
     recipientIsMalaysian: row.recipientIsMalaysian === "yes",
 
@@ -566,8 +519,7 @@ export function convertBulkRowToCreatePaymentVoucherInput(
 
     bankName: row.bankName.trim() || undefined,
 
-    bankAccountNumber:
-      normalizeNumericIdentifier(row.bankAccountNumber) || undefined,
+    bankAccountNumber: normalizeNumericIdentifier(row.bankAccountNumber) || undefined,
 
     purpose: row.purpose.trim(),
 
@@ -575,7 +527,7 @@ export function convertBulkRowToCreatePaymentVoucherInput(
       {
         accountCode: row.accountCode.trim(),
 
-        description: row.lineDescription.trim(),
+        description: row.purpose.trim(),
 
         quantity,
         unitAmount,

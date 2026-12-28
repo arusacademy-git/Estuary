@@ -1,12 +1,11 @@
 import type { PaymentVoucherStatus } from "./status";
 
-const allowedTransitions: Record<PaymentVoucherStatus, PaymentVoucherStatus[]> =
-{
+const allowedTransitions: Record<PaymentVoucherStatus, PaymentVoucherStatus[]> = {
   DRAFT: ["PENDING_DIRECTOR_APPROVAL"],
   PENDING_DIRECTOR_APPROVAL: ["REJECTED", "APPROVED_FOR_PAYMENT"],
-  REJECTED: ["PENDING_DIRECTOR_APPROVAL"],
-  APPROVED_FOR_PAYMENT: ["FINANCE_PROCESSING", "INACTIVE"],
-  FINANCE_PROCESSING: ["PAYMENT_PROCESSED", "INACTIVE"],
+  REJECTED: [],
+  APPROVED_FOR_PAYMENT: ["FINANCE_PROCESSING", "REJECTED"],
+  FINANCE_PROCESSING: ["PAYMENT_PROCESSED", "REJECTED"],
   PAYMENT_PROCESSED: ["APPROVED_IN_BANK", "FINANCE_PROCESSING", "INACTIVE"],
   APPROVED_IN_BANK: ["AWAITING_RECIPIENT_SIGNATURE", "INACTIVE"],
   AWAITING_RECIPIENT_SIGNATURE: ["AWAITING_STAFF_CONFIRMATION", "INACTIVE"],
@@ -15,11 +14,7 @@ const allowedTransitions: Record<PaymentVoucherStatus, PaymentVoucherStatus[]> =
     "AWAITING_RECIPIENT_SIGNATURE",
     "INACTIVE",
   ],
-  PENDING_FINANCE_VERIFICATION: [
-    "COMPLETED",
-    "AWAITING_RECIPIENT_SIGNATURE",
-    "INACTIVE",
-  ],
+  PENDING_FINANCE_VERIFICATION: ["COMPLETED", "AWAITING_RECIPIENT_SIGNATURE", "INACTIVE"],
   COMPLETED: [],
   INACTIVE: [],
   AWAITING_SIGNED_PV_UPLOAD: [
@@ -43,8 +38,6 @@ export function assertPaymentVoucherTransition(
   nextStatus: PaymentVoucherStatus,
 ) {
   if (!canTransitionPaymentVoucher(currentStatus, nextStatus)) {
-    throw new Error(
-      `Payment Voucher cannot move from ${currentStatus} to ${nextStatus}.`,
-    );
+    throw new Error(`Payment Voucher cannot move from ${currentStatus} to ${nextStatus}.`);
   }
 }

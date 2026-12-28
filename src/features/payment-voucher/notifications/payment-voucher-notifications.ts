@@ -1,206 +1,132 @@
-import {
-  betaAccounts,
-  type BetaAccount,
-} from '@/lib/auth/beta-accounts';
+import { betaAccounts, type BetaAccount } from "@/lib/auth/beta-accounts";
 
-import type {
-  PaymentVoucherRecord,
-} from '@/domain/payment-vouchers/types';
+import type { PaymentVoucherRecord } from "@/domain/payment-vouchers/types";
 
-import type {
-  CreateNotificationInput,
-} from '@/domain/notifications/types';
+import type { CreateNotificationInput } from "@/domain/notifications/types";
 
-import {
-  createLocalNotification,
-} from '@/data/notifications/local-notification-store';
+import { createLocalNotification } from "@/data/notifications/local-notification-store";
 
-function createNotificationSafely(
-  input: CreateNotificationInput,
-) {
+function createNotificationSafely(input: CreateNotificationInput) {
   try {
     createLocalNotification(input);
   } catch (error) {
     console.error(
-      'The Payment Voucher was updated, but a notification could not be created.',
+      "The Payment Voucher was updated, but a notification could not be created.",
       error,
     );
   }
 }
 
-export function notifyStaffPdfReady(
-  voucher: PaymentVoucherRecord,
-  finance: BetaAccount,
-) {
+export function notifyStaffPdfReady(voucher: PaymentVoucherRecord, finance: BetaAccount) {
   createNotificationSafely({
-    recipientId:
-      voucher.submitterId,
+    recipientId: voucher.submitterId,
 
-    actorId:
-      finance.id,
+    actorId: finance.id,
 
-    type:
-      'PAYMENT_VOUCHER_PDF_READY',
+    type: "PAYMENT_VOUCHER_PDF_READY",
 
-    entityType:
-      'PAYMENT_VOUCHER',
+    entityType: "PAYMENT_VOUCHER",
 
-    entityId:
-      voucher.id,
+    entityId: voucher.id,
 
-    referenceNumber:
-      voucher.voucherNumber,
+    referenceNumber: voucher.voucherNumber,
 
-    title:
-      'Payment Voucher PDF ready',
+    title: "Payment Voucher PDF ready",
 
-    message:
-      `${voucher.voucherNumber} has been paid and prepared by Finance. Download the PV, obtain the recipient signature and upload the signed copy.`,
+    message: `${voucher.voucherNumber} has been paid and prepared by Finance. Download the PV, obtain the recipient signature and upload the signed copy.`,
 
-    href:
-      `/beta/payment-vouchers/${voucher.id}`,
+    href: `/beta/payment-vouchers/${voucher.id}`,
   });
 }
 
-export function notifyFinanceSignedPvUploaded(
-  voucher: PaymentVoucherRecord,
-  staff: BetaAccount,
-) {
+export function notifyFinanceSignedPvUploaded(voucher: PaymentVoucherRecord, staff: BetaAccount) {
   betaAccounts
-    .filter(
-      (account) =>
-        account.role === 'finance',
-    )
+    .filter((account) => account.role === "finance")
     .forEach((financeAccount) => {
       createNotificationSafely({
-        recipientId:
-          financeAccount.id,
+        recipientId: financeAccount.id,
 
-        actorId:
-          staff.id,
+        actorId: staff.id,
 
-        type:
-          'SIGNED_PAYMENT_VOUCHER_UPLOADED',
+        type: "SIGNED_PAYMENT_VOUCHER_UPLOADED",
 
-        entityType:
-          'PAYMENT_VOUCHER',
+        entityType: "PAYMENT_VOUCHER",
 
-        entityId:
-          voucher.id,
+        entityId: voucher.id,
 
-        referenceNumber:
-          voucher.voucherNumber,
+        referenceNumber: voucher.voucherNumber,
 
-        title:
-          'Signed Payment Voucher uploaded',
+        title: "Signed Payment Voucher uploaded",
 
-        message:
-          `${staff.name} uploaded the signed copy of ${voucher.voucherNumber}. Finance verification is required.`,
+        message: `${staff.name} uploaded the signed copy of ${voucher.voucherNumber}. Finance verification is required.`,
 
-        href:
-          `/beta/payment-vouchers/${voucher.id}`,
+        href: `/beta/payment-vouchers/${voucher.id}`,
       });
     });
 }
 
-export function notifyStaffSignedPvReturned(
-  voucher: PaymentVoucherRecord,
-  finance: BetaAccount,
-) {
+export function notifyStaffSignedPvReturned(voucher: PaymentVoucherRecord, finance: BetaAccount) {
   createNotificationSafely({
-    recipientId:
-      voucher.submitterId,
+    recipientId: voucher.submitterId,
 
-    actorId:
-      finance.id,
+    actorId: finance.id,
 
-    type:
-      'SIGNED_PAYMENT_VOUCHER_RETURNED',
+    type: "SIGNED_PAYMENT_VOUCHER_RETURNED",
 
-    entityType:
-      'PAYMENT_VOUCHER',
+    entityType: "PAYMENT_VOUCHER",
 
-    entityId:
-      voucher.id,
+    entityId: voucher.id,
 
-    referenceNumber:
-      voucher.voucherNumber,
+    referenceNumber: voucher.voucherNumber,
 
-    title:
-      'Signed Payment Voucher returned',
+    title: "Signed Payment Voucher returned",
 
-    message:
-      `Finance returned ${voucher.voucherNumber}. Review the Finance remarks and upload another signed copy.`,
+    message: `Finance returned ${voucher.voucherNumber}. Review the Finance remarks and upload another signed copy.`,
 
-    href:
-      `/beta/payment-vouchers/${voucher.id}`,
+    href: `/beta/payment-vouchers/${voucher.id}`,
   });
 }
 
-export function notifyStaffPvCompleted(
-  voucher: PaymentVoucherRecord,
-  finance: BetaAccount,
-) {
+export function notifyStaffPvCompleted(voucher: PaymentVoucherRecord, finance: BetaAccount) {
   createNotificationSafely({
-    recipientId:
-      voucher.submitterId,
+    recipientId: voucher.submitterId,
 
-    actorId:
-      finance.id,
+    actorId: finance.id,
 
-    type:
-      'PAYMENT_VOUCHER_COMPLETED',
+    type: "PAYMENT_VOUCHER_COMPLETED",
 
-    entityType:
-      'PAYMENT_VOUCHER',
+    entityType: "PAYMENT_VOUCHER",
 
-    entityId:
-      voucher.id,
+    entityId: voucher.id,
 
-    referenceNumber:
-      voucher.voucherNumber,
+    referenceNumber: voucher.voucherNumber,
 
-    title:
-      'Payment Voucher completed',
+    title: "Payment Voucher completed",
 
-    message:
-      `${voucher.voucherNumber} was verified by Finance and marked as completed.`,
+    message: `${voucher.voucherNumber} was verified by Finance and marked as completed.`,
 
-    href:
-      `/beta/payment-vouchers/${voucher.id}`,
+    href: `/beta/payment-vouchers/${voucher.id}`,
   });
 }
 
-export function notifyStaffPvInactive(
-  voucher: PaymentVoucherRecord,
-  finance: BetaAccount,
-) {
+export function notifyStaffPvInactive(voucher: PaymentVoucherRecord, finance: BetaAccount) {
   createNotificationSafely({
-    recipientId:
-      voucher.submitterId,
+    recipientId: voucher.submitterId,
 
-    actorId:
-      finance.id,
+    actorId: finance.id,
 
-    type:
-      'PAYMENT_VOUCHER_INACTIVE',
+    type: "PAYMENT_VOUCHER_INACTIVE",
 
-    entityType:
-      'PAYMENT_VOUCHER',
+    entityType: "PAYMENT_VOUCHER",
 
-    entityId:
-      voucher.id,
+    entityId: voucher.id,
 
-    referenceNumber:
-      voucher.voucherNumber,
+    referenceNumber: voucher.voucherNumber,
 
-    title:
-      'Payment Voucher marked inactive',
+    title: "Payment Voucher rejected and closed",
 
-    message:
-      `${voucher.voucherNumber} was marked inactive by Finance. Review the remarks and create a new PV if required.`,
+    message: `${voucher.voucherNumber} was rejected and closed by Finance. Review the reason and submit a new PV if payment is still needed.`,
 
-    href:
-      `/beta/payment-vouchers/${voucher.id}`,
+    href: `/beta/payment-vouchers/${voucher.id}`,
   });
 }

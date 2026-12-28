@@ -970,7 +970,8 @@ export default function FinancePage() {
             >
               <FinanceProcessingPanel
                 finance={account}
-                key={`${selectedVoucher.id}-${selectedVoucher.status}-${selectedVoucher.updatedAt}`}
+                key={selectedVoucher.id}
+                onClose={() => setSelectedVoucherId(null)}
                 onUpdated={refresh}
                 voucher={selectedVoucher}
               />

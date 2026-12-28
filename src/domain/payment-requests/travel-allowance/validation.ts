@@ -5,7 +5,7 @@ import {
   validDate,
 } from "@/domain/validation/common-validation";
 import type { TravelAllowanceLine } from "./types";
-import { isProjectSubCode } from "@/shared/constants/payment-options";
+import { isSubprojectSuffix } from "@/features/administration/subprojects";
 
 export type TravelAllowanceLineValidationErrors = {
   employeeId?: string;
@@ -36,6 +36,7 @@ export type TravelAllowanceValidationInput = {
   availableProjects: readonly string[];
   isDirector: boolean;
   assignedManagerCount: number;
+  projectSubCodeOptions?: Record<string, readonly string[]>;
 };
 
 export function validateTravelAllowance(
@@ -50,15 +51,6 @@ export function validateTravelAllowance(
     ),
   };
 
-  if (input.requestMode === "staff") {
-    errors.managerApproverId =
-      input.assignedManagerCount > 1
-        ? "The selected projects have different managers. Submit separate requests per project manager."
-        : input.assignedManagerCount === 0
-          ? "Assign a manager to the selected project in Settings first."
-          : requiredText(input.managerApproverId, "Manager reviewer");
-  }
-
   const lineErrors: Record<string, TravelAllowanceLineValidationErrors> = {};
   input.lines.forEach((line, index) => {
     const projectError = requiredText(
@@ -72,19 +64,22 @@ export function validateTravelAllowance(
       ),
       travelDate: validDate(line.travelDate, `Entry ${index + 1} travel date`),
       projectSubCode:
-        line.projectSubCode === undefined
-          ? undefined
-          : (requiredText(
-            line.projectSubCode,
-            `Entry ${index + 1} sub-project code`,
-          ) ??
-            (isProjectSubCode(line.projectSubCode)
-              ? undefined
-              : "Choose a valid sub-project code.")),
+        requiredText(
+          line.projectSubCode ?? "",
+          `Entry ${index + 1} sub-project code`,
+        ) ??
+        (!isSubprojectSuffix(line.projectSubCode ?? "")
+          ? "Choose a valid sub-project code."
+          : input.projectSubCodeOptions &&
+              !input.projectSubCodeOptions[
+                line.projectName.trim().toUpperCase()
+              ]?.includes(line.projectSubCode ?? "")
+            ? "Choose an available sub-project code for the selected project."
+            : undefined),
       projectName:
         projectError ??
         (!input.isDirector &&
-          !input.availableProjects.includes(line.projectName)
+        !input.availableProjects.includes(line.projectName)
           ? "Choose a project assigned to this requester."
           : undefined),
       reason: requiredText(
@@ -102,9 +97,9 @@ export function validateTravelAllowance(
       specialAllowanceReason:
         line.specialAllowance > 0
           ? requiredText(
-            line.specialAllowanceReason,
-            `Entry ${index + 1} special allowance reason`,
-          )
+              line.specialAllowanceReason,
+              `Entry ${index + 1} special allowance reason`,
+            )
           : undefined,
     };
     if (hasValidationErrors(current)) lineErrors[line.id] = current;

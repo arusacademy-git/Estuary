@@ -1,6 +1,8 @@
+import { auth } from "@/auth";
 import { z } from "zod";
 import {
   addPettyCashTopupInDatabase,
+  getPettyCashAvailabilityInDatabase,
   listPettyCashLedgerFromDatabase,
 } from "@/data/payment-requests/petty-cash/prisma-repository";
 import type { PettyCashLocation } from "@/domain/payment-requests/petty-cash/types";
@@ -8,6 +10,35 @@ import { dataResponse } from "@/lib/api/response";
 export const dynamic = "force-dynamic";
 export async function GET(request: Request) {
   const query = new URL(request.url).searchParams;
+  if (query.get("view") === "availability") {
+    const user = (await auth())?.user;
+    if (!user)
+      return Response.json({ message: "Sign in required." }, { status: 401 });
+    const office = query.get("location");
+    if (office !== "PENANG" && office !== "KUALA_LUMPUR")
+      return Response.json(
+        { message: "Choose a valid office." },
+        { status: 400 },
+      );
+    try {
+      return dataResponse(
+        await getPettyCashAvailabilityInDatabase(
+          user.organizationId,
+          office,
+          user.userId,
+        ),
+      );
+    } catch (error) {
+      const message =
+        error instanceof Error
+          ? error.message
+          : "Office balance could not be loaded.";
+      return Response.json(
+        { message },
+        { status: message.includes("not an active") ? 403 : 503 },
+      );
+    }
+  }
   const organizationId = query.get("organizationId") ?? "";
   const month = query.get("month") ?? "ALL";
   const location = query.get("location") as PettyCashLocation | null;

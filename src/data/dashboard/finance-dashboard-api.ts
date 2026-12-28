@@ -172,6 +172,7 @@ export type FinancePreparedPayment = {
 };
 export type FinanceBankGroup = {
   id: string;
+  requiresAnotherFinance?: boolean;
   status: string;
   method: "individual" | "bulk";
   createdAt: string;
@@ -180,6 +181,13 @@ export type FinanceBankGroup = {
       key: string;
       type: "PV" | "INV" | "TA" | "CA" | "PC" | "CL";
       expectedUpdatedAt: string;
+      beneficiaryName?: string;
+      bankName?: string;
+      bankAccountNumber?: string;
+      identificationNumber?: string;
+      bankRejectionReason?: string;
+      directorName?: string;
+      slackSentAt?: string;
       amount: number;
       reference: string;
       requester: string;
@@ -190,6 +198,7 @@ export type FinanceBankGroup = {
       bankAccepted?: boolean;
       bankRejected?: boolean;
       slackSent?: boolean;
+      slackDeliveryState?: "PENDING" | "SENDING" | "SENT" | "UNCERTAIN";
     }
   >;
 };

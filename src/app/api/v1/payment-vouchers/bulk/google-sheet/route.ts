@@ -1,230 +1,52 @@
-import { NextResponse } from 'next/server';
-import { auth } from '@/auth';
-import { readPrivatePvSheet } from '@/data/payment-vouchers/private-sheet-transfer';
-import { bulkVoucherSheetKey } from '@/domain/payment-vouchers/bulk-voucher-job';
+import { NextResponse } from "next/server";
+import { auth } from "@/auth";
+import { pendingBulkVoucherSheetRows } from "@/data/payment-vouchers/bulk-voucher-job";
+import { createRowsFromCsv } from "@/domain/payment-vouchers/bulk-google-sheet";
+import { bulkVoucherSheetKey } from "@/domain/payment-vouchers/bulk-voucher-job";
 
 const maximumSheetSize = 2_000_000;
-const googleSheetCacheTtlMs = 30_000;
-const googleSheetRequestTimeoutMs = 5_000;
 
-const googleSheetCache = new Map<string, {
-  csv: string;
-  expiresAt: number;
-}>();
-
-function googleSheetDetails(value: unknown) {
-  if (
-    typeof value !== 'string' ||
-    !value.trim()
-  ) {
-    throw new Error(
-      'Paste a Google Sheets link first.',
-    );
+async function readCsv(url: string) {
+  const response = await fetch(url, { cache: "no-store", redirect: "follow", signal: AbortSignal.timeout(8000), headers: { Accept: "text/csv,text/plain;q=0.9" } });
+  if (!response.ok || !response.body || response.headers.get("content-type")?.includes("text/html")) throw new Error("Google could not read this Sheet. Check its Viewer sharing permission and use the Payment Vouchers tab link.");
+  const reader = response.body.getReader(), chunks: Uint8Array[] = [];
+  let size = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > maximumSheetSize) { await reader.cancel(); throw new Error("Keep the Google Sheet below 2 MB."); }
+    chunks.push(value);
   }
-
-  let url: URL;
-
-  try {
-    url = new URL(value.trim());
-  } catch {
-    throw new Error(
-      'Enter a valid Google Sheets link.',
-    );
-  }
-
-  if (
-    url.protocol !== 'https:' ||
-    url.hostname !== 'docs.google.com'
-  ) {
-    throw new Error(
-      'Only https://docs.google.com Google Sheets links are accepted.',
-    );
-  }
-
-  const match = url.pathname.match(
-    /^\/spreadsheets\/d\/([a-zA-Z0-9_-]+)(?:\/|$)/,
-  );
-
-  if (!match) {
-    throw new Error(
-      'The link must be a standard Google Sheets sharing link.',
-    );
-  }
-
-  const hashParameters =
-    new URLSearchParams(
-      url.hash.replace(/^#/, ''),
-    );
-
-  const requestedGid =
-    url.searchParams.get('gid') ??
-    hashParameters.get('gid');
-
-  const gid =
-    requestedGid &&
-    /^\d+$/.test(requestedGid)
-      ? requestedGid
-      : null;
-
-  const gidParameter = gid
-    ? `&gid=${encodeURIComponent(gid)}`
-    : '';
-
-  const spreadsheetId = match[1];
-
-  return {
-    sourceUrl: url.toString(),
-
-    exportUrls: [
-      `https://docs.google.com/spreadsheets/d/${spreadsheetId}/export?format=csv${gidParameter}`,
-
-      `https://docs.google.com/spreadsheets/d/${spreadsheetId}/gviz/tq?tqx=out:csv${gidParameter}`,
-    ],
-  };
+  const csv = Buffer.concat(chunks).toString("utf8");
+  if (!csv.trim() || /^\s*<!doctype html|^\s*<html/i.test(csv)) throw new Error("Google returned a sign-in page or an empty Sheet. Check Viewer access and try again.");
+  return csv;
 }
 
-async function fetchGoogleSheetCsv(
-  exportUrls: string[],
-) {
-  const cacheKey = exportUrls[0];
-  const cached = googleSheetCache.get(cacheKey);
-
-  if (cached && cached.expiresAt > Date.now()) {
-    return cached.csv;
-  }
-
-  if (cached) {
-    googleSheetCache.delete(cacheKey);
-  }
-
-  const failures: string[] = [];
-
-  for (const exportUrl of exportUrls) {
-    try {
-      const response = await fetch(
-        exportUrl,
-        {
-          cache: 'no-store',
-          redirect: 'follow',
-          signal: AbortSignal.timeout(googleSheetRequestTimeoutMs),
-
-          headers: {
-            Accept:
-              'text/csv,text/plain;q=0.9,*/*;q=0.1',
-          },
-        },
-      );
-
-      if (!response.ok) {
-        failures.push(
-          `HTTP ${response.status}`,
-        );
-
-        continue;
-      }
-
-      const csv = await response.text();
-
-      const contentType =
-        response.headers.get(
-          'content-type',
-        ) ?? '';
-
-      const isHtml =
-        contentType.includes('text/html') ||
-        /^\s*<!doctype html/i.test(csv);
-
-      if (!csv.trim() || isHtml) {
-        failures.push(
-          isHtml
-            ? 'Google returned a sign-in page'
-            : 'Google returned an empty sheet',
-        );
-
-        continue;
-      }
-
-      if (
-        csv.length > maximumSheetSize
-      ) {
-        throw new Error(
-          'The Google Sheet is too large. Keep the sheet below 2 MB.',
-        );
-      }
-
-      googleSheetCache.set(cacheKey, {
-        csv,
-        expiresAt: Date.now() + googleSheetCacheTtlMs,
-      });
-
-      return csv;
-    } catch (error) {
-      if (
-        error instanceof Error &&
-        error.message.includes('too large')
-      ) {
-        throw error;
-      }
-
-      failures.push(
-        error instanceof Error
-          ? error.message
-          : 'Google request failed',
-      );
-    }
-  }
-
-  throw new Error(
-    `Google could not export this sheet (${
-      failures.join('; ') ||
-      'unknown response'
-    }). Open the Payment Vouchers tab, use Estuary → Send private Sheet for import, then paste the tab link here.`,
-  );
-}
-
-export async function POST(
-  request: Request,
-) {
+export async function POST(request: Request) {
   const actor = (await auth())?.user;
-  if (!actor) {
-    return NextResponse.json(
-      { error: { message: 'Sign in to import a Payment Voucher sheet.' } },
-      { status: 401 },
-    );
-  }
+  if (!actor) return NextResponse.json({ error: { message: "Sign in to import a Payment Voucher sheet." } }, { status: 401 });
   try {
-    const body =
-      (await request.json()) as {
-        url?: unknown;
-      };
-
-    const {
-      sourceUrl,
-      exportUrls,
-    } = googleSheetDetails(body.url);
-
+    const body = await request.json() as { url?: unknown };
+    if (typeof body.url !== "string" || body.url.length > 500) throw new Error("Paste your copied Payment Vouchers tab link.");
+    const sourceUrl = body.url.trim();
     const sheetKey = bulkVoucherSheetKey(sourceUrl);
-    const csv = (await readPrivatePvSheet(actor, sheetKey)) ?? await fetchGoogleSheetCsv(exportUrls);
-
-    return NextResponse.json({
-      data: {
-        csv,
-        sourceUrl,
-      },
-    });
+    const separator = sheetKey.lastIndexOf(":"), id = sheetKey.slice(0, separator), gid = sheetKey.slice(separator + 1);
+    const configured = process.env.NEXT_PUBLIC_PAYMENT_VOUCHER_TEMPLATE_SHEET_URL?.trim();
+    if (configured) {
+      const master = /^\/spreadsheets\/d\/([a-zA-Z0-9_-]+)/.exec(new URL(configured).pathname)?.[1];
+      if (master === id) throw new Error("This is the master template. Make your own copy, fill it in, then paste your copy's Payment Vouchers tab link.");
+    }
+    let csv: string;
+    try { csv = await readCsv(`https://docs.google.com/spreadsheets/d/${id}/export?format=csv&gid=${gid}`); }
+    catch (error) {
+      if (error instanceof Error && error.message.includes("2 MB")) throw error;
+      csv = await readCsv(`https://docs.google.com/spreadsheets/d/${id}/gviz/tq?tqx=out:csv&gid=${gid}`);
+    }
+    const rows = createRowsFromCsv(csv, undefined, { completeInApp: true, ignoreSubmissionStatus: true, allowEmpty: true });
+    const tracking = await pendingBulkVoucherSheetRows(actor, sheetKey, rows);
+    return NextResponse.json({ data: { csv, sourceUrl, ...tracking } }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
-    return NextResponse.json(
-      {
-        error: {
-          message:
-            error instanceof Error
-              ? error.message
-              : 'Unable to read the Google Sheet.',
-        },
-      },
-      {
-        status: 400,
-      },
-    );
+    return NextResponse.json({ error: { message: error instanceof Error ? error.message : "Unable to read the Google Sheet. Check the link and Viewer permission." } }, { status: 400 });
   }
 }

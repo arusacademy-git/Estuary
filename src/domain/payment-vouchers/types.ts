@@ -80,6 +80,7 @@ export type PaymentVoucherRecord = {
    * Director approval or rejection.
    */
   rejectionRemarks?: string;
+  rejectedByRole?: "DIRECTOR" | "FINANCE";
   directorSignatureKey?: string;
   directorSignatureDataUrl?: string;
   directorApprovedAt?: string;
@@ -333,8 +334,4 @@ export type CreatePaymentVoucherInput = Omit<
   recipientReference?: string;
 };
 
-export type PaymentVoucherVisibilityRole =
-  | "staff"
-  | "manager"
-  | "director"
-  | "finance";
+export type PaymentVoucherVisibilityRole = "staff" | "manager" | "director" | "finance";

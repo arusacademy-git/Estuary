@@ -157,31 +157,24 @@ export function ActiveClaimRecordDetails({
               requestId={record.id}
               status={record.status}
             />
-            {record.status === "RETURNED_TO_CLAIMANT" &&
+            {["REJECTED", "RETURNED_TO_CLAIMANT", "PAYMENT_REJECTED"].includes(record.status) &&
               record.returnRemarks && (
                 <aside className={styles.returnedRecordCard}>
                   <div>
-                    <strong>Action required</strong>
+                    <strong>Claim rejected and closed</strong>
                     <span>
-                      Returned by {returnedBy}
+                      Rejected by {returnedBy}
                       {record.returnedAt
                         ? ` · ${claimDate(record.returnedAt)}`
                         : ""}
                     </span>
                   </div>
-                  <small>Changes requested by {returnedRole}</small>
+                  <small>Decision by {returnedRole}</small>
                   <blockquote>{record.returnRemarks}</blockquote>
                   <p>
-                    Update the requested Claim information and resubmit it to
-                    resume the approval workflow.
+                    Rejected Claims cannot be edited. Submit a new Claim if payment is still needed.
                   </p>
-                  {record.requesterId === account.id && (
-                    <Link
-                      href={`/beta/payment-requests/claims/${encodeURIComponent(record.claimNumber)}/edit`}
-                    >
-                      Start Corrections →
-                    </Link>
-                  )}
+
                 </aside>
               )}
             {record.status === "DRAFT" && record.requesterId === account.id && (

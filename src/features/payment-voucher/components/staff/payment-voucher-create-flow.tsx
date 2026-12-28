@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -40,18 +41,12 @@ export function PaymentVoucherCreateFlow({
   const router = useRouter();
   const isAmendment = initialVoucher?.status === "REJECTED";
   const [currentStep, setCurrentStep] = useState<CreateStep>("form");
-  const [voucherDraft, setVoucherDraft] =
-    useState<CreatePaymentVoucherInput | null>(null);
-  const [supportingDocumentNames, setSupportingDocumentNames] = useState<
-    string[]
-  >([]);
+  const [voucherDraft, setVoucherDraft] = useState<CreatePaymentVoucherInput | null>(null);
+  const [supportingDocumentNames, setSupportingDocumentNames] = useState<string[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submissionError, setSubmissionError] = useState("");
 
-  function handleContinueToReview(
-    voucher: CreatePaymentVoucherInput,
-    documentNames: string[],
-  ) {
+  function handleContinueToReview(voucher: CreatePaymentVoucherInput, documentNames: string[]) {
     setVoucherDraft(voucher);
     setSupportingDocumentNames(documentNames);
     setSubmissionError("");
@@ -88,8 +83,7 @@ export function PaymentVoucherCreateFlow({
       const submitterAccount = betaAccounts.find(
         (account) => account.id === submittedVoucher.submitterId,
       );
-      const submitterName =
-        submitterAccount?.name ?? submittedVoucher.submitterId;
+      const submitterName = submitterAccount?.name ?? submittedVoucher.submitterId;
 
       try {
         createLocalNotification({
@@ -103,22 +97,6 @@ export function PaymentVoucherCreateFlow({
           message: `${submittedVoucher.voucherNumber} was submitted by ${submitterName} and requires your approval.`,
           href: `/beta/payment-vouchers/${submittedVoucher.id}`,
         });
-        if (
-          submittedVoucher.projectManagerId &&
-          submittedVoucher.projectManagerId !== submittedVoucher.submitterId
-        ) {
-          createLocalNotification({
-            recipientId: submittedVoucher.projectManagerId,
-            actorId: submittedVoucher.submitterId,
-            type: "PAYMENT_VOUCHER_SUBMITTED",
-            entityType: "PAYMENT_VOUCHER",
-            entityId: submittedVoucher.id,
-            referenceNumber: submittedVoucher.voucherNumber,
-            title: "Payment Voucher submitted for your information",
-            message: `${submittedVoucher.voucherNumber} was submitted by ${submitterName}. Director approval is required; no Manager action is needed.`,
-            href: `/beta/payment-vouchers/${submittedVoucher.id}`,
-          });
-        }
       } catch (notificationError) {
         console.error(
           "Payment Voucher was stored, but its Beta notification could not be created.",
@@ -128,16 +106,14 @@ export function PaymentVoucherCreateFlow({
 
       if (!isAmendment) {
         try {
-          const requestedDraftId = new URLSearchParams(
-            window.location.search,
-          ).get("draftId");
+          const requestedDraftId = new URLSearchParams(window.location.search).get("draftId");
           const savedDraft = requestedDraftId
             ? await fetchManualFormDraft(
-              "PAYMENT_VOUCHER",
-              submittedVoucher.organizationId,
-              submittedVoucher.submitterId,
-              requestedDraftId,
-            )
+                "PAYMENT_VOUCHER",
+                submittedVoucher.organizationId,
+                submittedVoucher.submitterId,
+                requestedDraftId,
+              )
             : null;
           if (savedDraft) {
             await deleteManualFormDraft(
@@ -155,18 +131,22 @@ export function PaymentVoucherCreateFlow({
         }
       }
 
-      router.push(
-        `/beta/payment-vouchers/${submittedVoucher.id}?submitted=true`,
-      );
+      router.push(`/beta/payment-vouchers/${submittedVoucher.id}?submitted=true`);
     } catch (error) {
       setSubmissionError(
-        error instanceof Error
-          ? error.message
-          : "Unable to store and submit the Payment Voucher.",
+        error instanceof Error ? error.message : "Unable to store and submit the Payment Voucher.",
       );
       setIsSubmitting(false);
     }
   }
+
+  if (initialVoucher?.status === "REJECTED")
+    return (
+      <section className={styles.notice}>
+        This Payment Voucher is closed.{" "}
+        <Link href="/beta/payment-vouchers/new">Request a new Payment Voucher</Link>.
+      </section>
+    );
 
   return (
     <div className={styles.createFlow}>

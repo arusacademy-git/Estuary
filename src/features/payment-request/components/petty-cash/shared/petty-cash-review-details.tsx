@@ -33,7 +33,14 @@ export function PettyCashReviewDetails({
   record: PettyCashRecord;
 }) {
   const directorName = personName(record.directorApproverId);
-  const managerName = personName(record.managerApproverId);
+  const managerName = [
+    ...new Set([
+      record.managerApproverId,
+      ...(record.managerApproverIds ?? []),
+    ]),
+  ]
+    .map((id) => personName(id))
+    .join(", ");
   const projectNames = [...new Set(record.lines.map((line) => line.division))];
   const purpose = record.notes?.trim() || record.lines[0]?.details || "—";
 
@@ -96,7 +103,9 @@ export function PettyCashReviewDetails({
 
       {record.supportingDocument && (
         <section className={styles.section}>
-          <div className={styles.sectionHeading}><h3>Supporting document</h3></div>
+          <div className={styles.sectionHeading}>
+            <h3>Supporting document</h3>
+          </div>
           <PettyCashSupportingDocumentLink record={record} />
         </section>
       )}
@@ -127,7 +136,15 @@ export function PettyCashReviewDetails({
                   <td>{date(line.expenseDate)}</td>
                   <td>{line.supplier}</td>
                   <td>{line.details}</td>
-                  <td>{line.accountType}<small>{line.division} · Sub-project: {line.projectSubCode || "—"}</small></td>
+                  <td>
+                    {line.accountType}
+                    <small>
+                      {line.division} · Sub-project:{" "}
+                      {line.projectSubproject?.code ||
+                        line.projectSubCode ||
+                        "—"}
+                    </small>
+                  </td>
                   <td>
                     <strong>{money(line.amount)}</strong>
                   </td>

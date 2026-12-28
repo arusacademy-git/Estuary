@@ -1,6 +1,7 @@
 import { Prisma, type PaymentType } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import type { EstuaryIdentity } from "@/lib/auth/types";
+import { financeBankSlackConfiguration } from "./finance-payment-list";
 
 export type PaymentListKey = {
   key: string;
@@ -126,7 +127,7 @@ export async function prepareFinancePaymentList(
     }),
   ]);
   return {
-    channelId: process.env.SLACK_FINANCE_APPROVAL_CHANNEL_ID?.trim() || "",
+    channelId: financeBankSlackConfiguration().channel || "",
     directors,
     items: items.map((item) => {
       const record = records.find((record) => record.id === submissionId(item));

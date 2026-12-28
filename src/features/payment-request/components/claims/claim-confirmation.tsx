@@ -1,4 +1,5 @@
 "use client";
+import { requestFeedbackHref } from "@/features/payment-request/components/shared/approval-result-banner";
 
 import Link from "next/link";
 import { useState, type CSSProperties } from "react";
@@ -31,10 +32,10 @@ function formatDate(value: string) {
   return Number.isNaN(parsed.getTime())
     ? value
     : new Intl.DateTimeFormat("en-MY", {
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
-    }).format(parsed);
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+      }).format(parsed);
 }
 
 function formatCurrency(value: number) {
@@ -45,10 +46,10 @@ function formatCurrency(value: number) {
   }).format(value);
 }
 
-function workflowStages(hasManager: boolean): WorkflowStage[] {
+function workflowStages(): WorkflowStage[] {
   return [
     "submitted",
-    ...(hasManager ? ["managerNotified" as const] : []),
+    "managerNotified",
     "financeProcessing",
     "directorBankApproval",
     "financeClose",
@@ -116,8 +117,7 @@ export function ClaimConfirmation({
 }) {
   const [copied, setCopied] = useState(false);
   const isDraft = record.status === "DRAFT";
-  const hasManager = Boolean(record.managerApproverId || record.managerApproverIds?.length);
-  const stages = workflowStages(hasManager);
+  const stages = workflowStages();
   const director = record.directorApproverId
     ? getBetaAccount(record.directorApproverId)
     : null;
@@ -137,8 +137,8 @@ export function ClaimConfirmation({
         : record.status === "APPROVED_FOR_PAYMENT"
           ? "Finance team"
           : ["APPROVED_IN_BANK", "TRANSACTION_PROOF_UPLOADED"].includes(
-            record.status,
-          )
+                record.status,
+              )
             ? "Finance team"
             : record.status === "COMPLETED"
               ? "Completed by Finance"
@@ -148,11 +148,11 @@ export function ClaimConfirmation({
   const headerMessage = isDraft
     ? `Your ${claimType.toLowerCase()} has been saved without entering the approval workflow.`
     : ["PENDING_MANAGER_APPROVAL", "PENDING_DIRECTOR_APPROVAL"].includes(
-      record.status,
-    )
-      ? "Your claim was sent directly to Finance. Director payment approval follows Finance processing."
+          record.status,
+        )
+      ? `Your claim was sent directly to Finance. ${manager?.name ?? "The Manager"} is notified for information only; Director payment approval follows Finance processing.`
       : record.status === "PENDING_FINANCE_VERIFICATION"
-        ? `Your claim was sent directly to Finance for verification and payment processing.${hasManager ? " The Manager is notified for information only." : ""}`
+        ? "Your claim was sent directly to Finance for verification and payment processing. The Manager is notified for information only."
         : record.status === "APPROVED_FOR_PAYMENT"
           ? "Finance has verified your claim and prepares its payment."
           : record.status === "PAYMENT_PROCESSED"
@@ -285,7 +285,7 @@ export function ClaimConfirmation({
             </button>
             <Link
               className={styles.primaryButton}
-              href="/beta/payment-records?scope=mine"
+              href={requestFeedbackHref("CLAIM", record.id, isDraft ? "draft" : "submitted")}
             >
               View in My Requests
             </Link>
@@ -296,7 +296,7 @@ export function ClaimConfirmation({
       <p className={styles.note}>
         {isDraft
           ? "This Draft is private to your role and can be edited before submission."
-          : `${hasManager ? "The Manager is notified for information. " : ""}Finance processes payment, the Director confirms payment through Slack, then Finance uploads transaction proof and completes the Claim.`}
+          : "The Manager is notified for information. Finance processes payment, the Director confirms payment through the existing Slack flow, then Finance uploads transaction proof and completes the Claim."}
       </p>
     </main>
   );

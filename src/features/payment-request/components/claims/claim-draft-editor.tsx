@@ -19,7 +19,7 @@ export function ClaimDraftEditor({ requestId }: { requestId: string }) {
     fetchClaimRequest(requestId)
       .then((value) => {
         if (!account || value.requesterId !== account.id) throw new Error('Only the claimant who created this request can edit it.');
-        if (!['DRAFT', 'RETURNED_TO_CLAIMANT', 'PAYMENT_REJECTED'].includes(value.status)) throw new Error('Only a Draft or returned Claim can be opened in the Claim form.');
+        if (value.status !== 'DRAFT') throw new Error('Rejected Claims are closed and cannot be edited. Submit a new Claim.');
         setRecord(value);
       })
       .catch((caught) => setError(caught instanceof Error ? caught.message : 'The Claim could not be loaded.'))
@@ -27,7 +27,7 @@ export function ClaimDraftEditor({ requestId }: { requestId: string }) {
   }, [requestId]);
 
   const detailHref = `/beta/payment-records/claims/${encodeURIComponent(requestId)}`;
-  if (!checked) return <PaymentPageState title="Loading Claim correction" copy="Reading the saved Claim…" backHref={detailHref} backLabel="Back to Claim details" />;
-  if (!record) return <PaymentPageState title="Claim correction unavailable" copy={error} backHref={detailHref} backLabel="Back to Claim details" />;
+  if (!checked) return <PaymentPageState title="Loading Claim draft" copy="Reading the saved Claim…" backHref={detailHref} backLabel="Back to Claim details" />;
+  if (!record) return <PaymentPageState title="Claim editing unavailable" copy={error} backHref={detailHref} backLabel="Back to Claim details" />;
   return <ClaimForm initialRecord={record} />;
 }

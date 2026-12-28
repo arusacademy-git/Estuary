@@ -1,6 +1,7 @@
 import {
   claimBankGroupsForSlack,
   finishBankGroupSend,
+  recordBankGroupSlackDelivery,
 } from "@/features/payment-request/finance-slack/finance-bank-batch";
 import { auth } from "@/auth";
 import { prepareFinancePaymentList } from "@/features/payment-request/finance-slack/finance-payment-list-preparation";
@@ -8,6 +9,7 @@ import { z } from "zod";
 
 import {
   sendFinancePaymentListToSlack,
+  FinanceSlackDeliveryError,
   type FinancePaymentList,
 } from "@/features/payment-request/finance-slack/finance-payment-list";
 import {
@@ -15,6 +17,7 @@ import {
   markFinanceSlackBatchFailed,
   markFinanceSlackBatchSent,
   partitionFinanceSlackItems,
+  financeSlackDirectorRecipient,
 } from "@/features/payment-request/finance-slack/finance-slack-batch";
 
 const item = z.object({
@@ -45,35 +48,44 @@ export async function POST(request: Request) {
   let claimed: string[] = [];
   const delivered: string[] = [];
   try {
-    await prepareFinancePaymentList(session.user, parsed.data.items);
-    const groups = await partitionFinanceSlackItems(parsed.data.items);
-    claimed = await claimBankGroupsForSlack(session.user, parsed.data.items);
+    const pendingKeys = new Set<string>();
+    claimed = await claimBankGroupsForSlack(session.user, parsed.data.items, pendingKeys);
+    const pending = parsed.data.items.filter((item) => pendingKeys.has(item.key));
+    if (!pending.length) throw new Error("No known-unsent payments remain. Check By batch for uncertain Slack delivery.");
+    const preparation = await prepareFinancePaymentList(session.user, pending);
+    if (preparation.items.some((item) => item.issue || item.needsAssignment))
+      throw new Error("Check the pending payments and assigned Directors before sending.");
+    const groups = await partitionFinanceSlackItems(pending);
+    const recipients = await Promise.all(groups.map((items) => financeSlackDirectorRecipient(items)));
     const results = [];
-    for (const items of groups) {
+    for (const [index, items] of groups.entries()) {
       const batch = await createFinanceSlackBatch(items, session.user.userId);
       const list: FinancePaymentList = {
-        batchId: `PL-${batch.id}`,
-        generatedAt: batch.created_at.toISOString(),
-        items,
-        preparedBy: batch.requested_by.name,
+        batchId: `PL-${batch.id}`, generatedAt: batch.created_at.toISOString(),
+        items, preparedBy: batch.requested_by.name,
+        directorSlackUserId: recipients[index].slackUserId,
       };
+      const keys = items.map((item) => item.key);
+      await recordBankGroupSlackDelivery(claimed, keys, "SENDING");
       try {
         const result = await sendFinancePaymentListToSlack(list);
+        if (result.mode === "live") delivered.push(...keys);
+        await recordBankGroupSlackDelivery(claimed, keys, result.mode === "live" ? "SENT" : "PENDING");
         await markFinanceSlackBatchSent(batch.id);
-        if (result.mode === "live")
-          delivered.push(...items.map((item) => item.key));
         results.push(result);
       } catch (error) {
-        await markFinanceSlackBatchFailed(batch.id, error);
+        const uncertain = !(error instanceof FinanceSlackDeliveryError) || error.uncertain;
+        await recordBankGroupSlackDelivery(claimed, keys, uncertain ? "UNCERTAIN" : "PENDING").catch(() => undefined);
+        await markFinanceSlackBatchFailed(batch.id, error).catch(() => undefined);
         throw error;
       }
     }
-    await finishBankGroupSend(claimed, delivered, false);
+    await finishBankGroupSend(claimed, delivered, false, true);
     return Response.json({
       data: { batches: results, mode: results[0]?.mode },
     });
   } catch (error) {
-    await finishBankGroupSend(claimed, delivered, true).catch(() => undefined);
+    await finishBankGroupSend(claimed, delivered, true, true).catch(() => undefined);
     return Response.json(
       {
         message:

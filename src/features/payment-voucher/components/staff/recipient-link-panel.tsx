@@ -20,6 +20,7 @@ import {
   downloadPaymentVoucherPdf,
 } from '@/features/payment-voucher/pdf/download-payment-voucher-pdf';
 
+import { buildRecipientSigningUrl } from './recipient-signing-url';
 import styles from './recipient-link-panel.module.css';
 
 type RecipientLinkPanelProps = {
@@ -63,20 +64,11 @@ function createAbsoluteRecipientUrl(
 ) {
   const normalizedToken = token?.trim();
 
-  if (!normalizedToken) {
+  if (!normalizedToken || typeof window === 'undefined') {
     return null;
   }
 
-  const securePath = `/beta/recipient/${encodeURIComponent(normalizedToken)}`;
-
-  if (typeof window === 'undefined') {
-    return securePath;
-  }
-
-  return new URL(
-    securePath,
-    window.location.origin,
-  ).toString();
+  return buildRecipientSigningUrl(normalizedToken, window.location.origin);
 }
 
 async function copyText(
@@ -496,13 +488,13 @@ export function RecipientLinkPanel({
           </p>
 
           <h2>
-            {hasRecipientEmail ? 'Send Payment Voucher to recipient' : 'Collect the recipient’s signature'}
+            Share Payment Voucher for recipient signature
           </h2>
 
           <p className={styles.description}>
             {hasRecipientEmail
               ? 'Finance has generated the completed Payment Voucher. Send the secure link to the recipient so they can review, confirm and sign it.'
-              : 'Download the Payment Voucher, collect the recipient’s signature and upload the signed copy for Finance verification.'}
+              : 'Copy the secure signing link and share it with the recipient, or download the PV and upload a manually signed copy. Recipient email is optional.'}
           </p>
         </div>
 
@@ -515,7 +507,7 @@ export function RecipientLinkPanel({
         >
           {linkHasBeenSent
             ? 'Waiting for recipient'
-            : hasRecipientEmail ? 'Ready to send' : 'Manual signature'}
+            : 'Ready to share'}
         </span>
       </header>
 
@@ -560,7 +552,7 @@ export function RecipientLinkPanel({
         </div>
 
         <div>
-          <span>Last email prepared</span>
+          <span>Last link prepared</span>
 
           <strong>
             {formatDateTime(
@@ -603,7 +595,7 @@ export function RecipientLinkPanel({
           </div>
         </article>
 
-        {hasRecipientEmail && <>
+        {hasRecipientEmail && (
         <article className={styles.stepCard}>
           <span className={styles.stepNumber}>
             2
@@ -638,21 +630,21 @@ export function RecipientLinkPanel({
             </button>
           </div>
         </article>
+        )}
 
         <article className={styles.stepCard}>
           <span className={styles.stepNumber}>
-            3
+            {hasRecipientEmail ? 3 : 2}
           </span>
 
           <div className={styles.stepContent}>
             <h3>
-              Track recipient action
+              Share or preview signing link
             </h3>
 
             <p>
-              The recipient opens the secure
-              page, confirms payment and submits
-              their digital signature.
+              Copy and share the link directly with the recipient. They can open the
+              secure page, confirm payment and sign digitally, even without an email address.
             </p>
 
             <div className={styles.buttonGroup}>
@@ -686,13 +678,12 @@ export function RecipientLinkPanel({
             </div>
           </div>
         </article>
-        </>}
       </div>
 
       {linkHasBeenSent && (
         <div className={styles.sentInformation}>
           <div>
-            <span>Link sent</span>
+            <span>Link prepared</span>
 
             <strong>
               {formatDateTime(

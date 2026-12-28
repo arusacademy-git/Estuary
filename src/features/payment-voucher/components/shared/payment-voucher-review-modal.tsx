@@ -9,9 +9,7 @@ import { amountToMalayWords } from "@/lib/currency/amount-words";
 
 import styles from "./payment-voucher-review-modal.module.css";
 
-export function paymentVoucherBankStatus(
-  status: string,
-): { title: string; copy: string } | null {
+export function paymentVoucherBankStatus(status: string): { title: string; copy: string } | null {
   if (status === "PAYMENT_PROCESSED")
     return {
       title: "Awaiting bank approval via Slack",
@@ -38,21 +36,15 @@ export function paymentVoucherBankStatus(
       copy: "Finance processes the payment before the assigned Director records the bank decision through Slack.",
     };
   if (
-    [
-      "AWAITING_RECIPIENT_SIGNATURE",
-      "AWAITING_SIGNATURE",
-      "AWAITING_SIGNED_PV_UPLOAD",
-    ].includes(status)
+    ["AWAITING_RECIPIENT_SIGNATURE", "AWAITING_SIGNATURE", "AWAITING_SIGNED_PV_UPLOAD"].includes(
+      status,
+    )
   )
     return {
       title: "Awaiting recipient signature",
       copy: "Continue the existing recipient signing or signed-PV upload process. Bank approval does not replace the recipient signature.",
     };
-  if (
-    ["AWAITING_STAFF_CONFIRMATION", "AWAITING_STAFF_VERIFICATION"].includes(
-      status,
-    )
-  )
+  if (["AWAITING_STAFF_CONFIRMATION", "AWAITING_STAFF_VERIFICATION"].includes(status))
     return {
       title: "Awaiting requester confirmation",
       copy: "The requester reviews the signed Payment Voucher through the existing confirmation flow.",
@@ -215,8 +207,7 @@ export function PaymentVoucherReviewDetails({
         <div className={styles.sectionHeading}>
           <h3>Payment breakdown</h3>
           <span>
-            {voucher.lines.length} line{" "}
-            {voucher.lines.length === 1 ? "item" : "items"}
+            {voucher.lines.length} line {voucher.lines.length === 1 ? "item" : "items"}
           </span>
         </div>
         <div className={styles.tableWrap}>
@@ -240,9 +231,7 @@ export function PaymentVoucherReviewDetails({
                   <td>{money(line.unitAmount)}</td>
                   <td>{money(line.taxAmount)}</td>
                   <td>
-                    <strong>
-                      {money(line.quantity * line.unitAmount + line.taxAmount)}
-                    </strong>
+                    <strong>{money(line.quantity * line.unitAmount + line.taxAmount)}</strong>
                   </td>
                 </tr>
               ))}
@@ -337,8 +326,7 @@ export function PaymentVoucherReviewModal({
               </span>
             </div>
             <p>
-              Payment Voucher · {voucher.purpose} · Submitted by{" "}
-              {personName(voucher.submitterId)},{" "}
+              Payment Voucher · {voucher.purpose} · Submitted by {personName(voucher.submitterId)},{" "}
               {displayDate(voucher.createdAt)}
             </p>
           </div>
@@ -368,9 +356,7 @@ export function PaymentVoucherReviewModal({
 
         <div className={styles.content}>
           <div className={styles.layout}>
-            <article
-              className={`${styles.detailsCard} ${styles.myRequestTypography}`}
-            >
+            <article className={`${styles.detailsCard} ${styles.myRequestTypography}`}>
               <section className={styles.section}>
                 <div className={styles.sectionHeading}>
                   <h3>Payment details</h3>
@@ -459,8 +445,7 @@ export function PaymentVoucherReviewModal({
                 <div className={styles.sectionHeading}>
                   <h3>Payment breakdown</h3>
                   <span>
-                    {voucher.lines.length} line{" "}
-                    {voucher.lines.length === 1 ? "item" : "items"}
+                    {voucher.lines.length} line {voucher.lines.length === 1 ? "item" : "items"}
                   </span>
                 </div>
                 <div className={styles.tableWrap}>
@@ -485,10 +470,7 @@ export function PaymentVoucherReviewModal({
                           <td>{money(line.taxAmount)}</td>
                           <td>
                             <strong>
-                              {money(
-                                line.quantity * line.unitAmount +
-                                  line.taxAmount,
-                              )}
+                              {money(line.quantity * line.unitAmount + line.taxAmount)}
                             </strong>
                           </td>
                         </tr>
@@ -527,9 +509,7 @@ export function PaymentVoucherReviewModal({
                     ))}
                   </div>
                 ) : (
-                  <p className={styles.empty}>
-                    No supporting documents attached.
-                  </p>
+                  <p className={styles.empty}>No supporting documents attached.</p>
                 )}
               </section>
             </article>
@@ -541,21 +521,14 @@ export function PaymentVoucherReviewModal({
                   <h3>{bankStatus.title}</h3>
                   <span>{bankStatus.copy}</span>
                   {voucher.status === "PAYMENT_PROCESSED" && (
-                    <span>
-                      Status updates automatically after the Slack decision is
-                      recorded.
-                    </span>
+                    <span>Status updates automatically after the Slack decision is recorded.</span>
                   )}
                   {error && <p className={styles.error}>{error}</p>}
                 </section>
               )}
               {!readOnly && !bankStatus && (
                 <section className={styles.actionCard}>
-                  <p>
-                    {isDirector
-                      ? "Director action"
-                      : "Manager · for information"}
-                  </p>
+                  <p>{isDirector ? "Director action" : "Manager · for information"}</p>
                   <h3>
                     {isDirector
                       ? rejectOpen
@@ -566,7 +539,7 @@ export function PaymentVoucherReviewModal({
                   <span>
                     {isDirector
                       ? rejectOpen
-                        ? "Explain what needs correction. The requester will see these remarks before amending the voucher."
+                        ? "Give a rejection reason. This closes the request; the requester must submit a new Payment Voucher."
                         : "Check the payment and recipient details. Approving adds your signature and sends it to Finance."
                       : `You were notified when this voucher was submitted. ${directorName} will approve it; it then goes to Finance.`}
                   </span>
@@ -580,9 +553,7 @@ export function PaymentVoucherReviewModal({
                             placeholder="The requester will see this, e.g. Not within the approved project budget"
                             rows={4}
                             value={rejectReason}
-                            onChange={(event) =>
-                              onRejectReasonChange?.(event.target.value)
-                            }
+                            onChange={(event) => onRejectReasonChange?.(event.target.value)}
                           />
                         </label>
                         <button
@@ -607,27 +578,17 @@ export function PaymentVoucherReviewModal({
                         <div className={styles.signatureBox}>
                           <div>
                             <span>Your signature</span>
-                            <Link href="/beta/settings/signature">
-                              Change in Settings
-                            </Link>
+                            <Link href="/beta/settings/signature">Change in Settings</Link>
                           </div>
                           {signatureUrl ? (
-                            <img
-                              alt="Your saved signature"
-                              src={signatureUrl}
-                            />
+                            <img alt="Your saved signature" src={signatureUrl} />
                           ) : (
                             <p>No signature saved</p>
                           )}
-                          <small>
-                            {directorName} · added to the PV when you approve
-                          </small>
+                          <small>{directorName} · added to the PV when you approve</small>
                         </div>
                         {!signatureUrl && (
-                          <Link
-                            className={styles.signatureWarning}
-                            href="/beta/settings/signature"
-                          >
+                          <Link className={styles.signatureWarning} href="/beta/settings/signature">
                             Add your signature before approving
                           </Link>
                         )}

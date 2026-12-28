@@ -1,6 +1,10 @@
 import { auth } from "@/auth";
 import { z } from "zod";
-import { isProjectSubCode } from "@/shared/constants/payment-options";
+import {
+  isSubprojectSuffix,
+  InvoiceSubprojectSelectionError,
+} from "@/features/administration/subprojects";
+import { SubprojectError } from "@/lib/administration/subproject-directory";
 
 import {
   createTravelAllowanceInDatabase,
@@ -20,24 +24,45 @@ const documentSchema = z.object({
   dataUrl: z.string().min(1),
 });
 
-const lineSchema = z.object({
-  id: z.string().min(1),
-  employeeId: z.string().min(1),
-  employeeName: z.string().trim().min(1),
-  travelDate: z.string().min(1),
-  projectName: z.string().trim().min(1),
-  projectSubCode: z
-    .string()
-    .trim()
-    .refine(isProjectSubCode, "Choose a valid sub-project code.")
-    .optional(),
-  isOtherProject: z.boolean(),
-  entryGroupId: z.string().trim().min(1).optional(),
-  reason: z.string().trim(),
-  meals: z.array(z.enum(["BREAKFAST", "LUNCH", "DINNER"])),
-  specialAllowance: z.number().nonnegative(),
-  specialAllowanceReason: z.string().trim().optional(),
-});
+const lineSchema = z
+  .object({
+    id: z.string().min(1),
+    employeeId: z.string().min(1),
+    employeeName: z.string().trim().min(1),
+    travelDate: z.string().min(1),
+    projectName: z.string().trim().min(1),
+    projectSubCode: z
+      .string()
+      .trim()
+      .toUpperCase()
+      .refine(isSubprojectSuffix, "Choose a valid sub-project code."),
+    isOtherProject: z.boolean(),
+    entryGroupId: z.string().trim().min(1).optional(),
+    reason: z.string().trim().min(1),
+    meals: z
+      .array(z.enum(["BREAKFAST", "LUNCH", "DINNER"]))
+      .max(3)
+      .refine(
+        (meals) => new Set(meals).size === meals.length,
+        "Choose each meal at most once.",
+      ),
+    specialAllowance: z.number().nonnegative(),
+    specialAllowanceReason: z.string().trim().optional(),
+  })
+  .superRefine((line, context) => {
+    if (!line.meals.length && line.specialAllowance <= 0)
+      context.addIssue({
+        code: "custom",
+        path: ["meals"],
+        message: "Select a meal or enter a special allowance.",
+      });
+    if (line.specialAllowance > 0 && !line.specialAllowanceReason)
+      context.addIssue({
+        code: "custom",
+        path: ["specialAllowanceReason"],
+        message: "Enter the special allowance reason.",
+      });
+  });
 
 const createSchema = z.object({
   organizationId: z.string().min(1),
@@ -67,14 +92,24 @@ function databaseError(error: unknown) {
           ? error.message
           : "The Travel Allowance database operation failed.",
     },
-    { status: 500 },
+    {
+      status:
+        error instanceof SubprojectError
+          ? error.status
+          : error instanceof InvoiceSubprojectSelectionError
+            ? 400
+            : 409,
+    },
   );
 }
 
 export async function GET(request: Request) {
   const session = await auth();
   if (!session?.user) {
-    return Response.json({ message: "Sign in to view Travel Allowances." }, { status: 401 });
+    return Response.json(
+      { message: "Sign in to view Travel Allowances." },
+      { status: 401 },
+    );
   }
   try {
     const url = new URL(request.url);
@@ -85,22 +120,37 @@ export async function GET(request: Request) {
     };
     if (url.searchParams.get("summary") === "1") {
       if (viewer.role !== "manager") {
-        return Response.json({ message: "Manager access required." }, { status: 403 });
+        return Response.json(
+          { message: "Manager access required." },
+          { status: 403 },
+        );
       }
       return dataResponse(await listManagerTravelAllowanceSummaries(viewer));
     }
-    return dataResponse(await listTravelAllowancesFromDatabase({
-      ...viewer,
-      month: url.searchParams.get("month") ?? undefined,
-      includeAll: url.searchParams.get("includeAll") === "1",
-      approvalOnly: url.searchParams.get("approvalOnly") === "1",
-    }));
+    return dataResponse(
+      await listTravelAllowancesFromDatabase({
+        ...viewer,
+        month: url.searchParams.get("month") ?? undefined,
+        includeAll: url.searchParams.get("includeAll") === "1",
+        approvalOnly: url.searchParams.get("approvalOnly") === "1",
+      }),
+    );
   } catch (error) {
     return databaseError(error);
   }
 }
 
 export async function POST(request: Request) {
+  const user = (await auth())?.user;
+  if (!user)
+    return Response.json({ message: "Sign in required." }, { status: 401 });
+  if (!user.isProjectManager)
+    return Response.json(
+      {
+        message: "Only an active project Manager can request Travel Allowance.",
+      },
+      { status: 403 },
+    );
   const parsed = createSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
     return Response.json(
@@ -114,7 +164,14 @@ export async function POST(request: Request) {
   }
 
   try {
-    const record = await createTravelAllowanceInDatabase(parsed.data);
+    const record = await createTravelAllowanceInDatabase({
+      ...parsed.data,
+      organizationId: user.organizationId,
+      requesterId: user.userId,
+      requesterName: user.name,
+      requesterPosition: user.position || parsed.data.requesterPosition,
+      requesterRole: "manager",
+    });
     scheduleSlackRequestNotice(record.id, "submitted");
     return dataResponse(record, { status: 201 });
   } catch (error) {

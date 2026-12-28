@@ -55,3 +55,13 @@ export function bankAccountNumberError(bankName: string, value: string) {
     : `${allowed.slice(0, -1).join(', ')} or ${allowed.at(-1)} digits`;
   return `${bankName} account number must contain ${lengths}.`;
 }
+
+/** PV nationality rule: only Malaysian ICs have a numeric format constraint. */
+export function paymentVoucherIdentityError(value: string, isMalaysian = true) {
+  if (!value.trim()) return 'Recipient identification number is required.';
+  return isMalaysian ? identificationNumberError(value) : '';
+}
+
+export function normalizePaymentVoucherIdentity(value: string, isMalaysian = true) {
+  return isMalaysian ? normalizeNumericIdentifier(value) : value.trim();
+}

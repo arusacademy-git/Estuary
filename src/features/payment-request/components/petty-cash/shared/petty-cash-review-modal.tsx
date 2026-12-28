@@ -1,5 +1,14 @@
 "use client";
 
+import { useState } from "react";
+import {
+  approvePettyCashByManager,
+  returnPettyCashByManager,
+} from "@/data/payment-requests/petty-cash/api";
+import {
+  pettyCashCanReview,
+  pettyCashWorkflow,
+} from "@/domain/payment-requests/petty-cash/policy";
 import type { PettyCashRecord } from "@/domain/payment-requests/petty-cash/types";
 import { betaAccounts } from "@/lib/auth/beta-accounts";
 import { PettyCashTracker } from "@/features/payment-request/components/petty-cash/petty-cash-tracker";
@@ -10,6 +19,11 @@ import styles from "@/features/payment-voucher/components/shared/payment-voucher
 export function pettyCashBankStatus(
   status: string,
 ): { title: string; copy: string } | null {
+  if (["REJECTED", "RETURNED_TO_STAFF"].includes(status))
+    return {
+      title: "Rejected and closed",
+      copy: "Rejected requests cannot be amended. The requester must submit a new form with corrected details if payment is still needed.",
+    };
   if (status === "PAYMENT_PROCESSED")
     return {
       title: "Awaiting bank approval via Slack",
@@ -55,6 +69,8 @@ export function pettyCashBankStatus(
   return null;
 }
 type Props = {
+  actorId?: string;
+  onUpdated?: (record: PettyCashRecord) => void;
   readOnly?: boolean;
   record: PettyCashRecord;
   mode: "manager" | "director";
@@ -94,6 +110,8 @@ function personName(id?: string) {
 
 export function PettyCashReviewModal({
   record,
+  actorId,
+  onUpdated,
   mode,
   position,
   saving = false,
@@ -183,107 +201,233 @@ export function PettyCashReviewModal({
                   {error && <p className={styles.error}>{error}</p>}
                 </section>
               )}
-              {!readOnly && !bankStatus && (
-                <section className={styles.actionCard}>
-                  <p>
-                    {isDirector
-                      ? "Director action"
-                      : "Manager · for information"}
-                  </p>
-                  <h3>
-                    {isDirector
-                      ? rejectOpen
-                        ? "Return or reject"
-                        : "Approve or reject"
-                      : "With the Director"}
-                  </h3>
-                  <span>
-                    {isDirector
-                      ? rejectOpen
-                        ? "Explain what needs correction. The requester will see these remarks."
-                        : "Check the expenses and receipts. Approval sends this request directly to Finance."
-                      : `You were notified when ${record.requesterName} submitted this request. ${directorName} approves it and sends it to Finance.`}
-                  </span>
-                  {isDirector ? (
-                    rejectOpen ? (
-                      <div className={styles.rejectPanel}>
-                        <label>
-                          <span>Reason for returning / rejecting *</span>
-                          <textarea
-                            autoFocus
-                            placeholder="Explain what the requester needs to correct"
-                            rows={4}
-                            value={rejectReason}
-                            onChange={(event) =>
-                              onRejectReasonChange?.(event.target.value)
-                            }
-                          />
-                        </label>
-                        <button
-                          className={styles.confirmRejectButton}
-                          disabled={saving || !rejectReason.trim()}
-                          onClick={onReject}
-                          type="button"
-                        >
-                          {saving ? "Returning…" : "Confirm return / reject"}
-                        </button>
-                        <button
-                          className={styles.cancelRejectButton}
-                          disabled={saving}
-                          onClick={onCancelReject}
-                          type="button"
-                        >
-                          Back to approval
-                        </button>
-                      </div>
+              {!readOnly && mode === "manager" && (
+                <PettyCashManagerActions
+                  record={record}
+                  actorId={actorId}
+                  onUpdated={onUpdated}
+                />
+              )}
+              {!readOnly &&
+                !bankStatus &&
+                isDirector &&
+                pettyCashCanReview(record, "director") && (
+                  <section className={styles.actionCard}>
+                    <p>
+                      {isDirector
+                        ? "Director action"
+                        : "Manager · for information"}
+                    </p>
+                    <h3>
+                      {isDirector
+                        ? rejectOpen
+                          ? "Reject request"
+                          : "Approve or reject"
+                        : "With the Director"}
+                    </h3>
+                    <span>
+                      {isDirector
+                        ? rejectOpen
+                          ? "Rejection permanently closes this request. Give a reason for the audit record."
+                          : "Check the expenses and receipts. Approval sends this request directly to Finance."
+                        : `You were notified when ${record.requesterName} submitted this request. ${directorName} approves it and sends it to Finance.`}
+                    </span>
+                    {isDirector ? (
+                      rejectOpen ? (
+                        <div className={styles.rejectPanel}>
+                          <label>
+                            <span>Reason for rejection *</span>
+                            <textarea
+                              autoFocus
+                              placeholder="Explain why this request is rejected"
+                              rows={4}
+                              value={rejectReason}
+                              onChange={(event) =>
+                                onRejectReasonChange?.(event.target.value)
+                              }
+                            />
+                          </label>
+                          <button
+                            className={styles.confirmRejectButton}
+                            disabled={saving || rejectReason.trim().length < 5}
+                            onClick={onReject}
+                            type="button"
+                          >
+                            {saving ? "Rejecting…" : "Confirm rejection"}
+                          </button>
+                          <button
+                            className={styles.cancelRejectButton}
+                            disabled={saving}
+                            onClick={onCancelReject}
+                            type="button"
+                          >
+                            Back to approval
+                          </button>
+                        </div>
+                      ) : (
+                        <>
+                          <button
+                            className={styles.primaryButton}
+                            disabled={saving}
+                            onClick={onApprove}
+                            type="button"
+                          >
+                            {saving ? "Saving…" : "Approve"}
+                          </button>
+                          <button
+                            className={styles.rejectButton}
+                            disabled={saving}
+                            onClick={onOpenReject}
+                            type="button"
+                          >
+                            Reject
+                          </button>
+                        </>
+                      )
                     ) : (
                       <>
+                        <div className={styles.personChip}>
+                          <b>{directorName.slice(0, 2).toUpperCase()}</b>
+                          <span>
+                            <strong>{directorName} · Director</strong>
+                            <small>Reviewing now</small>
+                          </span>
+                          <em>Pending</em>
+                        </div>
                         <button
-                          className={styles.primaryButton}
+                          className={styles.seenButton}
                           disabled={saving}
-                          onClick={onApprove}
+                          onClick={onMarkSeen}
                           type="button"
                         >
-                          {saving ? "Saving…" : "Approve"}
-                        </button>
-                        <button
-                          className={styles.rejectButton}
-                          disabled={saving}
-                          onClick={onOpenReject}
-                          type="button"
-                        >
-                          Return / reject
+                          {saving ? "Saving…" : "Mark as seen"}
                         </button>
                       </>
-                    )
-                  ) : (
-                    <>
-                      <div className={styles.personChip}>
-                        <b>{directorName.slice(0, 2).toUpperCase()}</b>
-                        <span>
-                          <strong>{directorName} · Director</strong>
-                          <small>Reviewing now</small>
-                        </span>
-                        <em>Pending</em>
-                      </div>
-                      <button
-                        className={styles.seenButton}
-                        disabled={saving}
-                        onClick={onMarkSeen}
-                        type="button"
-                      >
-                        {saving ? "Saving…" : "Mark as seen"}
-                      </button>
-                    </>
-                  )}
-                  {error && <p className={styles.error}>{error}</p>}
-                </section>
-              )}
+                    )}
+                    {error && <p className={styles.error}>{error}</p>}
+                  </section>
+                )}
               <PettyCashTracker record={record} />
             </aside>
           </div>
         </div>
       </section>
     </div>
+  );
+}
+
+export function PettyCashManagerActions({
+  record,
+  actorId,
+  onUpdated,
+}: {
+  record: PettyCashRecord;
+  actorId?: string;
+  onUpdated?: (record: PettyCashRecord) => void;
+}) {
+  const [current, setCurrent] = useState(record);
+  const active = current.updatedAt > record.updatedAt ? current : record;
+  const [reject, setReject] = useState(false),
+    [reason, setReason] = useState(""),
+    [saving, setSaving] = useState(false),
+    [error, setError] = useState("");
+  const enabled = pettyCashWorkflow(active).managerApprovalEnabled;
+  const canAct = Boolean(
+    actorId &&
+    actorId !== active.requesterId &&
+    pettyCashCanReview(active, "manager", actorId),
+  );
+  async function act(rejecting: boolean) {
+    if (!actorId) return;
+    setSaving(true);
+    setError("");
+    try {
+      const updated = rejecting
+        ? await returnPettyCashByManager(active.id, actorId, reason)
+        : await approvePettyCashByManager(active.id, actorId);
+      setCurrent(updated);
+      setReject(false);
+      onUpdated?.(updated);
+      window.dispatchEvent(new Event("estuary:finance-queue-changed"));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Action could not be saved.");
+    } finally {
+      setSaving(false);
+    }
+  }
+  return (
+    <section className={styles.actionCard}>
+      <p>{enabled ? "Manager action" : "Manager · for information"}</p>
+      <h3>
+        {canAct
+          ? "Approve or reject"
+          : enabled
+            ? "Manager approval progress"
+            : "Notified only"}
+      </h3>
+      <span>
+        {enabled
+          ? `${active.managerApprovedByIds?.length ?? 0} of ${new Set([active.managerApproverId, ...(active.managerApproverIds ?? [])]).size} Managers approved. Every assigned Manager must approve before Director review.`
+          : "Manager approval is off for this request. The assigned Director reviews the request."}
+      </span>
+      {canAct &&
+        (reject ? (
+          <div className={styles.rejectPanel}>
+            <label>
+              <span>Reason for rejection *</span>
+              <textarea
+                rows={4}
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                placeholder="Explain why this request is rejected"
+              />
+            </label>
+            <button
+              type="button"
+              className={styles.confirmRejectButton}
+              disabled={saving || reason.trim().length < 5}
+              onClick={() => void act(true)}
+            >
+              Confirm rejection
+            </button>
+            <button
+              type="button"
+              className={styles.cancelRejectButton}
+              disabled={saving}
+              onClick={() => setReject(false)}
+            >
+              Back to approval
+            </button>
+          </div>
+        ) : (
+          <>
+            <button
+              type="button"
+              className={styles.primaryButton}
+              disabled={saving}
+              onClick={() => void act(false)}
+            >
+              {saving ? "Saving…" : "Approve"}
+            </button>
+            <button
+              type="button"
+              className={styles.rejectButton}
+              disabled={saving}
+              onClick={() => setReject(true)}
+            >
+              Reject
+            </button>
+            <span>
+              Rejection closes the request. The requester must submit a new
+              form.
+            </span>
+          </>
+        ))}
+      {error && (
+        <p className={styles.error} role="alert">
+          {error}
+        </p>
+      )}
+    </section>
   );
 }

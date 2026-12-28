@@ -2204,11 +2204,11 @@
 }
 
 .hero .heroActions>button.guide:disabled {
-    opacity: .65;
+    opacity: 0.65;
     cursor: not-allowed;
 }
 
-@media(max-width:760px) {
+@media (max-width: 760px) {
     .hero .heroActions>button.guide {
         text-align: left;
     }
@@ -2290,4 +2290,212 @@
     .batchTable td:nth-child(5)::before {
         content: none;
     }
+}
+
+/* Saved Maybank batches: one row per fixed bulk group, details on demand. */
+.recordTabs {
+    margin-left: auto;
+}
+
+.recordTabs button[aria-selected="true"] {
+    background: #203e66;
+    color: white;
+}
+
+.recordTabs small {
+    display: inline-grid;
+    place-items: center;
+    margin-left: 6px;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 5px;
+    border-radius: 20px;
+    background: #e8eff8;
+    color: #203e66;
+    font-size: 11px;
+}
+
+.bankBatchView {
+    min-width: 0;
+}
+
+.batchSearch {
+    display: grid;
+    gap: 7px;
+    max-width: 360px;
+    margin: 8px 0 18px;
+    font-size: 12px;
+    color: #7185a2;
+}
+
+.batchSearch input {
+    width: 100%;
+    border: 1px solid #ccdaec;
+    border-radius: 8px;
+    padding: 11px 12px;
+    color: #203e66;
+    font: inherit;
+    font-size: 14px;
+}
+
+.bankBatchTable {
+    border: 1px solid #dce5f2;
+    border-radius: 12px;
+    overflow: hidden;
+}
+
+.bankBatchTable table {
+    width: 100%;
+    table-layout: fixed;
+    border-collapse: collapse;
+    font-size: 13px;
+}
+
+.bankBatchTable th {
+    background: #f3f6fb;
+    color: #7186a3;
+    text-align: left;
+    text-transform: uppercase;
+    font-size: 10px;
+    letter-spacing: 0.6px;
+    padding: 12px 9px;
+}
+
+.bankBatchTable td {
+    border-top: 1px solid #e7edf5;
+    padding: 13px 9px;
+    overflow-wrap: anywhere;
+    vertical-align: middle;
+}
+
+.bankBatchTable>table>thead th:first-child {
+    width: 40px;
+}
+
+.bankBatchTable>table>thead th:last-child {
+    width: 150px;
+}
+
+.bankBatchTable td:last-child {
+    text-align: right;
+}
+
+.bankBatchTable small {
+    display: block;
+    color: #8392a8;
+    font-size: 11px;
+    margin-top: 4px;
+}
+
+.bankBatchTable button {
+    font-family: inherit;
+    font-size: 13px;
+    border: 1px solid #ccdaec;
+    border-radius: 7px;
+    padding: 8px 10px;
+    background: white;
+    color: #203e66;
+    cursor: pointer;
+}
+
+.bankBatchTable button.batchPrimary {
+    background: #203e66;
+    border-color: #203e66;
+    color: white;
+}
+
+.bankBatchTable>table>tbody>tr:nth-child(4n + 1) {
+    background: #fbfcfe;
+}
+
+.bankBatchTable .batchExpanded>td {
+    padding: 0 12px 14px;
+    background: #f7faff;
+}
+
+.batchExpanded>td>div {
+    border: 1px solid #e0e8f3;
+    border-radius: 9px;
+    overflow: hidden;
+}
+
+.batchExpanded table td {
+    padding: 11px;
+}
+
+.batchDownloads {
+    display: flex;
+    gap: 9px;
+    padding: 12px;
+}
+
+.batchBadge[data-status="RESERVED"] {
+    background: #fff4d6;
+    color: #aa6a00;
+}
+
+.batchFootnote {
+    font-size: 12px;
+    color: #788da7;
+    line-height: 1.6;
+    margin: 14px 0 0;
+}
+
+@media (max-width: 760px) {
+    .bankBatchTable>table>thead {
+        display: none;
+    }
+
+    .bankBatchTable>table>tbody>tr:not(.batchExpanded) {
+        display: grid;
+        grid-template-columns: 34px minmax(0, 1fr) minmax(0, 1fr);
+        padding: 10px;
+    }
+
+    .bankBatchTable>table>tbody>tr:not(.batchExpanded)>td {
+        padding: 7px;
+        border: 0;
+    }
+
+    .bankBatchTable>table>tbody>tr:not(.batchExpanded)>td:last-child {
+        grid-column: 2 / -1;
+    }
+
+    .bankBatchTable .batchExpanded {
+        display: block;
+    }
+
+    .bankBatchTable .batchExpanded>td {
+        display: block;
+        width: 100%;
+    }
+
+    .batchExpanded table {
+        font-size: 11px;
+    }
+
+    .batchExpanded table td {
+        padding: 8px 5px;
+    }
+
+    .bankBatchTable {
+        max-width: 100%;
+    }
+}
+
+.bankBatchTable>table>thead th:last-child {
+    width: 170px;
+}
+
+/* Outlined batch actions: white at rest, navy on hover. */
+.bankBatchTable button.batchPrimary {
+    background: #fff;
+    border-color: #ccdaec;
+    color: #203e66;
+}
+
+.bankBatchTable button:not(:disabled):hover {
+    background: #203e66;
+    border-color: #203e66;
+    color: #fff;
 }

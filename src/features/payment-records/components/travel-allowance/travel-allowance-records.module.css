@@ -1752,3 +1752,109 @@
   white-space: normal;
   line-height: 1.6;
 }
+
+/* Completed detail columns must not inherit record-list sizing or overflow. */
+.completedTableWrap .completedTravelTable {
+  width: 100%;
+  min-width: 740px;
+  table-layout: fixed;
+}
+
+.completedTableWrap .completedTravelTable th,
+.completedTableWrap .completedTravelTable td {
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 14px 12px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: normal;
+  vertical-align: top;
+}
+
+.completedTableWrap .completedTravelTable th:nth-child(1) {
+  width: 5%;
+}
+
+.completedTableWrap .completedTravelTable th:nth-child(2) {
+  width: 19%;
+}
+
+.completedTableWrap .completedTravelTable th:nth-child(3) {
+  width: 17%;
+}
+
+.completedTableWrap .completedTravelTable th:nth-child(4) {
+  width: 20%;
+}
+
+.completedTableWrap .completedTravelTable th:nth-child(5) {
+  width: 15%;
+}
+
+.completedTableWrap .completedTravelTable th:nth-child(6) {
+  width: 12%;
+}
+
+.completedTableWrap .completedTravelTable th:nth-child(7) {
+  width: 12%;
+}
+
+.completedTableWrap .completedTravelTable th:last-child,
+.completedTableWrap .completedTravelTable td:last-child {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.completedPurpose,
+.completedMeal {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.completedPurpose+.completedPurpose,
+.completedMeal+.completedMeal {
+  margin-top: 8px;
+}
+
+.completedPurpose span,
+.completedPurpose small,
+.completedMeal span,
+.completedMeal small {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* Keep short headings/currency intact and clear of the rounded table edges. */
+.completedTableWrap .completedTravelTable {
+  min-width: 820px;
+}
+
+.completedTableWrap .completedTravelTable th {
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+
+.completedTableWrap .completedTravelTable th:first-child,
+.completedTableWrap .completedTravelTable td:first-child {
+  padding-left: 16px;
+}
+
+.completedTableWrap .completedTravelTable th:last-child,
+.completedTableWrap .completedTravelTable td:last-child {
+  padding-right: 20px;
+}
+
+.completedTableWrap .completedTravelTable td:nth-child(6) {
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+
+.completedTableWrap .completedTravelTable td:nth-child(6) small {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.dailyTableWrap {
+  margin-top: 12px;
+}

@@ -40,7 +40,7 @@ export function CashAdvanceDetail({
         <aside className={styles.rail}>
           {record.status !== "REJECTED" &&
             (record.paymentDueAt || record.reconciliationDueAt) && (
-              <section className={styles.sideCard}>
+              <section className={`${styles.sideCard} ${styles.deadlineCard}`}>
                 <h3>Process deadlines</h3>
                 {record.paymentDueAt && (
                   <p>

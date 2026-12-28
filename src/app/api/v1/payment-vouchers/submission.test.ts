@@ -77,6 +77,8 @@ describe('Payment Voucher requester', () => {
       }),
       true,
       false,
+      undefined,
+      staff,
     );
     expect((await resubmitVoucher(request(), context)).status).toBe(200);
     expect(resubmit).toHaveBeenCalledWith(
@@ -104,6 +106,19 @@ describe('Payment Voucher requester', () => {
     expect(submitDraft).not.toHaveBeenCalled();
   });
 
+  it('passes the signed-in Project Manager identity through to submission', async () => {
+    const manager = { ...staff, primaryRole: 'manager', isProjectManager: true };
+    auth.mockResolvedValue({ user: manager });
+    expect((await createVoucher(request())).status).toBe(201);
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({ organizationId: manager.organizationId, submitterId: manager.userId }),
+      true,
+      false,
+      undefined,
+      manager,
+    );
+  });
+
   it.each(['0123456789', '012345678901'])(
     'accepts Bank Rakyat account %s and optional recipient email',
     async (bankAccountNumber) => {
@@ -113,6 +128,8 @@ describe('Payment Voucher requester', () => {
         expect.objectContaining({ recipientEmail: '', bankAccountNumber }),
         true,
         false,
+        undefined,
+        staff,
       );
       expect((await resubmitVoucher(request({ ...payment, recipientEmail: '   ' }), context)).status).toBe(200);
       expect(resubmit).toHaveBeenCalledWith(voucher.id, expect.objectContaining({ recipientEmail: '', bankAccountNumber }));
@@ -129,7 +146,13 @@ describe('Payment Voucher requester', () => {
   it('accepts a dashed IC and passes the normalized digits to storage', async () => {
     const dashed = { recipientIc: '010101-01-0101' };
     expect((await createVoucher(request(dashed))).status).toBe(201);
-    expect(create).toHaveBeenCalledWith(expect.objectContaining({ recipientIc: '010101010101' }), true, false);
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({ recipientIc: '010101010101' }),
+      true,
+      false,
+      undefined,
+      staff,
+    );
     expect((await resubmitVoucher(request(dashed), context)).status).toBe(200);
     expect(resubmit).toHaveBeenCalledWith(voucher.id, expect.objectContaining({ recipientIc: '010101010101' }));
   });

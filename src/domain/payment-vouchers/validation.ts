@@ -7,7 +7,7 @@ import {
 } from "@/domain/validation/common-validation";
 import {
   bankAccountNumberError,
-  identificationNumberError,
+  paymentVoucherIdentityError,
 } from "@/shared/payment-identity-validation";
 
 export type PaymentVoucherLineValidationErrors = {
@@ -36,6 +36,7 @@ export type PaymentVoucherValidationInput = {
   recipientName: string;
   recipientEmail: string;
   recipientIdentity: string;
+  recipientIsMalaysian?: boolean;
   project: string;
   projectSubCode?: string;
   assignedDirector: string;
@@ -63,7 +64,7 @@ export function validatePaymentVoucher(
       : undefined,
     recipientIdentity:
       requiredText(input.recipientIdentity, "IC / identity number") ??
-      (identificationNumberError(input.recipientIdentity) || undefined),
+      (paymentVoucherIdentityError(input.recipientIdentity, input.recipientIsMalaysian ?? true) || undefined),
     project: requiredText(input.project, "Project Name"),
     assignedDirector: requiredText(input.assignedDirector, "Assigned Director"),
     purpose: requiredText(input.purpose, "Purpose of payment"),
@@ -79,18 +80,14 @@ export function validatePaymentVoucher(
     errors.bankName = requiredText(input.bankName, "Bank name");
     errors.bankAccountNumber =
       requiredText(input.bankAccountNumber, "Bank account number") ??
-      (bankAccountNumberError(input.bankName, input.bankAccountNumber) ||
-        undefined);
+      (bankAccountNumberError(input.bankName, input.bankAccountNumber) || undefined);
   }
 
   const lineErrors: Record<string, PaymentVoucherLineValidationErrors> = {};
   input.lines.forEach((line, index) => {
     const current: PaymentVoucherLineValidationErrors = {
       account: requiredText(line.account, `Line ${index + 1} account`),
-      description: requiredText(
-        line.description,
-        `Line ${index + 1} description`,
-      ),
+      description: requiredText(line.description, `Line ${index + 1} description`),
       quantity: positiveNumber(line.quantity, `Line ${index + 1} quantity`),
       unitPrice: positiveNumber(line.unitPrice, `Line ${index + 1} unit price`),
     };

@@ -129,12 +129,13 @@ export function TravelAllowanceRecordDetail({
     : "Skipped";
   const director =
     getBetaAccount(record.projectDirectorId)?.name ?? record.projectDirectorId;
-  const returnRemarks =
-    record.status === "RETURNED_TO_STAFF"
-      ? (record.financeReturnRemarks ??
-        record.directorReturnRemarks ??
-        record.managerReturnRemarks)
-      : undefined;
+  const returnRemarks = ["REJECTED", "RETURNED_TO_STAFF"].includes(
+    record.status,
+  )
+    ? (record.financeReturnRemarks ??
+      record.directorReturnRemarks ??
+      record.managerReturnRemarks)
+    : undefined;
   const returnRole = record.financeReturnRemarks
     ? "Finance"
     : record.directorReturnRemarks
@@ -151,8 +152,6 @@ export function TravelAllowanceRecordDetail({
     record.financeReturnedAt ??
     record.directorReturnedAt ??
     record.managerReturnedAt;
-  const canCorrect =
-    record.status === "RETURNED_TO_STAFF" && record.requesterId === account.id;
   const formHref = `/api/v1/payment-requests/travel-allowance/${encodeURIComponent(record.id)}/form`;
 
   return (
@@ -267,24 +266,16 @@ export function TravelAllowanceRecordDetail({
                     Action required
                   </strong>
                   <span>
-                    Returned by <b>{returnActor}</b>
+                    Rejected by <b>{returnActor}</b>
                     {returnedAt ? ` · ${date(returnedAt)}` : ""}
                   </span>
                 </div>
-                <small>Changes requested by {returnRole}</small>
+                <small>Rejection recorded by {returnRole}</small>
                 <blockquote>{returnRemarks}</blockquote>
                 <p>
-                  Please review and update the meals, amounts, or justification
-                  notes before resubmitting.
+                  Rejected requests cannot be edited. Submit a new Travel
+                  Allowance form if the payment is still needed.
                 </p>
-                {canCorrect && (
-                  <Link
-                    className={styles.returnNoticeAction}
-                    href={`/beta/payment-requests/travel-allowance/${record.id}/edit`}
-                  >
-                    Start Corrections <b aria-hidden="true">→</b>
-                  </Link>
-                )}
               </div>
             )}
             <Progress record={record} manager={manager} director={director} />
@@ -297,7 +288,6 @@ export function TravelAllowanceRecordDetail({
 
 function Progress({
   record,
-  manager,
   director,
   beforeSummaries,
 }: {
@@ -309,9 +299,11 @@ function Progress({
   const detailRecord = record as TravelRecordDetails;
   const managerPath = record.requesterRole === "staff";
   const directorReturned =
-    record.status === "RETURNED_TO_STAFF" && Boolean(record.directorReturnedAt);
+    ["REJECTED", "RETURNED_TO_STAFF"].includes(record.status) &&
+    Boolean(record.directorReturnedAt);
   const financeReturned =
-    record.status === "RETURNED_TO_STAFF" && Boolean(record.financeReturnedAt);
+    ["REJECTED", "RETURNED_TO_STAFF"].includes(record.status) &&
+    Boolean(record.financeReturnedAt);
   const proofUploaded =
     Boolean(record.financeTransactionProof) ||
     ["TRANSACTION_PROOF_UPLOADED", "COMPLETED"].includes(record.status);
@@ -336,29 +328,13 @@ function Progress({
     },
   ];
 
-  if (managerPath) {
-    stages.push({
-      id: "manager-review",
-      kind: "approval",
-      title: "Manager recorded (for info)",
-      description:
-        "The Manager can refer to team activity. No approval is required.",
-      informational: true,
-      actorName: manager,
-      actorRole: "Manager",
-      state: "complete",
-      receivedAt: record.createdAt,
-      completedAt: record.managerReturnedAt ?? record.managerReviewedAt,
-    });
-  }
-
   stages.push(
     {
       id: "director-review",
       kind: "approval",
       title: "Director review",
       description: directorReturned
-        ? "The Director returned this allowance for correction."
+        ? "The Director rejected and closed this allowance."
         : record.directorReviewedAt
           ? "The Director reviewed and approved the allowance."
           : "The request goes directly to the Director after submission.",
@@ -379,7 +355,7 @@ function Progress({
       kind: "processing",
       title: "Finance verification and payment",
       description: financeReturned
-        ? "Finance returned this allowance for correction."
+        ? "Finance rejected and closed this allowance."
         : record.financeVerifiedAt
           ? "Finance verified the allowance and recorded its payment."
           : "Finance verifies the allowance and records payment details.",
@@ -461,30 +437,6 @@ function Progress({
           "The record is completed. This historical stage timestamp is not recorded.";
         stage.badge = "Timestamp not recorded";
       }
-  if (record.status === "RETURNED_TO_STAFF") {
-    const returnedAt =
-      record.financeReturnedAt ??
-      record.directorReturnedAt ??
-      record.managerReturnedAt;
-    const returnedIndex = stages.findIndex(
-      (stage) => stage.state === "returned",
-    );
-    stages.splice(returnedIndex >= 0 ? returnedIndex + 1 : 1, 0, {
-      id: "requester-correction",
-      kind: "correction",
-      title: "Correct and resubmit Travel Allowance",
-      description:
-        record.financeReturnRemarks ??
-        record.directorReturnRemarks ??
-        record.managerReturnRemarks ??
-        "Review the return remarks, correct the allowance and resubmit it.",
-      actorName: record.requesterName,
-      actorRole: managerPath ? "Staff" : "Manager",
-      state: "current",
-      receivedAt: returnedAt,
-    });
-  }
-
   const summaries: PaymentProgressSummary[] = [
     {
       label: completed ? "Current status" : "Current update",
@@ -493,7 +445,7 @@ function Progress({
         : standardPaymentStatusLabel(record.status),
       tone: completed
         ? "success"
-        : record.status === "RETURNED_TO_STAFF"
+        : ["REJECTED", "RETURNED_TO_STAFF"].includes(record.status)
           ? "warning"
           : "active",
     },
@@ -922,24 +874,40 @@ export function CompletedTravelAllowanceDetails({
               </div>
               {dates.length > 1 && (
                 <details className={styles.dailyBreakdown}>
-                  <summary>Daily breakdown</summary>
-                  {record.lines.map((line) => (
-                    <p key={line.id}>
-                      {date(line.travelDate)} · {line.employeeName} ·{" "}
-                      {line.projectName} · {line.reason} ·{" "}
-                      {line.meals
-                        .map(
-                          (meal) =>
-                            `${meal.toLowerCase()} ${money(TRAVEL_MEAL_RATES[meal])}`,
-                        )
-                        .join(", ") || "No meals"}{" "}
-                      · Special {money(line.specialAllowance)}
-                      {line.specialAllowanceReason
-                        ? ` (${line.specialAllowanceReason})`
-                        : ""}{" "}
-                      · Total {money(travelLineTotal(line))}
-                    </p>
-                  ))}
+                  <summary>Details breakdown</summary>
+                  <div className={`${styles.completedTableWrap} ${styles.dailyTableWrap}`}>
+                    <table className={styles.completedTravelTable} aria-label="Daily breakdown">
+                      <thead>
+                        <tr><th>#</th><th>Employee</th><th>Date</th><th>Reason / project</th><th>Meals</th><th>Special</th><th>Total</th></tr>
+                      </thead>
+                      <tbody>
+                        {[...record.lines].sort((a, b) => a.travelDate.localeCompare(b.travelDate)).map((line, index) => (
+                          <tr key={line.id}>
+                            <td>{index + 1}</td>
+                            <td><strong>{line.employeeName}</strong></td>
+                            <td>{date(line.travelDate)}</td>
+                            <td>
+                              <div className={styles.completedPurpose}>
+                                <span>{line.reason || "Not recorded"}</span>
+                                <small>{line.projectName || "Not recorded"}</small>
+                                {line.projectSubCode && <small>Sub-project: {line.projectSubCode}</small>}
+                              </div>
+                            </td>
+                            <td>
+                              {line.meals.length ? line.meals.map((meal) => (
+                                <div className={styles.completedMeal} key={meal}>
+                                  <span>{meal.charAt(0) + meal.slice(1).toLowerCase()}</span>
+                                  <small>{money(TRAVEL_MEAL_RATES[meal])}</small>
+                                </div>
+                              )) : "No meals"}
+                            </td>
+                            <td>{money(line.specialAllowance)}{line.specialAllowanceReason && <small>{line.specialAllowanceReason}</small>}</td>
+                            <td><strong>{money(travelLineTotal(line))}</strong></td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
                 </details>
               )}
             </section>
@@ -1103,15 +1071,13 @@ export function TravelEmployeeTable({
                   </small>
                 </td>
                 <td>
-                  {[
-                    ...new Set(
-                      group.lines.map(
-                        (line) =>
-                          `${line.reason || "Not recorded"} · ${line.projectName || "Not recorded"}`,
-                      ),
-                    ),
-                  ].map((text) => (
-                    <div key={text}>{text}</div>
+                  {group.lines.filter((line, lineIndex, entries) =>
+                    entries.findIndex((entry) => entry.reason === line.reason && entry.projectName === line.projectName) === lineIndex,
+                  ).map((line) => (
+                    <div className={styles.completedPurpose} key={`${line.reason}:${line.projectName}`}>
+                      <span>{line.reason || "Not recorded"}</span>
+                      <small>{line.projectName || "Not recorded"}</small>
+                    </div>
                   ))}
                 </td>
                 <td>
@@ -1124,10 +1090,9 @@ export function TravelEmployeeTable({
                       line.meals.includes(meal),
                     ).length;
                     return count ? (
-                      <div key={meal}>
-                        {meal.charAt(0) + meal.slice(1).toLowerCase()}{" "}
-                        {money(TRAVEL_MEAL_RATES[meal])}
-                        {count > 1 ? ` × ${count}` : ""}
+                      <div className={styles.completedMeal} key={meal}>
+                        <span>{meal.charAt(0) + meal.slice(1).toLowerCase()}</span>
+                        <small>{money(TRAVEL_MEAL_RATES[meal])}{count > 1 ? ` × ${count}` : ""}</small>
                       </div>
                     ) : null;
                   })}

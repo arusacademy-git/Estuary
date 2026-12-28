@@ -6549,3 +6549,197 @@
     margin-left: 44px;
   }
 }
+
+/* Match the Cash Advance document-left / remarks-right form placement. */
+.pettyPrototype .documentsGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+  align-items: start;
+}
+
+.pettyPrototype .documentsGrid>.notesField,
+.pettyPrototype .documentsGrid>div>.notesField {
+  grid-column: auto;
+  margin: 0;
+  min-width: 0;
+}
+
+.pettyPrototype .documentsGrid>div {
+  min-width: 0;
+}
+
+.pettyPrototype .documentsGrid textarea {
+  min-height: 140px;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.pettyPrototype .supportingUpload {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 140px;
+  padding: 16px;
+  box-sizing: border-box;
+  border: 1px dashed #b9cce2;
+  border-radius: 10px;
+  background: #fbfdff;
+  text-transform: none;
+  letter-spacing: normal;
+  text-align: center;
+}
+
+.pettyPrototype .supportingUpload strong {
+  color: #2463eb;
+  font-size: 13px;
+}
+
+.pettyPrototype .supportingUpload small {
+  color: #7187a7;
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.pettyPrototype .supportingUpload input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.pettyPrototype .supportingUpload:focus-within {
+  outline: 2px solid #2463eb;
+  outline-offset: 2px;
+}
+
+@media (max-width: 760px) {
+  .pettyPrototype .documentsGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.pettyPrototype .fieldGrid>.workflowHelp {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: #7187a7;
+  overflow-wrap: anywhere;
+}
+
+.pettyPrototype .pettySummaryCard>.balanceHelp {
+  display: block;
+  margin: 14px 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: #7187a7;
+}
+
+/* Requester reconciliation uses the same header/body gutters as review overlays. */
+.reconciliationPage.embeddedRecord {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+}
+
+.reconciliationPage.embeddedRecord>.backRow {
+  display: none;
+}
+
+.reconciliationPage.embeddedRecord>.reconciliationHero {
+  margin: 0;
+  padding: 24px 84px 24px 32px;
+  border: 0;
+  border-bottom: 1px solid #dbe5f1;
+  border-radius: 0;
+}
+
+.reconciliationPage.embeddedRecord>.reconciliationLayout {
+  margin: 0;
+  padding: 28px 32px 40px;
+  gap: 24px;
+}
+
+.reconciliationPage.embeddedRecord .reconciliationFormCard,
+.reconciliationPage.embeddedRecord .reconciliationContextSection {
+  padding: 24px;
+}
+
+.reconciliationPage.embeddedRecord>.detailReturnNotice {
+  margin: 24px 32px 0;
+}
+
+@media (max-width: 700px) {
+  .reconciliationPage.embeddedRecord>.reconciliationHero {
+    padding: 20px 64px 20px 18px;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .reconciliationPage.embeddedRecord>.reconciliationHero>div:last-child {
+    align-items: flex-start;
+    text-align: left;
+  }
+
+  .reconciliationPage.embeddedRecord>.reconciliationLayout {
+    padding: 20px 18px 28px;
+    gap: 18px;
+  }
+
+  .reconciliationPage.embeddedRecord .reconciliationFormCard,
+  .reconciliationPage.embeddedRecord .reconciliationContextSection {
+    padding: 18px;
+  }
+
+  .reconciliationPage.embeddedRecord>.detailReturnNotice {
+    margin: 18px 18px 0;
+  }
+}
+
+
+/* Full-width reconciliation header with the standard payment-type tile. */
+.reconciliationPage.embeddedRecord>.reconciliationHero {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px;
+}
+
+.reconciliationHero>.reconciliationTypeTile {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border: 1px solid #203e64;
+  border-radius: 12px;
+  color: #203e64;
+  background: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+@media (max-width: 700px) {
+  .reconciliationPage.embeddedRecord>.reconciliationHero {
+    grid-template-columns: 42px minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .reconciliationHero>.reconciliationTypeTile {
+    width: 42px;
+    height: 42px;
+  }
+
+  .reconciliationPage.embeddedRecord>.reconciliationHero>div:last-child {
+    grid-column: 2;
+  }
+}

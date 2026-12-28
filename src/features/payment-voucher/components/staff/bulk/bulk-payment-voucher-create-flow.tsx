@@ -11,9 +11,7 @@ import { useActiveDirectors } from "@/features/payment-request/components/shared
 
 import { createLocalNotification } from "@/data/notifications/local-notification-store";
 
-import {
-  submitDraftPaymentVoucher,
-} from "@/data/payment-vouchers/payment-voucher-api";
+import { submitDraftPaymentVoucher } from "@/data/payment-vouchers/payment-voucher-api";
 import {
   fetchManualFormDraft,
   saveManualFormDraft,
@@ -25,10 +23,16 @@ import {
 } from "@/domain/payment-vouchers/bulk-upload";
 
 import type { BulkPaymentVoucherRow } from "@/domain/payment-vouchers/bulk-upload";
-import { bulkVoucherLimit, type BulkVoucherResult } from "@/domain/payment-vouchers/bulk-voucher-job";
+import {
+  bulkVoucherLimit,
+  type BulkVoucherResult,
+} from "@/domain/payment-vouchers/bulk-voucher-job";
 
 import type { PaymentVoucherRecord } from "@/domain/payment-vouchers/types";
 
+import { BulkVoucherHeader } from "./bulk-voucher-header";
+import { BulkSheetReviewPanel } from "./bulk-sheet-review-panel";
+import { BulkSubmissionResult } from "./bulk-submission-result";
 import { BulkCsvUploadPanel } from "./bulk-csv-upload-panel";
 
 import { BulkManualEntryPanel } from "./bulk-manual-entry-panel";
@@ -51,10 +55,17 @@ type BulkPaymentVoucherDraftSnapshot = {
 
 async function requestBulkJob(body?: object, id?: string): Promise<BulkVoucherResult | null> {
   const endpoint = "/api/v1/payment-vouchers/bulk/jobs";
-  const response = await fetch(id ? `${endpoint}?id=${encodeURIComponent(id)}` : endpoint, body
-    ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }
-    : { cache: "no-store" });
-  const result = await response.json() as { data?: BulkVoucherResult | null; message?: string };
+  const response = await fetch(
+    id ? `${endpoint}?id=${encodeURIComponent(id)}` : endpoint,
+    body
+      ? {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        }
+      : { cache: "no-store" },
+  );
+  const result = (await response.json()) as { data?: BulkVoucherResult | null; message?: string };
   if (!response.ok) throw new Error(result.message ?? "Could not load the voucher batch.");
   return result.data ?? null;
 }
@@ -76,6 +87,7 @@ export function BulkPaymentVoucherCreateFlow({
   const requestId = useRef<string | undefined>(undefined);
   const [batch, setBatch] = useState<BulkVoucherResult | null>(null);
   const [batchError, setBatchError] = useState("");
+  const [attemptedRows, setAttemptedRows] = useState<BulkPaymentVoucherRow[]>([]);
   const [batchAction, setBatchAction] = useState(false);
 
   useEffect(() => {
@@ -93,8 +105,7 @@ export function BulkPaymentVoucherCreateFlow({
       .then((savedDraft) => {
         if (cancelled || !savedDraft) return;
         setActiveManualDraftId(savedDraft.id);
-        const savedRows =
-          savedDraft.snapshot.manualRows ?? savedDraft.snapshot.rows;
+        const savedRows = savedDraft.snapshot.manualRows ?? savedDraft.snapshot.rows;
         if (savedRows?.length) {
           const restoredRows = savedRows.map((row) => ({ ...row }));
           setManualRows(restoredRows);
@@ -112,7 +123,9 @@ export function BulkPaymentVoucherCreateFlow({
     };
   }, [account]);
 
-  const [entryMode, setEntryMode] = useState<BulkEntryMode>("manual");
+  const [entryMode, setEntryMode] = useState<BulkEntryMode>("spreadsheet");
+  const [hasLoadedSheet, setHasLoadedSheet] = useState(false);
+  const [sheetSelectionKeys, setSheetSelectionKeys] = useState<string[]>();
 
   const [currentStep, setCurrentStep] = useState<BulkStep>("entry");
 
@@ -122,18 +135,12 @@ export function BulkPaymentVoucherCreateFlow({
 
   const [previewRows, setPreviewRows] = useState<BulkPaymentVoucherRow[]>([]);
 
-  const [previewSource, setPreviewSource] = useState<"spreadsheet" | "manual">(
-    "manual",
-  );
+  const [previewSource, setPreviewSource] = useState<"spreadsheet" | "manual">("manual");
 
-  const [spreadsheetRows, setSpreadsheetRows] = useState<
-    BulkPaymentVoucherRow[]
-  >([]);
+  const [spreadsheetRows, setSpreadsheetRows] = useState<BulkPaymentVoucherRow[]>([]);
   const [spreadsheetSourceUrl, setSpreadsheetSourceUrl] = useState("");
 
-  const [createdVouchers, setCreatedVouchers] = useState<
-    PaymentVoucherRecord[]
-  >([]);
+  const [createdVouchers, setCreatedVouchers] = useState<PaymentVoucherRecord[]>([]);
 
   const [selectedDraftIds, setSelectedDraftIds] = useState<string[]>([]);
 
@@ -146,16 +153,21 @@ export function BulkPaymentVoucherCreateFlow({
   useEffect(() => {
     if (!account) return;
     let active = true;
-    void requestBulkJob().then((last) => {
-      if (active && last) setBatch((current) => current ?? last);
-    }).catch(() => undefined);
-    return () => { active = false; };
+    void requestBulkJob()
+      .then((last) => {
+        if (active && last) setBatch((current) => current ?? last);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
   }, [account]);
 
   const batchId = batch?.id;
   const batchStatus = batch?.status;
   useEffect(() => {
-    if (currentStep !== "batch" || !batchId || !["PENDING", "RUNNING"].includes(batchStatus ?? "")) return;
+    if (currentStep !== "batch" || !batchId || !["PENDING", "RUNNING"].includes(batchStatus ?? ""))
+      return;
     let active = true;
     let checking = false;
     const timer = window.setInterval(async () => {
@@ -169,12 +181,16 @@ export function BulkPaymentVoucherCreateFlow({
         if (latest.status === "PENDING") await requestBulkJob({ action: "resume", id: batchId });
         if (latest.status === "COMPLETE") setActiveManualDraftId(undefined);
       } catch (error) {
-        if (active) setBatchError(error instanceof Error ? error.message : "Could not refresh the batch.");
+        if (active)
+          setBatchError(error instanceof Error ? error.message : "Could not refresh the batch.");
       } finally {
         checking = false;
       }
     }, 2500);
-    return () => { active = false; window.clearInterval(timer); };
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
   }, [batchId, batchStatus, currentStep]);
 
   async function resumeBatch() {
@@ -182,8 +198,12 @@ export function BulkPaymentVoucherCreateFlow({
     setBatchAction(true);
     setBatchError("");
     try {
-      const latest = await requestBulkJob({ action: batch.status === "FAILED" ? "retry" : "resume", id: batch.id });
-      if (latest) setBatch({ ...latest, status: latest.status === "FAILED" ? "PENDING" : latest.status });
+      const latest = await requestBulkJob({
+        action: batch.status === "FAILED" ? "retry" : "resume",
+        id: batch.id,
+      });
+      if (latest)
+        setBatch({ ...latest, status: latest.status === "FAILED" ? "PENDING" : latest.status });
     } catch (error) {
       setBatchError(error instanceof Error ? error.message : "Could not resume the batch.");
     } finally {
@@ -195,11 +215,13 @@ export function BulkPaymentVoucherCreateFlow({
     rows: BulkPaymentVoucherRow[],
     source: "spreadsheet" | "manual",
     sourceUrl = "",
+    allPendingRows?: BulkPaymentVoucherRow[],
   ) {
     setPreviewRows(rows);
     setPreviewSource(source);
     if (source === "spreadsheet") {
-      setSpreadsheetRows(rows.map((row) => ({ ...row })));
+      setSheetSelectionKeys(rows.map((row) => row.sourceRowKey ?? row.rowId));
+      setSpreadsheetRows((allPendingRows ?? rows).map((row) => ({ ...row })));
       setSpreadsheetSourceUrl(sourceUrl);
     }
     setCurrentStep("preview");
@@ -224,14 +246,24 @@ export function BulkPaymentVoucherCreateFlow({
     if (!selectedRows.length || selectedRows.length > bulkVoucherLimit)
       throw new Error(`Select between 1 and ${bulkVoucherLimit} vouchers.`);
     const fromGoogleSheet = previewSource === "spreadsheet";
+    setAttemptedRows(selectedRows.map((row) => ({ ...row })));
     requestId.current ??= crypto.randomUUID();
     const job = await requestBulkJob({
-      action: "start", requestId: requestId.current,
-      sourceUrl: fromGoogleSheet ? spreadsheetSourceUrl : undefined,
+      action: "start",
+      requestId: requestId.current,
+      sourceUrl: fromGoogleSheet && spreadsheetSourceUrl ? spreadsheetSourceUrl : undefined,
       draftId: activeManualDraftId,
       rows: selectedRows.map((row) => ({
         sourceRowKey: row.sourceRowKey,
-        voucher: { ...convertBulkRowToCreatePaymentVoucherInput(row, account.id, directors), fromGoogleSheet },
+        voucher: {
+          ...convertBulkRowToCreatePaymentVoucherInput(
+            row,
+            account.id,
+            directors.filter((director) => director.id !== account.id),
+          ),
+          fromGoogleSheet,
+          ...(account.role === "director" ? { projectManagerId: undefined } : {}),
+        },
       })),
     });
     if (!job) throw new Error("Estuary did not return a voucher batch.");
@@ -241,10 +273,8 @@ export function BulkPaymentVoucherCreateFlow({
   }
 
   async function handleSaveBatchDraft(selectedRows: BulkPaymentVoucherRow[]) {
-    if (!account || !["staff", "manager", "finance"].includes(account.role)) {
-      throw new Error(
-        "Only Staff, Manager and Finance accounts can save Payment Voucher drafts.",
-      );
+    if (!account || !["staff", "manager", "director", "finance"].includes(account.role)) {
+      throw new Error("Only Staff, Manager and Finance accounts can save Payment Voucher drafts.");
     }
     await saveManualFormDraft({
       id: activeManualDraftId,
@@ -256,8 +286,7 @@ export function BulkPaymentVoucherCreateFlow({
         entryMode: previewSource,
         manualRows: selectedRows.map((row) => ({ ...row })),
         rows: selectedRows.map((row) => ({ ...row })),
-        sourceUrl:
-          previewSource === "spreadsheet" ? spreadsheetSourceUrl : undefined,
+        sourceUrl: previewSource === "spreadsheet" ? spreadsheetSourceUrl : undefined,
       },
     });
     window.dispatchEvent(new Event("estuary:action-counts-changed"));
@@ -280,8 +309,7 @@ export function BulkPaymentVoucherCreateFlow({
       .map((voucher) => voucher.id);
 
     const allDraftsSelected =
-      draftIds.length > 0 &&
-      draftIds.every((id) => selectedDraftIds.includes(id));
+      draftIds.length > 0 && draftIds.every((id) => selectedDraftIds.includes(id));
 
     setSelectedDraftIds(allDraftsSelected ? [] : draftIds);
   }
@@ -289,17 +317,14 @@ export function BulkPaymentVoucherCreateFlow({
   async function handleSubmitSelectedDrafts() {
     const account = readBetaSession();
 
-    if (!account || !["staff", "manager", "finance"].includes(account.role)) {
-      setSubmissionError(
-        "Only Staff, Manager and Finance accounts can submit Payment Vouchers.",
-      );
+    if (!account || !["staff", "manager", "director", "finance"].includes(account.role)) {
+      setSubmissionError("Only Staff, Manager and Finance accounts can submit Payment Vouchers.");
 
       return;
     }
 
     const selectedVouchers = createdVouchers.filter(
-      (voucher) =>
-        voucher.status === "DRAFT" && selectedDraftIds.includes(voucher.id),
+      (voucher) => voucher.status === "DRAFT" && selectedDraftIds.includes(voucher.id),
     );
 
     if (selectedVouchers.length === 0) {
@@ -311,9 +336,7 @@ export function BulkPaymentVoucherCreateFlow({
     const confirmed = window.confirm(
       `Submit ${selectedVouchers.length} ${
         selectedVouchers.length === 1 ? "Payment Voucher" : "Payment Vouchers"
-      } to the assigned ${
-        selectedVouchers.length === 1 ? "Director" : "Directors"
-      }?`,
+      } to the assigned ${selectedVouchers.length === 1 ? "Director" : "Directors"}?`,
     );
 
     if (!confirmed) {
@@ -328,10 +351,7 @@ export function BulkPaymentVoucherCreateFlow({
       const submittedById = new Map<string, PaymentVoucherRecord>();
 
       for (const voucher of selectedVouchers) {
-        const submittedVoucher = await submitDraftPaymentVoucher(
-          voucher.id,
-          account.id,
-        );
+        const submittedVoucher = await submitDraftPaymentVoucher(voucher.id, account.id);
 
         submittedById.set(submittedVoucher.id, submittedVoucher);
 
@@ -369,27 +389,19 @@ export function BulkPaymentVoucherCreateFlow({
       }
 
       setCreatedVouchers((currentVouchers) =>
-        currentVouchers.map(
-          (voucher) => submittedById.get(voucher.id) ?? voucher,
-        ),
+        currentVouchers.map((voucher) => submittedById.get(voucher.id) ?? voucher),
       );
 
       setSelectedDraftIds([]);
 
       setSubmissionMessage(
         `${selectedVouchers.length} ${
-          selectedVouchers.length === 1
-            ? "Payment Voucher was"
-            : "Payment Vouchers were"
-        } submitted to the assigned ${
-          selectedVouchers.length === 1 ? "Director" : "Directors"
-        }.`,
+          selectedVouchers.length === 1 ? "Payment Voucher was" : "Payment Vouchers were"
+        } submitted to the assigned ${selectedVouchers.length === 1 ? "Director" : "Directors"}.`,
       );
     } catch (error) {
       setSubmissionError(
-        error instanceof Error
-          ? error.message
-          : "Unable to submit the selected Payment Vouchers.",
+        error instanceof Error ? error.message : "Unable to submit the selected Payment Vouchers.",
       );
     } finally {
       setIsSubmittingDrafts(false);
@@ -421,44 +433,53 @@ export function BulkPaymentVoucherCreateFlow({
   }
 
   if (currentStep === "batch" && batch) {
-    const saved = batch.items.filter((item) => item.voucherNumber).length;
-    const failed = batch.items.filter((item) => item.error).length;
     return (
-      <section className={styles.panel}>
-        <div className={styles.pageHeading}>
-          <h1>Bulk submission</h1>
-          <p role="status">{saved} of {batch.items.length} vouchers submitted{failed ? ` · ${failed} need attention` : ""}.</p>
-          {batchError && <p role="alert" className={styles.notice}>{batchError}</p>}
-        </div>
-        <div className={styles.sheetPreviewWrapper}>
-          <table className={styles.sheetPreviewTable}>
-            <thead><tr><th>Voucher</th><th>Recipient</th><th>Result</th></tr></thead>
-            <tbody>{batch.items.map((item) => (
-              <tr key={item.number}>
-                <td>{item.number}</td><td>{item.recipientName}</td>
-                <td>{item.voucherId && item.voucherNumber
-                  ? <Link href={`/beta/payment-vouchers/${encodeURIComponent(item.voucherId)}`}>{item.voucherNumber}</Link>
-                  : item.error ?? "Waiting"}</td>
-              </tr>
-            ))}</tbody>
-          </table>
-        </div>
-        <div className={styles.formActions}>
-          {batch.canResume && (
-            <button className={styles.primary} type="button" onClick={resumeBatch} disabled={batchAction}>
-              {batch.status === "FAILED" ? "Retry unfinished vouchers" : "Resume submission"}
-            </button>
-          )}
-          <button className={styles.secondaryButton} type="button" onClick={() => {
-            requestId.current = undefined;
-            setCurrentStep("entry");
-          }}>Back to Bulk PV</button>
-        </div>
-      </section>
+      <BulkSubmissionResult
+        batch={batch}
+        directors={directors}
+        fallbackRows={attemptedRows}
+        busy={batchAction}
+        error={batchError}
+        onRetry={() => void resumeBatch()}
+        onCreateMore={() => {
+          requestId.current = undefined;
+          setCurrentStep("entry");
+        }}
+      />
     );
   }
 
   if (currentStep === "preview") {
+    if (previewSource === "spreadsheet")
+      return (
+        <div className={`${styles.bulkFlow} ${styles.multiplePvPage}`}>
+          <BulkVoucherHeader
+            mode="spreadsheet"
+            step={3}
+            onModeChange={(mode) => {
+              setEntryMode(mode);
+              handleBackFromPreview();
+            }}
+            onChangeMethod={onChangeCreationMethod}
+          />
+          <BulkSheetReviewPanel
+            onSelectionChange={setSheetSelectionKeys}
+            rows={previewRows}
+            directors={directors.filter((director) => director.id !== account?.id)}
+            onBack={handleBackFromPreview}
+            onConfirm={handleCreateDrafts}
+            onSaveDraft={handleSaveBatchDraft}
+            onRowsChange={(updated) => {
+              setPreviewRows(updated);
+              const changes = new Map(updated.map((row) => [row.sourceRowKey ?? row.rowId, row]));
+              setSpreadsheetRows((current) =>
+                current.map((row) => changes.get(row.sourceRowKey ?? row.rowId) ?? row),
+              );
+            }}
+          />
+        </div>
+      );
+
     return (
       <div className={styles.bulkFlow}>
         <BulkPreviewPanel
@@ -474,17 +495,13 @@ export function BulkPaymentVoucherCreateFlow({
   }
 
   if (currentStep === "success") {
-    const remainingDrafts = createdVouchers.filter(
-      (voucher) => voucher.status === "DRAFT",
-    );
+    const remainingDrafts = createdVouchers.filter((voucher) => voucher.status === "DRAFT");
 
     const allDraftsSelected =
       remainingDrafts.length > 0 &&
       remainingDrafts.every((voucher) => selectedDraftIds.includes(voucher.id));
 
-    const submittedVouchers = createdVouchers.filter(
-      (voucher) => voucher.status !== "DRAFT",
-    );
+    const submittedVouchers = createdVouchers.filter((voucher) => voucher.status !== "DRAFT");
 
     const workflowStages = [
       {
@@ -534,16 +551,10 @@ export function BulkPaymentVoucherCreateFlow({
           <div className={styles.summaryHeader}>
             <div className={styles.summaryHeaderText}>
               <p className={styles.summaryLabel}>
-                {remainingDrafts.length === 0
-                  ? "Created vouchers"
-                  : "Batch vouchers"}
+                {remainingDrafts.length === 0 ? "Created vouchers" : "Batch vouchers"}
               </p>
 
-              <h2>
-                {remainingDrafts.length === 0
-                  ? "Submitted vouchers"
-                  : "Review and submit"}
-              </h2>
+              <h2>{remainingDrafts.length === 0 ? "Submitted vouchers" : "Review and submit"}</h2>
 
               <span className={styles.summaryDescription}>
                 {remainingDrafts.length === 0
@@ -555,9 +566,7 @@ export function BulkPaymentVoucherCreateFlow({
             {remainingDrafts.length > 0 && (
               <span className={styles.summaryBadge}>
                 {remainingDrafts.length}{" "}
-                {remainingDrafts.length === 1
-                  ? "draft remaining"
-                  : "drafts remaining"}
+                {remainingDrafts.length === 1 ? "draft remaining" : "drafts remaining"}
               </span>
             )}
           </div>
@@ -581,9 +590,7 @@ export function BulkPaymentVoucherCreateFlow({
 
           <div
             className={`${styles.previewTableWrapper} ${
-              remainingDrafts.length === 0
-                ? styles.submittedVoucherTableWrapper
-                : ""
+              remainingDrafts.length === 0 ? styles.submittedVoucherTableWrapper : ""
             }`}
           >
             <table
@@ -609,9 +616,7 @@ export function BulkPaymentVoucherCreateFlow({
                 {createdVouchers.map((voucher) => {
                   const isDraft = voucher.status === "DRAFT";
 
-                  const director = directors.find(
-                    (account) => account.id === voucher.directorId,
-                  );
+                  const director = directors.find((account) => account.id === voucher.directorId);
 
                   return (
                     <tr key={voucher.id}>
@@ -619,9 +624,7 @@ export function BulkPaymentVoucherCreateFlow({
                         <td>
                           <input
                             aria-label={`Select ${voucher.voucherNumber}`}
-                            checked={
-                              isDraft && selectedDraftIds.includes(voucher.id)
-                            }
+                            checked={isDraft && selectedDraftIds.includes(voucher.id)}
                             disabled={!isDraft || isSubmittingDrafts}
                             onChange={() => toggleDraftSelection(voucher.id)}
                             type="checkbox"
@@ -637,9 +640,7 @@ export function BulkPaymentVoucherCreateFlow({
 
                       <td>
                         {voucher.division}
-                        <small>
-                          Sub-code: {voucher.projectSubCode || "Not provided"}
-                        </small>
+                        <small>Sub-code: {voucher.projectSubCode || "Not provided"}</small>
                       </td>
 
                       <td>{director?.name ?? "Assigned Director"}</td>
@@ -647,11 +648,7 @@ export function BulkPaymentVoucherCreateFlow({
                       <td>{formatCurrency(voucher.amount)}</td>
 
                       <td>
-                        <span
-                          className={
-                            isDraft ? styles.draftBadge : styles.submittedBadge
-                          }
-                        >
+                        <span className={isDraft ? styles.draftBadge : styles.submittedBadge}>
                           {isDraft ? "Draft" : "Pending Director Approval"}
                         </span>
                       </td>
@@ -673,16 +670,12 @@ export function BulkPaymentVoucherCreateFlow({
 
           {remainingDrafts.length === 0 && (
             <div className={styles.submittedCardActions}>
-              <button
-                className={styles.secondaryButton}
-                onClick={resetBulkFlow}
-                type="button"
-              >
+              <button className={styles.secondaryButton} onClick={resetBulkFlow} type="button">
                 Create more vouchers
               </button>
               <button
                 className={styles.primaryButton}
-                onClick={() => router.push("/beta/payment-vouchers")}
+                onClick={() => router.push("/beta/payment-records?scope=mine")}
                 type="button"
               >
                 View in My Requests
@@ -716,22 +709,16 @@ export function BulkPaymentVoucherCreateFlow({
 
         {remainingDrafts.length > 0 && (
           <footer className={styles.pageActions}>
-            <button
-              className={styles.secondaryButton}
-              onClick={resetBulkFlow}
-              type="button"
-            >
+            <button className={styles.secondaryButton} onClick={resetBulkFlow} type="button">
               Create more vouchers
             </button>
 
             <div className={styles.pageActionGroup}>
               <button
                 className={
-                  remainingDrafts.length === 0
-                    ? styles.primaryButton
-                    : styles.secondaryButton
+                  remainingDrafts.length === 0 ? styles.primaryButton : styles.secondaryButton
                 }
-                onClick={() => router.push("/beta/payment-vouchers")}
+                onClick={() => router.push("/beta/payment-records?scope=mine")}
                 type="button"
               >
                 View in My Requests
@@ -758,68 +745,13 @@ export function BulkPaymentVoucherCreateFlow({
 
   return (
     <div className={`${styles.bulkFlow} ${styles.multiplePvPage}`}>
-      <section className={styles.bulkHeader}>
-        <div className={styles.multipleHeaderRow}>
-          <div>
-            <p className={styles.eyebrow}>
-              <b>PV</b> Payment Voucher · Multiple
-            </p>
-            <h1>Create multiple Payment Vouchers</h1>
-            <p className={styles.multipleHeaderCopy}>
-              Add each voucher below. Review the valid entries together before
-              submitting them to their assigned Directors.
-            </p>
-          </div>
-          <div className={styles.multipleHeaderActions}>
-            <span className={styles.multipleDraftBadge}>Draft</span>
-            {batch && (
-              <button className={styles.changeMethodButton} type="button" onClick={() => setCurrentStep("batch")}>
-                View last submission
-              </button>
-            )}
-            {onChangeCreationMethod && (
-              <button
-                className={styles.changeMethodButton}
-                type="button"
-                onClick={onChangeCreationMethod}
-              >
-                Change method
-              </button>
-            )}
-          </div>
-        </div>
-        <div
-          aria-label="Bulk entry method"
-          className={styles.methodTabs}
-          role="tablist"
-        >
-          <button
-            aria-controls="manual-entry-panel"
-            aria-selected={entryMode === "manual"}
-            className={styles.methodTab}
-            data-active={entryMode === "manual"}
-            id="manual-entry-tab"
-            onClick={() => setEntryMode("manual")}
-            role="tab"
-            type="button"
-          >
-            Manual Entry
-          </button>
-
-          <button
-            aria-controls="spreadsheet-upload-panel"
-            aria-selected={entryMode === "spreadsheet"}
-            className={styles.methodTab}
-            data-active={entryMode === "spreadsheet"}
-            id="spreadsheet-upload-tab"
-            onClick={() => setEntryMode("spreadsheet")}
-            role="tab"
-            type="button"
-          >
-            Google Sheet Link
-          </button>
-        </div>
-      </section>
+      <BulkVoucherHeader
+        mode={entryMode}
+        step={hasLoadedSheet ? 2 : 1}
+        onModeChange={setEntryMode}
+        onChangeMethod={onChangeCreationMethod}
+        onLastSubmission={batch ? () => setCurrentStep("batch") : undefined}
+      />
 
       <div
         aria-labelledby="manual-entry-tab"
@@ -842,9 +774,11 @@ export function BulkPaymentVoucherCreateFlow({
       >
         <BulkCsvUploadPanel
           initialRows={spreadsheetRows}
+          initialSelectionKeys={sheetSelectionKeys}
           initialSourceUrl={spreadsheetSourceUrl}
-          onContinue={(rows, sourceUrl) =>
-            openPreview(rows, "spreadsheet", sourceUrl)
+          onLoaded={setHasLoadedSheet}
+          onContinue={(rows, sourceUrl, allPendingRows) =>
+            openPreview(rows, "spreadsheet", sourceUrl, allPendingRows)
           }
         />
       </div>
