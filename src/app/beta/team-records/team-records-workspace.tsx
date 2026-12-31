@@ -582,6 +582,8 @@ function Analysis({
     : 0;
   const months = Array.from({ length: 6 }, (_, index) => {
     const date = new Date();
+    // Anchor before changing months so the 29th–31st cannot roll into the next month.
+    date.setDate(1);
     date.setMonth(date.getMonth() - (5 - index));
     const amount = records
       .filter((record) => {
@@ -593,6 +595,7 @@ function Analysis({
       })
       .reduce((sum, record) => sum + record.amount, 0);
     return {
+      key: `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`,
       label: date.toLocaleDateString("en-MY", { month: "short" }),
       amount,
     };
@@ -764,7 +767,7 @@ function Analysis({
         {analysisView === "TREND" ? (
           <div className={styles.bars}>
             {months.map((item) => (
-              <div key={item.label}>
+              <div key={item.key}>
                 <strong>{money(item.amount)}</strong>
                 <i
                   style={{
