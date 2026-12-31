@@ -26,6 +26,7 @@ import { AdminActivityLog } from "./admin-activity-log";
 import { EmployeeClaimOverride } from "./employee-claim-override";
 import { Actions, Directory, PAGE_SIZE, Status, Table } from "./directory";
 import { SubprojectDirectory } from "./subproject-directory";
+import { PaymentExportPanel } from "./payment-export-panel";
 import styles from "./administration.module.css";
 
 type Section =
@@ -35,6 +36,7 @@ type Section =
   | "employees"
   | "claims"
   | "activity"
+  | "payment-exports"
   | "workflows";
 type Modal =
   | { kind: "programme"; item: AdminProgramme }
@@ -353,7 +355,7 @@ export default function AdministrationPage() {
           Existing payment records retain their saved information.
         </span>
       </section>
-      {section !== "subprojects" && section !== "workflows" && (
+      {section !== "subprojects" && section !== "workflows" && section !== "payment-exports" && (
         <BulkSheetImport settings={settings} apply={applyBulk} />
       )}
       <div className={styles.tabs} role="tablist">
@@ -365,6 +367,7 @@ export default function AdministrationPage() {
             ["employees", "Employees"],
             ["claims", "Claim entitlements"],
             ["workflows", "Payment approvals"],
+            ["payment-exports", "Payment exports"],
             ["activity", "Activity log"],
           ] as const
         ).map(([key, label]) => (
@@ -389,6 +392,7 @@ export default function AdministrationPage() {
           {message}
         </div>
       )}
+      {section === "payment-exports" && <PaymentExportPanel />}
       {section === "programmes" && (
         <Directory
           title="Project directory"

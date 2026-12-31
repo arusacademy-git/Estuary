@@ -406,6 +406,14 @@ export async function getTravelAllowanceFromDatabase(
     : null;
 }
 
+export async function readTravelAllowanceForAdminExport(id: string, organizationId: string) {
+  const record = await prisma.submission.findFirst({
+    where: { id, organization_id: organizationId, payment_type: PaymentType.TRAVEL_ALLOWANCE },
+    include: travelAllowanceInclude,
+  });
+  return record ? mapTravelAllowance(record) : null;
+}
+
 /** Keep persisted line amounts subject to the same required rules as the form. */
 function assertTravelAllowanceLines(lines: TravelAllowanceLine[]) {
   if (!Array.isArray(lines) || !lines.length || lines.length > 100)
