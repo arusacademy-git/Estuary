@@ -114,9 +114,9 @@ export function upsertProgrammesFromCsv(
     if (seen.has(code)) throw new Error(`Row ${row.rowNumber}: duplicate Project Code ${code}.`);
     seen.add(code);
     const manager = managerEmail
-      ? employees.find((employee) => employee.email.toLocaleLowerCase() === managerEmail && employee.active && employee.role === 'staff')
+      ? employees.find((employee) => employee.email.toLocaleLowerCase() === managerEmail && employee.active)
       : undefined;
-    if (managerEmail && !manager) throw new Error(`Row ${row.rowNumber}: no active staff employee matches Manager Email ${managerEmail}.`);
+    if (managerEmail && !manager) throw new Error(`Row ${row.rowNumber}: no active employee matches Manager Email ${managerEmail}.`);
     const index = next.findIndex((item) => item.code.toLocaleLowerCase() === code.toLocaleLowerCase());
     const item: AdminProgramme = {
       id: index >= 0 ? next[index].id : importId('programme', code),

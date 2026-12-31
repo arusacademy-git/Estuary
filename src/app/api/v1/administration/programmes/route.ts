@@ -177,7 +177,6 @@ export async function PUT(request: Request) {
             user_id: { in: changedManagerIds },
             is_active: true,
             membership_status: "ACTIVE",
-            roles: { none: { role: { in: ["DIRECTOR", "OWNER", "FINANCE_ADMIN"] } } },
           },
           select: { id: true, user_id: true },
         })
@@ -190,7 +189,7 @@ export async function PUT(request: Request) {
     );
     if (invalidManager) {
       return Response.json(
-        { message: `Choose an active Staff account as the manager for ${invalidManager.code}.` },
+        { message: `Choose an active member of this organization as the manager for ${invalidManager.code}.` },
         { status: 400 },
       );
     }

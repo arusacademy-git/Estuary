@@ -90,7 +90,7 @@ export function BulkSheetImport({
       </div>
       <div className={styles.sheetImportSteps}>
         <a href={ADMIN_SHEET_TEMPLATE_COPY_URL} target="_blank" rel="noopener noreferrer">1. Make a copy of the Google Sheets template ↗</a>
-        <span>Set Active to Yes or No. Use a staff work email for Manager Email; leave it blank to remove that assignment. The existing template headings remain supported, and you can also use Project Code and Project Name. Share your copy as “Anyone with the link can view” so Estuary can read it.</span>
+        <span>Set Active to Yes or No. For Manager Email, use an active employee’s work email or leave it blank to remove the assignment. The existing template headings remain supported, and you can also use Project Code and Project Name. Share your copy as “Anyone with the link can view” so Estuary can read it.</span>
       </div>
       <form className={styles.sheetImportForm} onSubmit={(event) => { event.preventDefault(); void load(); }}>
         <input

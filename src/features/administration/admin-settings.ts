@@ -195,6 +195,18 @@ export function projectManagerFor(
   return programme?.managerId || undefined;
 }
 
+export function savedProjectManagerName(
+  programme: AdminProgramme,
+  employees: readonly Pick<AdminEmployee, "id" | "name">[],
+) {
+  if (!programme.managerId) return undefined;
+  return (
+    programme.managerName?.trim() ||
+    employees.find((employee) => employee.id === programme.managerId)?.name ||
+    "Assigned employee"
+  );
+}
+
 export async function loadSharedProgrammes() {
   const [programmeResponse, accountResponse, claimResponse, overrideResponse] =
     await Promise.all([

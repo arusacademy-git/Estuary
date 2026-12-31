@@ -13,6 +13,7 @@ import {
   createDefaultAdminSettings,
   effectiveClaimPolicy,
   loadSharedProgrammes,
+  savedProjectManagerName,
   saveAdminSettings,
   type AdminAccountingCode,
   type AdminEmployee,
@@ -128,14 +129,18 @@ export default function AdministrationPage() {
     }
   }
   const managers = useMemo(
-    () =>
-      settings.employees.filter(
-        (item) =>
-          (item.role === "staff" || String(item.role) === "manager") &&
-          item.active,
-      ),
+    () => settings.employees.filter((employee) => employee.active),
     [settings.employees],
   );
+  const managerFilters = useMemo(() => {
+    const namesById = new Map(managers.map(({ id, name }) => [id, name]));
+    for (const project of settings.programmes) {
+      if (namesById.has(project.managerId)) continue;
+      const name = savedProjectManagerName(project, settings.employees);
+      if (name) namesById.set(project.managerId, name);
+    }
+    return [...namesById];
+  }, [managers, settings.employees, settings.programmes]);
   useEffect(() => {
     let active = true;
     void (async () => {
@@ -400,9 +405,9 @@ export default function AdministrationPage() {
             <select value={filter} onChange={(e) => setFilter(e.target.value)}>
               <option value="all">Manager: All</option>
               <option value="unassigned">Unassigned</option>
-              {managers.map((x) => (
-                <option key={x.id} value={x.id}>
-                  {x.name}
+              {managerFilters.map(([id, name]) => (
+                <option key={id} value={id}>
+                  {name}
                 </option>
               ))}
             </select>
@@ -420,7 +425,7 @@ export default function AdministrationPage() {
                 </td>
                 <td>{x.name}</td>
                 <td>
-                  {managers.find((m) => m.id === x.managerId)?.name ?? (
+                  {savedProjectManagerName(x, settings.employees) ?? (
                     <span className={styles.muted}>Unassigned</span>
                   )}
                 </td>
@@ -779,6 +784,11 @@ function ModalOverlay({
     [prorate, setProrate] = useState(
       settings.claimPolicy.prorateByEmploymentDate,
     );
+  const savedManagerId = modal.kind === "programme" ? modal.item.managerId : "";
+  const savedManagerName = modal.kind === "programme"
+    ? savedProjectManagerName(modal.item, settings.employees)
+    : undefined;
+  const showSavedManager = savedManagerId && !managers.some((manager) => manager.id === savedManagerId);
   const submit = () => {
     if (modal.kind === "programme") {
       const item = {
@@ -906,6 +916,11 @@ function ModalOverlay({
                   }
                 >
                   <option value="">Unassigned</option>
+                  {showSavedManager && (
+                    <option value={savedManagerId}>
+                      {savedManagerName} (current assignment)
+                    </option>
+                  )}
                   {managers.map((x) => (
                     <option key={x.id} value={x.id}>
                       {x.name}

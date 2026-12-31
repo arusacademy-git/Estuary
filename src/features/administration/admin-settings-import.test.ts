@@ -31,10 +31,21 @@ describe('administration spreadsheet imports', () => {
     expect(result.items[0]).toMatchObject({ code: 'PROJECT-A', name: 'Project A', active: true });
   });
 
+  it.each(['director', 'finance'] as const)('accepts an active %s as Project Manager', (role) => {
+    const settings = createDefaultAdminSettings();
+    const employee = settings.employees.find((item) => item.role === role)!;
+    const csv = `Project Code,Project Name,Manager Email,Active\nPROJECT-A,Project A,${employee.email},Yes`;
+
+    expect(upsertProgrammesFromCsv(csv, [], [{ ...employee, active: true }]).items[0])
+      .toMatchObject({ managerId: employee.id });
+    expect(() => upsertProgrammesFromCsv(csv, [], [{ ...employee, active: false }]))
+      .toThrow('no active employee');
+  });
+
   it('rejects missing headers and unknown manager emails', () => {
     const settings = createDefaultAdminSettings();
     expect(() => upsertProgrammesFromCsv('Programme Code,Programme Name\nA,Alpha', [], settings.employees)).toThrow('Manager Email, Active');
-    expect(() => upsertProgrammesFromCsv('Programme Code,Programme Name,Manager Email,Active\nA,Alpha,nobody@example.com,Yes', [], settings.employees)).toThrow('no active staff employee');
+    expect(() => upsertProgrammesFromCsv('Programme Code,Programme Name,Manager Email,Active\nA,Alpha,nobody@example.com,Yes', [], settings.employees)).toThrow('no active employee');
     expect(() => upsertProgrammesFromCsv('Programme Code,Programme Name,Manager Email,Active\nA,Alpha,,Yes\nA,Again,,Yes', [], settings.employees)).toThrow('duplicate Project Code');
   });
 

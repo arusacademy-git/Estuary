@@ -7,6 +7,7 @@ import {
   isProjectManagerAccount,
   managedProgrammesFor,
   projectManagerFor,
+  savedProjectManagerName,
   travelProjectCodesFor,
 } from './admin-settings';
 
@@ -25,6 +26,15 @@ describe('project-scoped manager settings', () => {
     const settings = createDefaultAdminSettings();
     expect(settings.programmes.every((programme) => !programme.managerId)).toBe(true);
     expect(projectManagerFor(settings.programmes[0].code, settings)).toBeUndefined();
+  });
+
+  it('shows a saved Manager outside the eligible list and distinguishes a cleared assignment', () => {
+    const [project] = createDefaultAdminSettings().programmes;
+    const assigned = { ...project, managerId: 'saved-manager', managerName: 'Saved Manager' };
+
+    expect(savedProjectManagerName(assigned, [])).toBe('Saved Manager');
+    expect(savedProjectManagerName({ ...assigned, managerName: undefined }, [])).toBe('Assigned employee');
+    expect(savedProjectManagerName({ ...assigned, managerId: '' }, [])).toBeUndefined();
   });
 
   it('grants authority only for explicitly assigned active projects', () => {
