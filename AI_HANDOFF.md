@@ -1,5 +1,11 @@
 # AI_HANDOFF.md
 
+## Administration completed payment export (GitHub issue #409)
+
+- Administration → Payment exports downloads an organization-scoped ZIP for a selectable completion date range and payment categories. Malaysia calendar dates are inclusive. The server checks administrator access and streams the download without changing payment records.
+- Each request has a folder, record summary, approval history, available forms, and stored evidence. Cash Advance reconciliation receipts and balance-return and participant proofs are collected from saved transition metadata. Signed PV attachments are preferred over regeneration.
+- The ZIP includes index.csv and files.csv. External links and unreadable evidence are listed for follow-up. Older records use their completion transition or, if absent, their last-update timestamp, which the index identifies.
+
 ## Saved Project Manager visibility in Administration (GitHub issue #405)
 
 - Projects & managers uses the saved assignment to display and filter by the current manager, even when that person is outside the eligible employee list.
